@@ -236,17 +236,17 @@ sequenceDiagram
 
 ### Live updates across replicas
 
-Each service publishes a `DomainEvent`. `PgEventBus` sends it to local listeners and to `pg_notify`. The other replicas receive it with `LISTEN` and give it to their `EventService.Subscribe` streams. Each browser holds one gRPC-Web stream and reloads only the data that changed.
+Each service publishes a `DomainEvent`. `PgEventBus` sends it to local listeners and to `pg_notify`. The other replicas receive it with `LISTEN` and give it to their `EventService.Subscribe` streams. Each browser holds one gRPC-Web stream and reloads the pages that an event can change (whole lists, for now: see `docs/domains/web.md`).
 
 ## Scale
 
-Targets: 50,000 to 100,000 concurrent users, 1,000 to 10,000 incidents and alerts each day.
+Design targets: 50,000 to 100,000 concurrent users, 1,000 to 10,000 incidents and alerts each day. **To be confirmed.** The first load test (one 10-core host, outage data) reached its limit at 2,000 to 3,000 users. `load/README.md` gives the test and the sizing case: a major outage, because responders need Mayday most when their systems fail.
 
-- Netty event loops serve HTTP and gRPC. Each call runs as a Kotlin coroutine, so a waiting call or an open event stream costs a few kilobytes, not a thread.
-- Each `EventService.Subscribe` stream has a bounded buffer of 256 events. When it is full, the oldest event is dropped: a slow client loses events, not server memory. `MAYDAY_MAX_LIVE_CONNECTIONS` limits the streams per instance; above the limit, `Subscribe` returns `UNAVAILABLE`.
-- JDBC calls run on the IO dispatcher with a HikariCP pool (`MAYDAY_DATABASE_POOL`). Blocking work never runs on an event loop.
+- Netty event loops serve HTTP and gRPC. Each call runs as a Kotlin coroutine, so a waiting call or an open event stream costs a few kilobytes, not a thread. Over HTTP/1.1 each open stream also holds one TCP connection, and a browser opens at most 6 connections to one host.
+- Each `EventService.Subscribe` stream has a bounded buffer of 256 events. When it is full, the buffer is emptied and the client gets one `events.resync`: a slow client reloads, and the server keeps no memory for it. Each 25-second ping checks the credentials again, so an expired session or a disabled user ends the stream. `MAYDAY_MAX_LIVE_CONNECTIONS` limits the streams per instance; above the limit, `Subscribe` returns `UNAVAILABLE`.
+- JDBC calls run on the IO dispatcher with a HikariCP pool (`MAYDAY_DATABASE_POOL`). Blocking work never runs on an event loop. No connection is held for long: a borrow runs the statements and copies the raw rows, and decoding happens after the release. At most pool-size callers wait for JDBC; a caller that gets no connection in 2 seconds fails with `unavailable`. Each connection has `statement_timeout` 3 s, `idle_in_transaction_session_timeout` 5 s and `lock_timeout` 2 s. Lost connections, timeouts and server shutdowns are `unavailable` (retry), never `unauthenticated` or `internal`.
 - List queries use keyset pagination (`number` for incidents, `(first_seen_at, id)` for alerts) and indexes.
-- Report queries stream rows with a server-side cursor. They do not load all rows into memory.
+- Report queries stream rows with a server-side cursor and a statement timeout of 15 s. They do not load all rows into memory. **To be changed:** the cursor holds a connection for the whole report; reports move to SQL aggregates.
 - Writes use optimistic concurrency (`version`) instead of locks. Pull agents claim runs with `FOR UPDATE SKIP LOCKED`.
 - Static assets have content hashes and immutable cache headers. HTTP responses above 1 KiB use gzip. gRPC messages are binary protobuf.
 - Settings resolution uses an in-memory cache. A `setting.changed` event clears it on all replicas.
