@@ -213,3 +213,35 @@ class SsoAccountLinkTest {
         kotlin.test.assertEquals(f.adminUser.id, f.app.identity.upsertSso("idp|admin", "admin@example.com", "Admin").id, "the linked identity signs in")
     }
 }
+
+/** A database outage during sign-in is "try again", never "signed out": browsers stop retrying on unauthenticated. */
+class AuthenticationOutageTest {
+    private val store = mayday.adapters.memory.MemoryStore(null)
+    private val base = Ports.memory(store)
+    @Volatile private var down = false
+    private val users = object : mayday.identity.UserRepository by store.users {
+        override suspend fun get(id: String): mayday.identity.User? = if (down) throw mayday.shared.Unavailable("The database is busy. Try again.") else store.users.get(id)
+    }
+    private val app = App(AppSettings(), Ports(
+        base.projects, base.teams, users, base.tokens, base.settings, base.changeRequests, base.incidents, base.timeline, base.alerts,
+        base.agents, base.runs, base.mcpServers, base.config, base.schedules, base.overrides, base.escalationPolicies, base.escalations,
+        base.groups, base.runbooks, base.events,
+    ))
+    private val sessions = mayday.adapters.auth.Sessions(app.signer, java.time.Duration.ofHours(1), false)
+    private val auth = mayday.adapters.auth.Authenticator(app.identity, null, sessions, false, "http://localhost")
+
+    @Test
+    fun `a session whose user cannot be read because the database is down is unavailable`() = suspendTest {
+        val user = app.identity.upsertSso("sub-1", "ana@example.com", "Ana", null, true)
+        val cookie = "${mayday.adapters.auth.Sessions.COOKIE}=${sessions.issue(user.id)}"
+        auth.principal(null, cookie)
+        down = true
+        assertFailsWith<mayday.shared.Unavailable> { auth.principal(null, cookie) }
+    }
+
+    @Test
+    fun `a session of a user that no longer exists is unauthenticated`() = suspendTest {
+        val cookie = "${mayday.adapters.auth.Sessions.COOKIE}=${sessions.issue("no-such-user")}"
+        assertFailsWith<Unauthenticated> { auth.principal(null, cookie) }
+    }
+}
