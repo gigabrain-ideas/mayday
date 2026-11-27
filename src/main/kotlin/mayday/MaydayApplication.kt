@@ -44,6 +44,15 @@ import java.util.logging.Logger
 /** A shared deployment (a database or single sign-on) has no MAYDAY_SECRET_KEY. The development key is in the source code. */
 class MissingSecretKey : IllegalStateException("Set MAYDAY_SECRET_KEY (32+ random characters). A deployment with a database or single sign-on does not start with the development key.")
 
+/** Dev login signs in any e-mail address without a password. It is only for a single machine. */
+class DevLoginOnSharedHost(url: String) : IllegalStateException(
+    "MAYDAY_DEV_LOGIN works only when MAYDAY_PUBLIC_URL is a loopback address (localhost, 127.0.0.1, ::1). It is $url. Configure single sign-on (MAYDAY_OIDC_ISSUER).")
+
+internal fun isLoopback(url: String): Boolean {
+    val host = runCatching { java.net.URI(url).host }.getOrNull()?.lowercase()?.removeSurrounding("[", "]") ?: return false
+    return host == "localhost" || host.endsWith(".localhost") || host == "::1" || host.matches(Regex("""127(\.\d{1,3}){3}"""))
+}
+
 /** Bound from application.yaml, which maps the MAYDAY_* environment variables. */
 @ConfigurationProperties("mayday")
 data class MaydayProperties(
@@ -237,11 +246,15 @@ class Wiring {
     fun telemetry(openTelemetry: OpenTelemetry, props: MaydayProperties): Telemetry = OtelTelemetry(openTelemetry, props.telemetry.captureContent)
 
     @Bean(destroyMethod = "")
-    fun ports(props: MaydayProperties, telemetry: Telemetry): Ports {
+    fun ports(props: MaydayProperties, telemetry: Telemetry, registry: io.micrometer.core.instrument.MeterRegistry): Ports {
         if (props.secretKey.isEmpty() && (props.database.jdbcUrl != null || props.oidc.issuer.isNotBlank())) throw MissingSecretKey()
         val credentials = Credentials(telemetry = telemetry)
         return (props.database.jdbcUrl?.let { url ->
-            val pool = Pool.of(url, props.database.user.ifBlank { null }, props.database.password.ifBlank { null }, props.database.pool)
+            // Pool metrics: hikaricp_connections_* (pending = callers waiting for a connection) and the time each borrow holds a connection.
+            val hold = io.micrometer.core.instrument.Timer.builder("mayday.db.connection.hold").publishPercentileHistogram()
+                .description("Time a caller holds a pooled database connection").register(registry)
+            val pool = Pool.of(url, props.database.user.ifBlank { null }, props.database.password.ifBlank { null }, props.database.pool,
+                com.zaxxer.hikari.metrics.micrometer.MicrometerMetricsTrackerFactory(registry)) { hold.record(it, java.util.concurrent.TimeUnit.NANOSECONDS) }
             Ports.postgres(PostgresStore(pool), PgEventBus(pool))
         } ?: Ports.memory(MemoryStore(props.journalDir))).with(
             telemetry = telemetry,
@@ -271,7 +284,8 @@ class Wiring {
 
     @Bean
     fun authenticator(props: MaydayProperties, app: App, oidc: OidcClient?, sessions: Sessions) =
-        Authenticator(app.identity, oidc, sessions, props.devLogin || (oidc == null && props.demo), props.baseUrl, app.audit)
+        Authenticator(app.identity, oidc, sessions, props.devLogin.also { if (it && !isLoopback(props.baseUrl)) throw DevLoginOnSharedHost(props.baseUrl) },
+            props.baseUrl, app.audit)
 
     @Bean
     fun startup(props: MaydayProperties, app: App, oidc: OidcClient?) = ApplicationRunner {
@@ -282,7 +296,7 @@ class Wiring {
             else -> "memory only"
         }
         log.info("Mayday $VERSION is ready ($storage). Open ${props.baseUrl}")
-        if (oidc == null && !props.devLogin && !props.demo) log.warning("No sign-in method is configured. Set MAYDAY_OIDC_ISSUER or MAYDAY_DEV_LOGIN=true.")
+        if (oidc == null && !props.devLogin) log.warning("No sign-in method is configured. Set MAYDAY_OIDC_ISSUER, or MAYDAY_DEV_LOGIN=true on a single machine.")
     }
 
     /** Marks agent runs that stopped reporting as failed. */

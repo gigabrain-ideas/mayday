@@ -23,6 +23,10 @@ spec:
         {{- end }}
       annotations:
         checksum/config: {{ toJson .Values | sha256sum }}
+        # Metrics are on the management port. The Service and the Ingress do not expose it.
+        prometheus.io/scrape: "true"
+        prometheus.io/port: "9091"
+        prometheus.io/path: /metrics
         {{- with .Values.podAnnotations }}
         {{- toYaml . | nindent 8 }}
         {{- end }}
@@ -39,9 +43,11 @@ spec:
           ports:
             - { name: http, containerPort: 8080 }
             - { name: grpc, containerPort: 9090 }
+            - { name: management, containerPort: 9091 }
           env:
             - { name: PORT, value: "8080" }
             - { name: MAYDAY_GRPC_PORT, value: "9090" }
+            - { name: MAYDAY_MANAGEMENT_PORT, value: "9091" }
             - { name: MAYDAY_PUBLIC_URL, value: {{ .Values.publicUrl | quote }} }
             - name: MAYDAY_SECRET_KEY
               valueFrom: { secretKeyRef: { name: {{ include "mayday.secretName" . }}, key: secretKey } }

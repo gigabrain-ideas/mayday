@@ -17,6 +17,8 @@ server:
     min-response-size: 1KB
 
 management:
+  # /metrics and /healthz are on their own port, outside the public ingress. /livez and /readyz stay on the HTTP port too.
+  server.port: ${MAYDAY_MANAGEMENT_PORT:9091}
   endpoints.web:
     base-path: /
     exposure.include: health,prometheus

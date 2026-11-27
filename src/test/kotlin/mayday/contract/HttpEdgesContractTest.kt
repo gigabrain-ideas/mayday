@@ -360,13 +360,15 @@ class HttpEdgesContractTest : ServerContract() {
     }
 
     @Test
-    fun `health, readiness and metrics respond`() {
-        val health = send("GET", "/healthz")
-        assertEquals(200, health.statusCode())
-        assertEquals("UP", json(health).jsonObject["status"]!!.jsonPrimitive.content)
+    fun `probes respond on the HTTP port, health and metrics only on the management port`() {
         assertEquals(200, send("GET", "/livez").statusCode())
         assertEquals(200, send("GET", "/readyz").statusCode())
-        val metrics = send("GET", "/metrics")
+        assertTrue(send("GET", "/metrics").body().lines().none { it.startsWith("jvm_") }, "metrics on the public port")
+        val management = "http://127.0.0.1:$managementPort"
+        val health = http.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create("$management/healthz")).build(), java.net.http.HttpResponse.BodyHandlers.ofString())
+        assertEquals(200, health.statusCode())
+        assertEquals("UP", json(health).jsonObject["status"]!!.jsonPrimitive.content)
+        val metrics = http.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create("$management/metrics")).build(), java.net.http.HttpResponse.BodyHandlers.ofString())
         assertEquals(200, metrics.statusCode())
         assertTrue(metrics.body().contains("mayday_live_connections"), metrics.body().take(300))
         assertNotNull(metrics.body().lines().firstOrNull { it.startsWith("jvm_") })

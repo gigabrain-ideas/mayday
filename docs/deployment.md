@@ -4,7 +4,8 @@ Mayday is one process: a Spring Boot jar (`build/libs/mayday.jar`). It needs Jav
 
 | Port | Default | Serves |
 |---|---|---|
-| HTTP | 8080 | Web interface, gRPC-Web, MCP (`/mcp`), alert intake and webhooks, sign-in, probes, `/metrics` |
+| HTTP | 8080 | Web interface, gRPC-Web, MCP (`/mcp`), alert intake and webhooks, sign-in, `/livez` and `/readyz` |
+| Management | 9091 | `/metrics` and `/healthz`. Keep it inside the cluster network: scrape it, but do not route it through the ingress. `MAYDAY_MANAGEMENT_PORT` changes it. |
 | gRPC | 9090 | Native gRPC (h2c), reflection, gRPC health. Optional: open it only for clients that use native gRPC. |
 
 | Mode | Storage | Replicas | Use |
@@ -34,8 +35,8 @@ Mayday is one process: a Spring Boot jar (`build/libs/mayday.jar`). It needs Jav
 | `MAYDAY_GROUPS_OWNER_SUFFIX` | – | Group `<name><suffix>` is the owner group of the team of group `<name>` (for example `-owners`) |
 | `MAYDAY_ADMIN_EMAILS` | – | These users become administrators at first login. The first user is always an administrator. |
 | `ANTHROPIC_API_KEY` | – | Fallback for `MAYDAY_LLM_API_KEY` |
-| `MAYDAY_DEV_LOGIN` | false | Email sign-in without a password. Never in production. |
-| `MAYDAY_DEMO` | false | Sample data when the store is empty |
+| `MAYDAY_DEV_LOGIN` | false | Email sign-in without a password, for one machine. Mayday does not start when `MAYDAY_PUBLIC_URL` is not a loopback address (`localhost`, `127.0.0.1`, `::1`). Shared environments use single sign-on. |
+| `MAYDAY_DEMO` | false | Sample data when the store is empty. It does not turn on dev login. |
 | `MAYDAY_SESSION_HOURS` | 12 | Session lifetime |
 | `MAYDAY_MAX_LIVE_CONNECTIONS` | 100000 | Live event streams (`EventService.Subscribe`) per instance |
 | `MAYDAY_AGENT_CONCURRENCY` | 16 | Parallel built-in agent runs per instance |
@@ -109,15 +110,15 @@ Spring Boot reads all other `spring.*` and `server.*` properties from the enviro
 
 ## Probes and metrics
 
-| Path (port 8080) | Use |
+| Path | Use |
 |---|---|
-| `/livez` | Liveness probe |
-| `/readyz` | Readiness probe. The container health check uses it. |
-| `/healthz` | Overall health |
-| `/metrics` | Prometheus text format |
+| `/livez` (8080 and 9091) | Liveness probe |
+| `/readyz` (8080 and 9091) | Readiness probe. The container health check uses it. |
+| `/healthz` (9091) | Overall health |
+| `/metrics` (9091) | Prometheus text format. The metrics show audit drops and pool use, so they stay off the public port. |
 | `grpc.health.v1.Health/Check` (port 9090) | gRPC health for gRPC load balancers |
 
-Important metrics: `http_server_requests_seconds` (HTTP and gRPC-Web), `grpc_server_*` (native gRPC and gRPC-Web calls), `mayday_live_connections` (open event streams), `mayday_audit_accepted`, `mayday_audit_dropped`, `mayday_audit_sink_delivered`, `_failures`, `_dropped`, `_pending` (tag `sink`), `hikaricp_connections_*` (database pool), `jvm_*`. Alert when an audit `dropped` metric is above 0.
+Important metrics: `http_server_requests_seconds` (HTTP and gRPC-Web), `grpc_server_*` (native gRPC and gRPC-Web calls), `mayday_live_connections` (open event streams), `mayday_audit_accepted`, `mayday_audit_dropped`, `mayday_audit_sink_delivered`, `_failures`, `_dropped`, `_pending` (tag `sink`), `hikaricp_connections_*` (database pool; `hikaricp_connections_pending` counts callers that wait), `mayday_db_connection_hold_seconds` (time each caller holds a connection), `jvm_*`. Alert when an audit `dropped` metric is above 0.
 
 ## On your machine
 
@@ -262,7 +263,7 @@ Run `java -XX:+UseZGC -jar mayday.jar` with systemd, set the variables in an env
 
 ## Sizing
 
-For 50,000 to 100,000 concurrent users, start with 3 to 6 replicas of 2 CPU and 2 GiB, PostgreSQL with 4 CPU and 16 GiB, and `MAYDAY_DATABASE_POOL=30` per replica. Each idle live connection uses about 10 KiB. Scale on CPU. Watch `http_server_requests_seconds`, `grpc_server_*` and `mayday_live_connections` on `/metrics`.
+**To be confirmed.** No load test supports these numbers yet; `load/README.md` gives the test that will measure users per replica. For 50,000 to 100,000 concurrent users, start with 3 to 6 replicas of 2 CPU and 2 GiB, PostgreSQL with 4 CPU and 16 GiB, and `MAYDAY_DATABASE_POOL=30` per replica. Each idle live connection uses about 10 KiB. Scale on CPU. Watch `http_server_requests_seconds`, `grpc_server_*` and `mayday_live_connections` on `/metrics`.
 
 ## Back up and restore
 

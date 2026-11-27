@@ -86,6 +86,7 @@ class TestServerConfig {
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 abstract class ServerContract {
     @LocalServerPort protected var httpPort = 0
+    @org.springframework.boot.test.web.server.LocalManagementPort protected var managementPort = 0
     @Autowired protected lateinit var app: App
     @Autowired protected lateinit var llm: FakeLlm
     @Autowired protected lateinit var dispatcher: RecordingDispatcher

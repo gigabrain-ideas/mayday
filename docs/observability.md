@@ -2,7 +2,7 @@
 
 Mayday sends OpenTelemetry traces. Operators use them to see what an agent did during an incident: each LLM call, each tool call and each change that the tool made. Requests, alert intake and webhooks are traced too.
 
-Metrics stay on Prometheus at `/metrics` (see [deployment.md](deployment.md)).
+Metrics stay on Prometheus at `/metrics` on the management port 9091 (see [deployment.md](deployment.md)).
 
 ## Design
 
