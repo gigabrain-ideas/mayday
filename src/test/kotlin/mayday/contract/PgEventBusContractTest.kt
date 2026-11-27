@@ -36,10 +36,20 @@ class PgEventBusContractTest {
         eventually { publish("probe"); got.any { it.type == "probe" } }
         got.clear()
         pools[0].withConnection { c ->
-            c.createStatement().use { it.execute("select pg_terminate_backend(pid) from pg_stat_activity where query = 'listen mayday_events'") }
+            c.createStatement().use { it.execute("select pg_terminate_backend(pid) from pg_stat_activity where application_name = '${Pool.LISTEN_APPLICATION}'") }
         }
         eventually(10_000, "no resync after the connection loss") { got.any { it.type == EventBus.RESYNC } }
         eventually { publish("after"); got.any { it.type == "after" } }
+    }
+
+    @Test
+    fun `an event too large for notify reaches the other replica as a resync`() = suspendTest {
+        val got = record(buses[1])
+        eventually { publish("probe"); got.any { it.type == "probe" } }
+        got.clear()
+        buses[0].publish(DomainEvent("big", "s", Instant.now(), data = mapOf("text" to "é".repeat(5_000))))
+        eventually(5_000, "no resync for the large event") { got.any { it.type == EventBus.RESYNC } }
+        kotlin.test.assertTrue(got.none { it.type == "big" })
     }
 
     private suspend fun publish(type: String) = buses[0].publish(DomainEvent(type, "s", Instant.now()))

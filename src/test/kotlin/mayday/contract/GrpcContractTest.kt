@@ -919,6 +919,29 @@ class GrpcContractTest : ServerContract() {
     }
 
     @Test
+    fun `the stream of a user who is disabled ends at the next ping`() = suspendTest {
+        val before = mayday.adapters.grpc.EventGrpc.PING_MS
+        mayday.adapters.grpc.EventGrpc.PING_MS = 300
+        try {
+            val u = mayday.identity.User(mayday.shared.Ids.new(), "leaver-${unique()}@example.com", "Leaver", mayday.identity.OrgRole.VIEWER, emptyMap(), createdAt = java.time.Instant.now())
+            app.ports.users.save(u)
+            val secret = app.identity.issueToken(app.identity.principalForUser(u), "stream", DTokenScope.entries.toSet(), null).secret
+            val first = CompletableDeferred<Unit>()
+            val ended = async {
+                runCatching { withTimeout(10_000) { events.subscribe(SubscribeRequest.getDefaultInstance(), bearer(secret)).collect { first.complete(Unit) } } }
+            }
+            withTimeout(5_000) { first.await() }
+            app.ports.users.save(u.copy(disabled = true))
+            val start = System.nanoTime()
+            val e = ended.await().exceptionOrNull()
+            assertTrue(e is io.grpc.StatusException && e.status.code == Status.Code.PERMISSION_DENIED, "stream ended with $e")
+            assertTrue((System.nanoTime() - start) / 1_000_000 < 2_000, "the stream outlived the account")
+        } finally {
+            mayday.adapters.grpc.EventGrpc.PING_MS = before
+        }
+    }
+
+    @Test
     fun `subscribe needs credentials`() = suspendTest {
         assertStatus(Status.Code.UNAUTHENTICATED, "unauthenticated") { events.subscribe(SubscribeRequest.getDefaultInstance()).take(1).toList() }
     }

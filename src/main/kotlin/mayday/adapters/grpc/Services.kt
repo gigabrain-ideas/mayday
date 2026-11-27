@@ -20,6 +20,7 @@ import mayday.adapters.auth.Authenticator
 import mayday.api.v1.*
 import mayday.identity.Access
 import mayday.shared.DomainEvent
+import mayday.shared.EventBus
 import mayday.shared.Forbidden
 import mayday.shared.Invalid
 import mayday.shared.Unavailable
@@ -509,31 +510,50 @@ class EventGrpc(
         Gauge.builder("mayday.live.connections", clients) { it.get().toDouble() }.register(registry)
     }
 
+    /**
+     * One stream per browser tab. The buffer holds [BUFFER] events; when a slow client lets it fill, the buffer is emptied and the client
+     * gets one `events.resync`, so it reloads instead of missing events silently. Each ping checks the credentials again: an expired
+     * session, a disabled user or a revoked token ends the stream within one ping interval.
+     */
     override fun subscribe(request: SubscribeRequest): Flow<Event> = flow {
+        val credentials = Grpc.CREDENTIALS.get() ?: Credentials(null, null)
         Access.requireRead(auth.caller())
         if (clients.incrementAndGet() > max) {
             clients.decrementAndGet()
             throw Unavailable("Too many live connections")
         }
-        val live = Channel<DomainEvent>(256, BufferOverflow.DROP_OLDEST)
-        val sub = app.ports.events.subscribe { live.trySend(it) }
+        val live = Channel<DomainEvent>(BUFFER)
+        val overflow = java.util.concurrent.atomic.AtomicBoolean()
+        val sub = app.ports.events.subscribe { if (!live.trySend(it).isSuccess) overflow.set(true) }
         try {
             emit(ping())
-            emitAll(merge(live.receiveAsFlow().map { it.into(Event.newBuilder()).build() }, heartbeat()))
+            val events = live.receiveAsFlow().map { e ->
+                if (overflow.getAndSet(false)) {
+                    while (live.tryReceive().isSuccess) Unit
+                    DomainEvent(EventBus.RESYNC, "", Instant.now())
+                } else e
+            }
+            emitAll(merge(events.map { it.into(Event.newBuilder()).build() }, heartbeat(credentials)))
         } finally {
             sub.close()
             clients.decrementAndGet()
         }
     }
 
-    private fun heartbeat(): Flow<Event> = flow {
+    private fun heartbeat(credentials: Credentials): Flow<Event> = flow {
         while (true) {
-            delay(25_000)
+            delay(PING_MS)
+            Access.requireRead(auth.principal(credentials.authorization, credentials.cookie))
             emit(ping())
         }
     }
 
     private fun ping() = DomainEvent("ping", "", Instant.now()).into(Event.newBuilder()).build()
+
+    companion object {
+        const val BUFFER = 256
+        @Volatile internal var PING_MS = 25_000L
+    }
 }
 
 @Service
