@@ -1,0 +1,82 @@
+#!/usr/bin/env bash
+# Repeatable load test. The app runs as one pod-sized container (CPUS, MEM) next to PostgreSQL; the generator runs on the host.
+# Every run starts from the same seeded database (a PostgreSQL template), so results are comparable.
+#
+#   load/run.sh                       1,000 users, 60 s ramp, 300 s hold, outage seed
+#   USERS=3000 BURST=1 load/run.sh    plus 200 alerts in 10 s during the hold
+#   STOP=1 load/run.sh                remove the containers (the seed volume stays)
+set -euo pipefail
+cd "$(dirname "$0")/.."
+
+USERS=${USERS:-1000} RAMP=${RAMP:-60} DURATION=${DURATION:-300} SEED=${SEED:-outage}
+CPUS=${CPUS:-2} MEM=${MEM:-2g} POOL=${POOL:-20} PORT=${PORT:-18080}
+GATE=${GATE---gate-p95 50 --gate-p99 200 --gate-errors 0.1}
+OUT=${OUT:-build/load/$(date +%Y%m%d-%H%M%S)-u$USERS-$SEED}
+NET=mayday-load DB=mayday-load-db APP=mayday-load-app PG="docker exec $DB psql -U mayday -qAt"
+JAR=build/libs/mayday.jar
+
+if [ -n "${STOP:-}" ]; then docker rm -f $APP $DB >/dev/null 2>&1 || true; exit 0; fi
+[ -f $JAR ] || { echo "build the jar first: make build"; exit 1; }
+mkdir -p "$OUT"
+
+docker network inspect $NET >/dev/null 2>&1 || docker network create $NET >/dev/null
+if ! docker ps --format '{{.Names}}' | grep -qx $DB; then
+  docker rm -f $DB >/dev/null 2>&1 || true
+  docker run -d --name $DB --network $NET --cpus 4 --memory 3g --shm-size 1g -p 127.0.0.1:25432:5432 \
+    -e POSTGRES_DB=postgres -e POSTGRES_USER=mayday -e POSTGRES_PASSWORD=mayday -v mayday-load-pg:/var/lib/postgresql \
+    postgres:18-alpine -c max_connections=300 -c shared_buffers=768MB -c effective_cache_size=2GB -c work_mem=8MB \
+    -c shared_preload_libraries=pg_stat_statements -c pg_stat_statements.track=all >/dev/null
+  until docker exec $DB pg_isready -U mayday -d postgres >/dev/null 2>&1; do sleep 1; done
+fi
+
+start_app() { # $1 = database name
+  docker rm -f $APP >/dev/null 2>&1 || true
+  docker run -d --name $APP --network $NET --cpus "$CPUS" --memory "$MEM" -p 127.0.0.1:$PORT:8080 -p 127.0.0.1:$((PORT + 1)):9091 \
+    -v "$PWD/build/libs":/opt/mayday:ro -e PORT=8080 -e MAYDAY_PUBLIC_URL=http://localhost:$PORT \
+    -e MAYDAY_DATABASE_URL=postgresql://$DB:5432/$1 -e MAYDAY_DATABASE_USER=mayday -e MAYDAY_DATABASE_PASSWORD=mayday \
+    -e MAYDAY_DATABASE_POOL="$POOL" -e MAYDAY_SECRET_KEY=load-test-secret-key-0123456789abcdef0123456789 \
+    -e MAYDAY_DEMO=true -e MAYDAY_DEV_LOGIN=true -e MAYDAY_DATA_DIR=none -e MAYDAY_OTEL_CAPTURE_CONTENT=false \
+    eclipse-temurin:25-jre-alpine java -XX:+UseZGC -XX:MaxRAMPercentage=75 -jar /opt/mayday/mayday.jar >/dev/null
+  for _ in $(seq 1 120); do curl -sf http://127.0.0.1:$PORT/readyz >/dev/null && return; sleep 1; done
+  docker logs --tail 50 $APP; echo "app did not become ready"; exit 1
+}
+
+intake() { # $1 = count; alerts through the public intake (dedup, incidents, escalation, events, audit)
+  local jar; jar=$(mktemp); curl -s -c "$jar" -o /dev/null -H 'Content-Type: application/json' -H 'X-Requested-With: mayday' \
+    -d '{"email":"admin@example.com"}' http://127.0.0.1:$PORT/auth/dev-login
+  local teams=(checkout billing sre identity) sevs=(SEV1 SEV2 SEV3 SEV3 SEV4 SEV4 SEV4 SEV5)
+  for i in $(seq 1 "$1"); do
+    echo "{\"title\":\"Seed alert $i on svc-$((i%50))\",\"team\":\"${teams[$((i%4))]}\",\"severity\":\"${sevs[$((i%8))]}\",\"source\":\"prometheus\",\"fingerprint\":\"seed-$i\",\"labels\":{\"service\":\"svc-$((i%50))\"}}"
+  done | tr '\n' '\0' | xargs -0 -P 16 -I{} curl -s -o /dev/null -b "$jar" -H 'Content-Type: application/json' -H 'X-Requested-With: mayday' -d {} http://127.0.0.1:$PORT/api/v1/alerts
+  rm -f "$jar"
+}
+
+TEMPLATE=mayday_seed_$SEED
+if [ -z "$($PG -d postgres -c "select 1 from pg_database where datname='$TEMPLATE'")" ]; then
+  echo "seeding $TEMPLATE (once)"
+  $PG -d postgres -c "create database $TEMPLATE"
+  start_app $TEMPLATE
+  docker exec -i $DB psql -U mayday -d $TEMPLATE -q < load/seed.sql >/dev/null
+  [ "$SEED" = outage ] && intake 2000
+  docker rm -f $APP >/dev/null
+fi
+
+$PG -d postgres -c "drop database if exists mayday with (force)" -c "create database mayday template $TEMPLATE"
+start_app mayday
+$PG -d mayday -c "create extension if not exists pg_stat_statements" -c "select pg_stat_statements_reset()" >/dev/null
+
+if [ -n "${BURST:-}" ]; then (sleep $((RAMP + DURATION / 2)); echo "burst: 200 alerts"; intake 200) & fi
+(docker stats --format '{{.Name}},{{.CPUPerc}},{{.MemUsage}}' $APP $DB | sed -u 's/\x1b\[[0-9;]*[A-Za-z]//g' > "$OUT/docker-stats.csv") & STATS=$!
+
+set +e
+# shellcheck disable=SC2086
+java -Xmx4g -XX:+UseZGC "${LOADGEN:-load/LoadGen.java}" --base http://127.0.0.1:$PORT --users "$USERS" --ramp "$RAMP" --duration "$DURATION" \
+  --out "$OUT/loadgen.json" $GATE | tee "$OUT/loadgen.txt"
+RC=${PIPESTATUS[0]}
+set -e
+kill $STATS 2>/dev/null || true
+curl -s http://127.0.0.1:$((PORT + 1))/metrics > "$OUT/metrics.txt" || true
+$PG -d mayday -c "select round(total_exec_time) total_ms, calls, round(mean_exec_time::numeric, 2) mean_ms, left(regexp_replace(query, '\s+', ' ', 'g'), 120) from pg_stat_statements order by total_exec_time desc limit 10" > "$OUT/pg-top.txt"
+docker logs $APP > "$OUT/app.log" 2>&1
+echo "results in $OUT (exit $RC)"
+exit $RC

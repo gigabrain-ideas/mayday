@@ -8,7 +8,7 @@ HAVE_NODE := $(shell command -v npm 2>/dev/null)
 HAVE_JAVA := $(shell command -v java 2>/dev/null)
 JAR := build/libs/mayday.jar
 
-.PHONY: web build test e2e run demo image up down clean site-check
+.PHONY: web build test e2e run demo image up down clean site-check load
 
 web:
 ifdef HAVE_NODE
@@ -57,6 +57,11 @@ SITE_FORBIDDEN_NAMES := PRODUCT\.md|AGENTS\.md|CLAUDE\.md|\b[A-Z][A-Za-z]+Test\b
 site-check:
 	@! grep -rnEi '$(SITE_FORBIDDEN_WORDS)' site --include='*.html' --include='*.js' --include='*.css' || { echo "site/ shows internal or forbidden names (see docs/landing-page.md)"; exit 1; }
 	@! grep -rnE '$(SITE_FORBIDDEN_NAMES)' site --include='*.html' --include='*.js' --include='*.css' || { echo "site/ shows internal file or test names (see docs/landing-page.md)"; exit 1; }
+
+# Load test against one pod-sized container (2 CPU, 2 GiB) with the outage seed. See load/README.md.
+# make load USERS=3000 BURST=1 DURATION=300
+load: build
+	USERS=$(or $(USERS),1000) DURATION=$(or $(DURATION),300) BURST=$(BURST) SEED=$(or $(SEED),outage) load/run.sh
 
 image:
 	docker build -t mayday:local .
