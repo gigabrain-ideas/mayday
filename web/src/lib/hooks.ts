@@ -1,24 +1,48 @@
 import { useCallback, useEffect, useRef, useState } from "react";
+import { Code, ConnectError } from "@connectrpc/connect";
 import { subscribeEvents, type ApiError, type LiveEvent } from "./api";
 
 type Listener = (e: LiveEvent) => void;
 /** Random delay, in ms, for reloads that every open tab makes after one event (lists, counts). */
-export const RELOAD_SPREAD = 3000;
+export const RELOAD_SPREAD = 5000;
 const listeners = new Set<Listener>();
 let live: AbortController | null = null;
+
+/**
+ * Wait before reconnect attempt [n] (0 = first): a random time between 1 s and a limit that doubles from 10 s up to 60 s.
+ * After a server restart every tab reconnects; the random spread and the growing limit keep them from arriving together.
+ */
+export function reconnectDelay(n: number, random = Math.random()) {
+  return 1000 + random * Math.min(60_000, 10_000 * 2 ** n);
+}
 
 function ensureLive() {
   if (live) return;
   const ctl = (live = new AbortController());
+  // The first connect of this tab is no resync: the pages loaded their data just before.
+  let connectedBefore = false;
+  let attempt = 0;
   (async () => {
     while (!ctl.signal.aborted) {
+      const started = Date.now();
       try {
-        for await (const e of subscribeEvents(ctl.signal)) listeners.forEach((l) => l(e));
-      } catch { /* reconnect below */ }
+        for await (const e of subscribeEvents(ctl.signal)) {
+          if (e.type === "live.connected" && !connectedBefore) { connectedBefore = true; continue; }
+          listeners.forEach((l) => l(e));
+        }
+      } catch (e) {
+        // Signed out (session expired, user disabled): show sign-in instead of retrying for ever.
+        if (ConnectError.from(e).code === Code.Unauthenticated) {
+          window.dispatchEvent(new Event("mayday:unauthenticated"));
+          live = null;
+          return;
+        }
+      }
       if (ctl.signal.aborted) break;
       const down: LiveEvent = { type: "live.disconnected", subjectId: "", teamIds: [], data: {} };
       listeners.forEach((l) => l(down));
-      await new Promise((r) => setTimeout(r, 3000 + Math.random() * 7000));
+      if (Date.now() - started > 60_000) attempt = 0;
+      await new Promise((r) => setTimeout(r, reconnectDelay(attempt++)));
     }
   })();
 }
@@ -48,14 +72,24 @@ export function useLive(filter: (type: string, subjectId: string, data: Record<s
       const resync = RESYNC.has(e.type);
       if (!resync && !ref.current.filter(e.type, e.subjectId, e.data)) return;
       last = e;
+      // A hidden tab only remembers the event; it reloads once when it becomes visible again.
+      if (document.hidden) { stale = true; return; }
       timer ??= window.setTimeout(() => {
         timer = undefined;
         ref.current.onEvent(last!);
       }, 150 + Math.random() * (resync ? Math.max(ref.current.spreadMs, RELOAD_SPREAD) : ref.current.spreadMs));
     };
+    let stale = false;
+    const onVisible = () => {
+      if (document.hidden || !stale) return;
+      stale = false;
+      ref.current.onEvent(last!);
+    };
     listeners.add(l);
+    document.addEventListener("visibilitychange", onVisible);
     return () => {
       listeners.delete(l);
+      document.removeEventListener("visibilitychange", onVisible);
       window.clearTimeout(timer);
     };
   }, []);

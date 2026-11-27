@@ -40,6 +40,7 @@ Alerting takes signals from monitoring tools, removes duplicates, opens incident
 ## Positive use cases
 
 - Alertmanager sends the same alert every minute. Mayday keeps one alert and counts the repeats.
+- A noisy source repeats one alert 100 times in a second. Mayday counts all 100 and announces one `alert.updated` event: a repeat that changes only `count` and `lastSeenAt` is announced at most once in 10 seconds for each alert, so open alert lists do not reload for every repeat. A repeat that reopens the alert or raises its severity is announced at once.
 - Alertmanager sends one alert to two receivers, `?team=checkout` and `?team=sre`. Each team gets its own alert and its own page.
 - A critical alert fires. Mayday opens an incident, adds an ALERT entry to its timeline and starts the analysis agent.
 - A member declares an incident for Checkout and SRE. Both teams get a firing alert linked to the incident, and the timeline shows two ALERT entries.

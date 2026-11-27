@@ -161,6 +161,7 @@ class AlertService(
     @Volatile var automation: AlertAutomation = object : AlertAutomation { override suspend fun onAlertCreated(alert: Alert) = Unit }
     @Volatile var lifecycle: AlertLifecycle = AlertLifecycle.none
     @Volatile var coverage: RunbookCoverage = RunbookCoverage.none
+    private val repeats = RepeatThrottle(REPEAT_EVENT_INTERVAL)
 
     suspend fun get(by: Principal, id: String): Alert = Access.requireRead(by).let { alerts.get(id) ?: throw NotFound("Alert") }
 
@@ -239,7 +240,7 @@ class AlertService(
             alerts.save(next, target.version)
             span.set(OUTCOME, if (reopened) "reopened" else "deduplicated")
             if (reopened) next.incidentId?.let { incidentTimeline(it, sourceActor, "Alert firing again: ${next.title}") }
-            publish("alert.updated", next)
+            if (reopened || next.severity != target.severity || repeats.due(next.id, now)) publish("alert.updated", next)
             if (reopened) runCatching { lifecycle.opened(next) }
             return IngestResult(next, false)
         }
@@ -515,6 +516,8 @@ class AlertService(
     companion object {
         private const val OUTCOME = "mayday.alert.outcome"
         private const val INGEST_ATTEMPTS = 10
+        /** A repeat that changes only the count and last-seen time is announced at most once in this interval: noisy sources make every open alert list reload. */
+        private val REPEAT_EVENT_INTERVAL: Duration = Duration.ofSeconds(10)
         private const val INCIDENT_SOURCE = "mayday"
 
         fun fingerprint(source: String, title: String, teamId: String, labels: Map<String, String>): String {
@@ -524,5 +527,17 @@ class AlertService(
             }
             return Crypto.sha256Hex(canonical).take(32)
         }
+    }
+}
+
+/** Lets one announcement per key through in each interval. Bounded: old keys are removed when the map grows. */
+internal class RepeatThrottle(private val interval: Duration, private val maxKeys: Int = 50_000) {
+    private val last = java.util.concurrent.ConcurrentHashMap<String, Instant>()
+
+    fun due(key: String, now: Instant): Boolean {
+        if (last.size > maxKeys) last.entries.removeIf { it.value.plus(interval).isBefore(now) }
+        var due = false
+        last.compute(key) { _, prev -> if (prev == null || !prev.plus(interval).isAfter(now)) { due = true; now } else prev }
+        return due
     }
 }

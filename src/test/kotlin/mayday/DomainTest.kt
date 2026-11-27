@@ -180,6 +180,23 @@ class AlertTest {
     }
 
     @Test
+    fun `repeats that change only the count announce at most one event in 10 seconds`() = suspendTest {
+        val clock = TestClock()
+        val f = Fixture(clock = clock)
+        val events = java.util.concurrent.CopyOnWriteArrayList<mayday.shared.DomainEvent>()
+        f.events.subscribe { if (it.type == "alert.updated") events += it }
+        val signal = AlertSignal("Noisy probe", Severity.SEV4, "checkout")
+        f.app.alerts.ingest(f.member, signal)
+        repeat(100) { f.app.alerts.ingest(f.member, signal) }
+        assertEquals(1, events.size)
+        clock.at = clock.at.plusSeconds(11)
+        f.app.alerts.ingest(f.member, signal)
+        assertEquals(2, events.size)
+        f.app.alerts.ingest(f.member, signal.copy(severity = Severity.SEV2))
+        assertEquals(3, events.size, "a severity change is announced at once")
+    }
+
+    @Test
     fun `minor alerts do not open incidents`() = suspendTest {
         assertNull(svc.ingest(f.member, AlertSignal("Disk 70%", Severity.SEV4, "checkout")).incidentKey)
     }
