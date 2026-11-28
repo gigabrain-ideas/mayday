@@ -62,7 +62,7 @@ gRPC calls return a status code. The trailer `mayday-error-code` has the domain 
 | `invalid` | `INVALID_ARGUMENT` | 400 | Bad input |
 | `not_found` | `NOT_FOUND` | 404 | Unknown resource |
 | `conflict` | `ABORTED` | 409 | Stale `version` or duplicate |
-| `unavailable` | `UNAVAILABLE` | 503 | A dependency is not configured (for example no LLM provider), the agent is paused after HTTP 429, or too many live streams |
+| `unavailable` | `UNAVAILABLE` | 503 | A dependency is not configured (for example no LLM provider), or the agent is paused after HTTP 429 |
 | `resource_exhausted` | `RESOURCE_EXHAUSTED` | 429 | The AI gateway refused a call because the agent budget or rate limit is used up. Do not retry before the pause ends. |
 | (unexpected error) | `INTERNAL` | 500 | The details are in the server log only |
 

@@ -44,7 +44,8 @@ services:
       - "8080:8080"   # web, gRPC-Web, MCP, alert intake
       - "9090:9090"   # native gRPC
     labels: { dev.local.logs: "true" }
-    # Settings: src/main/resources/application-local.yaml. Here only the container host names and values you pass from the shell.
+    # Settings: src/main/resources/application-local.yaml, credentials: local/local.env. Here only the container host names and values you pass from the shell.
+    env_file: local/local.env
     environment:
       SPRING_PROFILES_ACTIVE: local
       MAYDAY_DATABASE_URL: postgresql://postgres:5432/mayday
@@ -55,7 +56,6 @@ services:
       MAYDAY_LLM_FAKE:
       MAYDAY_LLM_FAKE_LATENCY:
       ANTHROPIC_API_KEY:
-      MAYDAY_SECRET_KEY:
 
   alloy:
     image: grafana/alloy:v1.22.0

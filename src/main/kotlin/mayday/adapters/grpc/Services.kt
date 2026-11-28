@@ -27,7 +27,6 @@ import mayday.shared.DomainEvent
 import mayday.shared.EventBus
 import mayday.shared.Forbidden
 import mayday.shared.Invalid
-import mayday.shared.Unavailable
 import org.springframework.grpc.server.service.GrpcService
 import java.time.Duration
 import java.time.Instant
@@ -513,8 +512,6 @@ class EventGrpc(
     props: GrpcApiProperties,
     registry: MeterRegistry,
 ) : EventServiceGrpcKt.EventServiceCoroutineImplBase(), DisposableBean {
-    private val clients = AtomicInteger()
-    private val max = props.maxLiveConnections
     private val perPrincipal = props.maxStreamsPerPrincipal
     private val pingMillis = props.livePingInterval.toMillis()
     private val byPrincipal = java.util.concurrent.ConcurrentHashMap<String, AtomicInteger>()
@@ -539,7 +536,7 @@ class EventGrpc(
     }
 
     init {
-        Gauge.builder("mayday.live.connections", clients) { it.get().toDouble() }.register(registry)
+        Gauge.builder("mayday.live.connections", sinks) { it.size.toDouble() }.register(registry)
         busSubscription = app.ports.events.subscribe { e ->
             // The fan-out queue is full: drop the event and make every stream resync.
             if (!queue.trySend(e).isSuccess) sinks.forEach { it.overflow.set(true) }
@@ -566,11 +563,6 @@ class EventGrpc(
             mine.decrementAndGet()
             throw mayday.shared.ResourceExhausted("Too many open live streams for one user. Close some tabs.")
         }
-        if (clients.incrementAndGet() > max) {
-            clients.decrementAndGet()
-            mine.decrementAndGet()
-            throw Unavailable("Too many live connections")
-        }
         val sink = Sink(request)
         sinks += sink
         try {
@@ -584,7 +576,6 @@ class EventGrpc(
             emitAll(merge(events, heartbeat(credentials)))
         } finally {
             sinks -= sink
-            clients.decrementAndGet()
             if (mine.decrementAndGet() <= 0) byPrincipal.remove(caller.actor.id, mine)
         }
     }

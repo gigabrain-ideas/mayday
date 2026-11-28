@@ -7,14 +7,12 @@ import java.time.temporal.ChronoUnit
 
 /**
  * Settings of the gRPC API (native gRPC and gRPC-Web for the web interface). Spring Boot binds them from `mayday.*`
- * and from the matching environment variables (`MAYDAY_MAX_LIVE_CONNECTIONS` for `mayday.max-live-connections`).
+ * and from the matching environment variables (`MAYDAY_MAX_STREAMS_PER_PRINCIPAL` for `mayday.max-streams-per-principal`).
  * application.yaml holds the values.
  * The gRPC server itself (port, keepalive, connection age, TLS) uses the Spring gRPC properties `spring.grpc.server.*`.
  */
 @ConfigurationProperties("mayday")
 data class GrpcApiProperties(
-    /** Live event streams (EventService.Subscribe) per instance. Above it, Subscribe returns UNAVAILABLE. */
-    val maxLiveConnections: Int,
     /** Live event streams of one user or token per instance. Each browser tab holds one. Above it, RESOURCE_EXHAUSTED. */
     val maxStreamsPerPrincipal: Int,
     /** Interval of the `ping` event on each live stream. Each ping checks the credentials again. Keep it below the HTTP idle timeout. A number without a unit is seconds. */
@@ -24,7 +22,6 @@ data class GrpcApiProperties(
     val traceUrlTemplate: String = "",
 ) {
     init {
-        require(maxLiveConnections > 0) { "mayday.max-live-connections must be greater than 0" }
         require(maxStreamsPerPrincipal > 0) { "mayday.max-streams-per-principal must be greater than 0" }
         require(livePingInterval.isPositive) { "mayday.live-ping-interval must be greater than 0" }
     }

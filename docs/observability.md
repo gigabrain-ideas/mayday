@@ -214,7 +214,7 @@ With `MAYDAY_DEMO=true`, `MAYDAY_DEMO_ALERT_TOKEN` is saved as an API token of t
 
 ### Settings
 
-The Mayday settings for local runs are in the Spring profile `local` (`src/main/resources/application-local.yaml`): PostgreSQL, the OTLP endpoint, the Loki audit sink, latency histograms, browser spans, demo data and dev sign-in, the demo alert token, the fake LLM and the Grafana trace link. All use `localhost`. The Mayday container of `compose.yaml` turns the profile on (`SPRING_PROFILES_ACTIVE=local`) and sets only the container host names (`postgres`, `alloy`, `loki`) and JSON logs. A Mayday on the host (an IDE, `make local`) needs only `SPRING_PROFILES_ACTIVE=local`; `make stack` starts the stack for it. Each value can still be changed with its environment variable.
+The Mayday settings for local runs are in the Spring profile `local` (`src/main/resources/application-local.yaml`): PostgreSQL, the OTLP endpoint, the Loki audit sink, latency histograms, browser spans, demo data and dev sign-in, the demo alert token, the fake LLM and the Grafana trace link. All use `localhost`. The Mayday container of `compose.yaml` turns the profile on (`SPRING_PROFILES_ACTIVE=local`) and sets only the container host names (`postgres`, `alloy`, `loki`) and JSON logs. A Mayday on the host (an IDE, `make local`) needs `SPRING_PROFILES_ACTIVE=local` and the credentials of `local/local.env`, which `make` creates; `make stack` starts the stack for it. Each value can still be changed with its environment variable.
 
 | Variable (compose) | Default | Use |
 |---|---|---|

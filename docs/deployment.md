@@ -42,7 +42,6 @@ Mayday is one process: a Spring Boot jar (`build/libs/mayday.jar`). It needs Jav
 | `MAYDAY_DEMO_ALERT_TOKEN` | – | Demo mode only: saves this value (`mdy_…`, 24+ characters) as an `alerts_ingest` token of the demo administrator, for a local monitoring stack. See [observability.md](observability.md#authentication-of-the-alert-webhook) |
 | `MAYDAY_SESSION_HOURS` | 12 | Session lifetime |
 | `MAYDAY_MAX_BODY_SIZE` | 4MB | Largest request body (alert intake, MCP, gRPC-Web). A larger body answers 413. |
-| `MAYDAY_MAX_LIVE_CONNECTIONS` | 100000 | Live event streams (`EventService.Subscribe`) per instance |
 | `MAYDAY_MAX_STREAMS_PER_PRINCIPAL` | 10 | Live event streams of one user or token per instance (one per browser tab) |
 | `MAYDAY_LIVE_PING_INTERVAL` | 25s | Interval of the `ping` event on each live stream (`25s`, `300ms`; a number without a unit is seconds). Each ping checks the credentials again. Keep it below the idle timeout of the HTTP server (75 s) and of your load balancer. |
 | `MAYDAY_AUTH_RATE_PER_MINUTE` | 300 | Requests a minute to `/auth/*` and `/oauth/token` from one client address. Above it: 429 with `Retry-After`. |
@@ -154,7 +153,7 @@ Both open http://localhost:8080 with sample data and email sign-in.
 
 `docker compose` also starts a monitoring stack: Grafana on http://localhost:3000 with Tempo (traces), Mimir (metrics), Loki (logs) and Alloy (collector, OTLP on ports 4317 and 4318). The dashboard "Mayday performance" and the alert rules are provisioned, and Grafana sends its alerts to Mayday. A run in the interface links to its trace in Grafana. See [observability.md](observability.md#local-monitoring-stack).
 
-Local settings are in the Spring profile `local` (`src/main/resources/application-local.yaml`). To run Mayday from an IDE on the same PostgreSQL and stack, run `make stack`, then start `mayday.MaydayApplicationKt` with `SPRING_PROFILES_ACTIVE=local` (or `make local`). Do not use this profile in production: it turns on demo data, dev sign-in and the fake LLM.
+Local settings are in the Spring profile `local` (`src/main/resources/application-local.yaml`). To run Mayday from an IDE on the same PostgreSQL and stack, run `make stack`, then start `mayday.MaydayApplicationKt` with `SPRING_PROFILES_ACTIVE=local` and the variables of `local/local.env` (or `make local`). `make` creates `local/local.env` once per machine with the credentials of the local stack and a random secret key; git ignores it. Configuration files hold no credentials: a deployment gives them as environment variables from its secret store. Do not use this profile in production: it turns on demo data, dev sign-in and the fake LLM.
 
 Compose also starts the demo application [Acme Shop](../acme-shop/README.md) from `acme-shop/compose.yaml`. It is a separate app with its own image; production never deploys it.
 

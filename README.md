@@ -92,7 +92,7 @@ MAYDAY_LLM_FAKE=budget-exhausted docker compose up -d mayday
 | `budget-exhausted` | Gets HTTP 429 on each call, as when the AI budget is used up. The trace shows the failed run. |
 | empty (`MAYDAY_LLM_FAKE=`) | Uses your real provider, for example with `ANTHROPIC_API_KEY` |
 
-All local settings are in the Spring profile `local`: [application-local.yaml](src/main/resources/application-local.yaml) (PostgreSQL, collector, Loki, demo data, fake LLM, Grafana links). Compose turns it on and only changes the host names to the container names. Each value can still be changed with its environment variable.
+All local settings are in the Spring profile `local`: [application-local.yaml](src/main/resources/application-local.yaml) (PostgreSQL, collector, Loki, demo data, fake LLM, Grafana links). Compose turns it on and only changes the host names to the container names. `make` creates the local credentials in `local/local.env` (never committed). Each value can still be changed with its environment variable.
 
 **Run Mayday in your IDE** on the same stack:
 

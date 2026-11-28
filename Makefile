@@ -50,15 +50,21 @@ else
 endif
 
 # PostgreSQL and the monitoring stack for a Mayday on this machine (IDE or `make local`). The Mayday container stops: port 8080 is for the host.
-stack:
+# Credentials of the local stack, created once on this machine with a random secret key. Never commit it (.gitignore).
+local/local.env:
+	@printf "%s\n" "# Credentials of the local stack on this machine. Created by make. Never commit this file." \
+		"MAYDAY_DATABASE_USER=mayday" "MAYDAY_DATABASE_PASSWORD=mayday" \
+		"MAYDAY_SECRET_KEY=$$(openssl rand -hex 32)" "MAYDAY_DEMO_ALERT_TOKEN=mdy_local_monitoring_alert_token" > $@
+
+stack: local/local.env
 	-docker compose stop mayday
 	MAYDAY_SCRAPE_TARGET=host.docker.internal:9091 MAYDAY_ALERT_WEBHOOK_URL=http://host.docker.internal:8080/api/v1/integrations/alertmanager \
 		docker compose up -d --no-deps postgres alloy tempo loki mimir grafana
 
-# Mayday from the jar with the settings of src/main/resources/application-local.yaml, on the stack above.
+# Mayday from the jar with the settings of src/main/resources/application-local.yaml and the credentials of local/local.env, on the stack above.
 local: build stack
 ifdef HAVE_JAVA
-	SPRING_PROFILES_ACTIVE=local java -jar $(JAR)
+	set -a; . ./local/local.env; set +a; SPRING_PROFILES_ACTIVE=local java -jar $(JAR)
 else
 	@echo "make local needs Java 21+ on this machine. Without it, run all in Docker: docker compose up --build"; exit 1
 endif
@@ -79,7 +85,7 @@ load: build
 image:
 	docker build -t mayday:local .
 
-up:
+up: local/local.env
 	docker compose up --build
 
 down:

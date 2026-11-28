@@ -13,3 +13,5 @@ web/node_modules/
 web/dist/
 
 docs/decisions/
+*.env
+.env.*

@@ -27,7 +27,6 @@ class GrpcApiPropertiesContractTest {
 
     @Test
     fun `without variables the values of application yaml apply`() {
-        assertEquals(100_000, api().maxLiveConnections)
         assertEquals(10, api().maxStreamsPerPrincipal)
         assertEquals(Duration.ofSeconds(25), api().livePingInterval)
         assertEquals("", api().traceUrlTemplate)
@@ -36,12 +35,11 @@ class GrpcApiPropertiesContractTest {
     @Test
     fun `each MAYDAY variable binds to its setting`() {
         val p = api(mapOf(
-            "MAYDAY_MAX_LIVE_CONNECTIONS" to "5000",
             "MAYDAY_MAX_STREAMS_PER_PRINCIPAL" to "3",
             "MAYDAY_LIVE_PING_INTERVAL" to "10s",
             "MAYDAY_TRACE_URL_TEMPLATE" to "https://grafana.example.com/explore?traceId={traceId}",
         ))
-        assertEquals(GrpcApiProperties(5000, 3, Duration.ofSeconds(10), "https://grafana.example.com/explore?traceId={traceId}"), p)
+        assertEquals(GrpcApiProperties(3, Duration.ofSeconds(10), "https://grafana.example.com/explore?traceId={traceId}"), p)
     }
 
     @Test
@@ -52,7 +50,7 @@ class GrpcApiPropertiesContractTest {
 
     @Test
     fun `a value that is not a number or not positive stops the start`() {
-        assertFailsWith<BindException> { api(mapOf("MAYDAY_MAX_LIVE_CONNECTIONS" to "many")) }
+        assertFailsWith<BindException> { api(mapOf("MAYDAY_MAX_STREAMS_PER_PRINCIPAL" to "many")) }
         assertFailsWith<BindException> { api(mapOf("MAYDAY_MAX_STREAMS_PER_PRINCIPAL" to "0")) }
         assertFailsWith<BindException> { api(mapOf("MAYDAY_LIVE_PING_INTERVAL" to "0s")) }
     }

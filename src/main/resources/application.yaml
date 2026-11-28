@@ -70,7 +70,6 @@ mayday:
   session-hours: 12
   auth-rate-per-minute: 300
   agent-concurrency: 16
-  max-live-connections: 100000
   max-streams-per-principal: 10
   live-ping-interval: 25s
   agents:

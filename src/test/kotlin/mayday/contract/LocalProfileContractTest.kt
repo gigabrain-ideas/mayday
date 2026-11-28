@@ -31,10 +31,7 @@ class LocalProfileContractTest {
     fun `the local profile wires PostgreSQL, the collector, Loki, demo data and the fake LLM on localhost`() {
         val p = props(local = true)
         assertEquals("jdbc:postgresql://localhost:5432/mayday", p.database.jdbcUrl)
-        assertEquals("mayday", p.database.user)
-        assertTrue(p.secretKey.isNotEmpty(), "a database needs a secret key")
         assertTrue(p.demo && p.devLogin)
-        assertEquals("mdy_local_monitoring_alert_token", p.demoAlertToken)
         assertEquals("http://localhost:4318", p.telemetry.endpoint)
         assertTrue(p.telemetry.browser)
         assertEquals("reply", p.llm.fake)
