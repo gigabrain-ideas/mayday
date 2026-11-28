@@ -5,6 +5,8 @@ enum class SpanKind { INTERNAL, CLIENT, SERVER, PRODUCER, CONSUMER }
 /**
  * One open span. Attribute values are String, Boolean, Long, Int, Double or a List of String.
  * The attribute "mayday.link.traceparent" is not stored: the adapter adds a link to that trace.
+ * The attribute "mayday.parent.traceparent" is not stored: when it names another trace, the span continues that trace
+ * and links the current span.
  */
 interface SpanScope {
     val traceId: String
@@ -28,10 +30,21 @@ interface Telemetry {
     /** Trace id of the current span, or empty. The audit stream uses it to link a record to its trace. */
     fun currentTraceId(): String = ""
 
+    /**
+     * The current span as a coroutine context, when the span is sampled; empty otherwise. Background work launched
+     * with it continues the trace of its trigger, so one trace shows the request and everything that it started.
+     */
+    fun propagate(): kotlin.coroutines.CoroutineContext = kotlin.coroutines.EmptyCoroutineContext
+
     /** True when span content (prompts, responses, tool arguments) may be exported. */
     val captureContent: Boolean get() = false
 
     companion object {
+        /** Span attribute: a W3C traceparent that becomes a span link. */
+        const val LINK = "mayday.link.traceparent"
+        /** Span attribute: a W3C traceparent of another trace that becomes the parent; the current span becomes a link. */
+        const val PARENT = "mayday.parent.traceparent"
+
         val noop: Telemetry = object : Telemetry {
             private val scope = object : SpanScope {
                 override val traceId = ""

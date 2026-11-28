@@ -70,6 +70,9 @@ private inline fun <reified T> decode(body: String?): T {
 @Serializable private data class BatchError(val index: Int, val error: String, val message: String)
 @Serializable private data class BatchResult(val created: Int, val updated: Int, val rejected: Int, val errors: List<BatchError>)
 
+/** Alerts in one Alertmanager request. A larger batch is refused whole (413), so one request cannot hold the intake. */
+private const val MAX_BATCH = 1000
+
 /** Errors of one alert in a batch. Alertmanager does not retry a 4xx answer, so these skip the alert and keep the others. */
 private val REJECTED = setOf("invalid", "not_found", "forbidden")
 
@@ -182,6 +185,7 @@ class IntegrationEndpoints(private val app: App, private val auth: Authenticator
         val p = principal(authorization, cookie, requestedWith)
         val root = runCatching { JSON.parseToJsonElement(body.orEmpty()).jsonObject }.getOrElse { throw Invalid("Invalid JSON") }
         val alerts = (root["alerts"] as? JsonArray).orEmpty()
+        if (alerts.size > MAX_BATCH) throw org.springframework.web.server.ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "At most $MAX_BATCH alerts in one request")
         var created = 0; var updated = 0
         val errors = ArrayList<BatchError>()
         var first: DomainException? = null
@@ -235,7 +239,10 @@ class HttpErrors {
     @ExceptionHandler(DomainException::class)
     fun domain(e: DomainException, exchange: ServerWebExchange): ResponseEntity<String> {
         exchange.attributes[AuditFilter.REASON] = e.code
-        return ResponseEntity.status(statusOf(e.code)).contentType(MediaType.APPLICATION_JSON).body(errorBody(e.code, e.message ?: e.code))
+        val r = ResponseEntity.status(statusOf(e.code)).contentType(MediaType.APPLICATION_JSON)
+        // Overload is temporary: monitoring tools retry the alert instead of dropping it.
+        if (e.code == "unavailable" || e.code == "resource_exhausted") r.header(HttpHeaders.RETRY_AFTER, RETRY_AFTER_SECONDS)
+        return r.body(errorBody(e.code, e.message ?: e.code))
     }
 
     @ExceptionHandler(org.springframework.web.server.ServerWebInputException::class)
@@ -260,6 +267,8 @@ class HttpErrors {
     }
 
     companion object {
+        const val RETRY_AFTER_SECONDS = "2"
+
         fun codeOf(status: Int) = when (status) {
             404 -> "not_found"
             405 -> "method_not_allowed"

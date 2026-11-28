@@ -1,8 +1,9 @@
-import { useState } from "react";
+import { useRef, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { Plus, Search, Siren } from "lucide-react";
 import { rpc, SEVERITIES, type Incident, type Page, type Severity } from "@/lib/api";
-import { RELOAD_SPREAD, useLive, useQuery } from "@/lib/hooks";
+import { RELOAD_SPREAD, useLive, useQuery, useSpreadReload } from "@/lib/hooks";
+import { patchIncidents } from "@/lib/patch";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { ago, between, cn, fromLocalInput } from "@/lib/utils";
@@ -22,8 +23,18 @@ export function IncidentsPage() {
   const [cursor, setCursor] = useState<string | undefined>();
   const filter = { open: scope === "open", severity, team, q: params.get("q") || undefined, limit: 50 };
   const list = (cursor?: string) => rpc.incidents.listIncidents<Page<Incident>>({ ...filter, cursor });
-  const { data, error, loading, reload } = useQuery(() => list(), [JSON.stringify(filter)]);
-  useLive((t) => t.startsWith("incident."), () => { setExtra([]); reload(); }, RELOAD_SPREAD);
+  const { data, error, loading, reload, setData } = useQuery(() => list(), [JSON.stringify(filter)]);
+  // Events can arrive faster than renders: each patch builds on the previous one.
+  const latest = useRef(data);
+  latest.current = data;
+  const reloadLater = useSpreadReload(() => { setExtra([]); reload(); });
+  const teamIds = teams.filter((t) => team.includes(t.slug) || team.includes(t.id)).map((t) => t.id);
+  // Each incident event carries the row: the list patches itself. It reloads after events were lost, with more pages loaded, or with a
+  // text search. Timeline entries change no column of this list.
+  useLive({ types: ["incident.created", "incident.updated"] }, (t) => t.startsWith("incident.") && t !== "incident.timeline", (e) => {
+    const next = e.type.startsWith("incident.") && latest.current && !extra.length ? patchIncidents(latest.current, e.item, { open: filter.open, severity, teamIds, q: filter.q }) : null;
+    if (next) { latest.current = next; setData(next); } else reloadLater();
+  }, RELOAD_SPREAD, true);
 
   const set = (k: string, v: string | string[]) => {
     const n = new URLSearchParams(params);

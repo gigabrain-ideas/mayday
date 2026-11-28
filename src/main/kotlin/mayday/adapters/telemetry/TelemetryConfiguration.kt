@@ -49,11 +49,14 @@ class TelemetryConfiguration {
         @Value("\${management.tracing.sampling.probability:1.0}") ratio: Double,
         @Value("\${mayday.telemetry.sample-agent-runs:true}") agentRuns: Boolean,
         @Value("\${mayday.telemetry.environment:}") environment: String,
+        exporters: org.springframework.beans.factory.ObjectProvider<io.opentelemetry.sdk.trace.export.SpanExporter>,
     ) = SdkTracerProviderBuilderCustomizer { builder ->
         val attrs = Attributes.builder().put(AttributeKey.stringKey("service.version"), VERSION)
         if (environment.isNotBlank()) attrs.put(AttributeKey.stringKey("deployment.environment"), environment.trim())
         builder.addResource(Resource.create(attrs.build()))
-        builder.setSampler(MaydaySampler(ratio, agentRuns))
+        // With no exporter (no MAYDAY_OTEL_ENDPOINT), recorded spans go nowhere: spans stay non-recording. They still carry valid
+        // trace IDs, so audit records and agent runs keep theirs, and calls pass them on.
+        builder.setSampler(if (exporters.stream().findAny().isPresent) MaydaySampler(ratio, agentRuns) else Sampler.alwaysOff())
     }
 
     /** Libraries that use the global instance (for example the Anthropic SDK) share the SDK and its exporters. */
@@ -83,7 +86,16 @@ class TelemetryConfiguration {
         override fun getUrl() = signalUrl(endpoint, true, "metrics")
     }
 
+    /** Probes, metric scrapes and the browser trace relay make no spans: they run every few seconds and tell nothing about requests. */
+    @Bean
+    fun quietPaths() = io.micrometer.observation.ObservationPredicate { _, ctx ->
+        val path = (ctx as? org.springframework.http.server.reactive.observation.ServerRequestObservationContext)?.carrier?.path?.value()
+        path == null || QUIET_PATHS.none { path == it || path.startsWith("$it/") }
+    }
+
     companion object {
+        val QUIET_PATHS = listOf("/metrics", "/healthz", "/livez", "/readyz", "/telemetry")
+
         fun signalUrl(endpoint: String, http: Boolean, signal: String): String {
             val base = endpoint.trim().trimEnd('/')
             return if (!http || base.endsWith("/v1/$signal")) base else "$base/v1/$signal"

@@ -43,7 +43,7 @@ object Demo {
 
         suspend fun user(email: String, name: String, role: OrgRole, t: Map<String, TeamRole>) =
             (p.users.byEmail(email) ?: User(Ids.new(), email, name, role, t, createdAt = now)).copy(orgRole = role, teams = t, name = name).also { p.users.save(it) }
-        val admin = user("admin@example.com", "Alex Admin", OrgRole.ADMIN, mapOf(sre.id to TeamRole.ADMIN))
+        val admin = user(ADMIN_EMAIL, "Alex Admin", OrgRole.ADMIN, mapOf(sre.id to TeamRole.ADMIN))
         val ana = user("ana@example.com", "Ana Responder", OrgRole.MEMBER, mapOf(checkout.id to TeamRole.ADMIN, billing.id to TeamRole.MEMBER))
         val sam = user("sam@example.com", "Sam Oncall", OrgRole.MEMBER, mapOf(sre.id to TeamRole.MEMBER, identityTeam.id to TeamRole.MEMBER, checkout.id to TeamRole.MEMBER))
         val lee = user("lee@example.com", "Lee Backend", OrgRole.MEMBER, mapOf(checkout.id to TeamRole.MEMBER, sre.id to TeamRole.MEMBER))
@@ -180,5 +180,23 @@ object Demo {
             }
         }
         teams.size
+    }
+
+    const val ADMIN_EMAIL = "admin@example.com"
+
+    /**
+     * Saves [secret] as an alert intake token of the demo administrator, so a local monitoring stack can send alerts
+     * with a value that is known before Mayday starts (MAYDAY_DEMO_ALERT_TOKEN). Returns false and saves nothing when the
+     * value is not an API token, or when the demo administrator does not exist.
+     */
+    suspend fun alertToken(app: App, secret: String): Boolean {
+        val value = secret.trim()
+        if (!value.startsWith("mdy_") || value.length < 24) return false
+        val hash = mayday.shared.Crypto.sha256Hex(value)
+        if (app.ports.tokens.byHash(hash) != null) return true
+        val admin = app.ports.users.byEmail(ADMIN_EMAIL) ?: return false
+        app.ports.tokens.save(mayday.identity.ApiToken(Ids.new(), "Local monitoring stack", mayday.identity.OwnerKind.USER, admin.id,
+            hash, value.take(10), setOf(mayday.identity.TokenScope.ALERTS_INGEST), Instant.now()))
+        return true
     }
 }

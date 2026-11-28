@@ -157,3 +157,22 @@ interface TimelineRepository {
     suspend fun append(entry: TimelineEntry)
     suspend fun list(incidentId: String): List<TimelineEntry>
 }
+
+/**
+ * The incident list that every open tab reloads, from one [mayday.shared.ListCache]. Only the first page is cached. A save through
+ * this repository clears the cache at once; an incident event from another replica clears it when it arrives.
+ */
+class CachedIncidents(private val inner: IncidentRepository, events: mayday.shared.EventBus, clock: mayday.shared.Clock) : IncidentRepository by inner {
+    private val pages = mayday.shared.ListCache<Pair<IncidentFilter, Int>, mayday.shared.Page<Incident>>(clock)
+
+    init {
+        events.subscribe { e -> if (e.type.startsWith("incident.") || e.type == mayday.shared.EventBus.RESYNC) pages.invalidate() }
+    }
+
+    override suspend fun save(incident: Incident, expectedVersion: Long?) {
+        try { inner.save(incident, expectedVersion) } finally { pages.invalidate() }
+    }
+
+    override suspend fun list(filter: IncidentFilter, cursor: String?, limit: Int) =
+        if (cursor != null) inner.list(filter, cursor, limit) else pages.get(filter to limit) { inner.list(filter, null, limit) }
+}

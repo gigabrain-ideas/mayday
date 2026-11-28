@@ -1,5 +1,6 @@
 package mayday.adapters.mcp
 
+import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonNull
@@ -16,6 +17,7 @@ import mayday.agents.ToolCatalog
 import mayday.audit.AuditTrail
 import mayday.tools.AuditedCatalog
 import mayday.identity.Principal
+import mayday.shared.SpanScope
 import mayday.shared.Telemetry
 
 /** MCP server (JSON-RPC 2.0). Transport independent: the HTTP adapter feeds it request bodies. */
@@ -45,72 +47,82 @@ class McpServer(
         val method = (o["method"] as? JsonPrimitive)?.content ?: return error(id ?: JsonNull, -32600, "Invalid request")
         if (id == null) return null
         val params = o["params"] as? JsonObject ?: JsonObject(emptyMap())
-        return try {
-            when (method) {
-                "initialize" -> result(id, buildJsonObject {
-                    val asked = (params["protocolVersion"] as? JsonPrimitive)?.content
-                    put("protocolVersion", if (asked in SUPPORTED) asked else PROTOCOL)
-                    putJsonObject("capabilities") { putJsonObject("tools") { put("listChanged", false) } }
-                    putJsonObject("serverInfo") { put("name", "mayday"); put("title", "Mayday! Mayday!"); put("version", version) }
-                    put("instructions", INSTRUCTIONS)
-                })
-                "ping" -> result(id, JsonObject(emptyMap()))
-                "tools/list" -> { val tools = catalog.tools(principal, internal = false); result(id, buildJsonObject {
-                    putJsonArray("tools") {
-                        tools.forEach { t ->
-                            add(buildJsonObject {
-                                put("name", t.name)
-                                put("description", t.description)
-                                put("inputSchema", t.inputSchema)
-                                putJsonObject("annotations") {
-                                    put("readOnlyHint", !t.write)
-                                    put("destructiveHint", false)
-                                }
-                            })
-                        }
-                    }
-                }) }
-                "tools/call" -> {
-                    val name = params["name"]?.jsonPrimitive?.content ?: return error(id, -32602, "Missing tool name")
-                    val args = params["arguments"] as? JsonObject ?: JsonObject(emptyMap())
-                    callTool(principal, id, name, args)
-                }
-                "resources/list" -> result(id, buildJsonObject { putJsonArray("resources") {} })
-                "prompts/list" -> result(id, buildJsonObject { putJsonArray("prompts") {} })
-                else -> error(id, -32601, "Method not found: $method")
-            }
-        } catch (e: Exception) {
-            error(id, -32603, e.message ?: "Internal error")
-        }
-    }
-
-    private suspend fun callTool(principal: Principal, id: JsonElement, name: String, args: JsonObject): JsonElement =
-        telemetry.span("tools/call $name", mapOf(
-            "mcp.method.name" to "tools/call",
-            "gen_ai.operation.name" to "execute_tool",
-            "gen_ai.tool.name" to name,
+        val tool = if (method == "tools/call") (params["name"] as? JsonPrimitive)?.content else null
+        val meta = params["_meta"] as? JsonObject
+        val attributes = mapOf(
+            "mcp.method.name" to method,
             "jsonrpc.request.id" to (id as? JsonPrimitive)?.content,
             "mayday.actor.kind" to principal.actor.kind.name,
             "mayday.actor.delegated" to principal.isDelegated,
             "mayday.run.id" to principal.runId,
-        )) { span ->
-            if (telemetry.captureContent) span.set("gen_ai.tool.call.arguments", args.toString().take(8000))
-            if (catalog.tools(principal, internal = false).none { it.name == name }) {
-                span.fail("Unknown tool or not allowed")
-                span.set("error.type", "-32602")
-                AuditedCatalog.refused(audit, principal, name, args)
-                return@span error(id, -32602, "Unknown tool or not allowed: $name")
+            Telemetry.PARENT to (meta?.get("traceparent") as? JsonPrimitive)?.content,
+        ) + if (tool == null) emptyMap() else mapOf("gen_ai.operation.name" to "execute_tool", "gen_ai.tool.name" to tool)
+        return telemetry.span(if (tool == null) method else "tools/call $tool", attributes) { span ->
+            val out = try {
+                dispatch(principal, id, method, params, span)
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                error(id, -32603, e.message ?: "Internal error")
             }
-            val out = catalog.call(principal, name, args, internal = false)
-            if (out.isError) {
-                span.fail(out.content.take(500))
-                span.set("error.type", out.content.substringBefore(':').takeIf { ERROR_CODE.matches(it) } ?: "tool_error")
+            (out["error"] as? JsonObject)?.let { e ->
+                span.set("error.type", (e["code"] as? JsonPrimitive)?.content)
+                span.fail((e["message"] as? JsonPrimitive)?.content.orEmpty().take(500))
             }
-            result(id, buildJsonObject {
-                putJsonArray("content") { add(buildJsonObject { put("type", "text"); put("text", out.content) }) }
-                put("isError", out.isError)
-            })
+            out
         }
+    }
+
+    private suspend fun dispatch(principal: Principal, id: JsonElement, method: String, params: JsonObject, span: SpanScope): JsonObject = when (method) {
+        "initialize" -> result(id, buildJsonObject {
+            val asked = (params["protocolVersion"] as? JsonPrimitive)?.content
+            put("protocolVersion", if (asked in SUPPORTED) asked else PROTOCOL)
+            putJsonObject("capabilities") { putJsonObject("tools") { put("listChanged", false) } }
+            putJsonObject("serverInfo") { put("name", "mayday"); put("title", "Mayday! Mayday!"); put("version", version) }
+            put("instructions", INSTRUCTIONS)
+        })
+        "ping" -> result(id, JsonObject(emptyMap()))
+        "tools/list" -> { val tools = catalog.tools(principal, internal = false); result(id, buildJsonObject {
+            putJsonArray("tools") {
+                tools.forEach { t ->
+                    add(buildJsonObject {
+                        put("name", t.name)
+                        put("description", t.description)
+                        put("inputSchema", t.inputSchema)
+                        putJsonObject("annotations") {
+                            put("readOnlyHint", !t.write)
+                            put("destructiveHint", false)
+                        }
+                    })
+                }
+            }
+        }) }
+        "tools/call" -> {
+            val name = params["name"]?.jsonPrimitive?.content
+            if (name == null) error(id, -32602, "Missing tool name")
+            else callTool(principal, id, name, params["arguments"] as? JsonObject ?: JsonObject(emptyMap()), span)
+        }
+        "resources/list" -> result(id, buildJsonObject { putJsonArray("resources") {} })
+        "prompts/list" -> result(id, buildJsonObject { putJsonArray("prompts") {} })
+        else -> error(id, -32601, "Method not found: $method")
+    }
+
+    private suspend fun callTool(principal: Principal, id: JsonElement, name: String, args: JsonObject, span: SpanScope): JsonObject {
+        if (telemetry.captureContent) span.set("gen_ai.tool.call.arguments", args.toString().take(8000))
+        if (catalog.tools(principal, internal = false).none { it.name == name }) {
+            AuditedCatalog.refused(audit, principal, name, args)
+            return error(id, -32602, "Unknown tool or not allowed: $name")
+        }
+        val out = catalog.call(principal, name, args, internal = false)
+        if (out.isError) {
+            span.fail(out.content.take(500))
+            span.set("error.type", out.content.substringBefore(':').takeIf { ERROR_CODE.matches(it) } ?: "tool_error")
+        }
+        return result(id, buildJsonObject {
+            putJsonArray("content") { add(buildJsonObject { put("type", "text"); put("text", out.content) }) }
+            put("isError", out.isError)
+        })
+    }
 
     private fun result(id: JsonElement, r: JsonObject) = buildJsonObject { put("jsonrpc", "2.0"); put("id", id); put("result", r) }
     private fun error(id: JsonElement, code: Int, message: String) = buildJsonObject {

@@ -22,6 +22,7 @@ import org.springframework.core.io.buffer.DataBuffer
 import org.springframework.core.io.buffer.DefaultDataBufferFactory
 import org.springframework.http.MediaType
 import org.springframework.http.ReactiveHttpOutputMessage
+import org.springframework.http.server.reactive.observation.ServerRequestObservationContext
 import org.springframework.web.reactive.function.BodyInserter
 import org.springframework.web.reactive.function.server.RequestPredicates
 import org.springframework.web.reactive.function.server.ServerRequest
@@ -40,9 +41,11 @@ import java.nio.ByteBuffer
  * gRPC-Web for browsers on the HTTP port. Each call goes through an in-process channel to the gRPC server,
  * so browsers and native clients use the same services, interceptors and authentication.
  * Supported: binary gRPC-Web (application/grpc-web, application/grpc-web+proto), unary and server-streaming calls.
+ * Calls spread over a few channels: one in-process channel serializes all calls on its locks.
  */
 class GrpcWebBridge(services: List<BindableService>, inProcessName: String, private val telemetry: mayday.shared.Telemetry = mayday.shared.Telemetry.noop) : DisposableBean {
-    private val channel: ManagedChannel = InProcessChannelBuilder.forName(inProcessName).directExecutor().build()
+    private val channels: List<ManagedChannel> = List(CHANNELS) { InProcessChannelBuilder.forName(inProcessName).directExecutor().build() }
+    private val channel: ManagedChannel get() = channels[java.util.concurrent.ThreadLocalRandom.current().nextInt(channels.size)]
     private val methods: Map<String, MethodDescriptor<ByteArray, ByteArray>> = services
         .flatMap { it.bindService().methods }
         .map { it.methodDescriptor }
@@ -52,6 +55,8 @@ class GrpcWebBridge(services: List<BindableService>, inProcessName: String, priv
 
     suspend fun handle(request: ServerRequest): ServerResponse {
         val method = methods[request.path()] ?: return ServerResponse.notFound().buildAndAwait()
+        // The route pattern is the same for all methods. The method path (a fixed set) names the server span and the uri metric tag.
+        ServerRequestObservationContext.findCurrent(request.exchange().attributes).ifPresent { it.pathPattern = request.path() }
         val message = unframe(request.awaitBody<ByteArray>()) ?: return ServerResponse.badRequest().buildAndAwait()
         val headers = Metadata()
         request.headers().firstHeader("Authorization")?.let { headers.put(Grpc.AUTHORIZATION, it) }
@@ -77,9 +82,10 @@ class GrpcWebBridge(services: List<BindableService>, inProcessName: String, priv
 
         val response = ServerResponse.ok().contentType(GRPC_WEB_PROTO).header("Cache-Control", "no-store")
         if (method.type == MethodDescriptor.MethodType.UNARY) {
-            val out = java.io.ByteArrayOutputStream()
-            frames.collect { out.write(it) }
-            return response.contentLength(out.size().toLong()).bodyValue(out.toByteArray()).awaitSingle()
+            val parts = ArrayList<ByteArray>(2)
+            frames.collect { parts += it }
+            val body = if (parts.size == 1) parts[0] else ByteArray(parts.sumOf { it.size }).also { b -> var p = 0; parts.forEach { it.copyInto(b, p); p += it.size } }
+            return response.contentLength(body.size.toLong()).bodyValue(body).awaitSingle()
         }
         return response.header("X-Accel-Buffering", "no").body(flushEach(frames.map { buffers.wrap(it) as DataBuffer }.asFlux())).awaitSingle()
     }
@@ -94,7 +100,7 @@ class GrpcWebBridge(services: List<BindableService>, inProcessName: String, priv
     private val snapshots = io.micrometer.context.ContextSnapshotFactory.builder().build()
 
     override fun destroy() {
-        channel.shutdownNow()
+        channels.forEach { it.shutdownNow() }
     }
 
     private fun flushEach(frames: Flux<DataBuffer>) =
@@ -128,6 +134,7 @@ class GrpcWebBridge(services: List<BindableService>, inProcessName: String, priv
 
     companion object {
         val GRPC_WEB_PROTO = MediaType("application", "grpc-web+proto")
+        private val CHANNELS = Runtime.getRuntime().availableProcessors().coerceIn(2, 8)
     }
 }
 
@@ -146,4 +153,28 @@ class GrpcWebRoutes {
     private companion object {
         val SUBTYPES = setOf("grpc-web", "grpc-web+proto")
     }
+}
+
+/**
+ * Both gRPC servers (native and in-process) run calls on virtual threads: the default cached pool grew to 1,204 threads at
+ * 3,000 users. Native connections get limits, so one client cannot hold unlimited calls or keep a connection for ever.
+ */
+@Configuration(proxyBeanMethods = false)
+class GrpcServerLimits {
+    private val executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()
+
+    @Bean
+    fun nettyServerLimits() = org.springframework.grpc.server.ServerBuilderCustomizer<io.grpc.netty.NettyServerBuilder> {
+        it.executor(executor)
+            .maxConcurrentCallsPerConnection(100)
+            .keepAliveTime(60, java.util.concurrent.TimeUnit.SECONDS)
+            .keepAliveTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
+            .permitKeepAliveTime(20, java.util.concurrent.TimeUnit.SECONDS)
+            .maxConnectionAge(30, java.util.concurrent.TimeUnit.MINUTES)
+            .maxConnectionAgeGrace(5, java.util.concurrent.TimeUnit.MINUTES)
+            .maxConnectionIdle(10, java.util.concurrent.TimeUnit.MINUTES)
+    }
+
+    @Bean
+    fun inProcessServerExecutor() = org.springframework.grpc.server.ServerBuilderCustomizer<io.grpc.inprocess.InProcessServerBuilder> { it.executor(executor) }
 }

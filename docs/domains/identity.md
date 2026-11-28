@@ -23,7 +23,7 @@ Identity knows who makes a request and what that identity can do. It supports si
 3. `Authorization: Bearer <delegated JWT>`: agent on behalf of a user.
 4. `Authorization: Bearer <IdP JWT>`: an access token from the configured issuer (validated with JWKS, audience = client id or `MAYDAY_OIDC_AUDIENCES`). This lets an agent act on behalf of the user with the user's own SSO token.
 5. `POST /oauth/token` (RFC 8693 token exchange): agent token + user token → delegated token. The delegated token has the scopes of the user token without ADMIN. It keeps ADMIN only when the organization setting `agents.exchange_admin` is true and the user has `allowAgentAdmin`.
-6. Development only: `MAYDAY_DEV_LOGIN=true` allows sign-in with an email.
+6. Development only: `MAYDAY_DEV_LOGIN=true` allows sign-in with an email. It trusts any address, so it works only when `MAYDAY_PUBLIC_URL` is a loopback address; demo mode does not turn it on.
 
 The first user, and every email in `MAYDAY_ADMIN_EMAILS`, becomes an administrator.
 
@@ -58,6 +58,10 @@ The first user, and every email in `MAYDAY_ADMIN_EMAILS`, becomes an administrat
 - Each removal (by hand or by group sync) calls the `TeamMembershipListener` port. On-call implements it: the person leaves the team's rotations.
 - `upsertSso` takes the groups of the sign-in and calls the `GroupMembershipSync` port. Provisioning implements it ([provisioning.md](provisioning.md)).
 
+## Identity cache
+
+Every authenticated call reads its user and, for a token, the token row. The application keeps these rows for at most 5 seconds (`CachedUsers`, `CachedTokens`), shared by every service of the replica. It caches rows only, never a principal or a refusal: the disabled check, scopes and expiry run on every call. A write in the same replica clears the row at once; a write on another replica shows after at most 5 seconds. So a revocation takes effect in at most 5 seconds everywhere, and a live stream ends at its next ping (25 seconds).
+
 ## Access rules (`Access`)
 
 - Read: READ scope.
@@ -75,6 +79,7 @@ The first user, and every email in `MAYDAY_ADMIN_EMAILS`, becomes an administrat
 
 ## Negative use cases
 
+- Dev login with a public URL that is not a loopback address: Mayday does not start (`DevLoginOnSharedHost`). Otherwise anyone who reaches the host can sign in as any account, administrators included.
 - A Keycloak realm with open sign-up lets Eve register `admin@corp.com` with no email check. Eve signs in: `forbidden`, and the administrator account stays as it was.
 - Another identity with the same verified email signs in after the account was linked: `forbidden`.
 - A revoked or expired token: `unauthenticated`.

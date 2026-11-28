@@ -238,7 +238,9 @@ class EscalationService(
     }
 
     /** Pages the next level of every due escalation. Returns the number of escalations handled. */
-    suspend fun tick(): Int {
+    suspend fun tick(): Int = kotlinx.coroutines.withContext(mayday.shared.CriticalWork) { tickCritical() }
+
+    private suspend fun tickCritical(): Int {
         val due = escalations.claimDue(clock.now(), TICK_BATCH, CLAIM_LEASE)
         for (e in due) {
             runCatching {

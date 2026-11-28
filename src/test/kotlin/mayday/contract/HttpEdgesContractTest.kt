@@ -270,6 +270,14 @@ class HttpEdgesContractTest : ServerContract() {
     }
 
     @Test
+    fun `an alertmanager batch above 1000 alerts is refused whole`() {
+        val h = bearerHeader(scoped("admin", TokenScope.ALERTS_INGEST))
+        val one = """{"status":"firing","labels":{"alertname":"Flood","severity":"warning"}}"""
+        val r = send("POST", "/api/v1/integrations/alertmanager?team=sre", """{"alerts":[${List(1001) { one }.joinToString(",")}]}""", h)
+        assertEquals(413, r.statusCode(), r.body())
+    }
+
+    @Test
     fun `alertmanager webhooks map labels, severity and status`() = suspendTest {
         val h = bearerHeader(scoped("admin", TokenScope.ALERTS_INGEST))
         val fp = "am-${unique()}"
@@ -338,7 +346,21 @@ class HttpEdgesContractTest : ServerContract() {
         assertEquals(AlertStatus.FIRING, app.alerts.get(principal("viewer"), id).status)
     }
 
+    @Test
+    fun `request bodies up to the configured 4 MB reach the endpoint`() {
+        val big = """{"title":"Large payload ${unique()}","team":"checkout","description":"${"x".repeat(1024 * 1024)}"}"""
+        assertEquals(201, send("POST", "/api/v1/alerts", big, bearerHeader(token("member"))).statusCode(), "a 1 MB alert is below the limit")
+        val tooBig = """{"title":"Too large","team":"checkout","description":"${"x".repeat(5 * 1024 * 1024)}"}"""
+        assertEquals(413, send("POST", "/api/v1/alerts", tooBig, bearerHeader(token("member"))).statusCode())
+    }
+
     // ---- static files and operations ----
+
+    @Test
+    fun `browser tracing is off by default`() {
+        val headers = mapOf("Cookie" to login("member@example.com"), "X-Requested-With" to "mayday")
+        assertError(send("POST", mayday.adapters.telemetry.BrowserTraces.PATH, """{"resourceSpans":[]}""", headers), 404, "not_found")
+    }
 
     @Test
     fun `unknown GET paths fall back to the web app with security headers`() {
@@ -360,13 +382,15 @@ class HttpEdgesContractTest : ServerContract() {
     }
 
     @Test
-    fun `health, readiness and metrics respond`() {
-        val health = send("GET", "/healthz")
-        assertEquals(200, health.statusCode())
-        assertEquals("UP", json(health).jsonObject["status"]!!.jsonPrimitive.content)
+    fun `probes respond on the HTTP port, health and metrics only on the management port`() {
         assertEquals(200, send("GET", "/livez").statusCode())
         assertEquals(200, send("GET", "/readyz").statusCode())
-        val metrics = send("GET", "/metrics")
+        assertTrue(send("GET", "/metrics").body().lines().none { it.startsWith("jvm_") }, "metrics on the public port")
+        val management = "http://127.0.0.1:$managementPort"
+        val health = http.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create("$management/healthz")).build(), java.net.http.HttpResponse.BodyHandlers.ofString())
+        assertEquals(200, health.statusCode())
+        assertEquals("UP", json(health).jsonObject["status"]!!.jsonPrimitive.content)
+        val metrics = http.send(java.net.http.HttpRequest.newBuilder(java.net.URI.create("$management/metrics")).build(), java.net.http.HttpResponse.BodyHandlers.ofString())
         assertEquals(200, metrics.statusCode())
         assertTrue(metrics.body().contains("mayday_live_connections"), metrics.body().take(300))
         assertNotNull(metrics.body().lines().firstOrNull { it.startsWith("jvm_") })

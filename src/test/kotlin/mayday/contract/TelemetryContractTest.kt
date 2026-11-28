@@ -150,15 +150,82 @@ class TelemetryContractTest {
     }
 
     @Test
+    fun `a parent attribute of another trace becomes the parent and the current span a link`() = suspendTest {
+        val remote = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+        telemetry.span("request") { telemetry.span("call", mapOf(OtelTelemetry.PARENT to remote)) { telemetry.span("inner") { } } }
+        val call = span("call")
+        assertEquals("4bf92f3577b34da6a3ce929d0e0e4736", call.traceId)
+        assertEquals("00f067aa0ba902b7", call.parentSpanId)
+        assertEquals(span("request").spanId, call.links.single().spanContext.spanId)
+        assertEquals(call.spanId, span("inner").parentSpanId)
+        assertNull(call.attributes.get(AttributeKey.stringKey(OtelTelemetry.PARENT)))
+    }
+
+    @Test
+    fun `a parent attribute of the current trace or an invalid one keeps the current parent`() = suspendTest {
+        telemetry.span("request") {
+            telemetry.span("same", mapOf(OtelTelemetry.PARENT to telemetry.propagationHeaders().getValue("traceparent"))) { }
+            telemetry.span("broken", mapOf(OtelTelemetry.PARENT to "garbage")) { }
+        }
+        for (n in listOf("same", "broken")) {
+            assertEquals(span("request").spanId, span(n).parentSpanId)
+            assertTrue(span(n).links.isEmpty())
+        }
+    }
+
+    @Test
     fun `unsampled spans have no trace id and the noop port runs the block`() = suspendTest {
         val off = sdk(Sampler.alwaysOff())
         try {
             assertEquals("", OtelTelemetry(off).span("dropped") { it.traceId })
+            assertEquals(32, OtelTelemetry(off, keepUnrecordedTraceIds = true).span("unrecorded") { it.traceId }.length, "with no endpoint a run keeps its trace id")
         } finally {
             off.close()
         }
         assertEquals(42, Telemetry.noop.span("noop") { assertEquals("", it.traceId); 42 })
         assertEquals(emptyMap(), Telemetry.noop.propagationHeaders())
+    }
+
+    @Test
+    fun `work launched in another scope with propagate continues the trace`() = suspendTest {
+        val background = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + Dispatchers.Default)
+        try {
+            telemetry.span("request") {
+                background.launch(telemetry.propagate()) { delay(5); telemetry.span("background") { } }.join()
+                background.launch { telemetry.span("detached") { } }.join()
+            }
+        } finally {
+            background.coroutineContext[kotlinx.coroutines.Job]!!.cancel()
+        }
+        assertEquals(span("request").spanId, span("background").parentSpanId)
+        assertEquals(span("request").traceId, span("background").traceId)
+        assertTrue(span("detached").traceId != span("request").traceId, "a scope without propagate starts a new trace")
+    }
+
+    @Test
+    fun `propagate is empty outside a span and for unsampled spans`() = suspendTest {
+        assertEquals(kotlin.coroutines.EmptyCoroutineContext, telemetry.propagate())
+        assertEquals(kotlin.coroutines.EmptyCoroutineContext, Telemetry.noop.propagate())
+        val off = sdk(Sampler.alwaysOff())
+        try {
+            val t = OtelTelemetry(off)
+            assertEquals(kotlin.coroutines.EmptyCoroutineContext, t.span("dropped") { t.propagate() })
+        } finally {
+            off.close()
+        }
+    }
+
+    @Test
+    fun `published events carry the traceparent of the current span`() = suspendTest {
+        val got = java.util.concurrent.CopyOnWriteArrayList<mayday.shared.DomainEvent>()
+        val bus = mayday.shared.TracedEventBus(mayday.shared.InProcessEventBus().also { b -> b.subscribe { got += it } }, telemetry)
+        bus.publish(mayday.shared.DomainEvent("outside", "s", java.time.Instant.now()))
+        telemetry.span("publisher") { bus.publish(mayday.shared.DomainEvent("inside", "s", java.time.Instant.now())) }
+        bus.publish(mayday.shared.DomainEvent("kept", "s", java.time.Instant.now(), traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"))
+        val p = span("publisher")
+        assertEquals("", got.single { it.type == "outside" }.traceparent)
+        assertEquals("00-${p.traceId}-${p.spanId}", got.single { it.type == "inside" }.traceparent.substringBeforeLast('-'))
+        assertEquals("00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01", got.single { it.type == "kept" }.traceparent, "an event from another replica keeps its parent")
     }
 
     @Test

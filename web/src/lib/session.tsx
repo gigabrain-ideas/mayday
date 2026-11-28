@@ -27,7 +27,7 @@ export function SessionProvider({ me, onLogout, onReloadMe, children }: { me: Me
     forgetPeople();
   }, []);
   useEffect(reloadDirectory, [reloadDirectory]);
-  useLive((t) => t === "agent.changed", onReloadMe, RELOAD_SPREAD);
+  useLive({ types: ["agent.changed"] }, (t) => t === "agent.changed", onReloadMe, RELOAD_SPREAD);
   const people = usePeopleVersion();
 
   const value = useMemo<Session>(() => {

@@ -2,9 +2,11 @@ import { lazy, StrictMode, Suspense, useCallback, useEffect, useState } from "re
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import "./index.css";
-import { rpc, type Me } from "@/lib/api";
+import { rpc, type ApiError, type Me } from "@/lib/api";
+import { reconnectDelay } from "@/lib/hooks";
 import { SessionProvider } from "@/lib/session";
 import { ToastProvider } from "@/lib/toast";
+import { startTelemetry } from "@/lib/telemetry";
 import { TooltipProvider, Spinner } from "@/components/ui";
 import { Layout } from "@/components/Layout";
 import { LoginPage } from "@/pages/Login";
@@ -18,6 +20,8 @@ import { OnCallPage } from "@/pages/OnCall";
 const ReportsPage = lazy(() => import("@/pages/Reports").then((m) => ({ default: m.ReportsPage })));
 const SettingsPage = lazy(() => import("@/pages/settings/Settings").then((m) => ({ default: m.SettingsPage })));
 
+startTelemetry();
+
 try {
   const t = localStorage.getItem("mayday.theme");
   if (t === "dark" || (!t && window.matchMedia("(prefers-color-scheme: dark)").matches)) document.documentElement.classList.add("dark");
@@ -25,7 +29,14 @@ try {
 
 function Root() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
-  const loadMe = useCallback(() => rpc.auth.getMe<Me>().then(setMe).catch(() => setMe(null)), []);
+  // Only "unauthenticated" shows sign-in. Other errors (server restart, overload) keep the spinner and try again later.
+  const loadMe = useCallback(() => {
+    const load = (attempt: number): Promise<void> => rpc.auth.getMe<Me>().then(setMe).catch((e: ApiError) => {
+      if (e.status === 401) setMe(null);
+      else setTimeout(() => load(attempt + 1), reconnectDelay(attempt));
+    });
+    return load(0);
+  }, []);
   useEffect(() => {
     loadMe();
     const off = () => setMe(null);

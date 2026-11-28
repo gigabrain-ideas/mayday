@@ -30,16 +30,25 @@ Alerting takes signals from monitoring tools, removes duplicates, opens incident
 - `AlertLifecycle`: `opened` after a new alert and after a reopened alert, `closed` after a person acknowledges and after a resolve that waits for no person, `needsHuman` after an agent raised the alert to a person. The escalation context implements it ([escalation.md](escalation.md)). A failure there never blocks the alert.
 - Implements `IncidentAlerts` (incidents context): raises the alerts for a declared incident and for teams added while nobody is on it, and makes them follow its status.
 
+## Load
+
+- Alert intake and escalation paging run as critical work: the database adapter keeps a fifth of its connections for them, so reads cannot starve them during a storm.
+- When the service is overloaded, intake answers 503 with `Retry-After`, never a 4xx, so monitoring tools retry instead of dropping the alert.
+- An Alertmanager request carries at most 1,000 alerts; a larger one is refused whole with 413.
+- Each `alert.created` and `alert.updated` event carries the list row (`item`: id, title cut to 200 characters, severity, status, team, source, count, first and last seen, incident); no description or labels. Open lists patch themselves from it.
+- The first page of each alert list comes from one shared cache (`CachedAlerts`). A save clears it at once; an alert event from another replica clears it when it arrives; an entry lives at most 30 seconds.
+
 ## Interfaces
 
 - `POST /api/v1/alerts` with `AlertSignal` JSON (plain HTTP, for monitoring tools).
-- `POST /api/v1/integrations/alertmanager` (Prometheus Alertmanager webhook format). The team comes from the `team` label or the `?team=` parameter. Mayday takes in each alert of the batch on its own. An alert with no team, an unknown team or a team that the token may not send for is skipped: the answer is 200 with `created`, `updated`, `rejected` and `errors` (`index`, `error`, `message` of each skipped alert). Alertmanager does not send a 4xx answer again, so one bad alert never drops the others. When every alert of the batch is skipped, the answer is the error of the first one. The `severity` label maps: critical/page/fatal/p1/sev1 → SEV1, high/error/major/p2/sev2 → SEV2, warning/warn/medium/p3/sev3 → SEV3, low/minor/p4/sev4 → SEV4, info/informational/p5/sev5 → SEV5, other or none → SEV3.
+- `POST /api/v1/integrations/alertmanager` (Prometheus Alertmanager webhook format; Grafana alerting webhook contact points send the same format). The team comes from the `team` label or the `?team=` parameter. Mayday takes in each alert of the batch on its own. An alert with no team, an unknown team or a team that the token may not send for is skipped: the answer is 200 with `created`, `updated`, `rejected` and `errors` (`index`, `error`, `message` of each skipped alert). Alertmanager does not send a 4xx answer again, so one bad alert never drops the others. When every alert of the batch is skipped, the answer is the error of the first one. The `severity` label maps: critical/page/fatal/p1/sev1 → SEV1, high/error/major/p2/sev2 → SEV2, warning/warn/medium/p3/sev3 → SEV3, low/minor/p4/sev4 → SEV4, info/informational/p5/sev5 → SEV5, other or none → SEV3.
 - gRPC `AlertService` (`IngestAlert`, list, exact count with the same filter, acknowledge, resolve, updates, link). See [api.md](../api.md).
 - MCP tool `send_alert`.
 
 ## Positive use cases
 
 - Alertmanager sends the same alert every minute. Mayday keeps one alert and counts the repeats.
+- A noisy source repeats one alert 100 times in a second. Mayday counts all 100 and announces one `alert.updated` event: a repeat that changes only `count` and `lastSeenAt` is announced at most once in 10 seconds for each alert, so open alert lists do not reload for every repeat. A repeat that reopens the alert or raises its severity is announced at once.
 - Alertmanager sends one alert to two receivers, `?team=checkout` and `?team=sre`. Each team gets its own alert and its own page.
 - A critical alert fires. Mayday opens an incident, adds an ALERT entry to its timeline and starts the analysis agent.
 - A member declares an incident for Checkout and SRE. Both teams get a firing alert linked to the incident, and the timeline shows two ALERT entries.

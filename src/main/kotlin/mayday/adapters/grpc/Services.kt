@@ -4,7 +4,12 @@ import com.google.protobuf.Empty
 import com.google.protobuf.Timestamp
 import io.micrometer.core.instrument.Gauge
 import io.micrometer.core.instrument.MeterRegistry
-import kotlinx.coroutines.channels.BufferOverflow
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.cancel
+import kotlinx.coroutines.launch
+import org.springframework.beans.factory.DisposableBean
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -20,6 +25,7 @@ import mayday.adapters.auth.Authenticator
 import mayday.api.v1.*
 import mayday.identity.Access
 import mayday.shared.DomainEvent
+import mayday.shared.EventBus
 import mayday.shared.Forbidden
 import mayday.shared.Invalid
 import mayday.shared.Unavailable
@@ -245,13 +251,13 @@ class IncidentGrpc(private val auth: Authenticator, private val app: App) : Inci
             to = request.to.instant(request.hasTo()),
         )
         return incidents.list(p, filter, if (request.hasCursor()) request.cursor else null, request.limit.orDefault(50))
-            .into(IncidentPage.newBuilder()).build()
+            .let(ProtoMappers::incidentPage)
     }
 
     override suspend fun declareIncident(request: DeclareIncidentRequest): Incident =
-        incidents.declare(auth.caller(), request.decode<mayday.incidents.NewIncident>()).into(Incident.newBuilder()).build()
+        ProtoMappers.incident(incidents.declare(auth.caller(), request.decode<mayday.incidents.NewIncident>()))
 
-    override suspend fun getIncident(request: IncidentRef): Incident = incidents.get(auth.caller(), request.ref).into(Incident.newBuilder()).build()
+    override suspend fun getIncident(request: IncidentRef): Incident = ProtoMappers.incident(incidents.get(auth.caller(), request.ref))
 
     override suspend fun updateIncident(request: UpdateIncidentRequest): Incident {
         val m = request.patch
@@ -269,7 +275,7 @@ class IncidentGrpc(private val auth: Authenticator, private val app: App) : Inci
             postmortemRequired = if (m.hasPostmortemRequired()) m.postmortemRequired else null,
             version = if (m.hasVersion()) m.version else null,
         )
-        return incidents.update(auth.caller(), request.ref, patch).into(Incident.newBuilder()).build()
+        return ProtoMappers.incident(incidents.update(auth.caller(), request.ref, patch))
     }
 
     override suspend fun listTimeline(request: IncidentRef): TimelineEntries =
@@ -280,14 +286,14 @@ class IncidentGrpc(private val auth: Authenticator, private val app: App) : Inci
 
     override suspend fun savePostmortem(request: SavePostmortemRequest): Incident {
         if (!request.hasPostmortem()) throw Invalid("postmortem is required")
-        return incidents.savePostmortem(auth.caller(), request.ref, request.postmortem.decode()).into(Incident.newBuilder()).build()
+        return ProtoMappers.incident(incidents.savePostmortem(auth.caller(), request.ref, request.postmortem.decode()))
     }
 
     override suspend fun saveResolution(request: SaveResolutionRequest): Incident =
-        incidents.saveResolution(auth.caller(), request.ref, request.notes).into(Incident.newBuilder()).build()
+        ProtoMappers.incident(incidents.saveResolution(auth.caller(), request.ref, request.notes))
 
     override suspend fun saveRunbook(request: SaveRunbookRequest): Incident =
-        incidents.saveRunbook(auth.caller(), request.ref, request.title, request.body).into(Incident.newBuilder()).build()
+        ProtoMappers.incident(incidents.saveRunbook(auth.caller(), request.ref, request.title, request.body))
 }
 
 @Service
@@ -297,7 +303,7 @@ class AlertGrpc(private val auth: Authenticator, private val app: App) : AlertSe
     override suspend fun listAlerts(request: ListAlertsRequest): AlertPage {
         val p = auth.caller()
         return alerts.list(p, filter(request), if (request.hasCursor()) request.cursor else null, request.limit.orDefault(50))
-            .into(AlertPage.newBuilder()).build()
+            .let(ProtoMappers::alertPage)
     }
 
     override suspend fun countAlerts(request: ListAlertsRequest): AlertCount {
@@ -319,15 +325,15 @@ class AlertGrpc(private val auth: Authenticator, private val app: App) : AlertSe
         return alerts.ingest(auth.caller(), signal).into(IngestResult.newBuilder()).build()
     }
 
-    override suspend fun getAlert(request: IdRequest): Alert = alerts.get(auth.caller(), request.id).into(Alert.newBuilder()).build()
+    override suspend fun getAlert(request: IdRequest): Alert = ProtoMappers.alert(alerts.get(auth.caller(), request.id))
 
-    override suspend fun acknowledgeAlert(request: IdRequest): Alert = alerts.acknowledge(auth.caller(), request.id).into(Alert.newBuilder()).build()
+    override suspend fun acknowledgeAlert(request: IdRequest): Alert = ProtoMappers.alert(alerts.acknowledge(auth.caller(), request.id))
 
-    override suspend fun resolveAlert(request: AlertTextRequest): Alert = alerts.resolve(auth.caller(), request.id, request.text).into(Alert.newBuilder()).build()
+    override suspend fun resolveAlert(request: AlertTextRequest): Alert = ProtoMappers.alert(alerts.resolve(auth.caller(), request.id, request.text))
 
-    override suspend fun addAlertUpdate(request: AlertTextRequest): Alert = alerts.addUpdate(auth.caller(), request.id, request.text).into(Alert.newBuilder()).build()
+    override suspend fun addAlertUpdate(request: AlertTextRequest): Alert = ProtoMappers.alert(alerts.addUpdate(auth.caller(), request.id, request.text))
 
-    override suspend fun linkAlert(request: LinkAlertRequest): Alert = alerts.linkIncident(auth.caller(), request.id, request.incident).into(Alert.newBuilder()).build()
+    override suspend fun linkAlert(request: LinkAlertRequest): Alert = ProtoMappers.alert(alerts.linkIncident(auth.caller(), request.id, request.incident))
 }
 
 @Service
@@ -475,7 +481,8 @@ class AgentRunGrpc(private val auth: Authenticator, private val app: App) : Agen
 class AuditGrpc(private val auth: Authenticator, private val app: App, registry: MeterRegistry) : AuditServiceGrpcKt.AuditServiceCoroutineImplBase() {
     init {
         Gauge.builder("mayday.audit.accepted", app.audit) { it.stats().accepted.toDouble() }.register(registry)
-        Gauge.builder("mayday.audit.dropped", app.audit) { it.stats().dropped.toDouble() }.register(registry)
+        Gauge.builder("mayday.audit.dropped", app.audit) { it.stats().securityDropped.toDouble() }.tag("lane", "security").register(registry)
+        Gauge.builder("mayday.audit.dropped", app.audit) { it.stats().readsDropped.toDouble() }.tag("lane", "reads").register(registry)
         app.audit.stats().sinks.forEach { s ->
             fun sink(metric: String, f: (mayday.audit.SinkStats) -> Long) = Gauge.builder(metric, app.audit) { a -> f(a.stats().sinks.first { it.name == s.name }).toDouble() }
                 .tag("sink", s.name).register(registry)
@@ -494,46 +501,110 @@ class AuditGrpc(private val auth: Authenticator, private val app: App, registry:
     }
 }
 
-/** Live domain events. Each subscriber has a bounded buffer; a slow subscriber loses the oldest events. */
+/**
+ * Live domain events. One bus listener converts each event to protobuf once and hands it to the streams that want it, on one
+ * fan-out coroutine, so a publisher never waits for thousands of streams. Each stream has a bounded buffer: when a slow client lets
+ * it fill, the buffer is emptied and the client gets one `events.resync`, so it reloads instead of missing events silently.
+ * Each ping checks the credentials again: an expired session, a disabled user or a revoked token ends the stream within one ping.
+ */
 @Service
 class EventGrpc(
     private val auth: Authenticator,
     private val app: App,
     props: MaydayProperties,
     registry: MeterRegistry,
-) : EventServiceGrpcKt.EventServiceCoroutineImplBase() {
+) : EventServiceGrpcKt.EventServiceCoroutineImplBase(), DisposableBean {
     private val clients = AtomicInteger()
     private val max = props.maxLiveConnections
+    private val perPrincipal = props.maxStreamsPerPrincipal
+    private val byPrincipal = java.util.concurrent.ConcurrentHashMap<String, AtomicInteger>()
+    private val sinks: MutableSet<Sink> = java.util.concurrent.ConcurrentHashMap.newKeySet()
+    private val queue = Channel<DomainEvent>(QUEUE)
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    private val busSubscription: AutoCloseable
+
+    /** What one stream wants (see SubscribeRequest). The filter saves work; it is not an access rule. */
+    private class Sink(request: SubscribeRequest) {
+        private val exact = request.typesList.filterNot { it.endsWith("*") }.toSet()
+        private val prefixes = request.typesList.filter { it.endsWith("*") }.map { it.dropLast(1) }
+        private val subjects = request.subjectIdsList.toSet()
+        private val all = exact.isEmpty() && prefixes.isEmpty() && subjects.isEmpty()
+        val channel = Channel<Event>(BUFFER)
+        val overflow = java.util.concurrent.atomic.AtomicBoolean()
+
+        fun wants(e: DomainEvent) = all || e.type == EventBus.RESYNC || e.type in exact || prefixes.any { e.type.startsWith(it) } ||
+            (subjects.isNotEmpty() && (e.subjectId in subjects || e.data["subjectId"] in subjects))
+
+        fun offer(e: Event) { if (!channel.trySend(e).isSuccess) overflow.set(true) }
+    }
 
     init {
         Gauge.builder("mayday.live.connections", clients) { it.get().toDouble() }.register(registry)
+        busSubscription = app.ports.events.subscribe { e ->
+            // The fan-out queue is full: drop the event and make every stream resync.
+            if (!queue.trySend(e).isSuccess) sinks.forEach { it.overflow.set(true) }
+        }
+        scope.launch {
+            for (e in queue) {
+                var message: Event? = null
+                for (sink in sinks) if (sink.wants(e)) sink.offer(message ?: ProtoMappers.event(e).also { message = it })
+            }
+        }
+    }
+
+    override fun destroy() {
+        busSubscription.close()
+        scope.cancel()
     }
 
     override fun subscribe(request: SubscribeRequest): Flow<Event> = flow {
-        Access.requireRead(auth.caller())
+        val credentials = Grpc.CREDENTIALS.get() ?: Credentials(null, null)
+        val caller = auth.caller()
+        Access.requireRead(caller)
+        val mine = byPrincipal.computeIfAbsent(caller.actor.id) { AtomicInteger() }
+        if (mine.incrementAndGet() > perPrincipal) {
+            mine.decrementAndGet()
+            throw mayday.shared.ResourceExhausted("Too many open live streams for one user. Close some tabs.")
+        }
         if (clients.incrementAndGet() > max) {
             clients.decrementAndGet()
+            mine.decrementAndGet()
             throw Unavailable("Too many live connections")
         }
-        val live = Channel<DomainEvent>(256, BufferOverflow.DROP_OLDEST)
-        val sub = app.ports.events.subscribe { live.trySend(it) }
+        val sink = Sink(request)
+        sinks += sink
         try {
             emit(ping())
-            emitAll(merge(live.receiveAsFlow().map { it.into(Event.newBuilder()).build() }, heartbeat()))
+            val events = sink.channel.receiveAsFlow().map { e ->
+                if (sink.overflow.getAndSet(false)) {
+                    while (sink.channel.tryReceive().isSuccess) Unit
+                    RESYNC_EVENT
+                } else e
+            }
+            emitAll(merge(events, heartbeat(credentials)))
         } finally {
-            sub.close()
+            sinks -= sink
             clients.decrementAndGet()
+            if (mine.decrementAndGet() <= 0) byPrincipal.remove(caller.actor.id, mine)
         }
     }
 
-    private fun heartbeat(): Flow<Event> = flow {
+    private fun heartbeat(credentials: Credentials): Flow<Event> = flow {
         while (true) {
-            delay(25_000)
+            delay(PING_MS)
+            Access.requireRead(auth.principal(credentials.authorization, credentials.cookie))
             emit(ping())
         }
     }
 
-    private fun ping() = DomainEvent("ping", "", Instant.now()).into(Event.newBuilder()).build()
+    private fun ping() = ProtoMappers.event(DomainEvent("ping", "", Instant.now()))
+
+    companion object {
+        const val BUFFER = 256
+        private const val QUEUE = 8192
+        private val RESYNC_EVENT: Event = Event.newBuilder().setType(EventBus.RESYNC).build()
+        @Volatile internal var PING_MS = 25_000L
+    }
 }
 
 @Service

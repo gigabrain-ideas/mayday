@@ -121,7 +121,7 @@ export function AgentRuns({ subject, subjectId }: { subject: Subject; subjectId:
   const { data, reload } = useQuery(() => items(rpc.agentRuns.listRuns<Page<AgentRun>>({ subjectKind: subject.kind, subjectRef: subject.ref })), [subject.kind, subject.ref]);
   const { userName, canWrite } = useSession();
   const toast = useToast();
-  useLive((t, _id, d) => t === "agent_run.updated" && d.subjectId === subjectId, reload);
+  useLive({ subject: subjectId }, (t, _id, d) => t === "agent_run.updated" && d.subjectId === subjectId, reload);
   if (!data) return <div className="flex justify-center p-8"><Spinner /></div>;
   if (data.length === 0) return <Empty icon={<Bot />} title="No agent runs yet">Use the agent buttons to start an analysis, a patch or a postmortem draft.</Empty>;
   return (

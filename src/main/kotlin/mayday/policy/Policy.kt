@@ -197,16 +197,20 @@ class PolicyService(
     private val clock: Clock,
     private val audit: AuditTrail = AuditTrail.none,
 ) : PolicyReader {
-    /** The cache remembers the generation it was read at. A change during the read moves the generation on, so the old read is not used. */
-    private class Snapshot(val generation: Long, val values: Map<String, SettingValue>)
+    /**
+     * The cache remembers the generation it was read at. A change during the read moves the generation on, so the old read is not used.
+     * [CACHE_TTL] bounds the age of a snapshot: a `setting.changed` event from another replica can be lost.
+     */
+    private class Snapshot(val generation: Long, val values: Map<String, SettingValue>, val readAt: java.time.Instant)
     private val generation = java.util.concurrent.atomic.AtomicLong()
     @Volatile private var cache: Snapshot? = null
     @Volatile var listener: OrgSettingListener = object : OrgSettingListener { override suspend fun orgSettingChanged(key: String) = Unit }
 
     private suspend fun index(): Map<String, SettingValue> {
         val g = generation.get()
-        cache?.takeIf { it.generation == g }?.let { return it.values }
-        return settings.all().associateBy { it.id }.also { cache = Snapshot(g, it) }
+        val now = clock.now()
+        cache?.takeIf { it.generation == g && it.readAt.plus(CACHE_TTL).isAfter(now) }?.let { return it.values }
+        return settings.all().associateBy { it.id }.also { cache = Snapshot(g, it, now) }
     }
 
     fun invalidate() { generation.incrementAndGet() }
@@ -362,6 +366,8 @@ class PolicyService(
     }
 
     companion object {
+        val CACHE_TTL: java.time.Duration = java.time.Duration.ofSeconds(30)
+
         fun validate(def: SettingDef, value: String): String {
             val v = value.trim()
             return when (def.type) {

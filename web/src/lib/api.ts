@@ -15,6 +15,7 @@ import { OnCallService } from "@/gen/mayday/v1/oncall_pb";
 import { PolicyService } from "@/gen/mayday/v1/policy_pb";
 import { ReportService } from "@/gen/mayday/v1/reporting_pb";
 import { RunbookService } from "@/gen/mayday/v1/runbooks_pb";
+import { tracedFetch } from "@/lib/telemetry";
 
 export type Severity = "SEV1" | "SEV2" | "SEV3" | "SEV4" | "SEV5";
 export const SEVERITIES: Severity[] = ["SEV1", "SEV2", "SEV3", "SEV4", "SEV5"];
@@ -168,7 +169,7 @@ export class ApiError extends Error {
 
 const transport = createGrpcWebTransport({
   baseUrl: window.location.origin,
-  fetch: (input, init) => globalThis.fetch(input, { ...init, credentials: "same-origin" }),
+  fetch: (input, init) => tracedFetch(input, { ...init, credentials: "same-origin" }),
 });
 
 const PASSTHROUGH = new Set(["google.protobuf.Struct", "google.protobuf.Value", "google.protobuf.ListValue"]);
@@ -306,16 +307,16 @@ export interface AuditStatus { schema: string; instance: string; reads: boolean;
 
 export const items = <T>(p: Promise<{ items: T[] }>) => p.then((r) => r.items);
 
-export interface LiveEvent { type: string; subjectId: string; at?: string; teamIds: string[]; data: Record<string, string> }
+export interface LiveEvent { type: string; subjectId: string; at?: string; teamIds: string[]; data: Record<string, string>; item?: Record<string, string>; traceparent?: string }
 
 /**
  * Live domain events. The first ping of each stream becomes "live.connected": events sent while the stream was down are lost,
  * so pages reload on it. Other pings are dropped. The iteration ends when the stream ends or the signal aborts.
  */
-export async function* subscribeEvents(signal: AbortSignal): AsyncGenerator<LiveEvent> {
+export async function* subscribeEvents(signal: AbortSignal, filter: { types: string[]; subjectIds: string[] }): AsyncGenerator<LiveEvent> {
   const client = createClient(EventService, transport);
   let connected = false;
-  for await (const e of client.subscribe({}, { signal })) {
+  for await (const e of client.subscribe(filter, { signal })) {
     if (e.type !== "ping") yield fromMessage<LiveEvent>(EventSchema, e);
     else if (!connected) yield { type: "live.connected", subjectId: "", teamIds: [], data: {} };
     connected = true;
@@ -323,7 +324,7 @@ export async function* subscribeEvents(signal: AbortSignal): AsyncGenerator<Live
 }
 
 async function http<T>(path: string, body?: unknown): Promise<T> {
-  const res = await fetch(path, {
+  const res = await tracedFetch(path, {
     method: "POST", credentials: "same-origin",
     headers: { "Content-Type": "application/json", "X-Requested-With": "mayday" },
     body: JSON.stringify(body ?? {}),

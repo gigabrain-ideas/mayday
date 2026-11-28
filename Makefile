@@ -8,7 +8,7 @@ HAVE_NODE := $(shell command -v npm 2>/dev/null)
 HAVE_JAVA := $(shell command -v java 2>/dev/null)
 JAR := build/libs/mayday.jar
 
-.PHONY: web build test e2e run demo image up down clean site-check
+.PHONY: web build test e2e run demo stack local image up down clean site-check load
 
 web:
 ifdef HAVE_NODE
@@ -49,6 +49,20 @@ else
 	MAYDAY_DEMO=true MAYDAY_DEV_LOGIN=true MAYDAY_DATA_DIR=none $(JAVA_DOCKER) -jar /opt/mayday/mayday.jar
 endif
 
+# PostgreSQL and the monitoring stack for a Mayday on this machine (IDE or `make local`). The Mayday container stops: port 8080 is for the host.
+stack:
+	-docker compose stop mayday
+	MAYDAY_SCRAPE_TARGET=host.docker.internal:9091 MAYDAY_ALERT_WEBHOOK_URL=http://host.docker.internal:8080/api/v1/integrations/alertmanager \
+		docker compose up -d --no-deps postgres alloy tempo loki mimir grafana
+
+# Mayday from the jar with the settings of src/main/resources/application-local.yaml, on the stack above.
+local: build stack
+ifdef HAVE_JAVA
+	SPRING_PROFILES_ACTIVE=local java -jar $(JAR)
+else
+	@echo "make local needs Java 21+ on this machine. Without it, run all in Docker: docker compose up --build"; exit 1
+endif
+
 # The landing page is for customers. It must not show internal names: decision records, product briefs,
 # repository instruction files, test classes, source files, repository links. It must not mention factories or the shop floor.
 SITE_FORBIDDEN_WORDS := \badr[ _-]?[0-9]|docs/|decision records?|product briefs?|shop ?floor|factor(y|ies)|github\.com|__REPO__
@@ -57,6 +71,10 @@ SITE_FORBIDDEN_NAMES := PRODUCT\.md|AGENTS\.md|CLAUDE\.md|\b[A-Z][A-Za-z]+Test\b
 site-check:
 	@! grep -rnEi '$(SITE_FORBIDDEN_WORDS)' site --include='*.html' --include='*.js' --include='*.css' || { echo "site/ shows internal or forbidden names (see docs/landing-page.md)"; exit 1; }
 	@! grep -rnE '$(SITE_FORBIDDEN_NAMES)' site --include='*.html' --include='*.js' --include='*.css' || { echo "site/ shows internal file or test names (see docs/landing-page.md)"; exit 1; }
+
+# Load test: 1,000 users against one pod-sized container (2 CPU, 2 GiB), outage seed, burst of 200 alerts. See load/README.md.
+load: build
+	USERS=$(or $(USERS),1000) DURATION=$(or $(DURATION),300) BURST=$(or $(BURST),200) SEED=$(or $(SEED),outage) load/run.sh
 
 image:
 	docker build -t mayday:local .

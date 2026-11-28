@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Acme Shop simulator · Mayday demo</title>
+<style>
+  :root {
+    --background: oklch(0.985 0 0); --foreground: oklch(0.16 0 0); --card: oklch(1 0 0); --muted: oklch(0.955 0 0);
+    --muted-foreground: oklch(0.48 0 0); --border: oklch(0.9 0 0); --primary: oklch(0.18 0 0); --primary-foreground: oklch(0.98 0 0);
+    --destructive: oklch(0.56 0.21 27); --destructive-soft: oklch(0.95 0.04 27); --warning: oklch(0.7 0.15 80); --warning-soft: oklch(0.96 0.05 90);
+    --success: oklch(0.56 0.14 150); --success-soft: oklch(0.95 0.05 150);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --background: oklch(0.15 0 0); --foreground: oklch(0.96 0 0); --card: oklch(0.19 0 0); --muted: oklch(0.23 0 0);
+      --muted-foreground: oklch(0.68 0 0); --border: oklch(0.29 0 0); --primary: oklch(0.95 0 0); --primary-foreground: oklch(0.16 0 0);
+      --destructive: oklch(0.68 0.19 25); --destructive-soft: oklch(0.3 0.08 25); --warning: oklch(0.8 0.14 85); --warning-soft: oklch(0.32 0.06 85);
+      --success: oklch(0.72 0.15 150); --success-soft: oklch(0.3 0.06 150);
+    }
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--background); color: var(--foreground); font: 13px/1.5 "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, monospace; font-variant-numeric: tabular-nums; }
+  header { display: flex; align-items: baseline; gap: 16px; padding: 20px 28px; border-bottom: 1px solid var(--border); flex-wrap: wrap; }
+  header h1 { font-size: 15px; margin: 0; letter-spacing: .08em; text-transform: uppercase; }
+  header nav { margin-left: auto; display: flex; gap: 16px; }
+  a { color: inherit; }
+  main { display: grid; grid-template-columns: minmax(0, 1.25fr) minmax(0, 1fr); gap: 24px; padding: 24px 28px; max-width: 1400px; }
+  @media (max-width: 980px) { main { grid-template-columns: 1fr; } }
+  section > h2 { font-size: 11px; letter-spacing: .12em; text-transform: uppercase; color: var(--muted-foreground); margin: 0 0 10px; }
+  .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 14px 16px; margin-bottom: 10px; }
+  .row { display: flex; gap: 12px; align-items: flex-start; }
+  .grow { flex: 1; min-width: 0; }
+  .title { font-weight: 600; }
+  .desc { color: var(--muted-foreground); margin-top: 2px; }
+  .tags { display: flex; gap: 6px; margin-top: 8px; flex-wrap: wrap; }
+  .tag { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; padding: 1px 6px; border-radius: 4px; background: var(--muted); color: var(--muted-foreground); }
+  .tag.live { background: var(--destructive-soft); color: var(--destructive); }
+  button { font: inherit; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; border-radius: 6px; padding: 7px 14px; cursor: pointer;
+    border: 1px solid var(--primary); background: var(--primary); color: var(--primary-foreground); white-space: nowrap; }
+  button.stop { background: transparent; color: var(--destructive); border-color: var(--destructive); }
+  button:disabled { opacity: .45; cursor: default; }
+  .log { max-height: 420px; overflow: auto; }
+  .entry { padding: 6px 0; border-bottom: 1px solid var(--border); display: grid; grid-template-columns: 70px 1fr; gap: 10px; }
+  .entry:last-child { border-bottom: 0; }
+  .entry time { color: var(--muted-foreground); }
+  .entry.error { color: var(--destructive); }
+  .entry .links a { margin-right: 10px; }
+  .muted { color: var(--muted-foreground); }
+  label { display: block; font-size: 11px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted-foreground); margin-bottom: 4px; }
+  input[type=number] { font: inherit; width: 100%; padding: 6px 8px; border: 1px solid var(--border); border-radius: 6px; background: var(--background); color: var(--foreground); }
+  .fields { display: grid; grid-template-columns: repeat(3, 1fr); gap: 10px; margin-bottom: 10px; }
+  .stats { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; margin-top: 12px; }
+  .stat .v { font-size: 20px; font-weight: 600; }
+  .stat .k { font-size: 10px; letter-spacing: .1em; text-transform: uppercase; color: var(--muted-foreground); }
+  pre { margin: 10px 0 0; max-height: 160px; overflow: auto; font: inherit; font-size: 11px; color: var(--muted-foreground); white-space: pre-wrap; }
+  .services { display: grid; grid-template-columns: 1fr auto auto; gap: 2px 14px; }
+  .bad { color: var(--destructive); font-weight: 600; }
+  #message { color: var(--destructive); min-height: 1.5em; }
+</style>
+</head>
+<body>
+<header>
+  <h1>Acme Shop simulator</h1>
+  <span class="muted">An application that Mayday monitors. Alerts reach Mayday through Grafana and the alert intake, as in production.</span>
+  <nav><a id="mayday" href="#" target="_blank" rel="noopener">Mayday</a><a id="grafana" href="#" target="_blank" rel="noopener">Grafana</a></nav>
+</header>
+<main>
+  <div>
+    <section>
+      <h2>Scenarios: Acme Shop</h2>
+      <div id="acme"></div>
+    </section>
+    <section>
+      <h2>Scenarios: Mayday monitors Mayday</h2>
+      <div id="self"></div>
+    </section>
+  </div>
+  <div>
+    <section>
+      <h2>Demo load</h2>
+      <div class="card">
+        <div class="desc" style="margin:0 0 10px">Virtual users sign in, open the lists and read alerts and incidents at random, with live updates. Watch Mayday under load in Grafana. This is no benchmark: use <code>make load</code> for that.</div>
+        <div class="fields">
+          <div><label for="users">Users</label><input id="users" type="number" min="1" max="20000" value="1000"></div>
+          <div><label for="ramp">Ramp (s)</label><input id="ramp" type="number" min="0" max="3600" value="60"></div>
+          <div><label for="duration">Duration (s)</label><input id="duration" type="number" min="10" max="7200" value="300"></div>
+        </div>
+        <div class="row"><button id="loadStart">Start load</button><button id="loadStop" class="stop">Stop load</button><span id="loadState" class="muted" style="align-self:center"></span></div>
+        <div class="stats">
+          <div class="stat"><div class="v" id="sUsers">–</div><div class="k">Users</div></div>
+          <div class="stat"><div class="v" id="sRps">–</div><div class="k">Requests/s</div></div>
+          <div class="stat"><div class="v" id="sP95">–</div><div class="k">p95 ms</div></div>
+          <div class="stat"><div class="v" id="sErr">–</div><div class="k">Errors</div></div>
+        </div>
+        <pre id="loadOut"></pre>
+      </div>
+    </section>
+    <section>
+      <h2>Shop health</h2>
+      <div class="card services" id="shop"></div>
+    </section>
+    <section>
+      <h2>What was sent</h2>
+      <div id="message"></div>
+      <div class="card log" id="log"><span class="muted">Nothing yet. Start a scenario.</span></div>
+    </section>
+  </div>
+</main>
+<script>
+const $ = (id) => document.getElementById(id);
+const esc = (s) => String(s).replace(/[&<>"']/g, (c) => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" })[c]);
+let state;
+
+async function call(path, body) {
+  $("message").textContent = "";
+  const r = await fetch(path, { method: "POST", headers: { "Content-Type": "application/json" }, body: body ? JSON.stringify(body) : undefined });
+  const j = await r.json().catch(() => ({}));
+  if (!r.ok) $("message").textContent = j.error || ("HTTP " + r.status);
+  else render(j);
+}
+
+function remaining(sc) {
+  if (!sc.startedAt) return "";
+  const left = sc.minutes * 60 - (Date.now() - Date.parse(sc.startedAt)) / 1000;
+  return left > 0 ? `${Math.floor(left / 60)}:${String(Math.floor(left % 60)).padStart(2, "0")} left` : "stopping";
+}
+
+const PATH = { grafana: "via Grafana rules (about 2 min)", direct: "direct to the intake", both: "Grafana + direct" };
+
+function scenarioCard(sc) {
+  const live = !!sc.startedAt;
+  return `<div class="card"><div class="row"><div class="grow">
+      <div class="title">${esc(sc.title)}</div><div class="desc">${esc(sc.description)}</div>
+      <div class="tags"><span class="tag">${esc(PATH[sc.path])}</span><span class="tag">${sc.minutes} min</span>${live ? `<span class="tag live">running · ${remaining(sc)}</span>` : ""}</div>
+    </div>
+    ${live ? `<button class="stop" data-stop="${esc(sc.id)}">Stop</button>` : `<button data-start="${esc(sc.id)}">Start</button>`}
+  </div></div>`;
+}
+
+function render(s) {
+  state = s;
+  $("mayday").href = s.maydayUrl; $("grafana").href = s.grafanaUrl;
+  $("acme").innerHTML = s.scenarios.filter((x) => x.subject === "acme").map(scenarioCard).join("");
+  $("self").innerHTML = s.scenarios.filter((x) => x.subject === "self").map(scenarioCard).join("")
+    + `<div class="card desc">The demo load on the right also works on Mayday itself: with enough users, Mayday's rules SlowHttpRequests and DatabasePoolSaturated can fire.</div>`;
+  const log = s.log.map((e) => `<div class="entry${e.error ? " error" : ""}"><time>${new Date(e.at).toLocaleTimeString()}</time><div>
+      <span class="muted">${esc(e.scenario)}</span> ${esc(e.text)}
+      <div class="links">${e.alertUrl ? `<a href="${esc(e.alertUrl)}" target="_blank" rel="noopener">alert</a>` : ""}${e.incidentUrl ? `<a href="${esc(e.incidentUrl)}" target="_blank" rel="noopener">incident</a>` : ""}</div></div></div>`).join("");
+  $("log").innerHTML = log || `<span class="muted">Nothing yet. Start a scenario.</span>`;
+  const shop = s.shop;
+  $("shop").innerHTML = `<span class="muted">service</span><span class="muted">errors</span><span class="muted">latency</span>` +
+    Object.entries(shop).filter(([, v]) => typeof v === "object").map(([name, v]) =>
+      `<span>${esc(name)}</span><span class="${v.errorRatio > 0.01 ? "bad" : ""}">${(v.errorRatio * 100).toFixed(1)} %</span><span class="${v.latencyMs > 500 ? "bad" : ""}">${Math.round(v.latencyMs)} ms</span>`).join("") +
+    `<span>invoice queue</span><span class="${shop.queueDepth > 1000 ? "bad" : ""}">${shop.queueDepth}</span><span></span>` +
+    `<span>failed sign-ins</span><span class="${shop.loginFailuresPerSecond > 5 ? "bad" : ""}">${shop.loginFailuresPerSecond}/s</span><span></span>`;
+  const l = s.load;
+  $("loadStart").disabled = l.running; $("loadStop").disabled = !l.running;
+  $("loadState").textContent = l.running ? `running since ${new Date(l.startedAt).toLocaleTimeString()}` : (l.exitCode !== undefined ? `finished (exit ${l.exitCode})` : "");
+  $("sUsers").textContent = l.last ? l.last.users : "–";
+  $("sRps").textContent = l.last ? l.last.rps : "–";
+  $("sP95").textContent = l.last ? l.last.p95.toFixed(1) : "–";
+  $("sErr").textContent = l.last ? l.last.errors : "–";
+  $("loadOut").textContent = l.output.join("\n");
+}
+
+document.addEventListener("click", (e) => {
+  const t = e.target.closest("button");
+  if (!t) return;
+  if (t.dataset.start) call(`/api/scenarios/${t.dataset.start}/start`);
+  if (t.dataset.stop) call(`/api/scenarios/${t.dataset.stop}/stop`);
+  if (t.id === "loadStart") call("/api/load/start", { users: +$("users").value, rampSeconds: +$("ramp").value, durationSeconds: +$("duration").value });
+  if (t.id === "loadStop") call("/api/load/stop");
+});
+
+async function poll() {
+  try { render(await (await fetch("/api/state")).json()); } catch { $("message").textContent = "The simulator does not answer."; }
+  setTimeout(poll, 2000);
+}
+poll();
+</script>
+</body>
+</html>

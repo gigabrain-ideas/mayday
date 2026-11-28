@@ -44,6 +44,15 @@ import java.util.logging.Logger
 /** A shared deployment (a database or single sign-on) has no MAYDAY_SECRET_KEY. The development key is in the source code. */
 class MissingSecretKey : IllegalStateException("Set MAYDAY_SECRET_KEY (32+ random characters). A deployment with a database or single sign-on does not start with the development key.")
 
+/** Dev login signs in any e-mail address without a password. It is only for a single machine. */
+class DevLoginOnSharedHost(url: String) : IllegalStateException(
+    "MAYDAY_DEV_LOGIN works only when MAYDAY_PUBLIC_URL is a loopback address (localhost, 127.0.0.1, ::1). It is $url. Configure single sign-on (MAYDAY_OIDC_ISSUER).")
+
+internal fun isLoopback(url: String): Boolean {
+    val host = runCatching { java.net.URI(url).host }.getOrNull()?.lowercase()?.removeSurrounding("[", "]") ?: return false
+    return host == "localhost" || host.endsWith(".localhost") || host == "::1" || host.matches(Regex("""127(\.\d{1,3}){3}"""))
+}
+
 /** Bound from application.yaml, which maps the MAYDAY_* environment variables. */
 @ConfigurationProperties("mayday")
 data class MaydayProperties(
@@ -53,12 +62,19 @@ data class MaydayProperties(
     val secretKey: String = "",
     val devLogin: Boolean = false,
     val demo: Boolean = false,
+    val demoAlertToken: String = "",
     val adminEmails: String = "",
     val oidc: Oidc = Oidc(),
     val llm: Llm = Llm(),
     val webDir: String = "",
     val sessionHours: Long = 12,
     val maxLiveConnections: Int = 100_000,
+    /** Open live streams of one user or token on one replica. Each browser tab holds one. */
+    val maxStreamsPerPrincipal: Int = 10,
+    /** Proxies whose X-Forwarded-For is trusted (comma-separated addresses or CIDR ranges). */
+    val trustedProxies: String = "",
+    /** Requests a minute to sign-in and token endpoints from one client address. */
+    val authRatePerMinute: Int = 300,
     val agentConcurrency: Int = 16,
     val traceUrlTemplate: String = "",
     val telemetry: TelemetrySettings = TelemetrySettings(),
@@ -117,7 +133,7 @@ data class MaydayProperties(
     /** Teams from identity provider groups (sign-in claims and SCIM). See docs/domains/provisioning.md. */
     data class Groups(val autoCreate: Boolean = false, val filter: String = "", val ownerSuffix: String = "")
 
-    data class Database(val url: String = "", val user: String = "", val password: String = "", val pool: Int = 20) {
+    data class Database(val url: String = "", val user: String = "", val password: String = "", val pool: Int = 20, val reportPool: Int = 3) {
         val jdbcUrl: String? get() = url.takeIf { it.isNotBlank() }?.let { if (it.startsWith("jdbc:")) it else "jdbc:$it" }
     }
 
@@ -151,7 +167,15 @@ data class MaydayProperties(
         val scope: String = "",
         val tokenParams: String = "",
         val headers: String = "",
+        /** Local runs and tests only: "reply" or "budget-exhausted" replaces every LLM provider with [mayday.adapters.llm.FakeLlm]. */
+        val fake: String = "",
+        val fakeReply: String = "",
+        val fakeLatency: java.time.Duration = java.time.Duration.ZERO,
     ) {
+        fun fakeLlm(): mayday.adapters.llm.FakeLlm? = mayday.adapters.llm.FakeLlm.mode(fake)?.let {
+            mayday.adapters.llm.FakeLlm(it, fakeReply.ifBlank { mayday.adapters.llm.FakeLlm.DEFAULT_REPLY }, fakeLatency)
+        }
+
         fun environment(): LlmEnvironment {
             fun v(s: String) = s.trim().ifEmpty { null }
             fun <E : Enum<E>> enum(name: String, value: String, values: Array<E>): E? = v(value)?.let { raw ->
@@ -165,8 +189,8 @@ data class MaydayProperties(
                 model = v(model),
                 baseUrl = v(baseUrl),
                 effort = v(effort),
-                enabled = v(enabled)?.toBooleanStrict(),
-                apiKey = v(apiKey),
+                enabled = v(enabled)?.toBooleanStrict() ?: (fake.isNotBlank()).takeIf { it },
+                apiKey = v(apiKey) ?: FAKE_CREDENTIAL.takeIf { fake.isNotBlank() },
                 authStyle = v(authStyle)?.let { AuthStyle.valueOf(it.uppercase().replace('-', '_')) },
                 credential = enum("MAYDAY_LLM_CREDENTIAL", credential, CredentialMode.entries.toTypedArray()),
                 tokenUrl = v(tokenUrl),
@@ -190,6 +214,7 @@ data class MaydayProperties(
         val environment: String = "",
         val captureContent: Boolean = false,
         val sampleAgentRuns: Boolean = true,
+        val browser: Boolean = false,
     )
 
     val baseUrl: String get() = publicUrl.trimEnd('/')
@@ -207,6 +232,9 @@ data class MaydayProperties(
     )
 
     companion object {
+        /** Placeholder credential with MAYDAY_LLM_FAKE: the fake provider reads no credential. */
+        const val FAKE_CREDENTIAL = "fake-llm-no-credential"
+
         fun csv(s: String) = s.split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
         /** "name=value,name2=value2" */
@@ -234,19 +262,28 @@ class Wiring {
     private val log = Logger.getLogger("mayday")
 
     @Bean
-    fun telemetry(openTelemetry: OpenTelemetry, props: MaydayProperties): Telemetry = OtelTelemetry(openTelemetry, props.telemetry.captureContent)
+    fun telemetry(openTelemetry: OpenTelemetry, props: MaydayProperties): Telemetry = OtelTelemetry(openTelemetry, props.telemetry.captureContent, keepUnrecordedTraceIds = props.telemetry.endpoint.isBlank())
 
     @Bean(destroyMethod = "")
-    fun ports(props: MaydayProperties, telemetry: Telemetry): Ports {
+    fun ports(props: MaydayProperties, telemetry: Telemetry, registry: io.micrometer.core.instrument.MeterRegistry): Ports {
         if (props.secretKey.isEmpty() && (props.database.jdbcUrl != null || props.oidc.issuer.isNotBlank())) throw MissingSecretKey()
         val credentials = Credentials(telemetry = telemetry)
         return (props.database.jdbcUrl?.let { url ->
-            val pool = Pool.of(url, props.database.user.ifBlank { null }, props.database.password.ifBlank { null }, props.database.pool)
-            Ports.postgres(PostgresStore(pool), PgEventBus(pool))
+            // Pool metrics: hikaricp_connections_* (pending = callers waiting for a connection) and the time each borrow holds a connection.
+            val hold = io.micrometer.core.instrument.Timer.builder("mayday.db.connection.hold").publishPercentileHistogram()
+                .description("Time a caller holds a pooled database connection").register(registry)
+            val metrics = com.zaxxer.hikari.metrics.micrometer.MicrometerMetricsTrackerFactory(registry)
+            val user = props.database.user.ifBlank { null }
+            val password = props.database.password.ifBlank { null }
+            val pool = Pool.of(url, user, password, props.database.pool, metrics) { hold.record(it, java.util.concurrent.TimeUnit.NANOSECONDS) }
+            val reports = Pool.of(url, user, password, props.database.reportPool, metrics, name = "mayday-reports",
+                statementTimeout = PostgresStore.REPORT_STATEMENT_TIMEOUT, acquireTimeoutMs = 10_000)
+            Ports.postgres(PostgresStore(pool, reports), PgEventBus(pool))
         } ?: Ports.memory(MemoryStore(props.journalDir))).with(
             telemetry = telemetry,
             credentials = credentials,
-            llm = LlmProviders.withTelemetry(telemetry),
+            llm = props.llm.fakeLlm()?.also { log.warning("MAYDAY_LLM_FAKE=${props.llm.fake}: agents use a fake LLM. Only for local runs and tests.") }
+                ?: LlmProviders.withTelemetry(telemetry),
             dispatcher = WebhookDispatcher(telemetry = telemetry),
             audit = props.audit.sinkConfig().build(credentials),
             pager = props.paging.pager(),
@@ -271,18 +308,23 @@ class Wiring {
 
     @Bean
     fun authenticator(props: MaydayProperties, app: App, oidc: OidcClient?, sessions: Sessions) =
-        Authenticator(app.identity, oidc, sessions, props.devLogin || (oidc == null && props.demo), props.baseUrl, app.audit)
+        Authenticator(app.identity, oidc, sessions, props.devLogin.also { if (it && !isLoopback(props.baseUrl)) throw DevLoginOnSharedHost(props.baseUrl) },
+            props.baseUrl, app.audit)
 
     @Bean
     fun startup(props: MaydayProperties, app: App, oidc: OidcClient?) = ApplicationRunner {
-        if (props.demo) runBlocking { Demo.seed(app) }
+        if (props.demo) runBlocking {
+            Demo.seed(app)
+            if (props.demoAlertToken.isNotBlank() && !Demo.alertToken(app, props.demoAlertToken))
+                log.warning("MAYDAY_DEMO_ALERT_TOKEN is not used: it must start with mdy_ and have 24+ characters, and the demo administrator must exist.")
+        } else if (props.demoAlertToken.isNotBlank()) log.warning("MAYDAY_DEMO_ALERT_TOKEN is not used: it works only with MAYDAY_DEMO=true.")
         val storage = when {
             props.database.jdbcUrl != null -> "PostgreSQL"
             props.journalDir != null -> "journal in ${props.journalDir}"
             else -> "memory only"
         }
         log.info("Mayday $VERSION is ready ($storage). Open ${props.baseUrl}")
-        if (oidc == null && !props.devLogin && !props.demo) log.warning("No sign-in method is configured. Set MAYDAY_OIDC_ISSUER or MAYDAY_DEV_LOGIN=true.")
+        if (oidc == null && !props.devLogin) log.warning("No sign-in method is configured. Set MAYDAY_OIDC_ISSUER, or MAYDAY_DEV_LOGIN=true on a single machine.")
     }
 
     /** Marks agent runs that stopped reporting as failed. */

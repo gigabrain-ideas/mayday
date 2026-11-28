@@ -57,7 +57,7 @@ flowchart LR
 | `policy` | `setting.set` (value, previous value, enforcement), `setting.removed`, `change_request.created`, `.approved`, `.rejected` | The person who changed it |
 | `agent` | `agent.created`, `.updated`, `.deleted`, `.credentials_rotated`, `run.started`, `run.claimed`, `run.awaiting_approval`, `run.approved`, `run.rejected`, `run.succeeded`, `run.failed`, `run.cancelled` | The administrator, the person who started the run, the agent, or `system` (automatic runs, stale runs) |
 | `configuration` | `llm.updated` (changed field names, never values), `mcp_server.created`, `.updated`, `.deleted` | The administrator |
-| `system` | `audit.started` (version, sinks, reads), `audit.stopped`, `audit.dropped` (count of lost records) | `system` |
+| `system` | `audit.started` (version, sinks, reads), `audit.stopped`, `audit.dropped` (count of lost records, split in `security` and `reads`) | `system` |
 
 A client that closes a call or a live stream (gRPC `CANCELLED`, for example a browser navigation) is `success` with `details.status = cancelled`, not a failure.
 
@@ -130,13 +130,13 @@ The command checks every hash, the links and the sequence of each instance. Line
 
 ## Status
 
-Settings → Audit (administrators, `AuditService.GetAuditStatus`) shows the instance, whether reads are recorded, the accepted and lost counts, and per sink delivered, pending, failures, lost and the last error. Prometheus: `mayday_audit_accepted`, `mayday_audit_dropped`, `mayday_audit_sink_delivered{sink}`, `_failures`, `_dropped`, `_pending`. Alert on `mayday_audit_dropped > 0`, `mayday_audit_sink_dropped > 0` and a growing `mayday_audit_sink_pending`.
+Settings → Audit (administrators, `AuditService.GetAuditStatus`) shows the instance, whether reads are recorded, the accepted and lost counts, and per sink delivered, pending, failures, lost and the last error. Prometheus: `mayday_audit_accepted`, `mayday_audit_dropped{lane="security"|"reads"}`, `mayday_audit_sink_delivered{sink}`, `_failures`, `_dropped`, `_pending`. Alert on `mayday_audit_dropped > 0`, `mayday_audit_sink_dropped > 0` and a growing `mayday_audit_sink_pending`.
 
 ## Capacity
 
 | Setting | Default | Meaning |
 |---|---|---|
-| `MAYDAY_AUDIT_CAPACITY` | 65,536 | Records that wait for the writer. When full, new records are dropped, counted and reported as `audit.dropped` in the stream. |
+| `MAYDAY_AUDIT_CAPACITY` | 65,536 | Records that wait for the writer, in each of two lanes. The read lane holds allowed reads; the security lane holds everything else (sign-ins, denials, writes, admin and agent actions). The writer empties the security lane first. When a lane is full, its new records are dropped, counted and reported as `audit.dropped` with the count per lane. A flood of reads never pushes out a security record. |
 | Sink buffer | 200,000 records | Records that wait per sink while it is down (more than 3 minutes at 1,000 records per second). Then the oldest batches are dropped and counted per sink. |
 | `MAYDAY_AUDIT_READS` | true | Record allowed reads. Turn it off to cut volume and SIEM cost; refusals stay. |
 | `MAYDAY_AUDIT_INSTANCE` | host name + boot id | Name of the chain. |
@@ -183,7 +183,9 @@ The stream gives evidence for these Annex A controls in Mayday's domain. The org
 - An agent with a delegated token calls an admin tool it cannot see: `tool:<name>` `denied`, reason `not_allowed`, with the agent and the person.
 - A native gRPC client sends `x-mayday-channel: grpc-web` and `x-mayday-client-ip`: ignored; the record shows the real peer address and channel `grpc`.
 - Someone edits a record in the SIEM, deletes one, or signs one with another key: `audit-verify` reports the instance and sequence number.
-- The queue is full: new records are dropped (requests never wait), and the next batch starts with `audit.dropped` and the count.
+- A lane is full: its new records are dropped (requests never wait), and the next batch starts with `audit.dropped` and the count per lane.
+- A client floods cheap reads to fill the queue: the read lane fills and drops reads; sign-ins, denials and writes go on in the security lane (`AuditLogContractTest`).
+- A client floods the sign-in endpoints: requests over the budget get 429 and one `auth.rate_limited` record per client address and minute, so the flood does not fill the stream.
 - `MAYDAY_AUDIT_SINKS=loki` without `MAYDAY_AUDIT_LOKI_URL`: Mayday does not start and names the missing variable.
 
 ## Rebuild checklist

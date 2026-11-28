@@ -161,6 +161,7 @@ class AlertService(
     @Volatile var automation: AlertAutomation = object : AlertAutomation { override suspend fun onAlertCreated(alert: Alert) = Unit }
     @Volatile var lifecycle: AlertLifecycle = AlertLifecycle.none
     @Volatile var coverage: RunbookCoverage = RunbookCoverage.none
+    private val repeats = RepeatThrottle(REPEAT_EVENT_INTERVAL)
 
     suspend fun get(by: Principal, id: String): Alert = Access.requireRead(by).let { alerts.get(id) ?: throw NotFound("Alert") }
 
@@ -169,7 +170,7 @@ class AlertService(
 
     suspend fun count(by: Principal, filter: AlertFilter): Long = Access.requireRead(by).let { alerts.count(filter) }
 
-    suspend fun ingest(by: Principal, signal: AlertSignal): IngestResult =
+    suspend fun ingest(by: Principal, signal: AlertSignal): IngestResult = kotlinx.coroutines.withContext(mayday.shared.CriticalWork) {
         telemetry.span("alert.ingest", mapOf("mayday.alert.source" to signal.source, "mayday.alert.severity" to signal.severity.name, "mayday.alert.status" to signal.status.name)) { span ->
             ingest(by, signal, span).also { r ->
                 span.set("mayday.alert.id", r.alert.id)
@@ -178,6 +179,7 @@ class AlertService(
                 span.set("mayday.incident.key", r.incidentKey)
             }
         }
+    }
 
     /** A token with only ALERTS_INGEST sends alerts for the teams of its owner. Agent tokens and administrators are not limited. */
     private fun requireIngestTeam(by: Principal, teamId: String, projectId: String?) {
@@ -239,7 +241,7 @@ class AlertService(
             alerts.save(next, target.version)
             span.set(OUTCOME, if (reopened) "reopened" else "deduplicated")
             if (reopened) next.incidentId?.let { incidentTimeline(it, sourceActor, "Alert firing again: ${next.title}") }
-            publish("alert.updated", next)
+            if (reopened || next.severity != target.severity || repeats.due(next.id, now)) publish("alert.updated", next)
             if (reopened) runCatching { lifecycle.opened(next) }
             return IngestResult(next, false)
         }
@@ -509,12 +511,17 @@ class AlertService(
     /** "firing" is the number of firing alerts after the change: one count here, so open browsers need not each ask for it. */
     private suspend fun publish(type: String, a: Alert) {
         val firing = alerts.count(AlertFilter(statuses = setOf(AlertStatus.FIRING)))
-        events.publish(DomainEvent(type, a.id, clock.now(), listOf(a.teamId), mapOf("severity" to a.severity.name, "status" to a.status.name, "firing" to firing.toString())))
+        events.publish(DomainEvent(type, a.id, clock.now(), listOf(a.teamId), mapOf("severity" to a.severity.name, "status" to a.status.name, "firing" to firing.toString()),
+            mayday.shared.listItem("id" to a.id, "title" to a.title, "severity" to a.severity.name, "status" to a.status.name, "teamId" to a.teamId,
+                "source" to a.source, "count" to a.count.toString(), "firstSeenAt" to a.firstSeenAt.toString(), "lastSeenAt" to a.lastSeenAt.toString(),
+                "incidentId" to a.incidentId)))
     }
 
     companion object {
         private const val OUTCOME = "mayday.alert.outcome"
         private const val INGEST_ATTEMPTS = 10
+        /** A repeat that changes only the count and last-seen time is announced at most once in this interval: noisy sources make every open alert list reload. */
+        private val REPEAT_EVENT_INTERVAL: Duration = Duration.ofSeconds(10)
         private const val INCIDENT_SOURCE = "mayday"
 
         fun fingerprint(source: String, title: String, teamId: String, labels: Map<String, String>): String {
@@ -524,5 +531,44 @@ class AlertService(
             }
             return Crypto.sha256Hex(canonical).take(32)
         }
+    }
+}
+
+/** Lets one announcement per key through in each interval. Bounded: old keys are removed when the map grows. */
+internal class RepeatThrottle(private val interval: Duration, private val maxKeys: Int = 50_000) {
+    private val last = java.util.concurrent.ConcurrentHashMap<String, Instant>()
+
+    fun due(key: String, now: Instant): Boolean {
+        if (last.size > maxKeys) last.entries.removeIf { it.value.plus(interval).isBefore(now) }
+        var due = false
+        last.compute(key) { _, prev -> if (prev == null || !prev.plus(interval).isAfter(now)) { due = true; now } else prev }
+        return due
+    }
+}
+
+/**
+ * The alert list that every open tab reloads, from one [mayday.shared.ListCache]. Only the first page is cached. A save through this
+ * repository marks it stale at once; an alert event from another replica does when it arrives. Counts are not cached: each event
+ * announces the exact number of firing alerts after its change.
+ */
+class CachedAlerts(private val inner: AlertRepository, events: mayday.shared.EventBus, clock: mayday.shared.Clock) : AlertRepository by inner {
+    private val pages = mayday.shared.ListCache<Pair<AlertFilter, Int>, Page<Alert>>(clock)
+
+    init {
+        events.subscribe { e -> if ((e.type.startsWith("alert.") && e.type !in ESCALATION_EVENTS) || e.type == mayday.shared.EventBus.RESYNC) clear() }
+    }
+
+    private fun clear() = pages.invalidate()
+
+    override suspend fun save(alert: Alert, expectedVersion: Long?) {
+        try { inner.save(alert, expectedVersion) } finally { clear() }
+    }
+
+    override suspend fun list(filter: AlertFilter, cursor: String?, limit: Int): Page<Alert> =
+        if (cursor != null) inner.list(filter, cursor, limit) else pages.get(filter to limit) { inner.list(filter, null, limit) }
+
+    private companion object {
+        /** Paging changes no alert row, so it keeps the cache. */
+        val ESCALATION_EVENTS = setOf("alert.paged", "alert.page_failed", "alert.escalation_exhausted")
     }
 }

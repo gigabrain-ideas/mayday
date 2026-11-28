@@ -1,7 +1,9 @@
+import { useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { BellOff } from "lucide-react";
 import { rpc, SEVERITIES, type Alert, type AlertStatus, type Page, type Severity } from "@/lib/api";
-import { RELOAD_SPREAD, useLive, useQuery } from "@/lib/hooks";
+import { RELOAD_SPREAD, useLive, useQuery, useSpreadReload } from "@/lib/hooks";
+import { patchAlerts } from "@/lib/patch";
 import { useSession } from "@/lib/session";
 import { ago } from "@/lib/utils";
 import { Card, Empty, MultiSelect, Spinner, Table, Td, Th } from "@/components/ui";
@@ -14,8 +16,18 @@ export function AlertsPage() {
   const status = (params.get("status")?.split(",").filter(Boolean) ?? ["FIRING", "ACKNOWLEDGED"]) as AlertStatus[];
   const severity = (params.get("severity")?.split(",").filter(Boolean) ?? []) as Severity[];
   const team = params.get("team")?.split(",").filter(Boolean) ?? [];
-  const { data, error, loading, reload } = useQuery(() => rpc.alerts.listAlerts<Page<Alert>>({ status, severity, team, limit: 100 }), [status.join(), severity.join(), team.join()]);
-  useLive((t) => t.startsWith("alert."), reload, RELOAD_SPREAD);
+  const { data, error, loading, reload, setData } = useQuery(() => rpc.alerts.listAlerts<Page<Alert>>({ status, severity, team, limit: 100 }), [status.join(), severity.join(), team.join()]);
+  // Events can arrive faster than renders: each patch builds on the previous one.
+  const latest = useRef(data);
+  latest.current = data;
+  const reloadLater = useSpreadReload(reload);
+  const teamIds = teams.filter((t) => team.includes(t.slug) || team.includes(t.id)).map((t) => t.id);
+  // Each alert event carries the row: the list patches itself. It reloads after events were lost or for an event without a row.
+  // Escalation events (alert.paged, alert.page_failed, alert.escalation_exhausted) change no column of this list.
+  useLive({ types: ["alert.created", "alert.updated"] }, (t) => t === "alert.created" || t === "alert.updated", (e) => {
+    const next = e.type.startsWith("alert.") && latest.current ? patchAlerts(latest.current, e.item, { status, severity, teamIds }) : null;
+    if (next) { latest.current = next; setData(next); } else reloadLater();
+  }, RELOAD_SPREAD, true);
   const set = (k: string, v: string[]) => {
     const n = new URLSearchParams(params);
     n.set(k, v.join(","));

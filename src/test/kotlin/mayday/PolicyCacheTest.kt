@@ -46,4 +46,15 @@ class PolicyCacheTest {
         read.await()
         assertEquals(true, policy.bool(Keys.AGENT_AUTO_REMEDIATION, emptyList()), "the change on another replica wins")
     }
+
+    @Test
+    fun `a change whose event was lost is enforced after the cache time to live`() = suspendTest {
+        val clock = TestClock()
+        val policy = PolicyService(store.settings, store.changeRequests, DirectoryService(store.projects, store.teams, clock), InProcessEventBus(), clock)
+        assertEquals(false, policy.bool(Keys.AGENT_AUTO_REMEDIATION, emptyList()))
+        store.settings.save(SettingValue(Scope.ORG, ORG_ID, Keys.AGENT_AUTO_REMEDIATION, "true", updatedBy = Actor.system, updatedAt = Instant.now()))
+        assertEquals(false, policy.bool(Keys.AGENT_AUTO_REMEDIATION, emptyList()), "cached: the setting.changed event did not arrive")
+        clock.at = clock.at.plus(PolicyService.CACHE_TTL).plusSeconds(1)
+        assertEquals(true, policy.bool(Keys.AGENT_AUTO_REMEDIATION, emptyList()), "the time to live bounds a stale policy")
+    }
 }

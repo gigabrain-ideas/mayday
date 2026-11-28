@@ -75,6 +75,7 @@ class TestServerConfig {
     properties = [
         "mayday.data-dir=none",
         "mayday.dev-login=true",
+        "mayday.auth-rate-per-minute=1000000",
         "mayday.secret-key=contract-test-secret",
         "mayday.admin-emails=admin@example.com",
         "spring.grpc.server.port=0",
@@ -86,6 +87,7 @@ class TestServerConfig {
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 abstract class ServerContract {
     @LocalServerPort protected var httpPort = 0
+    @org.springframework.boot.test.web.server.LocalManagementPort protected var managementPort = 0
     @Autowired protected lateinit var app: App
     @Autowired protected lateinit var llm: FakeLlm
     @Autowired protected lateinit var dispatcher: RecordingDispatcher

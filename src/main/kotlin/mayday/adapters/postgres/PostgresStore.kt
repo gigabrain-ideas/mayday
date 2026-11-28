@@ -59,31 +59,113 @@ import java.sql.ResultSet
 import java.sql.Timestamp
 import java.time.Instant
 
-/** JDBC access on the IO dispatcher. HikariCP pools the connections and resets them on return. */
-class Pool(val dataSource: HikariDataSource) : AutoCloseable {
-    suspend fun <T> withConnection(f: (Connection) -> T): T = withContext(Dispatchers.IO) { dataSource.connection.use(f) }
+/**
+ * JDBC access on the IO dispatcher. HikariCP pools the connections and resets them on return.
+ * A borrow is short: the callback runs the statements and copies the raw values; callers decode after the release.
+ * At most [size] callers run JDBC at a time; the others wait as suspended coroutines, not as blocked IO threads.
+ * Each connection has server-side limits ([STATEMENT_TIMEOUT], [IDLE_IN_TRANSACTION_TIMEOUT], [LOCK_TIMEOUT]), and a caller
+ * that finds no free connection in [CONNECTION_TIMEOUT_MS] fails with `Unavailable`, so overload fails fast instead of queueing.
+ */
+class Pool(
+    val dataSource: HikariDataSource,
+    size: Int = dataSource.maximumPoolSize,
+    private val holdTimer: (Long) -> Unit = {},
+    private val acquireTimeoutMs: Long = CONNECTION_TIMEOUT_MS,
+) : AutoCloseable {
+    /** A fifth of the connections is kept for critical work (alert intake, paging); other callers cannot take them. */
+    private val reserved = size / 5
+    private val general = kotlinx.coroutines.sync.Semaphore(size - reserved)
+    private val critical = if (reserved > 0) kotlinx.coroutines.sync.Semaphore(reserved) else null
+
+    suspend fun <T> withConnection(f: (Connection) -> T): T {
+        val permit = acquire()
+        try {
+            return withContext(Dispatchers.IO) {
+                val c = try { dataSource.connection } catch (e: java.sql.SQLTransientConnectionException) { throw busy() }
+                val start = System.nanoTime()
+                try {
+                    c.use(f)
+                } catch (e: java.sql.SQLException) {
+                    throw if (transient(e)) busy() else e
+                } finally {
+                    holdTimer(System.nanoTime() - start)
+                }
+            }
+        } finally {
+            permit.release()
+        }
+    }
+
+    private suspend fun acquire(): kotlinx.coroutines.sync.Semaphore {
+        val reserve = critical?.takeIf { kotlin.coroutines.coroutineContext[mayday.shared.CriticalWork.Key] != null }
+        // Critical work uses its reserve first and leaves the general connections to readers.
+        if (reserve?.tryAcquire() == true) return reserve
+        if (general.tryAcquire()) return general
+        val waitOn = reserve ?: general
+        kotlinx.coroutines.withTimeoutOrNull(acquireTimeoutMs) { waitOn.acquire() } ?: throw busy()
+        return waitOn
+    }
+
+    private fun busy() = mayday.shared.Unavailable("The database is busy. Try again.")
+
+    /** Lost connection (08), cancelled or timed out statement (57014), server shutdown (57P0x), lock timeout (55P03), no resources (53). */
+    private fun transient(e: java.sql.SQLException): Boolean {
+        val state = e.sqlState ?: return e is java.sql.SQLTransientException
+        return e is java.sql.SQLTransientException || state.startsWith("08") || state == "57014" || state.startsWith("57P") || state == "55P03" || state.startsWith("53")
+    }
 
     /** A connection outside the pool, for long-lived use such as LISTEN. */
-    fun open(): Connection = DriverManager.getConnection(dataSource.jdbcUrl, dataSource.username, dataSource.password)
+    fun open(): Connection = DriverManager.getConnection(dataSource.jdbcUrl, java.util.Properties().apply {
+        dataSource.username?.let { put("user", it) }
+        dataSource.password?.let { put("password", it) }
+        put("socketTimeout", "30")
+        put("tcpKeepAlive", "true")
+        put("ApplicationName", LISTEN_APPLICATION)
+    })
 
     override fun close() = dataSource.close()
 
     companion object {
-        fun of(url: String, user: String?, password: String?, size: Int) = Pool(HikariDataSource(HikariConfig().apply {
+        const val STATEMENT_TIMEOUT = "3s"
+        const val IDLE_IN_TRANSACTION_TIMEOUT = "5s"
+        const val LOCK_TIMEOUT = "2s"
+        const val CONNECTION_TIMEOUT_MS = 2_000L
+        const val LISTEN_APPLICATION = "mayday-listen"
+
+        /** [statementTimeout] and [acquireTimeoutMs] are longer for the report pool, whose queries scan many rows. */
+        fun of(url: String, user: String?, password: String?, size: Int, metrics: com.zaxxer.hikari.metrics.MetricsTrackerFactory? = null,
+               name: String = "mayday", statementTimeout: String = STATEMENT_TIMEOUT, acquireTimeoutMs: Long = CONNECTION_TIMEOUT_MS,
+               holdTimer: (Long) -> Unit = {}) = Pool(HikariDataSource(HikariConfig().apply {
             jdbcUrl = url
             username = user
             this.password = password
             maximumPoolSize = size
-            poolName = "mayday"
-        }))
+            poolName = name
+            connectionTimeout = acquireTimeoutMs
+            leakDetectionThreshold = 5_000
+            connectionInitSql = "set statement_timeout = '$statementTimeout'; set idle_in_transaction_session_timeout = '$IDLE_IN_TRANSACTION_TIMEOUT'; " +
+                "set lock_timeout = '$LOCK_TIMEOUT'"
+            metrics?.let { metricsTrackerFactory = it }
+        }), size, holdTimer, acquireTimeoutMs)
     }
 }
 
-class PostgresStore(val pool: Pool) {
+/**
+ * [reports] is a small separate pool for report queries. A report scans many rows; with its own pool, many open report pages cannot
+ * take the connections that list and detail pages need.
+ */
+class PostgresStore(val pool: Pool, val reports: Pool = pool) {
     init { migrate() }
+
+    companion object {
+        /** Reports scan many rows; they get more time than the default statement timeout. */
+        const val REPORT_STATEMENT_TIMEOUT = "15s"
+    }
 
     private fun migrate() = pool.dataSource.connection.use { c ->
         c.createStatement().use { s ->
+            s.execute("set statement_timeout = 0")
+            s.execute("set lock_timeout = 0")
             for (t in listOf("projects", "teams", "settings", "change_requests", "agents", "mcp_servers", "config", "directory_groups")) {
                 s.execute("create table if not exists $t (id text primary key, doc jsonb not null)")
             }
@@ -168,14 +250,24 @@ class PostgresStore(val pool: Pool) {
 
     private class JsonDoc(val json: String)
 
+    /** [map] runs inside the borrow: it must only copy column values. */
     private suspend fun <T> query(sql: String, vararg args: Any?, map: (ResultSet) -> T): List<T> = pool.withConnection { c ->
         c.prepareStatement(sql).use { ps -> ps.bind(*args).executeQuery().use { rs -> buildList { while (rs.next()) add(map(rs)) } } }
     }
 
+    private suspend fun <T> reportQuery(sql: String, vararg args: Any?, map: (ResultSet) -> T): List<T> = reports.withConnection { c ->
+        c.prepareStatement(sql).use { ps -> ps.bind(*args).executeQuery().use { rs -> buildList { while (rs.next()) add(map(rs)) } } }
+    }
+
+    /** Raw documents inside the borrow, decoded after the release: decoding is CPU work that must not hold a connection. */
+    private suspend fun <T> docs(ser: KSerializer<T>, sql: String, vararg args: Any?): List<T> =
+        query(sql, *args) { it.getString("doc") }.map { JSON.decodeFromString(ser, it) }
+
     private suspend fun exec(sql: String, vararg args: Any?): Int = pool.withConnection { c -> c.prepareStatement(sql).use { it.bind(*args).executeUpdate() } }
 
-    private suspend fun <T> stream(sql: String, args: List<Any?>, ser: KSerializer<T>, consumer: (T) -> Unit) = pool.withConnection { c ->
+    private suspend fun <T> stream(sql: String, args: List<Any?>, ser: KSerializer<T>, consumer: (T) -> Unit) = reports.withConnection { c ->
         c.autoCommit = false
+        c.createStatement().use { it.execute("set local statement_timeout = '$REPORT_STATEMENT_TIMEOUT'") }
         c.prepareStatement(sql).use { ps ->
             ps.fetchSize = 1000
             ps.bind(*args.toTypedArray()).executeQuery().use { rs -> while (rs.next()) consumer(dec(ser, rs)) }
@@ -184,8 +276,8 @@ class PostgresStore(val pool: Pool) {
     }
 
     private inner class DocTable<T>(private val table: String, private val ser: KSerializer<T>) {
-        suspend fun get(id: String) = query("select doc from $table where id = ?", id) { dec(ser, it) }.firstOrNull()
-        suspend fun all() = query("select doc from $table") { dec(ser, it) }
+        suspend fun get(id: String) = docs(ser, "select doc from $table where id = ?", id).firstOrNull()
+        suspend fun all() = docs(ser, "select doc from $table")
         suspend fun put(id: String, v: T) = exec("insert into $table (id, doc) values (?, ?) on conflict (id) do update set doc = excluded.doc", id, JsonDoc(enc(ser, v)))
         suspend fun delete(id: String) = exec("delete from $table where id = ?", id)
     }
@@ -200,7 +292,7 @@ class PostgresStore(val pool: Pool) {
 
     val projects = object : ProjectRepository {
         override suspend fun get(id: String) = projectsT.get(id)
-        override suspend fun bySlug(slug: String) = query("select doc from projects where doc->>'slug' = ?", slug) { dec(Project.serializer(), it) }.firstOrNull()
+        override suspend fun bySlug(slug: String) = docs(Project.serializer(), "select doc from projects where doc->>'slug' = ?", slug).firstOrNull()
         override suspend fun list() = projectsT.all()
         override suspend fun save(project: Project) { projectsT.put(project.id, project) }
         override suspend fun delete(id: String) { projectsT.delete(id) }
@@ -208,7 +300,7 @@ class PostgresStore(val pool: Pool) {
 
     val teams = object : TeamRepository {
         override suspend fun get(id: String) = teamsT.get(id)
-        override suspend fun bySlug(slug: String) = query("select doc from teams where doc->>'slug' = ?", slug) { dec(Team.serializer(), it) }.firstOrNull()
+        override suspend fun bySlug(slug: String) = docs(Team.serializer(), "select doc from teams where doc->>'slug' = ?", slug).firstOrNull()
         override suspend fun list() = teamsT.all()
         override suspend fun save(team: Team) { teamsT.put(team.id, team) }
         override suspend fun delete(id: String) { teamsT.delete(id) }
@@ -216,26 +308,26 @@ class PostgresStore(val pool: Pool) {
 
     val users = object : UserRepository {
         private val ser = User.serializer()
-        override suspend fun get(id: String) = query("select doc from users where id = ?", id) { dec(ser, it) }.firstOrNull()
-        override suspend fun byEmail(email: String) = query("select doc from users where email = ?", email.lowercase()) { dec(ser, it) }.firstOrNull()
-        override suspend fun byExternalId(externalId: String) = query("select doc from users where external_id = ?", externalId) { dec(ser, it) }.firstOrNull()
+        override suspend fun get(id: String) = docs(ser, "select doc from users where id = ?", id).firstOrNull()
+        override suspend fun byEmail(email: String) = docs(ser, "select doc from users where email = ?", email.lowercase()).firstOrNull()
+        override suspend fun byExternalId(externalId: String) = docs(ser, "select doc from users where external_id = ?", externalId).firstOrNull()
         override suspend fun count() = query("select count(*) from users") { it.getLong(1) }.first()
-        override suspend fun withAgentAdmin() = query("select doc from users where doc->>'allowAgentAdmin' = 'true'") { dec(ser, it) }
-        override suspend fun byTeam(teamId: String) = query("select doc from users where doc->'teams' ?? ?", teamId) { dec(ser, it) }
+        override suspend fun withAgentAdmin() = docs(ser, "select doc from users where doc->>'allowAgentAdmin' = 'true'")
+        override suspend fun byTeam(teamId: String) = docs(ser, "select doc from users where doc->'teams' ?? ?", teamId)
         override suspend fun byIds(ids: Collection<String>) =
-            if (ids.isEmpty()) emptyList() else query("select doc from users where id = any(?)", ids.toTypedArray()) { dec(ser, it) }
+            if (ids.isEmpty()) emptyList() else docs(ser, "select doc from users where id = any(?)", ids.toTypedArray())
         override suspend fun withGroups(keys: Set<String>) = if (keys.isEmpty()) emptyList() else {
             val arr = keys.toTypedArray()
-            query("select doc from users where doc->'idpGroups' ??| ? or doc->'scimGroups' ??| ?", arr, arr) { dec(ser, it) }
+            docs(ser, "select doc from users where doc->'idpGroups' ??| ? or doc->'scimGroups' ??| ?", arr, arr)
         }
         override suspend fun byScimExternalId(externalId: String) =
-            query("select doc from users where doc->>'scimExternalId' = ? limit 1", externalId) { dec(ser, it) }.firstOrNull()
+            docs(ser, "select doc from users where doc->>'scimExternalId' = ? limit 1", externalId).firstOrNull()
         override suspend fun list(query: String?, cursor: String?, limit: Int): Page<User> {
             val q = query?.trim()?.lowercase()?.takeIf { it.isNotEmpty() }?.let { "%${it.replace("%", "")}%" }
-            val rows = query(
+            val rows = docs(ser,
                 "select email, doc from users where (?::text is null or email > ?) and (?::text is null or email like ? or lower(doc->>'name') like ?) order by email limit ?",
                 cursor, cursor, q, q, q, limit + 1,
-            ) { dec(ser, it) }
+            )
             return if (rows.size > limit) Page(rows.take(limit), rows[limit - 1].email) else Page(rows)
         }
         override suspend fun save(user: User) {
@@ -250,9 +342,9 @@ class PostgresStore(val pool: Pool) {
 
     val tokens = object : TokenRepository {
         private val ser = ApiToken.serializer()
-        override suspend fun byHash(hash: String) = query("select doc from tokens where hash = ?", hash) { dec(ser, it) }.firstOrNull()
-        override suspend fun byOwner(kind: OwnerKind, ownerId: String) = query("select doc from tokens where owner_kind = ? and owner_id = ?", kind.name, ownerId) { dec(ser, it) }
-        override suspend fun get(id: String) = query("select doc from tokens where id = ?", id) { dec(ser, it) }.firstOrNull()
+        override suspend fun byHash(hash: String) = docs(ser, "select doc from tokens where hash = ?", hash).firstOrNull()
+        override suspend fun byOwner(kind: OwnerKind, ownerId: String) = docs(ser, "select doc from tokens where owner_kind = ? and owner_id = ?", kind.name, ownerId)
+        override suspend fun get(id: String) = docs(ser, "select doc from tokens where id = ?", id).firstOrNull()
         override suspend fun save(token: ApiToken) {
             exec("insert into tokens (id, hash, owner_kind, owner_id, doc) values (?, ?, ?, ?, ?) on conflict (id) do update set doc = excluded.doc",
                 token.id, token.hash, token.ownerKind.name, token.ownerId, JsonDoc(enc(ser, token)))
@@ -269,7 +361,7 @@ class PostgresStore(val pool: Pool) {
     val changeRequests = object : ChangeRequestRepository {
         override suspend fun get(id: String) = requestsT.get(id)
         override suspend fun list(status: ChangeRequestStatus?) =
-            if (status == null) requestsT.all() else query("select doc from change_requests where doc->>'status' = ?", status.name) { dec(ChangeRequest.serializer(), it) }
+            if (status == null) requestsT.all() else docs(ChangeRequest.serializer(), "select doc from change_requests where doc->>'status' = ?", status.name)
         override suspend fun save(request: ChangeRequest) { requestsT.put(request.id, request) }
     }
 
@@ -287,8 +379,8 @@ class PostgresStore(val pool: Pool) {
     val incidents = object : IncidentRepository {
         private val ser = Incident.serializer()
         override suspend fun nextNumber() = query("select nextval('incident_number')") { it.getLong(1) }.first()
-        override suspend fun get(id: String) = query("select doc from incidents where id = ?", id) { dec(ser, it) }.firstOrNull()
-        override suspend fun byNumber(number: Long) = query("select doc from incidents where number = ?", number) { dec(ser, it) }.firstOrNull()
+        override suspend fun get(id: String) = docs(ser, "select doc from incidents where id = ?", id).firstOrNull()
+        override suspend fun byNumber(number: Long) = docs(ser, "select doc from incidents where number = ?", number).firstOrNull()
 
         override suspend fun save(incident: Incident, expectedVersion: Long?) {
             val doc = JsonDoc(enc(ser, incident))
@@ -312,7 +404,7 @@ class PostgresStore(val pool: Pool) {
             var where = incidentWhere(filter, args)
             cursor?.toLongOrNull()?.let { where += " and number < ?"; args += it }
             args += limit + 1
-            val rows = query("select doc from incidents where $where order by number desc limit ?", *args.toTypedArray()) { dec(ser, it) }
+            val rows = docs(ser, "select doc from incidents where $where order by number desc limit ?", *args.toTypedArray())
             return if (rows.size > limit) Page(rows.take(limit), rows[limit - 1].number.toString()) else Page(rows)
         }
 
@@ -325,7 +417,7 @@ class PostgresStore(val pool: Pool) {
     val timeline = object : TimelineRepository {
         private val ser = TimelineEntry.serializer()
         override suspend fun append(entry: TimelineEntry) { exec("insert into timeline (id, incident_id, at, doc) values (?, ?, ?, ?)", entry.id, entry.incidentId, entry.at, JsonDoc(enc(ser, entry))) }
-        override suspend fun list(incidentId: String) = query("select doc from timeline where incident_id = ? order by at, id", incidentId) { dec(ser, it) }
+        override suspend fun list(incidentId: String) = docs(ser, "select doc from timeline where incident_id = ? order by at, id", incidentId)
     }
 
     private fun alertWhere(f: AlertFilter, args: MutableList<Any?>): String {
@@ -341,9 +433,9 @@ class PostgresStore(val pool: Pool) {
 
     val alerts = object : AlertRepository {
         private val ser = Alert.serializer()
-        override suspend fun get(id: String) = query("select doc from alerts where id = ?", id) { dec(ser, it) }.firstOrNull()
+        override suspend fun get(id: String) = docs(ser, "select doc from alerts where id = ?", id).firstOrNull()
         override suspend fun latestByFingerprint(teamId: String, fingerprint: String) =
-            query("select doc from alerts where team_id = ? and fingerprint = ? order by first_seen_at desc limit 1", teamId, fingerprint) { dec(ser, it) }.firstOrNull()
+            docs(ser, "select doc from alerts where team_id = ? and fingerprint = ? order by first_seen_at desc limit 1", teamId, fingerprint).firstOrNull()
 
         override suspend fun save(alert: Alert, expectedVersion: Long?) {
             val doc = JsonDoc(enc(ser, alert))
@@ -373,7 +465,7 @@ class PostgresStore(val pool: Pool) {
                 if (at != null) { where += " and (first_seen_at, id) < (?, ?)"; args += at; args += cursor.substringAfter('|') }
             }
             args += limit + 1
-            val rows = query("select doc from alerts where $where order by first_seen_at desc, id desc limit ?", *args.toTypedArray()) { dec(ser, it) }
+            val rows = docs(ser, "select doc from alerts where $where order by first_seen_at desc, id desc limit ?", *args.toTypedArray())
             return if (rows.size > limit) Page(rows.take(limit), "${rows[limit - 1].firstSeenAt}|${rows[limit - 1].id}") else Page(rows)
         }
 
@@ -386,7 +478,7 @@ class PostgresStore(val pool: Pool) {
         override suspend fun counts(filter: AlertFilter): List<mayday.alerting.AlertCount> {
             val args = mutableListOf<Any?>()
             val where = alertWhere(filter, args)
-            return query("""select team_id, (first_seen_at at time zone 'UTC')::date as day, count(*), count(*) filter (where doc->>'incidentId' is not null)
+            return reportQuery("""select team_id, (first_seen_at at time zone 'UTC')::date as day, count(*), count(*) filter (where doc->>'incidentId' is not null)
                 from alerts where $where group by 1, 2""", *args.toTypedArray()) {
                 mayday.alerting.AlertCount(it.getString(1), it.getObject(2, java.time.LocalDate::class.java), it.getInt(3), it.getInt(4))
             }
@@ -402,7 +494,7 @@ class PostgresStore(val pool: Pool) {
 
     val runs = object : RunRepository {
         private val ser = AgentRun.serializer()
-        override suspend fun get(id: String) = query("select doc from agent_runs where id = ?", id) { dec(ser, it) }.firstOrNull()
+        override suspend fun get(id: String) = docs(ser, "select doc from agent_runs where id = ?", id).firstOrNull()
 
         override suspend fun save(run: AgentRun, expectedVersion: Long?) {
             val doc = JsonDoc(enc(ser, run))
@@ -419,9 +511,9 @@ class PostgresStore(val pool: Pool) {
             }
         }
 
-        override suspend fun bySubject(subjectId: String) = query("select doc from agent_runs where subject_id = ?", subjectId) { dec(ser, it) }
-        override suspend fun recent(limit: Int) = query("select doc from agent_runs order by created_at desc limit ?", limit) { dec(ser, it) }
-        override suspend fun active() = query("select doc from agent_runs where status in ('QUEUED','DISPATCHED','RUNNING')") { dec(ser, it) }
+        override suspend fun bySubject(subjectId: String) = docs(ser, "select doc from agent_runs where subject_id = ?", subjectId)
+        override suspend fun recent(limit: Int) = docs(ser, "select doc from agent_runs order by created_at desc limit ?", limit)
+        override suspend fun active() = docs(ser, "select doc from agent_runs where status in ('QUEUED','DISPATCHED','RUNNING')")
 
         override suspend fun claim(agentId: String, limit: Int, at: Instant): List<AgentRun> = pool.withConnection { c ->
             c.autoCommit = false
@@ -447,9 +539,9 @@ class PostgresStore(val pool: Pool) {
 
     val schedules = object : ScheduleRepository {
         private val ser = Schedule.serializer()
-        override suspend fun get(id: String) = query("select doc from schedules where id = ?", id) { dec(ser, it) }.firstOrNull()
-        override suspend fun byTeam(teamId: String) = query("select doc from schedules where team_id = ?", teamId) { dec(ser, it) }
-        override suspend fun list() = query("select doc from schedules") { dec(ser, it) }
+        override suspend fun get(id: String) = docs(ser, "select doc from schedules where id = ?", id).firstOrNull()
+        override suspend fun byTeam(teamId: String) = docs(ser, "select doc from schedules where team_id = ?", teamId)
+        override suspend fun list() = docs(ser, "select doc from schedules")
         override suspend fun delete(id: String) { exec("delete from schedules where id = ?", id) }
         override suspend fun save(schedule: Schedule, expectedVersion: Long?) {
             val doc = JsonDoc(enc(ser, schedule))
@@ -468,26 +560,26 @@ class PostgresStore(val pool: Pool) {
 
     val overrides = object : OverrideRepository {
         private val ser = ScheduleOverride.serializer()
-        override suspend fun get(id: String) = query("select doc from schedule_overrides where id = ?", id) { dec(ser, it) }.firstOrNull()
+        override suspend fun get(id: String) = docs(ser, "select doc from schedule_overrides where id = ?", id).firstOrNull()
         override suspend fun save(override: ScheduleOverride) {
             exec("""insert into schedule_overrides (id, schedule_id, team_id, user_id, starts_at, ends_at, created_at, doc) values (?, ?, ?, ?, ?, ?, ?, ?)
                 on conflict (id) do update set starts_at = excluded.starts_at, ends_at = excluded.ends_at, doc = excluded.doc""",
                 override.id, override.scheduleId, override.teamId, override.userId, override.startsAt, override.endsAt, override.createdAt, JsonDoc(enc(ser, override)))
         }
         override suspend fun delete(id: String) { exec("delete from schedule_overrides where id = ?", id) }
-        override suspend fun overlapping(scheduleId: String, from: Instant, to: Instant) = query(
+        override suspend fun overlapping(scheduleId: String, from: Instant, to: Instant) = docs(ser,
             "select doc from schedule_overrides where schedule_id = ? and ends_at > ? and starts_at < ? order by created_at, id", scheduleId, from, to,
-        ) { dec(ser, it) }
-        override suspend fun endingAfter(teamId: String, userId: String, after: Instant) = query(
+        )
+        override suspend fun endingAfter(teamId: String, userId: String, after: Instant) = docs(ser,
             "select doc from schedule_overrides where team_id = ? and user_id = ? and ends_at > ?", teamId, userId, after,
-        ) { dec(ser, it) }
+        )
         override suspend fun deleteBySchedule(scheduleId: String) { exec("delete from schedule_overrides where schedule_id = ?", scheduleId) }
     }
 
     val escalationPolicies = object : EscalationPolicyRepository {
         private val ser = EscalationPolicy.serializer()
-        override suspend fun get(id: String) = query("select doc from escalation_policies where id = ?", id) { dec(ser, it) }.firstOrNull()
-        override suspend fun byTeam(teamId: String) = query("select doc from escalation_policies where team_id = ?", teamId) { dec(ser, it) }
+        override suspend fun get(id: String) = docs(ser, "select doc from escalation_policies where id = ?", id).firstOrNull()
+        override suspend fun byTeam(teamId: String) = docs(ser, "select doc from escalation_policies where team_id = ?", teamId)
         override suspend fun delete(id: String) { exec("delete from escalation_policies where id = ?", id) }
         override suspend fun save(policy: EscalationPolicy, expectedVersion: Long?) {
             val doc = JsonDoc(enc(ser, policy))
@@ -506,8 +598,8 @@ class PostgresStore(val pool: Pool) {
 
     val runbooks = object : RunbookRepository {
         private val ser = Runbook.serializer()
-        override suspend fun get(id: String) = query("select doc from runbooks where id = ?", id) { dec(ser, it) }.firstOrNull()
-        override suspend fun byTeam(teamId: String) = query("select doc from runbooks where team_id = ?", teamId) { dec(ser, it) }
+        override suspend fun get(id: String) = docs(ser, "select doc from runbooks where id = ?", id).firstOrNull()
+        override suspend fun byTeam(teamId: String) = docs(ser, "select doc from runbooks where team_id = ?", teamId)
         override suspend fun delete(id: String) { exec("delete from runbooks where id = ?", id) }
         override suspend fun save(runbook: Runbook, expectedVersion: Long?) {
             val doc = JsonDoc(enc(ser, runbook))
@@ -526,7 +618,7 @@ class PostgresStore(val pool: Pool) {
 
     val escalations = object : EscalationRepository {
         private val ser = Escalation.serializer()
-        override suspend fun get(id: String) = query("select doc from escalations where id = ?", id) { dec(ser, it) }.firstOrNull()
+        override suspend fun get(id: String) = docs(ser, "select doc from escalations where id = ?", id).firstOrNull()
         override suspend fun save(escalation: Escalation, expectedVersion: Long?) {
             val e = escalation
             val doc = JsonDoc(enc(ser, e))
@@ -557,7 +649,7 @@ class PostgresStore(val pool: Pool) {
             claimed
         }
         override suspend fun activeByPolicy(policyId: String) =
-            query("select doc from escalations where policy_id = ? and status = 'ACTIVE'", policyId) { dec(ser, it) }
+            docs(ser, "select doc from escalations where policy_id = ? and status = 'ACTIVE'", policyId)
     }
 
     private val groupsT = DocTable("directory_groups", DirectoryGroup.serializer())

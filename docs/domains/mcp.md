@@ -11,6 +11,7 @@ Mayday exposes its use cases as tools. External agents use them through the MCP 
 - Transport: Streamable HTTP, `POST /mcp`, JSON-RPC 2.0, single messages and batches. `GET /mcp` answers 405 (no server stream). Protocol versions: 2025-11-25, 2025-06-18, 2025-03-26.
 - Methods: `initialize`, `ping`, `tools/list`, `tools/call`, `resources/list` and `prompts/list` (empty).
 - Authentication: `Authorization: Bearer` with any token type from [identity.md](identity.md).
+- Tracing: each request (not notifications) is a span named after the method, `tools/call <tool>` for tool calls. The span continues the trace of the HTTP request. When `params._meta.traceparent` names another trace, the span continues that trace and links the HTTP span. A JSON-RPC error fails the span with `error.type` = the error code.
 
 ## Tools
 
@@ -55,6 +56,7 @@ Behaviour (`McpGateway`, `McpClient`):
 - Mayday never reads an error message to decide what to do. Only the HTTP status, the JSON-RPC structure and `isError` decide. HTTP 403 and JSON-RPC errors are tool errors like any other transport error.
 - HTTP 429: Mayday never retries. The server is paused for the cooldown that the response states (`statedCooldown`: `Retry-After`, `retry-after-ms`, RateLimit or provider reset headers, or a `retry_after` JSON field). Without one: 15 minutes. The pause is between 1 second and 24 hours. The call returns a tool error at once. During the pause, calls to that server fail without network I/O, and `tools()` returns the cached tools without a refresh.
 - Failures of one server (network, HTTP 5xx, bad JSON) do not change the tools of other servers. The failed server gives no tools until the next successful refresh. Mayday logs the failure once until it changes or the server recovers.
+- Trace context: each request with params sends the W3C `traceparent`/`tracestate` as headers and in `params._meta`.
 - Spans (kind CLIENT): `mcp tools/list <server>` and `mcp tools/call <tool>`. Attributes: `mcp.method.name`, `mcp.session.id` (when known), `mayday.mcp.server`, `gen_ai.tool.name` (calls), `server.address`, `http.response.status_code`. On failure: `error.type` = `budget_exhausted`, `unauthorized` or `transport` (the span is failed), or `tool_error` for an `isError: true` result.
 
 ### Tool gateway positive use cases

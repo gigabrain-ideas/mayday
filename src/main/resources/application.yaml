@@ -2,7 +2,8 @@
 spring:
   application.name: mayday
   main.banner-mode: off
-  codec.max-in-memory-size: 4MB
+  # Largest request body that Mayday buffers (alert intake, MCP, gRPC-Web). Spring Boot 4 key; spring.codec.* is no longer read.
+  http.codecs.max-in-memory-size: ${MAYDAY_MAX_BODY_SIZE:4MB}
   grpc.server:
     port: ${MAYDAY_GRPC_PORT:9090}
     inprocess.name: mayday-inprocess
@@ -15,8 +16,14 @@ server:
   compression:
     enabled: true
     min-response-size: 1KB
+  # A connection that sends nothing for 75 s closes (live streams send a ping every 25 s). Slow clients cannot hold sockets for ever.
+  netty:
+    idle-timeout: 75s
+    connection-timeout: 10s
 
 management:
+  # /metrics and /healthz are on their own port, outside the public ingress. /livez and /readyz stay on the HTTP port too.
+  server.port: ${MAYDAY_MANAGEMENT_PORT:9091}
   endpoints.web:
     base-path: /
     exposure.include: health,prometheus
@@ -31,6 +38,10 @@ management:
   opentelemetry.tracing.export.otlp.transport: ${MAYDAY_OTEL_TRANSPORT:http}
   # Metrics: Prometheus at /metrics. OTLP push only when MAYDAY_OTEL_METRICS=true or OTEL_METRICS_EXPORTER=otlp.
   otlp.metrics.export.enabled: ${MAYDAY_OTEL_METRICS:false}
+  # Latency histograms (p95/p99 in PromQL). Off by default: they add about 70 series per route.
+  metrics.distribution.percentiles-histogram:
+    "[http.server.requests]": ${MAYDAY_METRICS_HISTOGRAMS:false}
+    "[grpc.server]": ${MAYDAY_METRICS_HISTOGRAMS:false}
 
 mayday:
   public-url: ${MAYDAY_PUBLIC_URL:http://localhost:${server.port}}
@@ -40,9 +51,11 @@ mayday:
     user: ${MAYDAY_DATABASE_USER:}
     password: ${MAYDAY_DATABASE_PASSWORD:}
     pool: ${MAYDAY_DATABASE_POOL:20}
+    report-pool: ${MAYDAY_DATABASE_REPORT_POOL:3}
   secret-key: ${MAYDAY_SECRET_KEY:}
   dev-login: ${MAYDAY_DEV_LOGIN:false}
   demo: ${MAYDAY_DEMO:false}
+  demo-alert-token: ${MAYDAY_DEMO_ALERT_TOKEN:}
   admin-emails: ${MAYDAY_ADMIN_EMAILS:}
   oidc:
     issuer: ${MAYDAY_OIDC_ISSUER:}
@@ -80,9 +93,15 @@ mayday:
     scope: ${MAYDAY_LLM_SCOPE:}
     token-params: ${MAYDAY_LLM_TOKEN_PARAMS:}
     headers: ${MAYDAY_LLM_HEADERS:}
+    fake: ${MAYDAY_LLM_FAKE:}
+    fake-reply: ${MAYDAY_LLM_FAKE_REPLY:}
+    fake-latency: ${MAYDAY_LLM_FAKE_LATENCY:0ms}
   web-dir: ${MAYDAY_WEB_DIR:}
   session-hours: ${MAYDAY_SESSION_HOURS:12}
   max-live-connections: ${MAYDAY_MAX_LIVE_CONNECTIONS:100000}
+  max-streams-per-principal: ${MAYDAY_MAX_STREAMS_PER_PRINCIPAL:10}
+  trusted-proxies: ${MAYDAY_TRUSTED_PROXIES:}
+  auth-rate-per-minute: ${MAYDAY_AUTH_RATE_PER_MINUTE:300}
   agent-concurrency: ${MAYDAY_AGENT_CONCURRENCY:16}
   trace-url-template: ${MAYDAY_TRACE_URL_TEMPLATE:}
   # Audit stream for a SIEM (Microsoft Sentinel, Grafana Loki, any HTTP collector). See docs/domains/audit.md.
@@ -118,3 +137,4 @@ mayday:
     environment: ${MAYDAY_ENVIRONMENT:}
     capture-content: ${MAYDAY_OTEL_CAPTURE_CONTENT:false}
     sample-agent-runs: ${MAYDAY_OTEL_SAMPLE_AGENT_RUNS:true}
+    browser: ${MAYDAY_OTEL_BROWSER:false}

@@ -19,7 +19,7 @@ export function AlertPage() {
   const [text, setText] = useState("");
   const [incidentRef, setIncidentRef] = useState("");
   const incident = useQuery(a?.incidentId ? () => rpc.incidents.getIncident<Incident>({ ref: a.incidentId! }) : null, [a?.incidentId]);
-  useLive((t, sid) => t === "alert.updated" && sid === id, reload);
+  useLive({ subject: id }, (t, sid) => t === "alert.updated" && sid === id, reload);
 
   useEffect(() => { if (error && a) toast.error(error); }, [error]);
 

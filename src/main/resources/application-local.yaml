@@ -1,0 +1,37 @@
+# Local development: Mayday with the PostgreSQL and the monitoring stack of compose.yaml.
+# Activate with SPRING_PROFILES_ACTIVE=local (IDE run configuration, `make local`, compose).
+# Host names are for Mayday on the host; compose overrides them with the container names.
+# Each value can still be changed with its environment variable. Never use this profile in production.
+
+management:
+  metrics.distribution.percentiles-histogram:
+    "[http.server.requests]": ${MAYDAY_METRICS_HISTOGRAMS:true}
+    "[grpc.server]": ${MAYDAY_METRICS_HISTOGRAMS:true}
+
+mayday:
+  data-dir: ${MAYDAY_DATA_DIR:none}
+  database:
+    url: ${MAYDAY_DATABASE_URL:postgresql://localhost:5432/mayday}
+    user: ${MAYDAY_DATABASE_USER:mayday}
+    password: ${MAYDAY_DATABASE_PASSWORD:mayday}
+  secret-key: ${MAYDAY_SECRET_KEY:change-me-to-a-long-random-value}
+  dev-login: ${MAYDAY_DEV_LOGIN:true}
+  # Local load tests sign in thousands of virtual users per minute through dev login.
+  auth-rate-per-minute: ${MAYDAY_AUTH_RATE_PER_MINUTE:100000}
+  demo: ${MAYDAY_DEMO:true}
+  # Grafana sends this token with its alerts (compose.yaml, MAYDAY_ALERT_TOKEN).
+  demo-alert-token: ${MAYDAY_DEMO_ALERT_TOKEN:mdy_local_monitoring_alert_token}
+  trace-url-template: ${MAYDAY_TRACE_URL_TEMPLATE:http://localhost:3000/explore?schemaVersion=1&orgId=1&panes=%7B%22t%22%3A%7B%22datasource%22%3A%22tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22type%22%3A%22tempo%22%2C%22uid%22%3A%22tempo%22%7D%2C%22queryType%22%3A%22traceql%22%2C%22query%22%3A%22{traceId}%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-24h%22%2C%22to%22%3A%22now%22%7D%7D%7D}
+  llm:
+    # "reply" (one fixed answer), "budget-exhausted" (each call refused as HTTP 429), or empty for the real provider.
+    fake: ${MAYDAY_LLM_FAKE:reply}
+    fake-latency: ${MAYDAY_LLM_FAKE_LATENCY:800ms}
+  audit:
+    sinks: ${MAYDAY_AUDIT_SINKS:loki}
+    loki:
+      url: ${MAYDAY_AUDIT_LOKI_URL:http://localhost:3100}
+      labels: ${MAYDAY_AUDIT_LOKI_LABELS:service_name=mayday-audit}
+  telemetry:
+    endpoint: ${MAYDAY_OTEL_ENDPOINT:http://localhost:4318}
+    environment: ${MAYDAY_ENVIRONMENT:local}
+    browser: ${MAYDAY_OTEL_BROWSER:true}

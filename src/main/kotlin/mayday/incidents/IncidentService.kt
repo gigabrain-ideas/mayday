@@ -297,5 +297,9 @@ class IncidentService(
     }
 
     private suspend fun publish(type: String, inc: Incident) =
-        events.publish(DomainEvent(type, inc.id, clock.now(), inc.teamIds, mapOf("key" to inc.key, "severity" to inc.severity.name)))
+        events.publish(DomainEvent(type, inc.id, clock.now(), inc.teamIds, mapOf("key" to inc.key, "severity" to inc.severity.name),
+            if (type == "incident.timeline") emptyMap() else mayday.shared.listItem("id" to inc.id, "key" to inc.key, "number" to inc.number.toString(),
+                "title" to inc.title, "severity" to inc.severity.name, "status" to inc.status.name, "teamIds" to inc.teamIds.joinToString(","),
+                "commanderId" to inc.commanderId, "reportedAt" to inc.reportedAt.toString(), "impactStartedAt" to inc.impactStartedAt?.toString(),
+                "resolvedAt" to inc.resolvedAt?.toString())))
 }

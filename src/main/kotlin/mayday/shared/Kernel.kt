@@ -84,6 +84,16 @@ class Invalid(message: String) : DomainException("invalid", message)
 class Conflict(message: String) : DomainException("conflict", message)
 class Unauthenticated(message: String = "Authentication required") : DomainException("unauthenticated", message)
 class Unavailable(message: String) : DomainException("unavailable", message)
+class ResourceExhausted(message: String) : DomainException("resource_exhausted", message)
+
+/**
+ * Work that must go through when the service is overloaded: alert intake and paging. Storage adapters keep a reserve of
+ * connections for it, so reads cannot starve it. Mark it with `withContext(CriticalWork)`.
+ */
+object CriticalWork : kotlin.coroutines.CoroutineContext.Element {
+    object Key : kotlin.coroutines.CoroutineContext.Key<CriticalWork>
+    override val key: kotlin.coroutines.CoroutineContext.Key<*> get() = Key
+}
 
 @Serializable
 data class Page<T>(val items: List<T>, val nextCursor: String? = null)
@@ -95,7 +105,24 @@ data class DomainEvent(
     val at: Ts,
     val teamIds: List<String> = emptyList(),
     val data: Map<String, String> = emptyMap(),
+    /** The changed row as list pages show it ([listItem]), so clients patch their lists instead of reloading them. */
+    val item: Map<String, String> = emptyMap(),
+    /** W3C traceparent of the span that published the event. Consumers (other replicas, browsers) continue that trace. */
+    val traceparent: String = "",
 )
+
+/**
+ * The fields of a row that a list shows, for [DomainEvent.item]. Only allow-listed fields: never free text beyond the title
+ * (no description, labels, annotations). Titles are cut to [ITEM_TITLE_CHARS]; above [ITEM_MAX_BYTES] the item is left out and
+ * clients reload, as they did before.
+ */
+fun listItem(vararg fields: Pair<String, String?>): Map<String, String> {
+    val m = fields.mapNotNull { (k, v) -> v?.let { k to if (k == "title") it.take(ITEM_TITLE_CHARS) else it } }.toMap()
+    return if (m.entries.sumOf { it.key.length + it.value.toByteArray(Charsets.UTF_8).size } > ITEM_MAX_BYTES) emptyMap() else m
+}
+
+const val ITEM_TITLE_CHARS = 200
+const val ITEM_MAX_BYTES = 1024
 
 interface EventPublisher {
     suspend fun publish(event: DomainEvent)
@@ -107,6 +134,14 @@ interface EventBus : EventPublisher {
     companion object {
         /** Events from other replicas may be lost (a connection drop): every cache that events keep fresh reloads. */
         const val RESYNC = "events.resync"
+    }
+}
+
+/** Stamps each published event with the current span, so the work that the event causes joins the same trace. */
+class TracedEventBus(private val delegate: EventBus, private val telemetry: Telemetry) : EventBus by delegate {
+    override suspend fun publish(event: DomainEvent) {
+        val parent = if (event.traceparent.isEmpty()) telemetry.propagationHeaders()["traceparent"].orEmpty() else event.traceparent
+        delegate.publish(if (parent == event.traceparent) event else event.copy(traceparent = parent))
     }
 }
 

@@ -14,12 +14,24 @@ message Event {
   google.protobuf.Timestamp at = 3;
   repeated string team_ids = 4;
   map<string, string> data = 5;
+  // The changed row as list pages show it (alert.created, alert.updated, incident.created, incident.updated): an allow-list of
+  // list fields, at most 1 KB, never descriptions or labels. Clients patch their lists with it. Empty: reload instead.
+  map<string, string> item = 6;
+  // W3C traceparent of the span that published the event. A client continues that trace for the work the event causes.
+  string traceparent = 7;
 }
 
-message SubscribeRequest {}
+// Which events the client needs. This is an efficiency filter, never an access rule: every reader may get every event.
+// No types and no subject ids: all events. "ping" and "events.resync" always pass.
+message SubscribeRequest {
+  // Event types: an exact type ("alert.created") or a prefix ("runbook.*").
+  repeated string types = 1;
+  // Events of any type whose subject_id, or data["subjectId"], is one of these.
+  repeated string subject_ids = 2;
+}
 
 service EventService {
   // Live domain events: incident.*, alert.*, agent_run.updated, setting.changed, ...
-  // A slow client loses events, not server memory.
+  // A slow client gets "events.resync" and reloads; it does not hold server memory.
   rpc Subscribe(SubscribeRequest) returns (stream Event);
 }

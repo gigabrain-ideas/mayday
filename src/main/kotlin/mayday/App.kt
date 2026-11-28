@@ -49,6 +49,7 @@ import mayday.shared.EventBus
 import mayday.shared.InProcessEventBus
 import mayday.shared.SecretBox
 import mayday.shared.Telemetry
+import mayday.shared.TracedEventBus
 import mayday.shared.TokenSigner
 import mayday.agents.ToolCatalog
 import mayday.audit.AuditChain
@@ -130,13 +131,19 @@ class Ports(
             store.projects, store.teams, store.users, store.tokens, store.settings, store.changeRequests,
             store.incidents, store.timeline, store.alerts, store.agents, store.runs, store.mcpServers, store.config,
             store.schedules, store.overrides, store.escalationPolicies, store.escalations, store.groups, store.runbooks, events,
-            close = { (events as? AutoCloseable)?.close(); store.pool.close() },
+            close = { (events as? AutoCloseable)?.close(); store.pool.close(); if (store.reports !== store.pool) store.reports.close() },
         )
     }
 }
 
 /** Composition of the bounded contexts on top of the ports. It has no framework code. */
 class App(val settings: AppSettings, val ports: Ports) {
+    /** Every authenticated call reads its user and token: one shared cache, so a write anywhere in this replica clears it. */
+    private val users = mayday.identity.CachedUsers(ports.users, ports.clock)
+    private val tokens = mayday.identity.CachedTokens(ports.tokens, ports.clock)
+    /** The lists every open tab reloads: one shared first page per filter (see docs/domains/web.md, Load). */
+    private val alertStore = mayday.alerting.CachedAlerts(ports.alerts, ports.events, ports.clock)
+    private val incidentStore = mayday.incidents.CachedIncidents(ports.incidents, ports.events, ports.clock)
     private val key = settings.secretKey.ifEmpty { "insecure-development-key-change-me" }.toByteArray()
     val signer = TokenSigner(key)
     val audit = AuditLog(
@@ -145,30 +152,31 @@ class App(val settings: AppSettings, val ports: Ports) {
     )
     val box = SecretBox(key)
     val directory = DirectoryService(ports.projects, ports.teams, ports.clock)
-    val policy = PolicyService(ports.settings, ports.changeRequests, directory, ports.events, ports.clock, audit)
-    val incidents = IncidentService(ports.incidents, ports.timeline, directory, policy, ports.events, ports.clock, ports.telemetry)
-    val alerts = AlertService(ports.alerts, incidents, directory, policy, ports.events, ports.clock, ports.telemetry)
-    val runbooks = RunbookService(ports.runbooks, directory, ports.events, ports.clock, audit)
+    private val events: EventBus = TracedEventBus(ports.events, ports.telemetry)
+    val policy = PolicyService(ports.settings, ports.changeRequests, directory, events, ports.clock, audit)
+    val incidents = IncidentService(incidentStore, ports.timeline, directory, policy, events, ports.clock, ports.telemetry)
+    val alerts = AlertService(alertStore, incidents, directory, policy, events, ports.clock, ports.telemetry)
+    val runbooks = RunbookService(ports.runbooks, directory, events, ports.clock, audit)
     lateinit var identity: IdentityService
     lateinit var tools: ToolCatalog
     val agents: AgentService = AgentService(
         ports.agents, ports.runs, ports.mcpServers, ports.config, incidents, alerts, { identity }, policy, box,
-        ports.llm, ports.dispatcher, { tools }, ports.events, ports.clock, settings.publicUrl, settings.llm, settings.agentConcurrency,
+        ports.llm, ports.dispatcher, { tools }, events, ports.clock, settings.publicUrl, settings.llm, settings.agentConcurrency,
         ports.credentials, ports.telemetry, audit = audit, runbooks = runbooks,
     )
-    val reports = ReportService(ports.incidents, ports.alerts, directory)
-    val onCall = OnCallService(ports.schedules, ports.overrides, ports.users, directory, ports.events, ports.clock)
+    val reports = ReportService(incidentStore, alertStore, directory)
+    val onCall = OnCallService(ports.schedules, ports.overrides, users, directory, events, ports.clock)
     val escalation = EscalationService(
-        ports.escalationPolicies, ports.escalations, ports.alerts, onCall, ports.users, directory, policy, ports.events, ports.clock,
+        ports.escalationPolicies, ports.escalations, alertStore, onCall, users, directory, policy, events, ports.clock,
         settings.publicUrl, ports.pager,
     )
-    val groupSync = GroupSync(ports.users, directory, settings.groups, audit) { onCall }
-    val provisioning = ProvisioningService(ports.users, ports.groups, directory, groupSync, ports.clock, settings.adminEmails)
+    val groupSync = GroupSync(users, directory, settings.groups, audit) { onCall }
+    val provisioning = ProvisioningService(users, ports.groups, directory, groupSync, ports.clock, settings.adminEmails)
     val maydayTools: MaydayTools
     val mcp: McpServer
 
     init {
-        identity = IdentityService(ports.users, ports.tokens, ports.teams, agents, signer, ports.clock, settings.adminEmails, policy, audit)
+        identity = IdentityService(users, tokens, ports.teams, agents, signer, ports.clock, settings.adminEmails, policy, audit)
         identity.membership = onCall
         identity.groupSync = groupSync
         maydayTools = MaydayTools(incidents, alerts, directory, policy, { identity }, { agents }, onCall, runbooks)

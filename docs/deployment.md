@@ -4,7 +4,8 @@ Mayday is one process: a Spring Boot jar (`build/libs/mayday.jar`). It needs Jav
 
 | Port | Default | Serves |
 |---|---|---|
-| HTTP | 8080 | Web interface, gRPC-Web, MCP (`/mcp`), alert intake and webhooks, sign-in, probes, `/metrics` |
+| HTTP | 8080 | Web interface, gRPC-Web, MCP (`/mcp`), alert intake and webhooks, sign-in, `/livez` and `/readyz` |
+| Management | 9091 | `/metrics` and `/healthz`. Keep it inside the cluster network: scrape it, but do not route it through the ingress. `MAYDAY_MANAGEMENT_PORT` changes it. |
 | gRPC | 9090 | Native gRPC (h2c), reflection, gRPC health. Optional: open it only for clients that use native gRPC. |
 
 | Mode | Storage | Replicas | Use |
@@ -24,7 +25,8 @@ Mayday is one process: a Spring Boot jar (`build/libs/mayday.jar`). It needs Jav
 | `MAYDAY_SECRET_KEY` | development key (single machine only) | Signs sessions and delegated tokens, encrypts stored secrets. Use 32+ random characters. Keep it stable. Required with `MAYDAY_DATABASE_URL` or `MAYDAY_OIDC_ISSUER`: without it Mayday does not start, because the development key is public. |
 | `MAYDAY_DATA_DIR` | `./data` | Journal directory. `none` = memory only. |
 | `MAYDAY_DATABASE_URL` | – | `postgresql://host:5432/db` or a JDBC URL |
-| `MAYDAY_DATABASE_USER`, `MAYDAY_DATABASE_PASSWORD`, `MAYDAY_DATABASE_POOL` | –, –, 20 | Database access |
+| `MAYDAY_DATABASE_USER`, `MAYDAY_DATABASE_PASSWORD`, `MAYDAY_DATABASE_POOL` | –, –, 20 | Database access. A fifth of the pool is kept for alert intake and paging. |
+| `MAYDAY_DATABASE_REPORT_POOL` | 3 | Separate connections for report queries (statement timeout 15 s). Connections per replica: pool + report pool + 1 (live events). Keep replicas × that number below the database `max_connections`. |
 | `MAYDAY_OIDC_ISSUER`, `MAYDAY_OIDC_CLIENT_ID`, `MAYDAY_OIDC_CLIENT_SECRET` | – | Single sign-on. Redirect URI: `<public URL>/auth/callback` |
 | `MAYDAY_OIDC_SCOPES` | `openid email profile` | Requested scopes |
 | `MAYDAY_OIDC_AUDIENCES` | – | Extra audiences accepted on SSO access tokens (on-behalf-of) |
@@ -34,10 +36,15 @@ Mayday is one process: a Spring Boot jar (`build/libs/mayday.jar`). It needs Jav
 | `MAYDAY_GROUPS_OWNER_SUFFIX` | – | Group `<name><suffix>` is the owner group of the team of group `<name>` (for example `-owners`) |
 | `MAYDAY_ADMIN_EMAILS` | – | These users become administrators at first login. The first user is always an administrator. |
 | `ANTHROPIC_API_KEY` | – | Fallback for `MAYDAY_LLM_API_KEY` |
-| `MAYDAY_DEV_LOGIN` | false | Email sign-in without a password. Never in production. |
-| `MAYDAY_DEMO` | false | Sample data when the store is empty |
+| `MAYDAY_DEV_LOGIN` | false | Email sign-in without a password, for one machine. Mayday does not start when `MAYDAY_PUBLIC_URL` is not a loopback address (`localhost`, `127.0.0.1`, `::1`). Shared environments use single sign-on. |
+| `MAYDAY_DEMO` | false | Sample data when the store is empty. It does not turn on dev login. |
+| `MAYDAY_DEMO_ALERT_TOKEN` | – | Demo mode only: saves this value (`mdy_…`, 24+ characters) as an `alerts_ingest` token of the demo administrator, for a local monitoring stack. See [observability.md](observability.md#authentication-of-the-alert-webhook) |
 | `MAYDAY_SESSION_HOURS` | 12 | Session lifetime |
+| `MAYDAY_MAX_BODY_SIZE` | 4MB | Largest request body (alert intake, MCP, gRPC-Web). A larger body answers 413. |
 | `MAYDAY_MAX_LIVE_CONNECTIONS` | 100000 | Live event streams (`EventService.Subscribe`) per instance |
+| `MAYDAY_MAX_STREAMS_PER_PRINCIPAL` | 10 | Live event streams of one user or token per instance (one per browser tab) |
+| `MAYDAY_AUTH_RATE_PER_MINUTE` | 300 | Requests a minute to `/auth/*` and `/oauth/token` from one client address. Above it: 429 with `Retry-After`. |
+| `MAYDAY_TRUSTED_PROXIES` | – | Addresses or CIDR ranges of your proxies and load balancers. Only behind them does `X-Forwarded-For` give the client address (the rightmost address that is not a proxy). |
 | `MAYDAY_AGENT_CONCURRENCY` | 16 | Parallel built-in agent runs per instance |
 | `MAYDAY_PAGING_WEBHOOK_URL` | – | Escalation pages as signed JSON to a chat bridge, SMS gateway or push service. Empty: pages show only in Mayday and on the event stream. See [api.md](api.md#page-webhook) |
 | `MAYDAY_PAGING_WEBHOOK_SECRET`, `MAYDAY_PAGING_WEBHOOK_HEADERS` | – | HMAC secret of `X-Mayday-Signature`; extra headers `name=value,name2=value2` |
@@ -64,6 +71,8 @@ A set variable overrides the value in Settings → Agents → LLM provider. The 
 | `MAYDAY_LLM_SCOPE`, `MAYDAY_LLM_TOKEN_PARAMS` | `oauth2`: scope, and extra token request fields such as `audience=...,resource=...` |
 | `MAYDAY_LLM_TOKEN_FILE` | Token for `file`. Another process writes and refreshes it. |
 | `MAYDAY_LLM_HEADERS` | Custom headers on each gateway call: `name=value,name2=value2`, for example `x-company-agent-id=mayday-prod` |
+| `MAYDAY_LLM_FAKE` | Local runs and tests only. `reply` (one fixed answer) or `budget-exhausted` (every call refused as HTTP 429) replaces the LLM provider; no network call, no credential. Default empty (off). The `local` profile sets `reply`. |
+| `MAYDAY_LLM_FAKE_REPLY`, `MAYDAY_LLM_FAKE_LATENCY` | Text and delay of the fake answer. Defaults: a fixed note, `0ms` (`local` profile: `800ms`). |
 
 Mayday uses standard OAuth 2.0 only and works with any compliant authorization server. Details: [domains/gateway-identity.md](domains/gateway-identity.md).
 
@@ -103,21 +112,23 @@ MAYDAY_AUDIT_KEY=... java -jar mayday.jar audit-verify audit.jsonl
 | `MAYDAY_OTEL_ENDPOINT` | OTLP/HTTP endpoint, for example `http://otel-collector:4318`. Empty: tracing is off. |
 | `MAYDAY_OTEL_SAMPLING` | Ratio of traces to keep, `0.0` to `1.0` |
 | `MAYDAY_OTEL_CAPTURE_CONTENT` | `true` exports prompts, responses and tool arguments. They can contain incident data. Default `false`. |
+| `MAYDAY_OTEL_BROWSER` | `true` relays spans of the web interface to `MAYDAY_OTEL_ENDPOINT`. Default `false`. |
+| `MAYDAY_METRICS_HISTOGRAMS` | `true` adds histogram buckets to `http_server_requests_seconds` and `grpc_server` for p95 and p99. Default `false`. |
 | `MAYDAY_TRACE_URL_TEMPLATE` | Link from a run to its trace, for example `https://grafana.example.com/explore?traceId={traceId}`. Without it, the interface shows the trace ID for copying. |
 
 Spring Boot reads all other `spring.*` and `server.*` properties from the environment too, for example `spring.grpc.server.ssl.*` (as `SPRING_GRPC_SERVER_SSL_*`) for TLS on the gRPC port. The defaults are in `src/main/resources/application.yaml`.
 
 ## Probes and metrics
 
-| Path (port 8080) | Use |
+| Path | Use |
 |---|---|
-| `/livez` | Liveness probe |
-| `/readyz` | Readiness probe. The container health check uses it. |
-| `/healthz` | Overall health |
-| `/metrics` | Prometheus text format |
+| `/livez` (8080 and 9091) | Liveness probe |
+| `/readyz` (8080 and 9091) | Readiness probe. The container health check uses it. |
+| `/healthz` (9091) | Overall health |
+| `/metrics` (9091) | Prometheus text format. The metrics show audit drops and pool use, so they stay off the public port. |
 | `grpc.health.v1.Health/Check` (port 9090) | gRPC health for gRPC load balancers |
 
-Important metrics: `http_server_requests_seconds` (HTTP and gRPC-Web), `grpc_server_*` (native gRPC and gRPC-Web calls), `mayday_live_connections` (open event streams), `mayday_audit_accepted`, `mayday_audit_dropped`, `mayday_audit_sink_delivered`, `_failures`, `_dropped`, `_pending` (tag `sink`), `hikaricp_connections_*` (database pool), `jvm_*`. Alert when an audit `dropped` metric is above 0.
+Important metrics: `http_server_requests_seconds` (HTTP and gRPC-Web; tag `uri` is the route, `/mayday.v1.<Service>/<Method>` for gRPC-Web), `grpc_server_*` (native gRPC and gRPC-Web calls), `mayday_live_connections` (open event streams), `mayday_audit_accepted`, `mayday_audit_dropped`, `mayday_audit_sink_delivered`, `_failures`, `_dropped`, `_pending` (tag `sink`), `hikaricp_connections_*` (database pool; `hikaricp_connections_pending` counts callers that wait), `mayday_db_connection_hold_seconds` (time each caller holds a connection), `jvm_*`. Alert when an audit `dropped` metric is above 0.
 
 ## On your machine
 
@@ -135,13 +146,13 @@ docker compose up --build
 
 Both open http://localhost:8080 with sample data and email sign-in.
 
-To see the traces of agent runs, start Jaeger with the `observability` profile:
+`docker compose` also starts a monitoring stack: Grafana on http://localhost:3000 with Tempo (traces), Mimir (metrics), Loki (logs) and Alloy (collector, OTLP on ports 4317 and 4318). The dashboard "Mayday performance" and the alert rules are provisioned, and Grafana sends its alerts to Mayday. A run in the interface links to its trace in Grafana. See [observability.md](observability.md#local-monitoring-stack).
 
-```bash
-MAYDAY_OTEL_ENDPOINT=http://jaeger:4318 docker compose --profile observability up --build
-```
+Local settings are in the Spring profile `local` (`src/main/resources/application-local.yaml`). To run Mayday from an IDE on the same PostgreSQL and stack, run `make stack`, then start `mayday.MaydayApplicationKt` with `SPRING_PROFILES_ACTIVE=local` (or `make local`). Do not use this profile in production: it turns on demo data, dev sign-in and the fake LLM.
 
-Jaeger shows the traces on http://localhost:16686. A run in the interface links to its trace.
+Compose also starts the demo application [Acme Shop](../acme-shop/README.md) from `acme-shop/compose.yaml`. It is a separate app with its own image; production never deploys it.
+
+`deploy/` holds only what production uses: the Helm chart, the Terraform module and `deploy/grafana/` (Mayday's dashboard, alert rules and contact point). The configs of the local stack are in `local/observability/`.
 
 ## Container
 
@@ -262,7 +273,7 @@ Run `java -XX:+UseZGC -jar mayday.jar` with systemd, set the variables in an env
 
 ## Sizing
 
-For 50,000 to 100,000 concurrent users, start with 3 to 6 replicas of 2 CPU and 2 GiB, PostgreSQL with 4 CPU and 16 GiB, and `MAYDAY_DATABASE_POOL=30` per replica. Each idle live connection uses about 10 KiB. Scale on CPU. Watch `http_server_requests_seconds`, `grpc_server_*` and `mayday_live_connections` on `/metrics`.
+**To be confirmed.** No load test supports these numbers yet; `load/README.md` gives the test that will measure users per replica. For 50,000 to 100,000 concurrent users, start with 3 to 6 replicas of 2 CPU and 2 GiB, PostgreSQL with 4 CPU and 16 GiB, and `MAYDAY_DATABASE_POOL=30` per replica. Measured: one user (a browser tab with its live stream and about 4 connections) costs about 65 KiB of live heap (class histogram after a full GC); 1,000 users fit one replica of 2 CPU and 2 GiB (`load/README.md`). Scale on CPU. Watch `http_server_requests_seconds`, `grpc_server_*` and `mayday_live_connections` on `/metrics`.
 
 ## Back up and restore
 

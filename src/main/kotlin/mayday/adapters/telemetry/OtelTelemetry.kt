@@ -25,23 +25,30 @@ import io.opentelemetry.api.trace.SpanKind as OtelKind
  * OpenTelemetry adapter of the [Telemetry] port. The span is current in the coroutine context of the block,
  * so it stays the parent across suspension points and dispatcher changes.
  *
- * The attribute [LINK] (a W3C traceparent) is not stored: it becomes a span link. Background work uses it to
- * point to the request that started it, without making the request trace as long as the work.
+ * The attribute [LINK] (a W3C traceparent) is not stored: it becomes a span link. Background work whose trigger was
+ * not sampled uses it to point to that trigger from a trace of its own.
+ * The attribute [PARENT] (a W3C traceparent) is not stored either: when it names another trace, the span continues that
+ * trace and links the current span. Protocols that carry trace context in the message (MCP `_meta`) use it.
  */
-class OtelTelemetry(openTelemetry: OpenTelemetry, override val captureContent: Boolean = false) : Telemetry {
+/**
+ * [keepUnrecordedTraceIds]: with no trace endpoint Mayday records no spans, but runs keep the valid trace id of their span, as they
+ * did when spans were recorded. With an endpoint, an unsampled run has no trace id.
+ */
+class OtelTelemetry(openTelemetry: OpenTelemetry, override val captureContent: Boolean = false, private val keepUnrecordedTraceIds: Boolean = false) : Telemetry {
     private val tracer = openTelemetry.getTracer("mayday", VERSION)
     private val w3c = W3CTraceContextPropagator.getInstance()
 
     override suspend fun <T> span(name: String, attributes: Map<String, Any?>, kind: SpanKind, block: suspend (SpanScope) -> T): T {
-        val parent = Context.current()
+        val parent = remoteParent(attributes[PARENT]) ?: Context.current()
         val builder = tracer.spanBuilder(name).setParent(parent).setSpanKind(KINDS[kind.ordinal])
+        if (parent !== Context.current()) Span.current().spanContext.takeIf { it.isValid }?.let(builder::addLink)
         for ((k, v) in attributes) {
-            if (v == null) continue
+            if (v == null || k == PARENT) continue
             if (k == LINK) link(builder, v.toString()) else builder.put(k, v)
         }
         val span = builder.startSpan()
         try {
-            return withContext(parent.with(span).asContextElement()) { block(Scope(span)) }
+            return withContext(parent.with(span).asContextElement()) { block(Scope(span, keepUnrecordedTraceIds)) }
         } catch (e: CancellationException) {
             span.setAttribute(CANCELLED, true)
             throw e
@@ -55,6 +62,11 @@ class OtelTelemetry(openTelemetry: OpenTelemetry, override val captureContent: B
         }
     }
 
+    override fun propagate(): kotlin.coroutines.CoroutineContext {
+        val ctx = Context.current()
+        return if (Span.fromContext(ctx).spanContext.isSampled) ctx.asContextElement() else kotlin.coroutines.EmptyCoroutineContext
+    }
+
     override fun currentTraceId(): String = Span.current().spanContext.takeIf { it.isValid }?.traceId.orEmpty()
 
     override fun propagationHeaders(): Map<String, String> {
@@ -65,13 +77,21 @@ class OtelTelemetry(openTelemetry: OpenTelemetry, override val captureContent: B
         return out
     }
 
+    /** The context of [traceparent] when it is valid and belongs to another trace than the current span. */
+    private fun remoteParent(traceparent: Any?): Context? {
+        if (traceparent !is String) return null
+        val ctx = w3c.extract(Context.current(), traceparent, GETTER)
+        val remote = Span.fromContext(ctx).spanContext
+        return ctx.takeIf { remote.isValid && remote.isRemote && remote.traceId != Span.current().spanContext.traceId }
+    }
+
     private fun link(builder: SpanBuilder, traceparent: String) {
         val ctx = Span.fromContext(w3c.extract(Context.root(), traceparent, GETTER)).spanContext
         if (ctx.isValid) builder.addLink(ctx)
     }
 
-    private class Scope(private val span: Span) : SpanScope {
-        override val traceId: String = span.spanContext.let { if (it.isValid && it.isSampled) it.traceId else "" }
+    private class Scope(private val span: Span, keepUnrecorded: Boolean) : SpanScope {
+        override val traceId: String = span.spanContext.let { if (it.isValid && (it.isSampled || keepUnrecorded)) it.traceId else "" }
         override fun set(key: String, value: Any?) {
             if (value != null && span.isRecording) span.put(key, value)
         }
@@ -92,7 +112,8 @@ class OtelTelemetry(openTelemetry: OpenTelemetry, override val captureContent: B
     }
 
     companion object {
-        const val LINK = "mayday.link.traceparent"
+        const val LINK = Telemetry.LINK
+        const val PARENT = Telemetry.PARENT
         private val KINDS = arrayOf(OtelKind.INTERNAL, OtelKind.CLIENT, OtelKind.SERVER, OtelKind.PRODUCER, OtelKind.CONSUMER)
         private val ERROR_TYPE = AttributeKey.stringKey("error.type")
         private val CANCELLED = AttributeKey.booleanKey("mayday.cancelled")
