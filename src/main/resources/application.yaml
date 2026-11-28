@@ -1,4 +1,7 @@
 # Every setting has a MAYDAY_* environment variable. See docs/deployment.md.
+# Spring Boot binds MAYDAY_FOO_BAR to mayday.foo-bar itself. A ${MAYDAY_*} placeholder is only for a variable with another name.
+# The gRPC API settings (mayday.max-live-connections, max-streams-per-principal, live-ping-interval, trace-url-template)
+# have their defaults in GrpcApiProperties.
 spring:
   application.name: mayday
   main.banner-mode: off
@@ -8,6 +11,15 @@ spring:
     port: ${MAYDAY_GRPC_PORT:9090}
     inprocess.name: mayday-inprocess
     shutdown.grace-period: 10s
+    # Native connections: one client cannot keep a connection, or a dead peer, for ever.
+    keepalive:
+      time: 60s
+      timeout: 20s
+      permit.time: 20s
+      connection:
+        max-age: 30m
+        grace-period: 5m
+        max-idle-time: 10m
 
 server:
   port: ${PORT:${MAYDAY_PORT:8080}}
@@ -98,12 +110,9 @@ mayday:
     fake-latency: ${MAYDAY_LLM_FAKE_LATENCY:0ms}
   web-dir: ${MAYDAY_WEB_DIR:}
   session-hours: ${MAYDAY_SESSION_HOURS:12}
-  max-live-connections: ${MAYDAY_MAX_LIVE_CONNECTIONS:100000}
-  max-streams-per-principal: ${MAYDAY_MAX_STREAMS_PER_PRINCIPAL:10}
   trusted-proxies: ${MAYDAY_TRUSTED_PROXIES:}
   auth-rate-per-minute: ${MAYDAY_AUTH_RATE_PER_MINUTE:300}
   agent-concurrency: ${MAYDAY_AGENT_CONCURRENCY:16}
-  trace-url-template: ${MAYDAY_TRACE_URL_TEMPLATE:}
   # Audit stream for a SIEM (Microsoft Sentinel, Grafana Loki, any HTTP collector). See docs/domains/audit.md.
   audit:
     sinks: ${MAYDAY_AUDIT_SINKS:stdout}

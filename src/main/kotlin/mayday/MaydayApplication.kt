@@ -68,15 +68,11 @@ data class MaydayProperties(
     val llm: Llm = Llm(),
     val webDir: String = "",
     val sessionHours: Long = 12,
-    val maxLiveConnections: Int = 100_000,
-    /** Open live streams of one user or token on one replica. Each browser tab holds one. */
-    val maxStreamsPerPrincipal: Int = 10,
     /** Proxies whose X-Forwarded-For is trusted (comma-separated addresses or CIDR ranges). */
     val trustedProxies: String = "",
     /** Requests a minute to sign-in and token endpoints from one client address. */
     val authRatePerMinute: Int = 300,
     val agentConcurrency: Int = 16,
-    val traceUrlTemplate: String = "",
     val telemetry: TelemetrySettings = TelemetrySettings(),
     val groups: Groups = Groups(),
     val audit: Audit = Audit(),

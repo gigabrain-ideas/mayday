@@ -52,8 +52,20 @@ class GrpcPort : ApplicationListener<GrpcServerStartedEvent> {
     }
 }
 
+/** Records on which kind of thread each gRPC call starts, per transport ("native" or "in-process"). */
+class CallThreads : io.grpc.ServerInterceptor {
+    val virtual = ConcurrentHashMap<String, MutableSet<Boolean>>()
+
+    override fun <Q, R> interceptCall(call: io.grpc.ServerCall<Q, R>, headers: Metadata, next: io.grpc.ServerCallHandler<Q, R>): io.grpc.ServerCall.Listener<Q> {
+        val transport = if (call.attributes.get(io.grpc.Grpc.TRANSPORT_ATTR_REMOTE_ADDR) is java.net.InetSocketAddress) "native" else "in-process"
+        virtual.computeIfAbsent(transport) { ConcurrentHashMap.newKeySet() } += Thread.currentThread().isVirtual
+        return next.startCall(call, headers)
+    }
+}
+
 @TestConfiguration(proxyBeanMethods = false)
 class TestServerConfig {
+    @Bean @org.springframework.grpc.server.GlobalServerInterceptor fun callThreads() = CallThreads()
     @Bean fun fakeLlm() = FakeLlm()
     @Bean fun recordingDispatcher() = RecordingDispatcher()
     @Bean fun grpcPort() = GrpcPort()
@@ -92,6 +104,7 @@ abstract class ServerContract {
     @Autowired protected lateinit var llm: FakeLlm
     @Autowired protected lateinit var dispatcher: RecordingDispatcher
     @Autowired private lateinit var grpcPort: GrpcPort
+    @Autowired protected lateinit var callThreads: CallThreads
 
     protected val http: HttpClient = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(5)).build()
     protected val base get() = "http://127.0.0.1:$httpPort"

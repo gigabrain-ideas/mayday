@@ -21,7 +21,7 @@ mayday:
   demo: ${MAYDAY_DEMO:true}
   # Grafana sends this token with its alerts (compose.yaml, MAYDAY_ALERT_TOKEN).
   demo-alert-token: ${MAYDAY_DEMO_ALERT_TOKEN:mdy_local_monitoring_alert_token}
-  trace-url-template: ${MAYDAY_TRACE_URL_TEMPLATE:http://localhost:3000/explore?schemaVersion=1&orgId=1&panes=%7B%22t%22%3A%7B%22datasource%22%3A%22tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22type%22%3A%22tempo%22%2C%22uid%22%3A%22tempo%22%7D%2C%22queryType%22%3A%22traceql%22%2C%22query%22%3A%22{traceId}%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-24h%22%2C%22to%22%3A%22now%22%7D%7D%7D}
+  trace-url-template: "http://localhost:3000/explore?schemaVersion=1&orgId=1&panes=%7B%22t%22%3A%7B%22datasource%22%3A%22tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22type%22%3A%22tempo%22%2C%22uid%22%3A%22tempo%22%7D%2C%22queryType%22%3A%22traceql%22%2C%22query%22%3A%22{traceId}%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-24h%22%2C%22to%22%3A%22now%22%7D%7D%7D"
   llm:
     # "reply" (one fixed answer), "budget-exhausted" (each call refused as HTTP 429), or empty for the real provider.
     fake: ${MAYDAY_LLM_FAKE:reply}

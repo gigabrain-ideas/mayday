@@ -43,6 +43,7 @@ Mayday is one process: a Spring Boot jar (`build/libs/mayday.jar`). It needs Jav
 | `MAYDAY_MAX_BODY_SIZE` | 4MB | Largest request body (alert intake, MCP, gRPC-Web). A larger body answers 413. |
 | `MAYDAY_MAX_LIVE_CONNECTIONS` | 100000 | Live event streams (`EventService.Subscribe`) per instance |
 | `MAYDAY_MAX_STREAMS_PER_PRINCIPAL` | 10 | Live event streams of one user or token per instance (one per browser tab) |
+| `MAYDAY_LIVE_PING_INTERVAL` | 25s | Interval of the `ping` event on each live stream. Each ping checks the credentials again. Keep it below the idle timeout of the HTTP server (75 s) and of your load balancer. |
 | `MAYDAY_AUTH_RATE_PER_MINUTE` | 300 | Requests a minute to `/auth/*` and `/oauth/token` from one client address. Above it: 429 with `Retry-After`. |
 | `MAYDAY_TRUSTED_PROXIES` | – | Addresses or CIDR ranges of your proxies and load balancers. Only behind them does `X-Forwarded-For` give the client address (the rightmost address that is not a proxy). |
 | `MAYDAY_AGENT_CONCURRENCY` | 16 | Parallel built-in agent runs per instance |
@@ -117,6 +118,8 @@ MAYDAY_AUDIT_KEY=... java -jar mayday.jar audit-verify audit.jsonl
 | `MAYDAY_TRACE_URL_TEMPLATE` | Link from a run to its trace, for example `https://grafana.example.com/explore?traceId={traceId}`. Without it, the interface shows the trace ID for copying. |
 
 Spring Boot reads all other `spring.*` and `server.*` properties from the environment too, for example `spring.grpc.server.ssl.*` (as `SPRING_GRPC_SERVER_SSL_*`) for TLS on the gRPC port. The defaults are in `src/main/resources/application.yaml`.
+
+Native gRPC connections have limits: a keepalive ping after 60 s without data (`spring.grpc.server.keepalive.time`), at most 30 minutes per connection (`spring.grpc.server.keepalive.connection.max-age`), 10 minutes idle (`spring.grpc.server.keepalive.connection.max-idle-time`) and 100 concurrent calls per connection. To change them, set the `SPRING_GRPC_SERVER_KEEPALIVE_*` variables.
 
 ## Probes and metrics
 

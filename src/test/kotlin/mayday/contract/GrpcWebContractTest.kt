@@ -75,6 +75,12 @@ class GrpcWebContractTest : ServerContract() {
     }
 
     @Test
+    fun `grpc-web calls run on virtual threads in the in-process server`() {
+        assertEquals(200, call("/mayday.v1.AuthService/GetAuthConfig", Empty.getDefaultInstance()).statusCode())
+        assertEquals<Set<Boolean>?>(setOf(true), callThreads.virtual["in-process"])
+    }
+
+    @Test
     fun `the plain grpc-web content type is routed too`() {
         val r = call("/mayday.v1.AuthService/GetAuthConfig", Empty.getDefaultInstance(), contentType = "application/grpc-web")
         assertEquals(200, r.statusCode())

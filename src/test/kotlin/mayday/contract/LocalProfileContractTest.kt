@@ -1,6 +1,7 @@
 package mayday.contract
 
 import mayday.MaydayProperties
+import mayday.adapters.grpc.GrpcApiProperties
 import org.springframework.boot.context.properties.bind.Binder
 import org.springframework.boot.env.YamlPropertySourceLoader
 import org.springframework.core.env.MapPropertySource
@@ -24,6 +25,8 @@ class LocalProfileContractTest {
     private fun props(local: Boolean, overrides: Map<String, Any> = emptyMap()) =
         Binder.get(environment(local, overrides)).bind("mayday", MaydayProperties::class.java).get()
 
+    private fun api(local: Boolean) = Binder.get(environment(local)).bindOrCreate("mayday", GrpcApiProperties::class.java)
+
     @Test
     fun `the local profile wires PostgreSQL, the collector, Loki, demo data and the fake LLM on localhost`() {
         val p = props(local = true)
@@ -35,7 +38,8 @@ class LocalProfileContractTest {
         assertEquals("http://localhost:4318", p.telemetry.endpoint)
         assertTrue(p.telemetry.browser)
         assertEquals("reply", p.llm.fake)
-        assertTrue(p.traceUrlTemplate.startsWith("http://localhost:3000/explore") && p.traceUrlTemplate.contains("{traceId}"), p.traceUrlTemplate)
+        val trace = api(local = true).traceUrlTemplate
+        assertTrue(trace.startsWith("http://localhost:3000/explore") && trace.contains("{traceId}"), trace)
         assertEquals("true", environment(local = true).getProperty("management.metrics.distribution.percentiles-histogram[http.server.requests]"))
     }
 
@@ -55,6 +59,6 @@ class LocalProfileContractTest {
         assertTrue(!p.demo && !p.devLogin)
         assertEquals("", p.llm.fake)
         assertEquals("", p.telemetry.endpoint)
-        assertEquals("", p.traceUrlTemplate)
+        assertEquals("", api(local = false).traceUrlTemplate)
     }
 }
