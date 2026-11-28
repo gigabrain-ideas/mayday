@@ -58,6 +58,10 @@ The first user, and every email in `MAYDAY_ADMIN_EMAILS`, becomes an administrat
 - Each removal (by hand or by group sync) calls the `TeamMembershipListener` port. On-call implements it: the person leaves the team's rotations.
 - `upsertSso` takes the groups of the sign-in and calls the `GroupMembershipSync` port. Provisioning implements it ([provisioning.md](provisioning.md)).
 
+## Identity cache
+
+Every authenticated call reads its user and, for a token, the token row. The application keeps these rows for at most 5 seconds (`CachedUsers`, `CachedTokens`), shared by every service of the replica. It caches rows only, never a principal or a refusal: the disabled check, scopes and expiry run on every call. A write in the same replica clears the row at once; a write on another replica shows after at most 5 seconds. So a revocation takes effect in at most 5 seconds everywhere, and a live stream ends at its next ping (25 seconds).
+
 ## Access rules (`Access`)
 
 - Read: READ scope.

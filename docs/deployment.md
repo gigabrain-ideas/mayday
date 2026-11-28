@@ -25,7 +25,8 @@ Mayday is one process: a Spring Boot jar (`build/libs/mayday.jar`). It needs Jav
 | `MAYDAY_SECRET_KEY` | development key (single machine only) | Signs sessions and delegated tokens, encrypts stored secrets. Use 32+ random characters. Keep it stable. Required with `MAYDAY_DATABASE_URL` or `MAYDAY_OIDC_ISSUER`: without it Mayday does not start, because the development key is public. |
 | `MAYDAY_DATA_DIR` | `./data` | Journal directory. `none` = memory only. |
 | `MAYDAY_DATABASE_URL` | – | `postgresql://host:5432/db` or a JDBC URL |
-| `MAYDAY_DATABASE_USER`, `MAYDAY_DATABASE_PASSWORD`, `MAYDAY_DATABASE_POOL` | –, –, 20 | Database access |
+| `MAYDAY_DATABASE_USER`, `MAYDAY_DATABASE_PASSWORD`, `MAYDAY_DATABASE_POOL` | –, –, 20 | Database access. A fifth of the pool is kept for alert intake and paging. |
+| `MAYDAY_DATABASE_REPORT_POOL` | 3 | Separate connections for report queries (statement timeout 15 s). Connections per replica: pool + report pool + 1 (live events). Keep replicas × that number below the database `max_connections`. |
 | `MAYDAY_OIDC_ISSUER`, `MAYDAY_OIDC_CLIENT_ID`, `MAYDAY_OIDC_CLIENT_SECRET` | – | Single sign-on. Redirect URI: `<public URL>/auth/callback` |
 | `MAYDAY_OIDC_SCOPES` | `openid email profile` | Requested scopes |
 | `MAYDAY_OIDC_AUDIENCES` | – | Extra audiences accepted on SSO access tokens (on-behalf-of) |
@@ -39,6 +40,9 @@ Mayday is one process: a Spring Boot jar (`build/libs/mayday.jar`). It needs Jav
 | `MAYDAY_DEMO` | false | Sample data when the store is empty. It does not turn on dev login. |
 | `MAYDAY_SESSION_HOURS` | 12 | Session lifetime |
 | `MAYDAY_MAX_LIVE_CONNECTIONS` | 100000 | Live event streams (`EventService.Subscribe`) per instance |
+| `MAYDAY_MAX_STREAMS_PER_PRINCIPAL` | 10 | Live event streams of one user or token per instance (one per browser tab) |
+| `MAYDAY_AUTH_RATE_PER_MINUTE` | 300 | Requests a minute to `/auth/*` and `/oauth/token` from one client address. Above it: 429 with `Retry-After`. |
+| `MAYDAY_TRUSTED_PROXIES` | – | Addresses or CIDR ranges of your proxies and load balancers. Only behind them does `X-Forwarded-For` give the client address (the rightmost address that is not a proxy). |
 | `MAYDAY_AGENT_CONCURRENCY` | 16 | Parallel built-in agent runs per instance |
 | `MAYDAY_PAGING_WEBHOOK_URL` | – | Escalation pages as signed JSON to a chat bridge, SMS gateway or push service. Empty: pages show only in Mayday and on the event stream. See [api.md](api.md#page-webhook) |
 | `MAYDAY_PAGING_WEBHOOK_SECRET`, `MAYDAY_PAGING_WEBHOOK_HEADERS` | – | HMAC secret of `X-Mayday-Signature`; extra headers `name=value,name2=value2` |

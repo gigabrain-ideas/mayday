@@ -30,6 +30,13 @@ Alerting takes signals from monitoring tools, removes duplicates, opens incident
 - `AlertLifecycle`: `opened` after a new alert and after a reopened alert, `closed` after a person acknowledges and after a resolve that waits for no person, `needsHuman` after an agent raised the alert to a person. The escalation context implements it ([escalation.md](escalation.md)). A failure there never blocks the alert.
 - Implements `IncidentAlerts` (incidents context): raises the alerts for a declared incident and for teams added while nobody is on it, and makes them follow its status.
 
+## Load
+
+- Alert intake and escalation paging run as critical work: the database adapter keeps a fifth of its connections for them, so reads cannot starve them during a storm.
+- When the service is overloaded, intake answers 503 with `Retry-After`, never a 4xx, so monitoring tools retry instead of dropping the alert.
+- An Alertmanager request carries at most 1,000 alerts; a larger one is refused whole with 413.
+- The first page of each alert list and the alert counts come from one shared cache (`CachedAlerts`). A save clears it at once; an alert event from another replica clears it when it arrives; an entry lives at most 30 seconds.
+
 ## Interfaces
 
 - `POST /api/v1/alerts` with `AlertSignal` JSON (plain HTTP, for monitoring tools).
