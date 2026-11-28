@@ -1,6 +1,7 @@
 package mayday.contract
 
 import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
@@ -56,6 +57,45 @@ class PoolContractTest {
             val e = assertFailsWith<java.sql.SQLException> { pool.withConnection { c -> c.createStatement().use { it.execute("select * from no_such_table") } } }
             assertEquals("42P01", e.sqlState)
         }
+    }
+
+    @Test
+    fun `critical work gets a connection when reads hold all the others`() = runBlocking {
+        Pool.of(db.jdbc, db.user, db.password, 5).use { pool ->
+            coroutineScope {
+                val reads = List(4) { async { pool.withConnection { c -> c.createStatement().use { it.execute("select pg_sleep(2.5)") } } } }
+                delay(300)
+                assertFailsWith<Unavailable> { pool.withConnection { } }
+                val start = System.nanoTime()
+                kotlinx.coroutines.withContext(mayday.shared.CriticalWork) { pool.withConnection { c -> c.createStatement().use { it.execute("select 1") } } }
+                assertTrue(ms(start) < 500, "critical work waited ${ms(start)} ms")
+                reads.awaitAll()
+            }
+        }
+        Unit
+    }
+
+    @Test
+    fun `list queries keep working while every report connection is busy`() = runBlocking {
+        val schema = "t_" + mayday.shared.Ids.new().take(12)
+        Pool.of(db.jdbc, db.user, db.password, 1).use { admin -> admin.withConnection { c -> c.createStatement().use { it.execute("create schema $schema") } } }
+        val url = "${db.jdbc}${if (db.jdbc.contains('?')) "&" else "?"}currentSchema=$schema"
+        val reports = Pool.of(url, db.user, db.password, 1, statementTimeout = "15s")
+        val main = Pool.of(url, db.user, db.password, 2)
+        val store = mayday.adapters.postgres.PostgresStore(main, reports)
+        try {
+            coroutineScope {
+                val busy = async { reports.withConnection { c -> c.createStatement().use { it.execute("select pg_sleep(2)") } } }
+                delay(300)
+                val start = System.nanoTime()
+                store.alerts.list(mayday.alerting.AlertFilter(), null, 50)
+                assertTrue(ms(start) < 500, "list waited ${ms(start)} ms for a report")
+                busy.await()
+            }
+        } finally {
+            main.close(); reports.close()
+        }
+        Unit
     }
 
     private fun ms(startNs: Long) = (System.nanoTime() - startNs) / 1_000_000

@@ -312,10 +312,10 @@ export interface LiveEvent { type: string; subjectId: string; at?: string; teamI
  * Live domain events. The first ping of each stream becomes "live.connected": events sent while the stream was down are lost,
  * so pages reload on it. Other pings are dropped. The iteration ends when the stream ends or the signal aborts.
  */
-export async function* subscribeEvents(signal: AbortSignal): AsyncGenerator<LiveEvent> {
+export async function* subscribeEvents(signal: AbortSignal, filter: { types: string[]; subjectIds: string[] }): AsyncGenerator<LiveEvent> {
   const client = createClient(EventService, transport);
   let connected = false;
-  for await (const e of client.subscribe({}, { signal })) {
+  for await (const e of client.subscribe(filter, { signal })) {
     if (e.type !== "ping") yield fromMessage<LiveEvent>(EventSchema, e);
     else if (!connected) yield { type: "live.connected", subjectId: "", teamIds: [], data: {} };
     connected = true;

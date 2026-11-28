@@ -170,7 +170,7 @@ class AlertService(
 
     suspend fun count(by: Principal, filter: AlertFilter): Long = Access.requireRead(by).let { alerts.count(filter) }
 
-    suspend fun ingest(by: Principal, signal: AlertSignal): IngestResult =
+    suspend fun ingest(by: Principal, signal: AlertSignal): IngestResult = kotlinx.coroutines.withContext(mayday.shared.CriticalWork) {
         telemetry.span("alert.ingest", mapOf("mayday.alert.source" to signal.source, "mayday.alert.severity" to signal.severity.name, "mayday.alert.status" to signal.status.name)) { span ->
             ingest(by, signal, span).also { r ->
                 span.set("mayday.alert.id", r.alert.id)
@@ -179,6 +179,7 @@ class AlertService(
                 span.set("mayday.incident.key", r.incidentKey)
             }
         }
+    }
 
     /** A token with only ALERTS_INGEST sends alerts for the teams of its owner. Agent tokens and administrators are not limited. */
     private fun requireIngestTeam(by: Principal, teamId: String, projectId: String?) {
@@ -539,5 +540,32 @@ internal class RepeatThrottle(private val interval: Duration, private val maxKey
         var due = false
         last.compute(key) { _, prev -> if (prev == null || !prev.plus(interval).isAfter(now)) { due = true; now } else prev }
         return due
+    }
+}
+
+/**
+ * The alert list that every open tab reloads, from one [mayday.shared.ListCache]. Only the first page is cached. A save through this
+ * repository marks it stale at once; an alert event from another replica does when it arrives. Counts are not cached: each event
+ * announces the exact number of firing alerts after its change.
+ */
+class CachedAlerts(private val inner: AlertRepository, events: mayday.shared.EventBus, clock: mayday.shared.Clock) : AlertRepository by inner {
+    private val pages = mayday.shared.ListCache<Pair<AlertFilter, Int>, Page<Alert>>(clock)
+
+    init {
+        events.subscribe { e -> if ((e.type.startsWith("alert.") && e.type !in ESCALATION_EVENTS) || e.type == mayday.shared.EventBus.RESYNC) clear() }
+    }
+
+    private fun clear() = pages.invalidate()
+
+    override suspend fun save(alert: Alert, expectedVersion: Long?) {
+        try { inner.save(alert, expectedVersion) } finally { clear() }
+    }
+
+    override suspend fun list(filter: AlertFilter, cursor: String?, limit: Int): Page<Alert> =
+        if (cursor != null) inner.list(filter, cursor, limit) else pages.get(filter to limit) { inner.list(filter, null, limit) }
+
+    private companion object {
+        /** Paging changes no alert row, so it keeps the cache. */
+        val ESCALATION_EVENTS = setOf("alert.paged", "alert.page_failed", "alert.escalation_exhausted")
     }
 }

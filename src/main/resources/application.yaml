@@ -15,6 +15,10 @@ server:
   compression:
     enabled: true
     min-response-size: 1KB
+  # A connection that sends nothing for 75 s closes (live streams send a ping every 25 s). Slow clients cannot hold sockets for ever.
+  netty:
+    idle-timeout: 75s
+    connection-timeout: 10s
 
 management:
   # /metrics and /healthz are on their own port, outside the public ingress. /livez and /readyz stay on the HTTP port too.
@@ -42,6 +46,7 @@ mayday:
     user: ${MAYDAY_DATABASE_USER:}
     password: ${MAYDAY_DATABASE_PASSWORD:}
     pool: ${MAYDAY_DATABASE_POOL:20}
+    report-pool: ${MAYDAY_DATABASE_REPORT_POOL:3}
   secret-key: ${MAYDAY_SECRET_KEY:}
   dev-login: ${MAYDAY_DEV_LOGIN:false}
   demo: ${MAYDAY_DEMO:false}
@@ -85,6 +90,9 @@ mayday:
   web-dir: ${MAYDAY_WEB_DIR:}
   session-hours: ${MAYDAY_SESSION_HOURS:12}
   max-live-connections: ${MAYDAY_MAX_LIVE_CONNECTIONS:100000}
+  max-streams-per-principal: ${MAYDAY_MAX_STREAMS_PER_PRINCIPAL:10}
+  trusted-proxies: ${MAYDAY_TRUSTED_PROXIES:}
+  auth-rate-per-minute: ${MAYDAY_AUTH_RATE_PER_MINUTE:300}
   agent-concurrency: ${MAYDAY_AGENT_CONCURRENCY:16}
   trace-url-template: ${MAYDAY_TRACE_URL_TEMPLATE:}
   # Audit stream for a SIEM (Microsoft Sentinel, Grafana Loki, any HTTP collector). See docs/domains/audit.md.

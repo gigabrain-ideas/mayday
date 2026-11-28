@@ -919,6 +919,46 @@ class GrpcContractTest : ServerContract() {
     }
 
     @Test
+    fun `a stream gets only the event types and subjects it asks for`() = suspendTest {
+        val viewer = auth("viewer")
+        val member = auth("member")
+        val watched = incidents.declareIncident(declare("Watched ${unique()}"), member)
+        val listOnly = java.util.concurrent.CopyOnWriteArrayList<mayday.api.v1.Event>()
+        val detail = java.util.concurrent.CopyOnWriteArrayList<mayday.api.v1.Event>()
+        val pings = CompletableDeferred<Unit>()
+        val ready = java.util.concurrent.atomic.AtomicInteger()
+        fun collect(req: SubscribeRequest, into: MutableList<mayday.api.v1.Event>) = async {
+            withTimeout(10_000) {
+                events.subscribe(req, viewer).collect { if (it.type == "ping") { if (ready.incrementAndGet() == 2) pings.complete(Unit) } else into += it }
+            }
+        }
+        val a = collect(SubscribeRequest.newBuilder().addTypes("incident.created").build(), listOnly)
+        val b = collect(SubscribeRequest.newBuilder().addSubjectIds(watched.id).build(), detail)
+        withTimeout(5_000) { pings.await() }
+        incidents.addTimelineEntry(AddTimelineEntryRequest.newBuilder().setRef(watched.key).setText("Rolled back").build(), member)
+        val other = incidents.declareIncident(declare("Other ${unique()}"), member)
+        mayday.eventually(5_000, "events did not arrive") { listOnly.any { it.subjectId == other.id } && detail.any { it.type == "incident.timeline" } }
+        assertTrue(listOnly.all { it.type == "incident.created" }, "list stream got ${listOnly.map { it.type }}")
+        assertTrue(detail.all { it.subjectId == watched.id }, "detail stream got ${detail.map { it.subjectId }}")
+        a.cancel(); b.cancel()
+    }
+
+    @Test
+    fun `one user can hold at most ten live streams and others are not affected`() = suspendTest {
+        val u = mayday.identity.User(mayday.shared.Ids.new(), "tabs-${unique()}@example.com", "Tabs", mayday.identity.OrgRole.VIEWER, emptyMap(), createdAt = java.time.Instant.now())
+        app.ports.users.save(u)
+        val secret = app.identity.issueToken(app.identity.principalForUser(u), "tabs", DTokenScope.entries.toSet(), null).secret
+        val open = java.util.concurrent.atomic.AtomicInteger()
+        val streams = List(10) {
+            async { runCatching { withTimeout(15_000) { events.subscribe(SubscribeRequest.getDefaultInstance(), bearer(secret)).collect { if (it.type == "ping") open.incrementAndGet() } } } }
+        }
+        mayday.eventually(5_000, "ten streams did not open") { open.get() >= 10 }
+        assertStatus(Status.Code.RESOURCE_EXHAUSTED, "resource_exhausted") { events.subscribe(SubscribeRequest.getDefaultInstance(), bearer(secret)).take(1).toList() }
+        assertEquals("ping", events.subscribe(SubscribeRequest.getDefaultInstance(), auth("viewer")).first().type, "another user still connects")
+        streams.forEach { it.cancel() }
+    }
+
+    @Test
     fun `the stream of a user who is disabled ends at the next ping`() = suspendTest {
         val before = mayday.adapters.grpc.EventGrpc.PING_MS
         mayday.adapters.grpc.EventGrpc.PING_MS = 300
@@ -931,7 +971,7 @@ class GrpcContractTest : ServerContract() {
                 runCatching { withTimeout(10_000) { events.subscribe(SubscribeRequest.getDefaultInstance(), bearer(secret)).collect { first.complete(Unit) } } }
             }
             withTimeout(5_000) { first.await() }
-            app.ports.users.save(u.copy(disabled = true))
+            app.identity.updateUser(principal("admin"), u.id, disabled = true)
             val start = System.nanoTime()
             val e = ended.await().exceptionOrNull()
             assertTrue(e is io.grpc.StatusException && e.status.code == Status.Code.PERMISSION_DENIED, "stream ended with $e")

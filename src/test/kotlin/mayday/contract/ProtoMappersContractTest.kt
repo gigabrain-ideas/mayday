@@ -1,0 +1,110 @@
+package mayday.contract
+
+import com.google.protobuf.Message
+import mayday.adapters.grpc.ProtoMappers
+import mayday.adapters.grpc.into
+import mayday.alerting.Alert
+import mayday.alerting.AlertStatus
+import mayday.alerting.AlertUpdate
+import mayday.incidents.Incident
+import mayday.incidents.IncidentStatus
+import mayday.incidents.Postmortem
+import mayday.incidents.Runbook
+import mayday.shared.Actor
+import mayday.shared.ActorKind
+import mayday.shared.DomainEvent
+import mayday.shared.Page
+import mayday.shared.Severity
+import java.time.Instant
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+
+/**
+ * The direct mappers on the hot paths give the same protobuf as the generic converter (ProtoJson) for random values, and a fully
+ * filled value sets every field of the message: a field added to a proto file and not to a mapper fails here.
+ */
+class ProtoMappersContractTest {
+    private val r = Random(7)
+
+    private fun s() = List(r.nextInt(0, 12)) { "abcdé xyz-_/".random(r) }.joinToString("")
+    private fun t() = Instant.ofEpochSecond(r.nextLong(1_600_000_000, 1_900_000_000), r.nextLong(0, 1_000_000_000))
+    private fun <T> maybe(full: Boolean, v: () -> T): T? = if (full || r.nextBoolean()) v() else null
+    private fun labels() = List(r.nextInt(0, 4)) { "k${r.nextInt(100)}" to s() }.toMap()
+    private fun actor(full: Boolean = false) = Actor(ActorKind.entries.random(r), s() + "id", s(), maybe(full) { s() + "u" })
+
+    private fun alert(full: Boolean = false) = Alert(
+        id = s() + "a", fingerprint = s() + "f", source = s() + "s", title = s() + "t", description = if (full) "d" + s() else s(),
+        severity = Severity.entries.random(r), status = AlertStatus.entries.random(r), teamId = s() + "team",
+        labels = if (full) labels() + ("k" to "v") else labels(), externalUrl = maybe(full) { "https://x/" + s() },
+        incidentId = maybe(full) { s() + "i" }, firstSeenAt = t(), lastSeenAt = t(), count = r.nextLong(1, 1_000),
+        acknowledgedBy = maybe(full) { actor(full) }, resolvedAt = maybe(full) { t() }, resolvedBy = maybe(full) { actor(full) },
+        resolvedUnderRunbook = maybe(full) { s() + "rb" },
+        updates = List(if (full) 2 else r.nextInt(0, 3)) { AlertUpdate(t(), actor(full), s()) }, version = r.nextLong(1, 100),
+    )
+
+    private fun incident(full: Boolean = false): Incident {
+        val impactStart = maybe(full) { t() }
+        return incident(full, impactStart, impactStart?.let { start -> maybe(full) { start.plusSeconds(r.nextLong(1, 100_000)) } })
+    }
+
+    private fun incident(full: Boolean, impactStart: Instant?, impactEnd: Instant?) = Incident(
+        id = s() + "i", number = r.nextLong(1, 100_000), key = "INC-" + r.nextInt(1, 999), title = "t" + s(),
+        description = if (full) "d" + s() else s(), severity = Severity.entries.random(r), status = IncidentStatus.entries.random(r),
+        teamIds = List(r.nextInt(1, 4)) { s() + "team" }, commanderId = maybe(full) { s() + "c" },
+        impactStartedAt = impactStart, impactEndedAt = impactEnd, discoveredAt = maybe(full) { t() },
+        reportedAt = t(), acknowledgedAt = maybe(full) { t() }, resolvedAt = maybe(full) { t() },
+        postmortemRequired = full || r.nextBoolean(), postmortemDueAt = maybe(full) { t() },
+        postmortem = maybe(full) { Postmortem(summary = s(), rootCause = s()) }, resolutionNotes = if (full) "n" + s() else s(),
+        runbook = maybe(full) { Runbook("rb" + s(), s(), actor(), t()) }, alertIds = List(if (full) 2 else r.nextInt(0, 3)) { s() + "a" },
+        labels = if (full) labels() + ("k" to "v") else labels(), createdBy = actor(full), createdAt = t(), updatedAt = t(),
+        version = r.nextLong(1, 100),
+    )
+
+    private fun event(full: Boolean = false) =
+        DomainEvent("t" + s(), s() + "s", t(), List(if (full) 2 else r.nextInt(0, 3)) { s() + "team" }, if (full) labels() + ("k" to "v") else labels())
+
+    @Test
+    fun `alerts map like the generic converter`() = repeat(2_000) {
+        val a = alert()
+        assertEquals(a.into(mayday.api.v1.Alert.newBuilder()).build(), ProtoMappers.alert(a), a.toString())
+    }
+
+    @Test
+    fun `alert pages map like the generic converter`() = repeat(200) {
+        val p = Page(List(r.nextInt(0, 5)) { alert() }, if (r.nextBoolean()) s() + "c" else null)
+        assertEquals(p.into(mayday.api.v1.AlertPage.newBuilder()).build(), ProtoMappers.alertPage(p))
+    }
+
+    @Test
+    fun `incidents map like the generic converter`() = repeat(2_000) {
+        val i = incident()
+        assertEquals(i.into(mayday.api.v1.Incident.newBuilder()).build(), ProtoMappers.incident(i), i.toString())
+    }
+
+    @Test
+    fun `incident pages map like the generic converter`() = repeat(200) {
+        val p = Page(List(r.nextInt(0, 5)) { incident() }, if (r.nextBoolean()) s() + "c" else null)
+        assertEquals(p.into(mayday.api.v1.IncidentPage.newBuilder()).build(), ProtoMappers.incidentPage(p))
+    }
+
+    @Test
+    fun `events map like the generic converter`() = repeat(2_000) {
+        val e = event()
+        assertEquals(e.into(mayday.api.v1.Event.newBuilder()).build(), ProtoMappers.event(e))
+    }
+
+    @Test
+    fun `a fully filled value sets every field of the message`() {
+        assertAllSet(ProtoMappers.alert(alert(full = true)))
+        assertAllSet(ProtoMappers.incident(incident(full = true)))
+        assertAllSet(ProtoMappers.event(event(full = true)))
+        assertAllSet(ProtoMappers.actor(actor(full = true)))
+    }
+
+    private fun assertAllSet(m: Message) {
+        val missing = m.descriptorForType.fields.filter { f -> if (f.isRepeated) m.getRepeatedFieldCount(f) == 0 else !m.hasField(f) }
+        assertTrue(missing.isEmpty(), "${m.descriptorForType.name} leaves out ${missing.map { it.name }}")
+    }
+}

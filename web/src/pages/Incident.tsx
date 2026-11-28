@@ -20,7 +20,7 @@ export function IncidentPage() {
   const { data: inc, error, reload, setData } = useQuery(() => rpc.incidents.getIncident<Incident>({ ref: key }), [key]);
   const timeline = useQuery(() => items(rpc.incidents.listTimeline<Page<TimelineEntry>>({ ref: key })), [key]);
   const [tab, setTab] = useState("timeline");
-  useLive((t, id) => t.startsWith("incident.") && id === inc?.id, () => { reload(); timeline.reload(); });
+  useLive({ subject: inc?.id }, (t, id) => t.startsWith("incident.") && id === inc?.id, () => { reload(); timeline.reload(); });
   const toast = useToast();
   useEffect(() => { if (error && inc) toast.error(error); }, [error]);
 

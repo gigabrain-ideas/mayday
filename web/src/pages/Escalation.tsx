@@ -30,7 +30,7 @@ export function EscalationPolicies({ team, members }: { team: Team; members: Tea
   const isOwner = useTeamOwner()(team);
   const toast = useToast();
   const list = useQuery(() => items(rpc.escalation.listPolicies<{ items: EscalationPolicy[] }>({ teamId: team.id })), [team.id]);
-  useLive((t) => t === "escalation.changed", list.reload, RELOAD_SPREAD);
+  useLive({ types: ["escalation.changed"] }, (t) => t === "escalation.changed", list.reload, RELOAD_SPREAD);
   const targets = useTargetName();
   const [editing, setEditing] = useState<EscalationPolicy | "new" | null>(null);
   return (
@@ -175,7 +175,7 @@ export function AlertEscalation({ alert }: { alert: Alert }) {
   const { userName, canWrite } = useSession();
   const toast = useToast();
   const esc = useQuery(() => rpc.escalation.getEscalation<Escalation>({ id: alert.id }), [alert.id]);
-  useLive((t, sid) => t.startsWith("alert.") && sid === alert.id, esc.reload);
+  useLive({ subject: alert.id }, (t, sid) => t.startsWith("alert.") && sid === alert.id, esc.reload);
   const policy = useQuery(esc.data ? () => rpc.escalation.getPolicy<EscalationPolicy>({ id: esc.data!.policyId }) : null, [esc.data?.policyId]);
   const e = esc.data;
   const escalate = async () => {

@@ -231,6 +231,8 @@ public class LoadGen {
         volatile InputStream stream;
         boolean reportsChunkLoaded;
         boolean everConnected;
+        volatile boolean swapped;
+        volatile String streamKey = "";
 
         User(int n) {
             this.n = n; rnd = new Random(SEEDS.nextLong() ^ n);
@@ -317,6 +319,10 @@ public class LoadGen {
                 default -> {}
             }
             page = to;
+            if (streams && !streamFilter().equals(streamKey) && stream != null) {
+                swapped = true;
+                try { stream.close(); } catch (IOException ignored) {}
+            }
             long t = now();
             load(L.MAIN);
             if (to.equals("alert")) { load(L.ESC); load(L.RUNS); }
@@ -394,12 +400,32 @@ public class LoadGen {
         }
 
         // ----- live events: hooks.ts ensureLive + useLive -----
+        /** The filter of hooks.ts: the union of the mounted listeners (Layout, session, and the open page). */
+        String streamFilter() {
+            return switch (page) {
+                case "incidents" -> "t:incident.created,t:incident.updated";
+                case "oncall" -> "t:oncall.changed";
+                case "incident", "alert" -> "s:" + subjectId;
+                default -> "";
+            };
+        }
+
+        static byte[] subscribeRequest(String filter) {
+            Pb p = new Pb().s(1, "agent.changed").s(1, "alert.created").s(1, "alert.updated");
+            for (String part : filter.split(",")) {
+                if (part.startsWith("t:")) p.s(1, part.substring(2));
+                else if (part.startsWith("s:")) p.s(2, part.substring(2));
+            }
+            return p.done();
+        }
+
         void streamLoop() {
-            HttpRequest req = HttpRequest.newBuilder(URI.create(base + "/mayday.v1.EventService/Subscribe"))
-                .header("Content-Type", "application/grpc-web+proto").header("X-Grpc-Web", "1").header("Cookie", cookie)
-                .POST(HttpRequest.BodyPublishers.ofByteArray(frame(EMPTY))).build();
             int attempt = 0;
             while (!stopping) {
+                String filter = streamFilter(); streamKey = filter;
+                HttpRequest req = HttpRequest.newBuilder(URI.create(base + "/mayday.v1.EventService/Subscribe"))
+                    .header("Content-Type", "application/grpc-web+proto").header("X-Grpc-Web", "1").header("Cookie", cookie)
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(frame(subscribeRequest(filter)))).build();
                 long t = now(); boolean open = false;
                 try {
                     HttpResponse<InputStream> r = client.send(req, HttpResponse.BodyHandlers.ofInputStream());
@@ -412,7 +438,7 @@ public class LoadGen {
                         boolean connected = false;
                         while (!stopping) {
                             int flag = in.read();
-                            if (flag < 0) { if (!stopping) err("stream eof-without-trailer"); break; }
+                            if (flag < 0) { if (!stopping && !swapped) err("stream eof-without-trailer"); break; }
                             int len = in.readInt();
                             byte[] msg = in.readNBytes(len);
                             if ((flag & 0x80) != 0) { int st = trailerStatus(msg, 0, len); if (!stopping) err("stream grpc=" + st); break; }
@@ -426,7 +452,7 @@ public class LoadGen {
                             long lagUs = (Instant.now().toEpochMilli() * 1000) - (at[0] * 1_000_000 + at[1] / 1000);
                             if ("ping".equals(ev[0])) {
                                 count("events.ping");
-                                if (!connected) { record("stream.firstPing", t, 0); connected = true; if (everConnected) onEvent("live.connected", "", data); everConnected = true; }
+                                if (!connected) { record("stream.firstPing", t, 0); connected = true; if (everConnected && !swapped) onEvent("live.connected", "", data); everConnected = true; swapped = false; }
                             } else {
                                 count("events.received"); count("event " + ev[0]);
                                 h("event.deliveryLag").add(Math.max(1, lagUs));
@@ -435,12 +461,14 @@ public class LoadGen {
                         }
                     }
                 } catch (Exception e) {
-                    if (!stopping) { if (!open) record("stream.connect", t, 0); else record("stream.lifetime", t, 0); err("stream exc=" + e.getClass().getSimpleName()); }
+                    if (!stopping && !swapped) { if (!open) record("stream.connect", t, 0); else record("stream.lifetime", t, 0); err("stream exc=" + e.getClass().getSimpleName()); }
                 } finally {
                     if (open) openStreams.decrementAndGet();
                     try { if (stream != null) stream.close(); } catch (IOException ignored) {}
                 }
                 if (stopping) break;
+                // A page change swapped the filter: the browser opens the new stream at once and loses no event.
+                if (swapped) { count("stream.swaps"); continue; }
                 count("stream.reconnects");
                 onEvent("live.disconnected", "", Map.of());
                 // Same rule as reconnectDelay in web/src/lib/hooks.ts.

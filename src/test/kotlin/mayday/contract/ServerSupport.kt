@@ -75,6 +75,7 @@ class TestServerConfig {
     properties = [
         "mayday.data-dir=none",
         "mayday.dev-login=true",
+        "mayday.auth-rate-per-minute=1000000",
         "mayday.secret-key=contract-test-secret",
         "mayday.admin-emails=admin@example.com",
         "spring.grpc.server.port=0",

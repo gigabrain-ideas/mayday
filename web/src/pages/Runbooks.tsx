@@ -25,10 +25,10 @@ export function TeamRunbooks({ team }: { team: Team }) {
   const { canWrite, userName } = useSession();
   const toast = useToast();
   const list = useQuery(() => items(rpc.runbooks.listRunbooks<{ items: AgentRunbook[] }>({ teamId: team.id })), [team.id]);
-  useLive((t) => t.startsWith("runbook."), list.reload, RELOAD_SPREAD);
+  useLive({ types: ["runbook.*"] }, (t) => t.startsWith("runbook."), list.reload, RELOAD_SPREAD);
   const [editing, setEditing] = useState<AgentRunbook | "new" | null>(null);
   const settings = useQuery(() => rpc.policy.getSettings<SettingsView>({ scope: "TEAM", scopeId: team.id }), [team.id]);
-  useLive((t) => t === "setting.changed", settings.reload, RELOAD_SPREAD);
+  useLive({ types: ["setting.changed"] }, (t) => t === "setting.changed", settings.reload, RELOAD_SPREAD);
   const autonomy = settings.data?.effective.find((s) => s.key === AUTO_REMEDIATION);
   const showBlocked = !!autonomy && autonomy.value !== "true" && !!list.data?.some((rb) => rb.status === "APPROVED" || isOwner);
   const [open, setOpen] = useState<string | null>(null);

@@ -84,6 +84,16 @@ class Invalid(message: String) : DomainException("invalid", message)
 class Conflict(message: String) : DomainException("conflict", message)
 class Unauthenticated(message: String = "Authentication required") : DomainException("unauthenticated", message)
 class Unavailable(message: String) : DomainException("unavailable", message)
+class ResourceExhausted(message: String) : DomainException("resource_exhausted", message)
+
+/**
+ * Work that must go through when the service is overloaded: alert intake and paging. Storage adapters keep a reserve of
+ * connections for it, so reads cannot starve it. Mark it with `withContext(CriticalWork)`.
+ */
+object CriticalWork : kotlin.coroutines.CoroutineContext.Element {
+    object Key : kotlin.coroutines.CoroutineContext.Key<CriticalWork>
+    override val key: kotlin.coroutines.CoroutineContext.Key<*> get() = Key
+}
 
 @Serializable
 data class Page<T>(val items: List<T>, val nextCursor: String? = null)

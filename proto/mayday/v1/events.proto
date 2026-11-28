@@ -16,10 +16,17 @@ message Event {
   map<string, string> data = 5;
 }
 
-message SubscribeRequest {}
+// Which events the client needs. This is an efficiency filter, never an access rule: every reader may get every event.
+// No types and no subject ids: all events. "ping" and "events.resync" always pass.
+message SubscribeRequest {
+  // Event types: an exact type ("alert.created") or a prefix ("runbook.*").
+  repeated string types = 1;
+  // Events of any type whose subject_id, or data["subjectId"], is one of these.
+  repeated string subject_ids = 2;
+}
 
 service EventService {
   // Live domain events: incident.*, alert.*, agent_run.updated, setting.changed, ...
-  // A slow client loses events, not server memory.
+  // A slow client gets "events.resync" and reloads; it does not hold server memory.
   rpc Subscribe(SubscribeRequest) returns (stream Event);
 }

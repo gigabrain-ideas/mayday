@@ -35,7 +35,7 @@ start_app() { # $1 = database name
     -v "$PWD/build/libs":/opt/mayday:ro -e PORT=8080 -e MAYDAY_PUBLIC_URL=http://localhost:$PORT \
     -e MAYDAY_DATABASE_URL=postgresql://$DB:5432/$1 -e MAYDAY_DATABASE_USER=mayday -e MAYDAY_DATABASE_PASSWORD=mayday \
     -e MAYDAY_DATABASE_POOL="$POOL" -e MAYDAY_SECRET_KEY=load-test-secret-key-0123456789abcdef0123456789 \
-    -e MAYDAY_DEMO=true -e MAYDAY_DEV_LOGIN=true -e MAYDAY_DATA_DIR=none -e MAYDAY_OTEL_CAPTURE_CONTENT=false \
+    -e MAYDAY_DEMO=true -e MAYDAY_DEV_LOGIN=true -e MAYDAY_AUTH_RATE_PER_MINUTE=10000000 -e MAYDAY_DATA_DIR=none -e MAYDAY_OTEL_CAPTURE_CONTENT=false \
     eclipse-temurin:25-jre-alpine java -XX:+UseZGC -XX:MaxRAMPercentage=75 -jar /opt/mayday/mayday.jar >/dev/null
   for _ in $(seq 1 120); do curl -sf http://127.0.0.1:$PORT/readyz >/dev/null && return; sleep 1; done
   docker logs --tail 50 $APP; echo "app did not become ready"; exit 1

@@ -66,11 +66,19 @@ import java.time.Instant
  * Each connection has server-side limits ([STATEMENT_TIMEOUT], [IDLE_IN_TRANSACTION_TIMEOUT], [LOCK_TIMEOUT]), and a caller
  * that finds no free connection in [CONNECTION_TIMEOUT_MS] fails with `Unavailable`, so overload fails fast instead of queueing.
  */
-class Pool(val dataSource: HikariDataSource, size: Int = dataSource.maximumPoolSize, private val holdTimer: (Long) -> Unit = {}) : AutoCloseable {
-    private val permits = kotlinx.coroutines.sync.Semaphore(size)
+class Pool(
+    val dataSource: HikariDataSource,
+    size: Int = dataSource.maximumPoolSize,
+    private val holdTimer: (Long) -> Unit = {},
+    private val acquireTimeoutMs: Long = CONNECTION_TIMEOUT_MS,
+) : AutoCloseable {
+    /** A fifth of the connections is kept for critical work (alert intake, paging); other callers cannot take them. */
+    private val reserved = size / 5
+    private val general = kotlinx.coroutines.sync.Semaphore(size - reserved)
+    private val critical = if (reserved > 0) kotlinx.coroutines.sync.Semaphore(reserved) else null
 
     suspend fun <T> withConnection(f: (Connection) -> T): T {
-        kotlinx.coroutines.withTimeoutOrNull(CONNECTION_TIMEOUT_MS) { permits.acquire() } ?: throw busy()
+        val permit = acquire()
         try {
             return withContext(Dispatchers.IO) {
                 val c = try { dataSource.connection } catch (e: java.sql.SQLTransientConnectionException) { throw busy() }
@@ -84,8 +92,18 @@ class Pool(val dataSource: HikariDataSource, size: Int = dataSource.maximumPoolS
                 }
             }
         } finally {
-            permits.release()
+            permit.release()
         }
+    }
+
+    private suspend fun acquire(): kotlinx.coroutines.sync.Semaphore {
+        val reserve = critical?.takeIf { kotlin.coroutines.coroutineContext[mayday.shared.CriticalWork.Key] != null }
+        // Critical work uses its reserve first and leaves the general connections to readers.
+        if (reserve?.tryAcquire() == true) return reserve
+        if (general.tryAcquire()) return general
+        val waitOn = reserve ?: general
+        kotlinx.coroutines.withTimeoutOrNull(acquireTimeoutMs) { waitOn.acquire() } ?: throw busy()
+        return waitOn
     }
 
     private fun busy() = mayday.shared.Unavailable("The database is busy. Try again.")
@@ -114,23 +132,29 @@ class Pool(val dataSource: HikariDataSource, size: Int = dataSource.maximumPoolS
         const val CONNECTION_TIMEOUT_MS = 2_000L
         const val LISTEN_APPLICATION = "mayday-listen"
 
+        /** [statementTimeout] and [acquireTimeoutMs] are longer for the report pool, whose queries scan many rows. */
         fun of(url: String, user: String?, password: String?, size: Int, metrics: com.zaxxer.hikari.metrics.MetricsTrackerFactory? = null,
+               name: String = "mayday", statementTimeout: String = STATEMENT_TIMEOUT, acquireTimeoutMs: Long = CONNECTION_TIMEOUT_MS,
                holdTimer: (Long) -> Unit = {}) = Pool(HikariDataSource(HikariConfig().apply {
             jdbcUrl = url
             username = user
             this.password = password
             maximumPoolSize = size
-            poolName = "mayday"
-            connectionTimeout = CONNECTION_TIMEOUT_MS
+            poolName = name
+            connectionTimeout = acquireTimeoutMs
             leakDetectionThreshold = 5_000
-            connectionInitSql = "set statement_timeout = '$STATEMENT_TIMEOUT'; set idle_in_transaction_session_timeout = '$IDLE_IN_TRANSACTION_TIMEOUT'; " +
+            connectionInitSql = "set statement_timeout = '$statementTimeout'; set idle_in_transaction_session_timeout = '$IDLE_IN_TRANSACTION_TIMEOUT'; " +
                 "set lock_timeout = '$LOCK_TIMEOUT'"
             metrics?.let { metricsTrackerFactory = it }
-        }), size, holdTimer)
+        }), size, holdTimer, acquireTimeoutMs)
     }
 }
 
-class PostgresStore(val pool: Pool) {
+/**
+ * [reports] is a small separate pool for report queries. A report scans many rows; with its own pool, many open report pages cannot
+ * take the connections that list and detail pages need.
+ */
+class PostgresStore(val pool: Pool, val reports: Pool = pool) {
     init { migrate() }
 
     companion object {
@@ -231,13 +255,17 @@ class PostgresStore(val pool: Pool) {
         c.prepareStatement(sql).use { ps -> ps.bind(*args).executeQuery().use { rs -> buildList { while (rs.next()) add(map(rs)) } } }
     }
 
+    private suspend fun <T> reportQuery(sql: String, vararg args: Any?, map: (ResultSet) -> T): List<T> = reports.withConnection { c ->
+        c.prepareStatement(sql).use { ps -> ps.bind(*args).executeQuery().use { rs -> buildList { while (rs.next()) add(map(rs)) } } }
+    }
+
     /** Raw documents inside the borrow, decoded after the release: decoding is CPU work that must not hold a connection. */
     private suspend fun <T> docs(ser: KSerializer<T>, sql: String, vararg args: Any?): List<T> =
         query(sql, *args) { it.getString("doc") }.map { JSON.decodeFromString(ser, it) }
 
     private suspend fun exec(sql: String, vararg args: Any?): Int = pool.withConnection { c -> c.prepareStatement(sql).use { it.bind(*args).executeUpdate() } }
 
-    private suspend fun <T> stream(sql: String, args: List<Any?>, ser: KSerializer<T>, consumer: (T) -> Unit) = pool.withConnection { c ->
+    private suspend fun <T> stream(sql: String, args: List<Any?>, ser: KSerializer<T>, consumer: (T) -> Unit) = reports.withConnection { c ->
         c.autoCommit = false
         c.createStatement().use { it.execute("set local statement_timeout = '$REPORT_STATEMENT_TIMEOUT'") }
         c.prepareStatement(sql).use { ps ->
@@ -450,7 +478,7 @@ class PostgresStore(val pool: Pool) {
         override suspend fun counts(filter: AlertFilter): List<mayday.alerting.AlertCount> {
             val args = mutableListOf<Any?>()
             val where = alertWhere(filter, args)
-            return query("""select team_id, (first_seen_at at time zone 'UTC')::date as day, count(*), count(*) filter (where doc->>'incidentId' is not null)
+            return reportQuery("""select team_id, (first_seen_at at time zone 'UTC')::date as day, count(*), count(*) filter (where doc->>'incidentId' is not null)
                 from alerts where $where group by 1, 2""", *args.toTypedArray()) {
                 mayday.alerting.AlertCount(it.getString(1), it.getObject(2, java.time.LocalDate::class.java), it.getInt(3), it.getInt(4))
             }

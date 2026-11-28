@@ -270,6 +270,14 @@ class HttpEdgesContractTest : ServerContract() {
     }
 
     @Test
+    fun `an alertmanager batch above 1000 alerts is refused whole`() {
+        val h = bearerHeader(scoped("admin", TokenScope.ALERTS_INGEST))
+        val one = """{"status":"firing","labels":{"alertname":"Flood","severity":"warning"}}"""
+        val r = send("POST", "/api/v1/integrations/alertmanager?team=sre", """{"alerts":[${List(1001) { one }.joinToString(",")}]}""", h)
+        assertEquals(413, r.statusCode(), r.body())
+    }
+
+    @Test
     fun `alertmanager webhooks map labels, severity and status`() = suspendTest {
         val h = bearerHeader(scoped("admin", TokenScope.ALERTS_INGEST))
         val fp = "am-${unique()}"

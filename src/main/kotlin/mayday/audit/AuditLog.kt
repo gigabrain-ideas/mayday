@@ -14,7 +14,7 @@ import java.util.logging.Logger
 data class AuditSettings(
     /** Record allowed reads. Denied reads are always recorded. */
     val reads: Boolean = true,
-    /** Records that wait for the writer. When the queue is full, Mayday drops new records and reports the count. */
+    /** Records that wait for the writer, in each of the two lanes (security, allowed reads). When a lane is full, Mayday drops new records of that lane and reports the count. */
     val capacity: Int = 65_536,
     val batchSize: Int = 500,
     /** Records that wait per sink while the sink is down. Then the oldest batches are dropped. */
@@ -33,7 +33,7 @@ data class AuditSettings(
 
 @kotlinx.serialization.Serializable
 data class SinkStats(val name: String, val delivered: Long, val failures: Long, val dropped: Long, val pending: Long, val lastError: String?)
-data class AuditStats(val accepted: Long, val dropped: Long, val sinks: List<SinkStats>)
+data class AuditStats(val accepted: Long, val dropped: Long, val sinks: List<SinkStats>, val securityDropped: Long = 0, val readsDropped: Long = 0)
 
 object AuditChain {
     /** The audit key: MAYDAY_AUDIT_KEY, else derived from MAYDAY_SECRET_KEY. */
@@ -102,10 +102,20 @@ class AuditLog(
     details: Map<String, String> = emptyMap(),
 ) : AuditTrail, AutoCloseable {
     private val log = Logger.getLogger("mayday.audit")
-    private val queue = ArrayBlockingQueue<Pending>(settings.capacity)
+    /**
+     * Two lanes of [AuditSettings.capacity] each. Allowed reads are the bulk of the records under load (list reloads); they have their
+     * own lane, so a flood of reads never pushes out a sign-in, a denial, a write or an admin action. The writer empties the security
+     * lane first.
+     */
+    private val security = ArrayBlockingQueue<Pending>(settings.capacity)
+    private val readLane = ArrayBlockingQueue<Pending>(settings.capacity)
+    /** One permit for each accepted record: the writer wakes at once, whichever lane the record is in. */
+    private val wake = java.util.concurrent.Semaphore(0)
     private val accepted = AtomicLong()
-    private val dropped = AtomicLong()
-    private val droppedReported = AtomicLong()
+    private val securityDropped = AtomicLong()
+    private val readsDropped = AtomicLong()
+    private val securityReported = AtomicLong()
+    private val readsReported = AtomicLong()
     private val workers = sinks.map { Worker(it) }
     private var seq = 0L
     private var prev = ""
@@ -127,11 +137,13 @@ class AuditLog(
         if (!running) return
         if (entry.read && entry.outcome == AuditOutcome.SUCCESS && !settings.reads) return
         val pending = Pending(entry, clock.now(), entry.traceId ?: runCatching { traceId() }.getOrNull()?.takeIf { it.isNotEmpty() })
+        val read = entry.read && entry.outcome == AuditOutcome.SUCCESS
         unhanded.incrementAndGet()
-        if (queue.offer(pending)) accepted.incrementAndGet() else { unhanded.decrementAndGet(); dropped.incrementAndGet() }
+        if ((if (read) readLane else security).offer(pending)) { accepted.incrementAndGet(); wake.release() }
+        else { unhanded.decrementAndGet(); (if (read) readsDropped else securityDropped).incrementAndGet() }
     }
 
-    fun stats() = AuditStats(accepted.get(), dropped.get(), workers.map { it.stats() })
+    fun stats() = AuditStats(accepted.get(), securityDropped.get() + readsDropped.get(), workers.map { it.stats() }, securityDropped.get(), readsDropped.get())
 
     /** Waits until every accepted record reached every sink or [timeoutMs] passed. Returns true when all were delivered. */
     fun flush(timeoutMs: Long = 10_000): Boolean {
@@ -154,25 +166,30 @@ class AuditLog(
 
     private fun writeLoop() {
         val batch = ArrayList<Pending>(settings.batchSize)
-        while (running || queue.isNotEmpty()) {
+        while (running || security.isNotEmpty() || readLane.isNotEmpty()) {
             try {
                 hold?.await()
-                val first = queue.poll(200, TimeUnit.MILLISECONDS) ?: continue
-                batch += first
-                queue.drainTo(batch, settings.batchSize - 1)
+                if (security.isEmpty() && readLane.isEmpty()) wake.tryAcquire(200, TimeUnit.MILLISECONDS)
+                wake.drainPermits()
+                security.drainTo(batch, settings.batchSize)
+                readLane.drainTo(batch, settings.batchSize - batch.size)
+                if (batch.isEmpty()) continue
                 val out = ArrayList<AuditRecord>(batch.size + 1)
-                val lost = dropped.get() - droppedReported.get()
-                if (lost > 0) {
-                    droppedReported.addAndGet(lost)
+                val lostSecurity = securityDropped.get() - securityReported.get()
+                val lostReads = readsDropped.get() - readsReported.get()
+                if (lostSecurity + lostReads > 0) {
+                    securityReported.addAndGet(lostSecurity)
+                    readsReported.addAndGet(lostReads)
                     out += stamp(Pending(AuditEntry(AuditCategory.SYSTEM, "audit.dropped", AuditActor.system, AuditOutcome.FAILURE,
-                        reason = "queue_full", details = mapOf("count" to lost.toString())), clock.now(), null))
+                        reason = "queue_full", details = mapOf("count" to (lostSecurity + lostReads).toString(), "security" to lostSecurity.toString(),
+                            "reads" to lostReads.toString())), clock.now(), null))
                 }
                 batch.forEach { out += stamp(it) }
                 val lines = out.map { JSON.encodeToString(AuditRecord.serializer(), it) }
                 val b = AuditBatch(out, lines)
                 workers.forEach { it.offer(b) }
             } catch (_: InterruptedException) {
-                if (!running && queue.isEmpty()) break
+                if (!running && security.isEmpty() && readLane.isEmpty()) break
             } catch (e: Exception) {
                 log.log(Level.SEVERE, "Audit writer failed", e)
             } finally {

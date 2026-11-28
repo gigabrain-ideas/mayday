@@ -68,6 +68,12 @@ data class MaydayProperties(
     val webDir: String = "",
     val sessionHours: Long = 12,
     val maxLiveConnections: Int = 100_000,
+    /** Open live streams of one user or token on one replica. Each browser tab holds one. */
+    val maxStreamsPerPrincipal: Int = 10,
+    /** Proxies whose X-Forwarded-For is trusted (comma-separated addresses or CIDR ranges). */
+    val trustedProxies: String = "",
+    /** Requests a minute to sign-in and token endpoints from one client address. */
+    val authRatePerMinute: Int = 300,
     val agentConcurrency: Int = 16,
     val traceUrlTemplate: String = "",
     val telemetry: TelemetrySettings = TelemetrySettings(),
@@ -126,7 +132,7 @@ data class MaydayProperties(
     /** Teams from identity provider groups (sign-in claims and SCIM). See docs/domains/provisioning.md. */
     data class Groups(val autoCreate: Boolean = false, val filter: String = "", val ownerSuffix: String = "")
 
-    data class Database(val url: String = "", val user: String = "", val password: String = "", val pool: Int = 20) {
+    data class Database(val url: String = "", val user: String = "", val password: String = "", val pool: Int = 20, val reportPool: Int = 3) {
         val jdbcUrl: String? get() = url.takeIf { it.isNotBlank() }?.let { if (it.startsWith("jdbc:")) it else "jdbc:$it" }
     }
 
@@ -253,9 +259,13 @@ class Wiring {
             // Pool metrics: hikaricp_connections_* (pending = callers waiting for a connection) and the time each borrow holds a connection.
             val hold = io.micrometer.core.instrument.Timer.builder("mayday.db.connection.hold").publishPercentileHistogram()
                 .description("Time a caller holds a pooled database connection").register(registry)
-            val pool = Pool.of(url, props.database.user.ifBlank { null }, props.database.password.ifBlank { null }, props.database.pool,
-                com.zaxxer.hikari.metrics.micrometer.MicrometerMetricsTrackerFactory(registry)) { hold.record(it, java.util.concurrent.TimeUnit.NANOSECONDS) }
-            Ports.postgres(PostgresStore(pool), PgEventBus(pool))
+            val metrics = com.zaxxer.hikari.metrics.micrometer.MicrometerMetricsTrackerFactory(registry)
+            val user = props.database.user.ifBlank { null }
+            val password = props.database.password.ifBlank { null }
+            val pool = Pool.of(url, user, password, props.database.pool, metrics) { hold.record(it, java.util.concurrent.TimeUnit.NANOSECONDS) }
+            val reports = Pool.of(url, user, password, props.database.reportPool, metrics, name = "mayday-reports",
+                statementTimeout = PostgresStore.REPORT_STATEMENT_TIMEOUT, acquireTimeoutMs = 10_000)
+            Ports.postgres(PostgresStore(pool, reports), PgEventBus(pool))
         } ?: Ports.memory(MemoryStore(props.journalDir))).with(
             telemetry = telemetry,
             credentials = credentials,

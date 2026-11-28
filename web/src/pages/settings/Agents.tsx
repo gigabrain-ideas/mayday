@@ -21,8 +21,8 @@ export function AgentsPage() {
   const toast = useToast();
   const { data, reload } = useQuery(() => items(rpc.agents.listAgents<Page<AgentConfig>>()), []);
   const runs = useQuery(() => items(rpc.agentRuns.listRuns<Page<AgentRun>>({ limit: 25 })), []);
-  useLive((t) => t === "agent.changed", reload, RELOAD_SPREAD);
-  useLive((t) => t === "agent_run.updated", runs.reload, RELOAD_SPREAD);
+  useLive({ types: ["agent.changed"] }, (t) => t === "agent.changed", reload, RELOAD_SPREAD);
+  useLive({ types: ["agent_run.updated"] }, (t) => t === "agent_run.updated", runs.reload, RELOAD_SPREAD);
   const [edit, setEdit] = useState<{ id?: string; draft: Draft } | null>(null);
   const [creds, setCreds] = useState<AgentCredentials | null>(null);
 

@@ -1,5 +1,6 @@
 package mayday
 
+import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
 
 import kotlinx.serialization.json.buildJsonObject
@@ -548,5 +549,87 @@ class PolicyReplicaTest {
         f.app.policy.decide(f.admin, cr.id, true, "ok")
         assertEquals("true", f.app.policy.effective(listOf(f.team.id))[Keys.MCP_WRITE])
         assertEquals("true", replica.policy.effective(listOf(f.team.id))[Keys.MCP_WRITE], "the other instance keeps a stale cache")
+    }
+}
+
+/** Alert intake runs as critical work, so storage keeps connections for it when reads saturate the pool. */
+class IntakePriorityTest {
+    @Test
+    fun `alert intake writes run as critical work`() = suspendTest {
+        val store = mayday.adapters.memory.MemoryStore(null)
+        val seen = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
+        val alerts = object : mayday.alerting.AlertRepository by store.alerts {
+            override suspend fun save(alert: mayday.alerting.Alert, expectedVersion: Long?) {
+                seen += kotlin.coroutines.coroutineContext[mayday.shared.CriticalWork.Key] != null
+                store.alerts.save(alert, expectedVersion)
+            }
+        }
+        val b = Ports.memory(store)
+        val app = App(AppSettings(secretKey = "test-secret"), Ports(
+            b.projects, b.teams, b.users, b.tokens, b.settings, b.changeRequests, b.incidents, b.timeline, alerts,
+            b.agents, b.runs, b.mcpServers, b.config, b.schedules, b.overrides, b.escalationPolicies, b.escalations, b.groups, b.runbooks, b.events,
+        ))
+        app.start()
+        app.directory.createTeam("Checkout", "checkout", null)
+        val admin = mayday.identity.User(mayday.shared.Ids.new(), "admin@example.com", "admin", mayday.identity.OrgRole.ADMIN, emptyMap(), createdAt = java.time.Instant.now())
+        store.users.save(admin)
+        app.alerts.ingest(app.identity.principalForUser(admin), AlertSignal("Disk full", Severity.SEV4, "checkout"))
+        assertTrue(seen.isNotEmpty() && seen.all { it }, "saves outside critical work: $seen")
+    }
+}
+
+/** One load serves every tab that reloads the same list; a change during a load is never served from that load. */
+class ListCacheTest {
+    @Test
+    fun `concurrent callers share one load`() = suspendTest {
+        val cache = mayday.shared.ListCache<String, Int>(mayday.shared.Clock.system)
+        val loads = java.util.concurrent.atomic.AtomicInteger()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val callers = List(100) { kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).async { cache.get("k") { loads.incrementAndGet(); gate.await(); 42 } } }
+        kotlinx.coroutines.delay(100)
+        gate.complete(Unit)
+        assertEquals(List(100) { 42 }, callers.map { it.await() })
+        assertEquals(1, loads.get())
+    }
+
+    @Test
+    fun `an invalidation during a load is not served from that load`() = suspendTest {
+        val cache = mayday.shared.ListCache<String, Int>(mayday.shared.Clock.system, coalesce = java.time.Duration.ZERO)
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val old = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).async { cache.get("k") { gate.await(); 1 } }
+        kotlinx.coroutines.delay(50)
+        cache.invalidate()
+        assertEquals(2, cache.get("k") { 2 }, "a caller after the change starts a new load")
+        gate.complete(Unit)
+        assertEquals(1, old.await())
+        assertEquals(2, cache.get("k") { 3 }, "the old load did not overwrite the new value")
+    }
+
+    @Test
+    fun `during a storm of changes a key loads at most once in the coalesce time`() = suspendTest {
+        val clock = TestClock()
+        val cache = mayday.shared.ListCache<String, Int>(clock)
+        val loads = java.util.concurrent.atomic.AtomicInteger()
+        val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
+        val first = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).async { cache.get("k") { loads.incrementAndGet(); gate.await(); 1 } }
+        kotlinx.coroutines.delay(50)
+        repeat(20) { cache.invalidate() }
+        val joined = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).async { cache.get("k") { loads.incrementAndGet(); 2 } }
+        kotlinx.coroutines.delay(50)
+        gate.complete(Unit)
+        assertEquals(1, first.await()); assertEquals(1, joined.await())
+        assertEquals(1, loads.get(), "a caller within the coalesce time joins the running load")
+        clock.at = clock.at.plusMillis(600)
+        assertEquals(3, cache.get("k") { loads.incrementAndGet(); 3 }, "after the coalesce time a change is loaded")
+    }
+
+    @Test
+    fun `an entry older than the time to live is loaded again`() = suspendTest {
+        val clock = TestClock()
+        val cache = mayday.shared.ListCache<String, Int>(clock)
+        assertEquals(1, cache.get("k") { 1 })
+        assertEquals(1, cache.get("k") { 2 })
+        clock.at = clock.at.plusSeconds(31)
+        assertEquals(3, cache.get("k") { 3 })
     }
 }

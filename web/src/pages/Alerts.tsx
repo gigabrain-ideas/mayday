@@ -16,7 +16,7 @@ export function AlertsPage() {
   const team = params.get("team")?.split(",").filter(Boolean) ?? [];
   const { data, error, loading, reload } = useQuery(() => rpc.alerts.listAlerts<Page<Alert>>({ status, severity, team, limit: 100 }), [status.join(), severity.join(), team.join()]);
   // Escalation events (alert.paged, alert.page_failed, alert.escalation_exhausted) change no column of this list.
-  useLive((t) => t === "alert.created" || t === "alert.updated", reload, RELOAD_SPREAD);
+  useLive({ types: ["alert.created", "alert.updated"] }, (t) => t === "alert.created" || t === "alert.updated", reload, RELOAD_SPREAD);
   const set = (k: string, v: string[]) => {
     const n = new URLSearchParams(params);
     n.set(k, v.join(","));

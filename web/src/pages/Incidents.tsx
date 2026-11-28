@@ -24,7 +24,7 @@ export function IncidentsPage() {
   const list = (cursor?: string) => rpc.incidents.listIncidents<Page<Incident>>({ ...filter, cursor });
   const { data, error, loading, reload } = useQuery(() => list(), [JSON.stringify(filter)]);
   // Timeline entries change no column of this list.
-  useLive((t) => t.startsWith("incident.") && t !== "incident.timeline", () => { setExtra([]); reload(); }, RELOAD_SPREAD);
+  useLive({ types: ["incident.created", "incident.updated"] }, (t) => t.startsWith("incident.") && t !== "incident.timeline", () => { setExtra([]); reload(); }, RELOAD_SPREAD);
 
   const set = (k: string, v: string | string[]) => {
     const n = new URLSearchParams(params);

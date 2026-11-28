@@ -19,6 +19,7 @@ The outage seed contains:
 
 - Dev login, the first page load (index and hashed assets, 30 % with a cold cache), and the gRPC-Web calls of each page.
 - One `EventService.Subscribe` stream for the whole session, with the browser's reconnect rule.
+- The stream filter of the open page (event types, or the subject of a detail page), and a new stream when the page changes.
 - The list reloads that live events cause, with the same rules as the web interface. When the web interface changes its reload rules, change `LoadGen.java` in the same commit.
 - Personas: 70 % idle, 25 % browse (mean think time 30 s), 5 % write (acknowledge, comment, raise alerts).
 - Alert intake at 7 alerts each minute (about 10,000 each day). `BURST=1` adds 200 alerts in 10 s in the middle of the hold.

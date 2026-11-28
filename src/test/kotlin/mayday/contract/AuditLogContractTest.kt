@@ -93,6 +93,30 @@ class AuditLogContractTest {
     }
 
     @Test
+    fun `reads that fill the queue never push out security records`() {
+        val sink = RecordingSink()
+        val log = log(sink, settings = AuditSettings(capacity = 4, instance = "i/5"))
+        assertTrue(log.flush())
+        val gate = CountDownLatch(1)
+        log.hold = gate
+        Thread.sleep(300)
+        repeat(20) { log.emit(entry("read$it", read = true)) }
+        log.emit(entry("denied", AuditOutcome.DENIED, read = true))
+        repeat(3) { log.emit(entry("write$it")) }
+        log.hold = null
+        gate.countDown()
+        assertTrue(log.flush())
+        val actions = sink.records.map { it.action }
+        assertEquals(listOf("denied", "write0", "write1", "write2"), actions.filter { it == "denied" || it.startsWith("write") })
+        val reported = sink.records.single { it.action == "audit.dropped" }
+        assertEquals("16", reported.details.getValue("reads"))
+        assertEquals("0", reported.details.getValue("security"))
+        assertEquals(16, log.stats().dropped)
+        assertEquals(0, log.stats().securityDropped)
+        assertTrue(AuditChain.verify(sink.lines.asSequence(), key).ok)
+    }
+
+    @Test
     fun `a failing sink is retried and does not hold up the other sinks`() {
         val good = RecordingSink()
         val attempts = AtomicInteger()
