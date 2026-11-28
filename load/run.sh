@@ -40,7 +40,7 @@ start_app() { # $1 = database name
     -e MAYDAY_DATABASE_URL=postgresql://$DB:5432/$1 -e MAYDAY_DATABASE_USER=mayday -e MAYDAY_DATABASE_PASSWORD=mayday \
     -e MAYDAY_DATABASE_POOL="$POOL" -e MAYDAY_SECRET_KEY=load-test-secret-key-0123456789abcdef0123456789 \
     -e MAYDAY_DEMO=true -e MAYDAY_DEV_LOGIN=true -e MAYDAY_AUTH_RATE_PER_MINUTE=10000000 -e MAYDAY_DATA_DIR=none -e MAYDAY_OTEL_CAPTURE_CONTENT=false \
-    eclipse-temurin:25-jre-alpine java -XX:+UseZGC -XX:MaxRAMPercentage=75 -XX:ZCollectionInterval=5 -jar /opt/mayday/mayday.jar >/dev/null
+    "${APP_IMAGE:-eclipse-temurin:25-jre-alpine}" java -XX:+UseZGC -XX:MaxRAMPercentage=75 -XX:ZCollectionInterval=5 -jar /opt/mayday/mayday.jar >/dev/null
   for _ in $(seq 1 120); do curl -sf http://127.0.0.1:$PORT/readyz >/dev/null && return; sleep 1; done
   docker logs --tail 50 $APP; echo "app did not become ready"; exit 1
 }
@@ -69,6 +69,11 @@ $PG -d postgres -c "drop database if exists mayday with (force)" -c "create data
 start_app mayday
 $PG -d mayday -c "create extension if not exists pg_stat_statements" -c "select pg_stat_statements_reset()" >/dev/null
 
+# HISTO=1 (with APP_IMAGE=gradle:9-jdk25, which has jcmd): heap histograms of live objects before the ramp and in steady state.
+if [ -n "${HISTO:-}" ]; then
+  docker exec $APP jcmd 1 GC.class_histogram > "$OUT/histo-idle.txt" 2>&1 || true
+  (sleep $((RAMP + DURATION / 2 - 15)); docker exec $APP jcmd 1 GC.class_histogram > "$OUT/histo-steady.txt" 2>&1) &
+fi
 # Sockets on the app: established connections to the HTTP port, every 10 s.
 (while sleep 10; do echo "$(date +%s),$(docker exec $APP sh -c 'netstat -tn 2>/dev/null | grep -c ":8080 .*ESTABLISHED"' 2>/dev/null)"; done > "$OUT/sockets.csv") & SOCKETS=$!
 (docker stats --format '{{.Name}},{{.CPUPerc}},{{.MemUsage}}' $APP $DB | sed -u 's/\x1b\[[0-9;]*[A-Za-z]//g' > "$OUT/docker-stats.csv") & STATS=$!
