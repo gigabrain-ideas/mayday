@@ -14,6 +14,9 @@ message Event {
   google.protobuf.Timestamp at = 3;
   repeated string team_ids = 4;
   map<string, string> data = 5;
+  // The changed row as list pages show it (alert.created, alert.updated, incident.created, incident.updated): an allow-list of
+  // list fields, at most 1 KB, never descriptions or labels. Clients patch their lists with it. Empty: reload instead.
+  map<string, string> item = 6;
 }
 
 // Which events the client needs. This is an efficiency filter, never an access rule: every reader may get every event.

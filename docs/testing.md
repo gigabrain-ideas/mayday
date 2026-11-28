@@ -49,6 +49,7 @@ flowchart LR
 | `StartupContractTest` | `contract/StartupContractTest.kt` | No start with the development key and a database or single sign-on; no start with dev login on a public URL that is not loopback; demo mode alone does not turn on dev login |
 | `AuthenticationOutageTest` | `SecurityTest.kt` | A database outage during sign-in is `unavailable`, never `unauthenticated`; a session of a deleted user is `unauthenticated` |
 | `ProtoMappersContractTest` | `contract/ProtoMappersContractTest.kt` | The direct mappers for alerts, incidents, their pages and events give the same protobuf as `ProtoJson` for thousands of random values, and a fully filled value sets every field of the message |
+| `AlertTest` (list item) | `DomainTest.kt` | Alert events carry the list row: only allow-listed fields, title cut, at most 1 KB |
 | `ListCacheTest`, `IntakePriorityTest` | `DomainTest.kt` | One load serves concurrent callers; a change during a load is never served from it; entries expire; alert intake runs as critical work |
 | `AuthRateLimitTest` | `SecurityTest.kt` | `X-Forwarded-For` counts only behind a trusted proxy (rightmost untrusted hop); a client over its sign-in budget is refused until its bucket refills |
 | `PolicyReplicaTest` | `DomainTest.kt` | Two instances on one store and event bus: direct changes and approved change requests clear the settings cache of the other instance |
@@ -103,6 +104,7 @@ GitHub Actions runs `./gradlew test` on Temurin 25 for each pull request to `mai
 | 6 | On-call with "All teams" shows who is on call now for the schedules of every team. | Passes |
 | 7 | An automated agent acknowledges an alert. The alert shows "By an agent · waiting for a person" and the Acknowledge button. A person acknowledges and the button goes away. | Passes |
 | 8 | A team owner writes a runbook on On-call → Runbooks for agents and approves it. An automated agent that follows it resolves a covered alert: the alert shows "Resolved under an approved runbook" and no Acknowledge button. The agent resolves another alert with no runbook: the alert shows "Resolved by an agent · waiting for a person". A person acknowledges and the badge goes away. | Passes |
+| 19 | Open Alerts and Incidents lists show a new, acknowledged and resolved alert and a new incident from the live events, with no list request. | Passes |
 
 Negative cases stay in the contract and domain tests. Use-case tests show that the flows work end to end.
 

@@ -306,7 +306,7 @@ export interface AuditStatus { schema: string; instance: string; reads: boolean;
 
 export const items = <T>(p: Promise<{ items: T[] }>) => p.then((r) => r.items);
 
-export interface LiveEvent { type: string; subjectId: string; at?: string; teamIds: string[]; data: Record<string, string> }
+export interface LiveEvent { type: string; subjectId: string; at?: string; teamIds: string[]; data: Record<string, string>; item?: Record<string, string> }
 
 /**
  * Live domain events. The first ping of each stream becomes "live.connected": events sent while the stream was down are lost,

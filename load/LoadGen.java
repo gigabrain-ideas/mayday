@@ -36,6 +36,8 @@ public class LoadGen {
     static final Random SEEDS = new Random(42);
     // Same rules as web/src/lib/hooks.ts: RELOAD_SPREAD, and the first connect of a tab is no resync.
     static final int SPREAD = 5000;
+    /** Marks an event that carries the changed row (Event.item). */
+    static final String ITEM = "\u0000item";
 
     // ---------- shared catalog learned from responses (bounded) ----------
     static volatile String[] incidentKeys = new String[0], incidentIds = new String[0], alertIds = new String[0], firingAlertIds = new String[0], teamIds = new String[0], teamSlugs = new String[0];
@@ -448,6 +450,7 @@ public class LoadGen {
                                 else if (f == 2) ev[1] = str(b, o, l);
                                 else if (f == 3) parse(b, o, l, (f2, w2, v2, b2, o2, l2) -> { if (f2 == 1) at[0] = v2; else if (f2 == 2) at[1] = v2; });
                                 else if (f == 5) { String[] kv = new String[2]; parse(b, o, l, (f2, w2, v2, b2, o2, l2) -> kv[f2 - 1] = str(b2, o2, l2)); if (kv[0] != null) data.put(kv[0], kv[1]); }
+                                else if (f == 6) data.put(ITEM, "1");
                             });
                             long lagUs = (Instant.now().toEpochMilli() * 1000) - (at[0] * 1_000_000 + at[1] / 1000);
                             if ("ping".equals(ev[0])) {
@@ -485,9 +488,10 @@ public class LoadGen {
             if (resync) schedule(L.COUNT, SPREAD);
             else if (t.startsWith("alert.") && !d.containsKey("firing")) { /* Layout ignores it */ }
             switch (p) {
-                case "incidents" -> { if (resync || (t.startsWith("incident.") && !t.equals("incident.timeline"))) schedule(L.MAIN, SPREAD); }
+                // Lists patch themselves from an event that carries the row (web/src/lib/patch.ts); they reload only without it.
+                case "incidents" -> { if (resync || (t.startsWith("incident.") && !t.equals("incident.timeline") && !d.containsKey(ITEM))) schedule(L.MAIN, SPREAD); else if (d.containsKey(ITEM)) count("patch incidents"); }
                 case "incident" -> { if (resync || (t.startsWith("incident.") && sid.equals(subjectId))) schedule(L.MAIN, resync ? SPREAD : 0); }
-                case "alerts" -> { if (resync || t.equals("alert.created") || t.equals("alert.updated")) schedule(L.MAIN, SPREAD); }
+                case "alerts" -> { if (resync || ((t.equals("alert.created") || t.equals("alert.updated")) && !d.containsKey(ITEM))) schedule(L.MAIN, SPREAD); else if (d.containsKey(ITEM)) count("patch alerts"); }
                 case "alert" -> {
                     if (resync || (t.equals("alert.updated") && sid.equals(subjectId))) schedule(L.MAIN, resync ? SPREAD : 0);
                     if (resync || (t.startsWith("alert.") && sid.equals(subjectId))) schedule(L.ESC, resync ? SPREAD : 0);

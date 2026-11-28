@@ -198,6 +198,19 @@ class AlertTest {
     }
 
     @Test
+    fun `alert events carry the list row and nothing beyond the allow-list`() = suspendTest {
+        val events = java.util.concurrent.CopyOnWriteArrayList<mayday.shared.DomainEvent>()
+        f.events.subscribe { events += it }
+        val secret = "s3cret-" + "x".repeat(5_000)
+        svc.ingest(f.member, AlertSignal("Disk ${"é".repeat(400)}", Severity.SEV4, "checkout", description = secret, labels = mapOf("token" to secret)))
+        val item = events.single { it.type == "alert.created" }.item
+        assertEquals(setOf("id", "title", "severity", "status", "teamId", "source", "count", "firstSeenAt", "lastSeenAt"), item.keys)
+        assertTrue(item.values.none { "s3cret" in it }, "no description or labels in the item")
+        assertEquals(mayday.shared.ITEM_TITLE_CHARS, item.getValue("title").length)
+        assertTrue(item.entries.sumOf { it.key.length + it.value.toByteArray().size } <= mayday.shared.ITEM_MAX_BYTES)
+    }
+
+    @Test
     fun `minor alerts do not open incidents`() = suspendTest {
         assertNull(svc.ingest(f.member, AlertSignal("Disk 70%", Severity.SEV4, "checkout")).incidentKey)
     }

@@ -70,6 +70,6 @@ object ProtoMappers {
         .build()
 
     fun event(e: DomainEvent): Event = Event.newBuilder()
-        .setType(e.type).setSubjectId(e.subjectId).setAt(ts(e.at)).addAllTeamIds(e.teamIds).putAllData(e.data)
+        .setType(e.type).setSubjectId(e.subjectId).setAt(ts(e.at)).addAllTeamIds(e.teamIds).putAllData(e.data).putAllItem(e.item)
         .build()
 }

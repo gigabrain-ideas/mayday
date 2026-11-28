@@ -511,7 +511,10 @@ class AlertService(
     /** "firing" is the number of firing alerts after the change: one count here, so open browsers need not each ask for it. */
     private suspend fun publish(type: String, a: Alert) {
         val firing = alerts.count(AlertFilter(statuses = setOf(AlertStatus.FIRING)))
-        events.publish(DomainEvent(type, a.id, clock.now(), listOf(a.teamId), mapOf("severity" to a.severity.name, "status" to a.status.name, "firing" to firing.toString())))
+        events.publish(DomainEvent(type, a.id, clock.now(), listOf(a.teamId), mapOf("severity" to a.severity.name, "status" to a.status.name, "firing" to firing.toString()),
+            mayday.shared.listItem("id" to a.id, "title" to a.title, "severity" to a.severity.name, "status" to a.status.name, "teamId" to a.teamId,
+                "source" to a.source, "count" to a.count.toString(), "firstSeenAt" to a.firstSeenAt.toString(), "lastSeenAt" to a.lastSeenAt.toString(),
+                "incidentId" to a.incidentId)))
     }
 
     companion object {

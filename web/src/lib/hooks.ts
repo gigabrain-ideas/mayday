@@ -103,9 +103,10 @@ const RESYNC = new Set(["live.connected", "events.resync"]);
  * up to that value: one event reaches every open tab at the same moment, and the spread keeps their reloads from reaching the server
  * at the same moment.
  */
-export function useLive(topic: Topic, filter: (type: string, subjectId: string, data: Record<string, string>) => boolean, onEvent: (e: LiveEvent) => void, spreadMs = 0) {
-  const ref = useRef({ filter, onEvent, spreadMs });
-  ref.current = { filter, onEvent, spreadMs };
+export function useLive(topic: Topic, filter: (type: string, subjectId: string, data: Record<string, string>) => boolean, onEvent: (e: LiveEvent) => void, spreadMs = 0,
+  immediate = false) {
+  const ref = useRef({ filter, onEvent, spreadMs, immediate });
+  ref.current = { filter, onEvent, spreadMs, immediate };
   const topicKey = JSON.stringify(topic);
   useEffect(() => {
     let timer: number | undefined;
@@ -114,6 +115,8 @@ export function useLive(topic: Topic, filter: (type: string, subjectId: string, 
     const listener: Listener = (e) => {
       const resync = RESYNC.has(e.type);
       if (!resync && !ref.current.filter(e.type, e.subjectId, e.data)) return;
+      // Immediate listeners patch their data from each event; only a resync waits and reloads.
+      if (ref.current.immediate && !resync) { ref.current.onEvent(e); return; }
       last = e;
       // A hidden tab only remembers the event; it reloads once when it becomes visible again.
       if (document.hidden) { stale = true; return; }
@@ -138,6 +141,20 @@ export function useLive(topic: Topic, filter: (type: string, subjectId: string, 
       window.clearTimeout(timer);
     };
   }, [topicKey]);
+}
+
+/**
+ * A reload after a random delay up to [RELOAD_SPREAD]; calls in that time join it. For a list that patches itself from events and
+ * reloads only when an event cannot be applied.
+ */
+export function useSpreadReload(reload: () => void) {
+  const timer = useRef<number | undefined>(undefined);
+  const fn = useRef(reload);
+  fn.current = reload;
+  useEffect(() => () => window.clearTimeout(timer.current), []);
+  return useCallback(() => {
+    timer.current ??= window.setTimeout(() => { timer.current = undefined; fn.current(); }, 150 + Math.random() * RELOAD_SPREAD);
+  }, []);
 }
 
 /** Loads data with the loader. It reloads when a dependency changes. A null loader loads nothing. */

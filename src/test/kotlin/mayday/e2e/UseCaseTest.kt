@@ -372,6 +372,33 @@ class UseCaseTest : BrowserContract() {
         assertEquals(true, page.evaluate("() => window.sameApp === true"), "the app did not load again")
     }
 
+    @Test
+    fun `19 open lists show new and changed rows from the live event without loading the list again`() {
+        signIn()
+        page.navigate("/alerts")
+        assertThat(page.getByRole(AriaRole.HEADING, Page.GetByRoleOptions().setName("Alerts"))).isVisible()
+        page.waitForTimeout(800.0)
+        val lists = java.util.concurrent.atomic.AtomicInteger()
+        page.onRequest { if (it.url().endsWith("/ListAlerts") || it.url().endsWith("/ListIncidents")) lists.incrementAndGet() }
+        val title = unique("Queue backlog")
+        val alert = runBlocking { app.alerts.ingest(principal("admin"), mayday.alerting.AlertSignal(title, mayday.shared.Severity.SEV4, "checkout")).alert }
+        assertThat(page.getByText(title)).isVisible()
+        runBlocking { app.alerts.acknowledge(principal("admin"), alert.id) }
+        assertThat(page.locator("tr").filter(Locator.FilterOptions().setHasText(title)).getByText("Acknowledged", Locator.GetByTextOptions().setExact(false))).isVisible()
+        runBlocking { app.alerts.resolve(principal("admin"), alert.id) }
+        assertThat(page.getByText(title)).hasCount(0)
+        assertEquals(0, lists.get(), "the alert list patched itself from the events")
+
+        page.navigate("/incidents")
+        assertThat(page.getByRole(AriaRole.HEADING, Page.GetByRoleOptions().setName("Incidents"))).isVisible()
+        page.waitForTimeout(800.0)
+        lists.set(0)
+        val incident = unique("Payments slow")
+        runBlocking { app.incidents.declare(principal("admin"), mayday.incidents.NewIncident(incident, severity = mayday.shared.Severity.SEV3, teamIds = listOf(team.id))) }
+        assertThat(page.getByText(incident)).isVisible()
+        assertEquals(0, lists.get(), "the lists patched themselves from the events")
+    }
+
     private fun createTeam(name: String) {
         page.navigate("/settings/directory")
         page.getByPlaceholder("New team name").fill(name)

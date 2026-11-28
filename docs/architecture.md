@@ -236,7 +236,7 @@ sequenceDiagram
 
 ### Live updates across replicas
 
-Each service publishes a `DomainEvent`. `PgEventBus` sends it to local listeners and to `pg_notify`. The other replicas receive it with `LISTEN` and give it to their `EventService.Subscribe` streams. Each browser holds one gRPC-Web stream and reloads the pages that an event can change (whole lists, for now: see `docs/domains/web.md`).
+Each service publishes a `DomainEvent`. `PgEventBus` sends it to local listeners and to `pg_notify`. The other replicas receive it with `LISTEN` and give it to their `EventService.Subscribe` streams. Each browser holds one gRPC-Web stream. Alert and incident events carry the changed row as the lists show it (an allow-list of fields, at most 1 KB), so open lists patch themselves without a database query; other pages reload what an event concerns (see `docs/domains/web.md`).
 
 ## Scale
 

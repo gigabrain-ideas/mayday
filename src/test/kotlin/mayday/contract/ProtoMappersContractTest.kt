@@ -32,7 +32,7 @@ class ProtoMappersContractTest {
     private fun t() = Instant.ofEpochSecond(r.nextLong(1_600_000_000, 1_900_000_000), r.nextLong(0, 1_000_000_000))
     private fun <T> maybe(full: Boolean, v: () -> T): T? = if (full || r.nextBoolean()) v() else null
     private fun labels() = List(r.nextInt(0, 4)) { "k${r.nextInt(100)}" to s() }.toMap()
-    private fun actor(full: Boolean = false) = Actor(ActorKind.entries.random(r), s() + "id", s(), maybe(full) { s() + "u" })
+    private fun actor(full: Boolean = false) = Actor(ActorKind.entries.random(r), s() + "id", if (full) "n" + s() else s(), maybe(full) { s() + "u" })
 
     private fun alert(full: Boolean = false) = Alert(
         id = s() + "a", fingerprint = s() + "f", source = s() + "s", title = s() + "t", description = if (full) "d" + s() else s(),
@@ -63,7 +63,8 @@ class ProtoMappersContractTest {
     )
 
     private fun event(full: Boolean = false) =
-        DomainEvent("t" + s(), s() + "s", t(), List(if (full) 2 else r.nextInt(0, 3)) { s() + "team" }, if (full) labels() + ("k" to "v") else labels())
+        DomainEvent("t" + s(), s() + "s", t(), List(if (full) 2 else r.nextInt(0, 3)) { s() + "team" }, if (full) labels() + ("k" to "v") else labels(),
+            if (full) labels() + ("id" to "x") else labels())
 
     @Test
     fun `alerts map like the generic converter`() = repeat(2_000) {
