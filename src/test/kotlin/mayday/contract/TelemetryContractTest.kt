@@ -154,6 +154,7 @@ class TelemetryContractTest {
         val off = sdk(Sampler.alwaysOff())
         try {
             assertEquals("", OtelTelemetry(off).span("dropped") { it.traceId })
+            assertEquals(32, OtelTelemetry(off, keepUnrecordedTraceIds = true).span("unrecorded") { it.traceId }.length, "with no endpoint a run keeps its trace id")
         } finally {
             off.close()
         }

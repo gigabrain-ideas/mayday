@@ -112,7 +112,7 @@ Positive:
 
 Negative:
 
-- No endpoint is set: Mayday starts, runs and logs no export errors. Runs still get a trace id, but no backend has it.
+- No endpoint is set: Mayday starts, runs and logs no export errors. It records no spans (they would go nowhere and cost CPU and memory on every call), but each request still has a valid trace id: audit records and runs keep it, and calls pass it on. No backend has the trace.
 - `MAYDAY_OTEL_SAMPLING=0` and `MAYDAY_OTEL_SAMPLE_AGENT_RUNS=false`: runs have an empty trace id.
 - Content capture is off: the trace shows which tools ran and their status, but not the prompts or arguments.
 - A request without a server span parent (for example a gRPC-Web call, see limitations) starts its own trace.

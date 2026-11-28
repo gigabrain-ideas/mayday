@@ -53,4 +53,14 @@ class StartupContractTest {
     fun `dev login on a loopback address starts`() {
         start("spring.grpc.server.inprocess.name=startup-devlogin-local", "mayday.dev-login=true", "mayday.public-url=http://127.0.0.1:8080").close()
     }
+
+    @Test
+    fun `without a trace endpoint spans are not recorded but keep valid trace ids`() {
+        start("spring.grpc.server.inprocess.name=startup-tracing").use { ctx ->
+            val span = ctx.getBean(io.opentelemetry.api.OpenTelemetry::class.java).getTracer("test").spanBuilder("probe").startSpan()
+            assertTrue(!span.isRecording, "a span with no exporter is recorded")
+            assertTrue(span.spanContext.isValid, "audit records and agent runs need a valid trace id")
+            span.end()
+        }
+    }
 }

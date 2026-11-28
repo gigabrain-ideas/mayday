@@ -28,7 +28,11 @@ import io.opentelemetry.api.trace.SpanKind as OtelKind
  * The attribute [LINK] (a W3C traceparent) is not stored: it becomes a span link. Background work uses it to
  * point to the request that started it, without making the request trace as long as the work.
  */
-class OtelTelemetry(openTelemetry: OpenTelemetry, override val captureContent: Boolean = false) : Telemetry {
+/**
+ * [keepUnrecordedTraceIds]: with no trace endpoint Mayday records no spans, but runs keep the valid trace id of their span, as they
+ * did when spans were recorded. With an endpoint, an unsampled run has no trace id.
+ */
+class OtelTelemetry(openTelemetry: OpenTelemetry, override val captureContent: Boolean = false, private val keepUnrecordedTraceIds: Boolean = false) : Telemetry {
     private val tracer = openTelemetry.getTracer("mayday", VERSION)
     private val w3c = W3CTraceContextPropagator.getInstance()
 
@@ -41,7 +45,7 @@ class OtelTelemetry(openTelemetry: OpenTelemetry, override val captureContent: B
         }
         val span = builder.startSpan()
         try {
-            return withContext(parent.with(span).asContextElement()) { block(Scope(span)) }
+            return withContext(parent.with(span).asContextElement()) { block(Scope(span, keepUnrecordedTraceIds)) }
         } catch (e: CancellationException) {
             span.setAttribute(CANCELLED, true)
             throw e
@@ -70,8 +74,8 @@ class OtelTelemetry(openTelemetry: OpenTelemetry, override val captureContent: B
         if (ctx.isValid) builder.addLink(ctx)
     }
 
-    private class Scope(private val span: Span) : SpanScope {
-        override val traceId: String = span.spanContext.let { if (it.isValid && it.isSampled) it.traceId else "" }
+    private class Scope(private val span: Span, keepUnrecorded: Boolean) : SpanScope {
+        override val traceId: String = span.spanContext.let { if (it.isValid && (it.isSampled || keepUnrecorded)) it.traceId else "" }
         override fun set(key: String, value: Any?) {
             if (value != null && span.isRecording) span.put(key, value)
         }
