@@ -12,6 +12,8 @@ A demo or a local test of Mayday needs an application that breaks: alerts that a
 
 ![Control page](docs/screenshots/control-page.png)
 
+![Acme Shop dashboard in Grafana during a payment provider outage](docs/screenshots/dashboard.png)
+
 ## Model
 
 ```mermaid
