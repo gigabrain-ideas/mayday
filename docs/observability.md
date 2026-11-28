@@ -153,12 +153,12 @@ Negative:
 | Component | Image | Port on the host | Job |
 |---|---|---|---|
 | Grafana | `grafana/grafana` | 3000 | Dashboards, Explore, alert rules. No sign-in (anonymous administrator). |
-| Alloy | `grafana/alloy` | 12345 (pipeline UI), 4317 and 4318 (OTLP) | Collector. Receives OTLP, scrapes `/metrics` of Mayday every 5 s, reads PostgreSQL statistics, reads container logs. |
+| Alloy | `grafana/alloy` | 12345 (pipeline UI), 4317 and 4318 (OTLP) | Collector. Receives OTLP, scrapes `/metrics` of Mayday every 5 s, reads PostgreSQL statistics, reads container logs. Other local apps join with container labels: `dev.local.metrics.port` (and `dev.local.metrics.path`) for a scrape, `dev.local.logs=true` for logs. |
 | Tempo | `grafana/tempo` | – | Traces. Makes span metrics and the service graph and writes them to Mimir. |
 | Mimir | `grafana/mimir` | – | Metrics, with exemplars. |
 | Loki | `grafana/loki` | – | Logs and the audit stream. |
 
-All configuration is in `deploy/observability/`. Data stays in Docker volumes for 72 hours. `docker compose down -v` deletes it.
+The stack's configuration is in `local/observability/` (local only). Mayday's dashboard, alert rules and contact point are in `deploy/grafana/`; the local Grafana mounts them, and production Grafana uses the same files. Data stays in Docker volumes for 72 hours. `docker compose down -v` deletes it.
 
 ```mermaid
 flowchart LR
@@ -182,16 +182,16 @@ flowchart LR
 |---|---|---|
 | Traces | Mayday (`mayday`), web interface (`mayday-web`), any OTLP client on `localhost:4318` | Tempo. A run in Mayday links to its trace in Grafana (`MAYDAY_TRACE_URL_TEMPLATE`). |
 | Metrics | `/metrics` of Mayday (job `mayday`), PostgreSQL (job `integrations/postgres`), span metrics (`traces_spanmetrics_*`) and service graph (`traces_service_graph_*`) from Tempo | Mimir. Latency histograms are on (`MAYDAY_METRICS_HISTOGRAMS=true`). |
-| Logs | Containers with the label `dev.mayday.logs=true` (Mayday, PostgreSQL). Mayday writes ECS JSON (`LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs`). | Loki, label `service_name`, `level`. A line with a trace id (`traceId` in the MDC) gets the structured metadata `trace_id` and a link to the trace. |
+| Logs | Containers with the label `dev.local.logs=true` (Mayday, PostgreSQL, other local apps). Mayday writes ECS JSON (`LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs`). | Loki, label `service_name`, `level`. A line with a trace id (`traceId` in the MDC) gets the structured metadata `trace_id` and a link to the trace. |
 | Audit | Loki sink of the audit stream | Loki, `service_name="mayday-audit"` |
 
 ### Provisioned content
 
 Grafana reads everything from files at start. Change a file and restart Grafana (`docker compose restart grafana`); dashboards reload within 10 s.
 
-- Data sources (`provisioning/datasources/`): Mimir (default, exemplars link to Tempo), Loki (trace id links to Tempo), Tempo (links to logs and to span metrics, service graph).
-- Dashboard **Mayday performance** (`dashboards/mayday-performance.json`, also the home page): overview (throughput, errors, p95, live connections, pool use, CPU), requests by route, domain operations from span metrics, browser spans, slow traces, service graph, logs, JVM, database pool, PostgreSQL, audit stream. Save a changed dashboard with **Export → Save to file** into `deploy/observability/grafana/dashboards/`; every JSON file there is loaded.
-- Alert rules (`provisioning/alerting/rules.yaml`, folder Mayday):
+- Data sources (`local/observability/grafana/provisioning/datasources/`): Mimir (default, exemplars link to Tempo), Loki (trace id links to Tempo), Tempo (links to logs and to span metrics, service graph).
+- Dashboard **Mayday performance** (`deploy/grafana/dashboards/mayday-performance.json`, also the home page): overview (throughput, errors, p95, live connections, pool use, CPU), requests by route, domain operations from span metrics, browser spans, slow traces, service graph, logs, JVM, database pool, PostgreSQL, audit stream. Save a changed dashboard with **Export → Save to file** into `deploy/grafana/dashboards/`; every JSON file there is loaded.
+- Alert rules (`deploy/grafana/alerting/rules.yaml`, folder Mayday):
 
 | Rule | Condition | Severity |
 |---|---|---|
@@ -204,9 +204,9 @@ Grafana reads everything from files at start. Change a file and restart Grafana 
 | `AgentRunsFailing` | An agent run or dispatch failed in the last 10 min | warning |
 | `AlertIntakeStorm` | Mayday takes in more than 120 alerts per minute through `/api/v1/alerts` | warning |
 
-- Alert rules of the demo application (`provisioning/alerting/rules-acme-shop.yaml`, folder Acme Shop, label `app: acme-shop`): `AcmeCheckoutLatencyHigh`, `AcmePaymentErrors`, `AcmeQueueBacklog`, `AcmeLoginFailures` on the metrics of the simulator. Without the simulator they have no data and stay OK. See [domains/demo.md](domains/demo.md).
+- Other apps bring their own content. The demo application [Acme Shop](../acme-shop/README.md) deploys its folder "Acme Shop", its rules and its dashboard through the Grafana API when it starts; its alerts reach Mayday through the same contact point.
 
-- Contact point and policy (`provisioning/alerting/notifications.yaml`): every alert goes to `POST /api/v1/integrations/alertmanager` of Mayday (Grafana sends the Alertmanager webhook format). Each rule must have a `team` label; the rules above use `team: sre`. Grafana also sends the resolve, and Mayday resolves the alert.
+- Contact point and policy (`deploy/grafana/alerting/notifications.yaml`): every alert goes to `POST /api/v1/integrations/alertmanager` of Mayday (Grafana sends the Alertmanager webhook format). Each rule must have a `team` label; the rules above use `team: sre`. Grafana also sends the resolve, and Mayday resolves the alert.
 
 ### Authentication of the alert webhook
 

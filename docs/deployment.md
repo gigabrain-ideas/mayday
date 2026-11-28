@@ -150,7 +150,9 @@ Both open http://localhost:8080 with sample data and email sign-in.
 
 Local settings are in the Spring profile `local` (`src/main/resources/application-local.yaml`). To run Mayday from an IDE on the same PostgreSQL and stack, run `make stack`, then start `mayday.MaydayApplicationKt` with `SPRING_PROFILES_ACTIVE=local` (or `make local`). Do not use this profile in production: it turns on demo data, dev sign-in and the fake LLM.
 
-Compose also starts the demo: a one-shot `demo-data` service writes about 60 days of history directly to PostgreSQL before Mayday starts, and the `simulator` service (control page http://localhost:8090) sends live alerts and demo load. Both use images that production never deploys. See [domains/demo.md](domains/demo.md).
+Compose also starts the demo application [Acme Shop](../acme-shop/README.md) from `acme-shop/compose.yaml`. It is a separate app with its own image; production never deploys it.
+
+`deploy/` holds only what production uses: the Helm chart, the Terraform module and `deploy/grafana/` (Mayday's dashboard, alert rules and contact point). The configs of the local stack are in `local/observability/`.
 
 ## Container
 

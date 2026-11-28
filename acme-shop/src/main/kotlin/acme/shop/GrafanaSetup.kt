@@ -109,7 +109,7 @@ class GrafanaSetup(
                 println("acme-shop: deployed the folder \"$FOLDER_TITLE\", ${rules.size} alert rules and the dashboard to Grafana")
                 return true
             } catch (e: Exception) {
-                if (i == attempts - 1) System.err.println("acme-shop: Grafana setup failed: ${e.message}")
+                if (i % 12 == 0 || i == attempts - 1) System.err.println("acme-shop: Grafana setup attempt ${i + 1}/$attempts failed: ${e.message}")
                 delay(pause.toMillis())
             }
         }
