@@ -27,6 +27,12 @@ public class LoadGen {
     static int fingerprints = 2000, intervalSec = 10;
     static boolean react = true, streams = true;
     static double gateP95 = 0, gateP99 = 0, gateErrorPct = -1;
+    /** ramp (left out of the statistics), steady, burst (60 s from the burst), recovery. Every histogram and error is kept per phase. */
+    static volatile String PHASE = "ramp";
+    static int burstN = 0, burstAt = -1, sessionMean = 0;
+    static String metricsUrl;
+    static boolean browserConnections = true;
+    static final Map<String, Map<String, Double>> SERVER = new LinkedHashMap<>();
     static String emailDomain = "load.test";
 
     static final long T0 = System.nanoTime();
@@ -67,9 +73,9 @@ public class LoadGen {
     static final AtomicInteger activeUsers = new AtomicInteger(), openStreams = new AtomicInteger(), inflight = new AtomicInteger();
     static final List<Map<String, Object>> series = Collections.synchronizedList(new ArrayList<>());
 
-    static Hist h(String k) { return HIST.computeIfAbsent(k, x -> new Hist()); }
+    static Hist h(String k) { return HIST.computeIfAbsent(PHASE + " " + k, x -> new Hist()); }
     static void count(String k) { CNT.computeIfAbsent(k, x -> new LongAdder()).increment(); }
-    static void err(String k) { ERR.computeIfAbsent(k, x -> new LongAdder()).increment(); intervalErr.increment(); }
+    static void err(String k) { ERR.computeIfAbsent(PHASE + " " + k, x -> new LongAdder()).increment(); intervalErr.increment(); }
     static long now() { return System.nanoTime(); }
     static long us(long since) { return (System.nanoTime() - since) / 1000; }
     static void record(String ep, long startNs, long bytes) {
@@ -224,7 +230,9 @@ public class LoadGen {
     enum L { ME, COUNT, MAIN, ESC, RUNS }
 
     static final class User {
-        final int n; final Random rnd; final Persona persona; final String base; final HttpClient client;
+        final int n; final Random rnd; final Persona persona; final String base; volatile HttpClient client;
+        /** Each session (sign-in to sign-out) has its own number; a stream of an old session stops. */
+        final AtomicInteger session = new AtomicInteger();
         String cookie = "";
         volatile String page = "none", subject = "", subjectId = "";
         final AtomicInteger gen = new AtomicInteger();
@@ -240,7 +248,7 @@ public class LoadGen {
             this.n = n; rnd = new Random(SEEDS.nextLong() ^ n);
             double x = rnd.nextDouble();
             persona = x < idleFrac ? Persona.IDLE : x < idleFrac + browseFrac ? Persona.BROWSE : Persona.WRITE;
-            base = bases[n % bases.length]; client = clients[n % clients.length];
+            base = bases[n % bases.length]; client = browserConnections ? newClient() : clients[n % clients.length];
             for (int i = 0; i < pending.length; i++) pending[i] = new AtomicBoolean();
         }
 
@@ -249,8 +257,21 @@ public class LoadGen {
             try {
                 if (!login()) return;
                 firstLoad();
-                if (streams) VT.submit(this::streamLoop);
+                if (streams) { int sid = session.get(); VT.submit(() -> streamLoop(sid)); }
+                long sessionEnd = sessionMean <= 0 ? Long.MAX_VALUE : System.currentTimeMillis() + (long) (-sessionMean * 1000L * Math.log(1 - rnd.nextDouble()));
                 while (!stopping) {
+                    if (System.currentTimeMillis() > sessionEnd) {
+                        // The person closes the browser and another one opens Mayday: new connections, sign-in, first load, stream.
+                        count("session.ends");
+                        int sid = session.incrementAndGet();
+                        try { if (stream != null) stream.close(); } catch (IOException ignored) {}
+                        if (browserConnections) { HttpClient old = client; client = newClient(); old.shutdownNow(); }
+                        cookie = ""; everConnected = false; page = "none";
+                        if (!login()) return;
+                        firstLoad();
+                        if (streams) VT.submit(() -> streamLoop(sid));
+                        sessionEnd = System.currentTimeMillis() + (long) (-sessionMean * 1000L * Math.log(1 - rnd.nextDouble()));
+                    }
                     double mean = persona == Persona.IDLE ? thinkMean * 20 : persona == Persona.WRITE ? thinkMean * 1.5 : thinkMean;
                     long think = (long) Math.min(mean * 5, Math.max(2, -mean * Math.log(1 - rnd.nextDouble())));
                     sleepUntilStop(think * 1000);
@@ -421,9 +442,9 @@ public class LoadGen {
             return p.done();
         }
 
-        void streamLoop() {
+        void streamLoop(int sid) {
             int attempt = 0;
-            while (!stopping) {
+            while (!stopping && session.get() == sid) {
                 String filter = streamFilter(); streamKey = filter;
                 HttpRequest req = HttpRequest.newBuilder(URI.create(base + "/mayday.v1.EventService/Subscribe"))
                     .header("Content-Type", "application/grpc-web+proto").header("X-Grpc-Web", "1").header("Cookie", cookie)
@@ -440,7 +461,7 @@ public class LoadGen {
                         boolean connected = false;
                         while (!stopping) {
                             int flag = in.read();
-                            if (flag < 0) { if (!stopping && !swapped) err("stream eof-without-trailer"); break; }
+                            if (flag < 0) { if (!stopping && !swapped && session.get() == sid) err("stream eof-without-trailer"); break; }
                             int len = in.readInt();
                             byte[] msg = in.readNBytes(len);
                             if ((flag & 0x80) != 0) { int st = trailerStatus(msg, 0, len); if (!stopping) err("stream grpc=" + st); break; }
@@ -464,12 +485,12 @@ public class LoadGen {
                         }
                     }
                 } catch (Exception e) {
-                    if (!stopping && !swapped) { if (!open) record("stream.connect", t, 0); else record("stream.lifetime", t, 0); err("stream exc=" + e.getClass().getSimpleName()); }
+                    if (!stopping && !swapped && session.get() == sid) { if (!open) record("stream.connect", t, 0); else record("stream.lifetime", t, 0); err("stream exc=" + e.getClass().getSimpleName()); }
                 } finally {
                     if (open) openStreams.decrementAndGet();
                     try { if (stream != null) stream.close(); } catch (IOException ignored) {}
                 }
-                if (stopping) break;
+                if (stopping || session.get() != sid) break;
                 // A page change swapped the filter: the browser opens the new stream at once and loses no event.
                 if (swapped) { count("stream.swaps"); continue; }
                 count("stream.reconnects");
@@ -601,7 +622,26 @@ public class LoadGen {
                 k, n, n / elapsed, x.pct(.5) / 1000, x.pct(.95) / 1000, x.pct(.99) / 1000, x.max.get() / 1000.0, n == 0 ? 0 : x.sumUs.sum() / 1000.0 / n, n == 0 ? 0 : x.bytes.sum() / n, e, i < keys.size() - 1 ? "," : ""));
             System.out.printf(Locale.ROOT, "%-42s %8d %7.1f %8.1f %8.1f %8.1f %8.1f %9d %7d%n", k, n, n / elapsed, x.pct(.5) / 1000, x.pct(.95) / 1000, x.pct(.99) / 1000, x.max.get() / 1000.0, n == 0 ? 0 : x.bytes.sum() / n, e);
         }
-        j.append("  },\n  \"errors\": {");
+        j.append("  },\n  \"server\": {");
+        int si = 0;
+        for (var e : SERVER.entrySet()) {
+            j.append(si++ == 0 ? "\n    " : ",\n    ").append('"').append(e.getKey()).append("\": {");
+            int mi = 0; for (var m : e.getValue().entrySet()) j.append(mi++ == 0 ? "" : ", ").append('"').append(m.getKey()).append("\": ").append(m.getValue().longValue());
+            j.append('}');
+        }
+        if (SERVER.containsKey("idle") && SERVER.containsKey("steady")) {
+            Map<String, Double> a0 = SERVER.get("idle"), b = SERVER.get("steady"); double u = Math.max(1, b.getOrDefault("users", 1.0));
+            System.out.printf("%nserver cost per user (steady vs idle, %d users):%n", (long) u);
+            j.append(",\n    \"perUser\": {");
+            int pi = 0;
+            for (String k : List.of("jvm_gc_live_data_size_bytes", "heap_used_bytes", "direct_buffer_bytes", "nonheap_used_bytes", "jvm_threads_live_threads")) {
+                double d = (b.getOrDefault(k, 0.0) - a0.getOrDefault(k, 0.0)) / u;
+                System.out.printf("  %-30s %12.1f%n", k, d);
+                j.append(pi++ == 0 ? "" : ", ").append('"').append(k).append("\": ").append(String.format(Locale.ROOT, "%.1f", d));
+            }
+            j.append('}');
+        }
+        j.append("\n  },\n  \"errors\": {");
         appendMap(j, ERR); j.append("},\n  \"counters\": {"); appendMap(j, CNT); j.append("},\n  \"series\": [\n");
         synchronized (series) {
             for (int i = 0; i < series.size(); i++) {
@@ -619,15 +659,17 @@ public class LoadGen {
     static boolean gate() {
         boolean pass = true;
         for (var e : HIST.entrySet()) {
-            String k = e.getKey(); String m = k.substring(k.indexOf('/') + 1);
+            String k = e.getKey();
+            if (!k.startsWith("steady ")) continue;
+            String m = k.substring(k.indexOf('/') + 1);
             if (!(m.startsWith("List") || m.startsWith("Get") || m.startsWith("Count")) || k.endsWith("/GetReport")) continue;
             double p95 = e.getValue().pct(.95) / 1000, p99 = e.getValue().pct(.99) / 1000;
             if (gateP95 > 0 && p95 > gateP95) { System.out.printf("GATE FAIL %s p95 %.1f ms > %.1f%n", k, p95, gateP95); pass = false; }
             if (gateP99 > 0 && p99 > gateP99) { System.out.printf("GATE FAIL %s p99 %.1f ms > %.1f%n", k, p99, gateP99); pass = false; }
         }
         if (gateErrorPct >= 0) {
-            long total = HIST.values().stream().mapToLong(x -> x.count.sum()).sum();
-            long errors = ERR.values().stream().mapToLong(LongAdder::sum).sum();
+            long total = HIST.entrySet().stream().filter(x -> !x.getKey().startsWith("ramp ") && !x.getKey().contains(" event.")).mapToLong(x -> x.getValue().count.sum()).sum();
+            long errors = ERR.entrySet().stream().filter(x -> !x.getKey().startsWith("ramp ")).mapToLong(x -> x.getValue().sum()).sum();
             double pct = total == 0 ? 0 : 100.0 * errors / total;
             if (pct > gateErrorPct) { System.out.printf("GATE FAIL errors %.3f %% > %.3f %%%n", pct, gateErrorPct); pass = false; }
         }
@@ -657,6 +699,10 @@ public class LoadGen {
               --clients N          HttpClient instances (selector threads); default users/1000, at least 1
               --no-react           do not reload on live events   --no-streams   no EventService.Subscribe
               --interval S         progress line period (default 10)   --run-id ID   e-mail prefix of the users
+              --burst N --burst-at S  N alerts in 10 s, S seconds after the ramp (default: middle of the hold); stats per phase
+              --session S          mean session length in seconds (exponential); then sign out, new connections, sign in (0 = never)
+              --metrics URL        server /metrics, read before the ramp and at the end of steady state: memory and threads per user
+              --shared-connections all users share a few HttpClients (old behaviour); default: one client per user like browsers
               --gate-p95 MS --gate-p99 MS --gate-errors PCT   exit 1 when any unary read (List*, Get*, Count*, except GetReport)
                                    is over the latency limit or the error share of all requests is over PCT
             """);
@@ -682,6 +728,11 @@ public class LoadGen {
                 case "--run-id" -> runId = a[++i];
                 case "--no-react" -> react = false;
                 case "--no-streams" -> streams = false;
+                case "--burst" -> burstN = Integer.parseInt(a[++i]);
+                case "--burst-at" -> burstAt = Integer.parseInt(a[++i]);
+                case "--session" -> sessionMean = Integer.parseInt(a[++i]);
+                case "--metrics" -> metricsUrl = a[++i];
+                case "--shared-connections" -> browserConnections = false;
                 case "--gate-p95" -> gateP95 = Double.parseDouble(a[++i]);
                 case "--gate-p99" -> gateP99 = Double.parseDouble(a[++i]);
                 case "--gate-errors" -> gateErrorPct = Double.parseDouble(a[++i]);
@@ -700,6 +751,7 @@ public class LoadGen {
         System.out.printf("run %s: %d users over %ds, then %ds; bases=%s clients=%d%n", runId, users, rampSec, durationSec, String.join(",", bases), n);
         discoverAssets();
 
+        snapshot("idle");
         Thread.ofVirtual().start(LoadGen::ticker);
         Thread.ofVirtual().start(LoadGen::intake);
         long start = System.currentTimeMillis();
@@ -711,8 +763,21 @@ public class LoadGen {
             VT.submit(u::run);
             USERS.add(u);
         }
-        long end = start + (rampSec + (long) durationSec) * 1000L;
-        while (System.currentTimeMillis() < end) Thread.sleep(200);
+        long rampEnd = start + rampSec * 1000L, end = rampEnd + durationSec * 1000L;
+        while (System.currentTimeMillis() < rampEnd) Thread.sleep(200);
+        PHASE = "steady";
+        long burstStart = burstN > 0 ? rampEnd + 1000L * (burstAt >= 0 ? burstAt : durationSec / 2) : Long.MAX_VALUE;
+        while (System.currentTimeMillis() < Math.min(end, burstStart)) Thread.sleep(200);
+        snapshot("steady");
+        if (burstStart < end) {
+            PHASE = "burst";
+            System.out.println("burst: " + burstN + " alerts in 10 s");
+            Thread.ofVirtual().start(() -> burst(burstN));
+            long recovery = burstStart + 60_000L;
+            while (System.currentTimeMillis() < Math.min(end, recovery)) Thread.sleep(200);
+            PHASE = "recovery";
+            while (System.currentTimeMillis() < end) Thread.sleep(200);
+        }
         stopping = true;
         for (User u : USERS) { try { if (u.stream != null) u.stream.close(); } catch (Exception ignored) {} }
         VT.shutdown();
@@ -721,4 +786,47 @@ public class LoadGen {
         System.exit(gate() ? 0 : 1);
     }
     static final List<User> USERS = Collections.synchronizedList(new ArrayList<>());
+
+    /** Like one browser: its own connection pool (HTTP/1.1, keep-alive), so the server sees one set of sockets per person. */
+    static HttpClient newClient() {
+        return HttpClient.newBuilder().version(HttpClient.Version.HTTP_1_1).connectTimeout(Duration.ofSeconds(10))
+            .followRedirects(HttpClient.Redirect.NEVER).executor(VT).build();
+    }
+
+    /** Alerts that fire again during an outage: [n] signals in 10 s on the fingerprints of the open seed alerts. */
+    static void burst(int n) {
+        User u = new User(-7);
+        if (!u.login()) return;
+        String[] teams = {"checkout", "billing", "sre", "identity"}, sevs = {"SEV1", "SEV2", "SEV3", "SEV3", "SEV4", "SEV4", "SEV4", "SEV5"};
+        for (int i = 1; i <= n && !stopping; i++) {
+            String json = "{\"title\":\"Seed alert " + i + " on svc-" + (i % 50) + "\",\"team\":\"" + teams[i % 4] + "\",\"severity\":\"" + sevs[i % 8]
+                + "\",\"source\":\"prometheus\",\"fingerprint\":\"seed-" + i + "\",\"labels\":{\"service\":\"svc-" + (i % 50) + "\"}}";
+            VT.submit(() -> http(u, "intake.burst", HttpRequest.newBuilder(URI.create(u.base + "/api/v1/alerts"))
+                .header("Content-Type", "application/json").header("X-Requested-With", "mayday").header("Cookie", u.cookie)
+                .POST(HttpRequest.BodyPublishers.ofString(json)), true));
+            sleepUntilStop(10_000L / n);
+        }
+    }
+
+    /** Server memory and threads from its /metrics, to compute the cost of one user. */
+    static void snapshot(String name) {
+        if (metricsUrl == null) return;
+        Map<String, Double> m = new LinkedHashMap<>();
+        try {
+            String text = clients[0].send(HttpRequest.newBuilder(URI.create(metricsUrl)).timeout(Duration.ofSeconds(10)).build(), HttpResponse.BodyHandlers.ofString()).body();
+            for (String line : text.split("\n")) {
+                if (line.startsWith("#") || line.isBlank()) continue;
+                String key = line.substring(0, line.lastIndexOf(' ')); double v = Double.parseDouble(line.substring(line.lastIndexOf(' ') + 1));
+                String name0 = key.contains("{") ? key.substring(0, key.indexOf('{')) : key;
+                switch (name0) {
+                    case "jvm_gc_live_data_size_bytes", "jvm_threads_live_threads", "mayday_live_connections", "process_cpu_usage" -> m.merge(name0, v, Double::sum);
+                    case "jvm_memory_used_bytes" -> m.merge(key.contains("area=\"heap\"") ? "heap_used_bytes" : "nonheap_used_bytes", v, Double::sum);
+                    case "jvm_buffer_memory_used_bytes" -> { if (key.contains("id=\"direct\"")) m.merge("direct_buffer_bytes", v, Double::sum); }
+                    default -> {}
+                }
+            }
+        } catch (Exception e) { err("metrics exc=" + e.getClass().getSimpleName()); }
+        m.put("users", (double) activeUsers.get());
+        SERVER.put(name, m);
+    }
 }

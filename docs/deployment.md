@@ -267,7 +267,7 @@ Run `java -XX:+UseZGC -jar mayday.jar` with systemd, set the variables in an env
 
 ## Sizing
 
-**To be confirmed.** No load test supports these numbers yet; `load/README.md` gives the test that will measure users per replica. For 50,000 to 100,000 concurrent users, start with 3 to 6 replicas of 2 CPU and 2 GiB, PostgreSQL with 4 CPU and 16 GiB, and `MAYDAY_DATABASE_POOL=30` per replica. Each idle live connection uses about 10 KiB. Scale on CPU. Watch `http_server_requests_seconds`, `grpc_server_*` and `mayday_live_connections` on `/metrics`.
+**To be confirmed.** No load test supports these numbers yet; `load/README.md` gives the test that will measure users per replica. For 50,000 to 100,000 concurrent users, start with 3 to 6 replicas of 2 CPU and 2 GiB, PostgreSQL with 4 CPU and 16 GiB, and `MAYDAY_DATABASE_POOL=30` per replica. Measured: one user (a browser tab with its live stream and about 4 connections) costs about 140 KiB of live heap; 1,000 users fit one replica of 2 CPU and 2 GiB (`load/README.md`). Scale on CPU. Watch `http_server_requests_seconds`, `grpc_server_*` and `mayday_live_connections` on `/metrics`.
 
 ## Back up and restore
 
