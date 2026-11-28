@@ -43,7 +43,7 @@ Mayday is one process: a Spring Boot jar (`build/libs/mayday.jar`). It needs Jav
 | `MAYDAY_MAX_BODY_SIZE` | 4MB | Largest request body (alert intake, MCP, gRPC-Web). A larger body answers 413. |
 | `MAYDAY_MAX_LIVE_CONNECTIONS` | 100000 | Live event streams (`EventService.Subscribe`) per instance |
 | `MAYDAY_MAX_STREAMS_PER_PRINCIPAL` | 10 | Live event streams of one user or token per instance (one per browser tab) |
-| `MAYDAY_LIVE_PING_INTERVAL` | 25s | Interval of the `ping` event on each live stream. Each ping checks the credentials again. Keep it below the idle timeout of the HTTP server (75 s) and of your load balancer. |
+| `MAYDAY_LIVE_PING_INTERVAL` | 25s | Interval of the `ping` event on each live stream (`25s`, `300ms`; a number without a unit is seconds). Each ping checks the credentials again. Keep it below the idle timeout of the HTTP server (75 s) and of your load balancer. |
 | `MAYDAY_AUTH_RATE_PER_MINUTE` | 300 | Requests a minute to `/auth/*` and `/oauth/token` from one client address. Above it: 429 with `Retry-After`. |
 | `MAYDAY_TRUSTED_PROXIES` | – | Addresses or CIDR ranges of your proxies and load balancers. Only behind them does `X-Forwarded-For` give the client address (the rightmost address that is not a proxy). |
 | `MAYDAY_AGENT_CONCURRENCY` | 16 | Parallel built-in agent runs per instance |

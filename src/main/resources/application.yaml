@@ -1,7 +1,5 @@
 # Every setting has a MAYDAY_* environment variable. See docs/deployment.md.
 # Spring Boot binds MAYDAY_FOO_BAR to mayday.foo-bar itself. A ${MAYDAY_*} placeholder is only for a variable with another name.
-# The gRPC API settings (mayday.max-live-connections, max-streams-per-principal, live-ping-interval, trace-url-template)
-# have their defaults in GrpcApiProperties.
 spring:
   application.name: mayday
   main.banner-mode: off

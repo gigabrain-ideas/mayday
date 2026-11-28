@@ -1,7 +1,9 @@
 package mayday.adapters.grpc
 
 import org.springframework.boot.context.properties.ConfigurationProperties
+import org.springframework.boot.convert.DurationUnit
 import java.time.Duration
+import java.time.temporal.ChronoUnit
 
 /**
  * Settings of the gRPC API (native gRPC and gRPC-Web for the web interface). Spring Boot binds them from `mayday.*`
@@ -14,7 +16,8 @@ data class GrpcApiProperties(
     val maxLiveConnections: Int = 100_000,
     /** Live event streams of one user or token per instance. Each browser tab holds one. Above it, RESOURCE_EXHAUSTED. */
     val maxStreamsPerPrincipal: Int = 10,
-    /** Interval of the `ping` event on each live stream. Each ping checks the credentials again. Keep it below the HTTP idle timeout. */
+    /** Interval of the `ping` event on each live stream. Each ping checks the credentials again. Keep it below the HTTP idle timeout. A number without a unit is seconds. */
+    @DurationUnit(ChronoUnit.SECONDS)
     val livePingInterval: Duration = Duration.ofSeconds(25),
     /** Link from an agent run to its trace; `{traceId}` is replaced. Blank: the interface shows the trace ID. */
     val traceUrlTemplate: String = "",

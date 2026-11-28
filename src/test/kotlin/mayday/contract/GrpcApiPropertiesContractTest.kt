@@ -46,6 +46,12 @@ class GrpcApiPropertiesContractTest {
     }
 
     @Test
+    fun `a ping interval without a unit is seconds`() {
+        assertEquals(Duration.ofSeconds(25), api(mapOf("MAYDAY_LIVE_PING_INTERVAL" to "25")).livePingInterval)
+        assertEquals(Duration.ofMillis(300), api(mapOf("MAYDAY_LIVE_PING_INTERVAL" to "300ms")).livePingInterval)
+    }
+
+    @Test
     fun `a value that is not a number or not positive stops the start`() {
         assertFailsWith<BindException> { api(mapOf("MAYDAY_MAX_LIVE_CONNECTIONS" to "many")) }
         assertFailsWith<BindException> { api(mapOf("MAYDAY_MAX_STREAMS_PER_PRINCIPAL" to "0")) }
