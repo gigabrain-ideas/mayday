@@ -49,6 +49,7 @@ import mayday.shared.EventBus
 import mayday.shared.InProcessEventBus
 import mayday.shared.SecretBox
 import mayday.shared.Telemetry
+import mayday.shared.TracedEventBus
 import mayday.shared.TokenSigner
 import mayday.agents.ToolCatalog
 import mayday.audit.AuditChain
@@ -151,21 +152,22 @@ class App(val settings: AppSettings, val ports: Ports) {
     )
     val box = SecretBox(key)
     val directory = DirectoryService(ports.projects, ports.teams, ports.clock)
-    val policy = PolicyService(ports.settings, ports.changeRequests, directory, ports.events, ports.clock, audit)
-    val incidents = IncidentService(incidentStore, ports.timeline, directory, policy, ports.events, ports.clock, ports.telemetry)
-    val alerts = AlertService(alertStore, incidents, directory, policy, ports.events, ports.clock, ports.telemetry)
-    val runbooks = RunbookService(ports.runbooks, directory, ports.events, ports.clock, audit)
+    private val events: EventBus = TracedEventBus(ports.events, ports.telemetry)
+    val policy = PolicyService(ports.settings, ports.changeRequests, directory, events, ports.clock, audit)
+    val incidents = IncidentService(incidentStore, ports.timeline, directory, policy, events, ports.clock, ports.telemetry)
+    val alerts = AlertService(alertStore, incidents, directory, policy, events, ports.clock, ports.telemetry)
+    val runbooks = RunbookService(ports.runbooks, directory, events, ports.clock, audit)
     lateinit var identity: IdentityService
     lateinit var tools: ToolCatalog
     val agents: AgentService = AgentService(
         ports.agents, ports.runs, ports.mcpServers, ports.config, incidents, alerts, { identity }, policy, box,
-        ports.llm, ports.dispatcher, { tools }, ports.events, ports.clock, settings.publicUrl, settings.llm, settings.agentConcurrency,
+        ports.llm, ports.dispatcher, { tools }, events, ports.clock, settings.publicUrl, settings.llm, settings.agentConcurrency,
         ports.credentials, ports.telemetry, audit = audit, runbooks = runbooks,
     )
     val reports = ReportService(incidentStore, alertStore, directory)
-    val onCall = OnCallService(ports.schedules, ports.overrides, users, directory, ports.events, ports.clock)
+    val onCall = OnCallService(ports.schedules, ports.overrides, users, directory, events, ports.clock)
     val escalation = EscalationService(
-        ports.escalationPolicies, ports.escalations, alertStore, onCall, users, directory, policy, ports.events, ports.clock,
+        ports.escalationPolicies, ports.escalations, alertStore, onCall, users, directory, policy, events, ports.clock,
         settings.publicUrl, ports.pager,
     )
     val groupSync = GroupSync(users, directory, settings.groups, audit) { onCall }

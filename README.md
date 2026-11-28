@@ -58,8 +58,58 @@ Open http://localhost:8080 and sign in as `admin@example.com` (sample data and e
 
 | Port | Serves |
 |---|---|
-| 8080 | Web interface, gRPC-Web, MCP (`/mcp`), alert webhooks, health and metrics |
+| 8080 | Web interface, gRPC-Web, MCP (`/mcp`), alert webhooks, probes (`/livez`, `/readyz`). Metrics and health are on the management port 9091, which only the stack reaches. |
 | 9090 | Native gRPC (for example `grpcurl -plaintext localhost:9090 list`) |
+| 3000 | Grafana: dashboard "Mayday performance", traces, logs and alert rules that send alerts to Mayday |
+| 8090 | Demo simulator: start alert scenarios and demo load |
+| 4317, 4318 | OTLP (gRPC, HTTP) for your own services and load generators |
+| 5432, 3100 | PostgreSQL (`mayday`/`mayday`, database `mayday`; `MAYDAY_POSTGRES_PORT` when the port is in use) and Loki, on 127.0.0.1 only, for a Mayday in your IDE |
+
+The monitoring stack (Grafana, Tempo, Mimir, Loki, Alloy) runs next to Mayday. Use it for load tests and to try alert rules. See [docs/observability.md](docs/observability.md#local-monitoring-stack).
+
+### Run locally with traces, metrics and logs
+
+1. Start Mayday, PostgreSQL and the monitoring stack: `docker compose up -d --build`.
+2. Open http://localhost:8080 and sign in as `admin@example.com`.
+3. Open an incident and click **Analyze**. The agent uses a fake LLM: it answers one fixed text after 800 ms, at no cost and with no API key.
+4. Open Grafana at http://localhost:3000 (no sign-in). The home dashboard is "Mayday performance". Click a dot on a latency graph to open the trace of that request.
+5. Find traces in **Explore → Tempo** with TraceQL, for example `{ span.mayday.incident.key = "INC-48" }` (all that people and agents did on one incident) or `{ name =~ "invoke_agent.*" }` (agent runs). One trace shows the click in the browser, the page, the API calls, the server spans and the agent run.
+6. Alert rules in Grafana send alerts to Mayday. When `SlowHttpRequests` or another rule fires, Mayday opens an alert for the SRE team.
+
+### Demo: past data, live alerts and load
+
+Compose writes about 60 days of history for "Acme Shop", a fictional application that Mayday monitors: closed incidents with the alerts that opened them, noise alerts and earlier alerts of Mayday's own rules. The data goes directly to the database before Mayday starts. Each start runs it again; it writes only what is missing, so a restart never duplicates or changes it.
+
+Open the simulator at http://localhost:8090:
+
+- **Scenarios** make alerts reach Mayday through the real paths: Grafana rules on the shop's metrics (about 2 minutes), or direct alerts as Sentry, CloudWatch or a SIEM send them (at once). Examples: a payment provider outage, slow checkout, a flapping disk, an alert storm that Mayday's own rules report. Each scenario resolves its alerts when it stops.
+- **Demo load** signs in 1,000 virtual users who open lists and read alerts and incidents at random. Watch Mayday under load on the Grafana dashboard. `make load` stays the benchmark; demo load does not start while it runs.
+- `make demo-alert SCENARIO=payment-provider-outage`, `make demo-calm` (stop all) and `make demo-reset` (delete the local database and write the demo data again) do the same from the shell.
+
+Details: [docs/domains/demo.md](docs/domains/demo.md).
+
+Change the agent mode, then start Mayday again:
+
+```bash
+MAYDAY_LLM_FAKE=budget-exhausted docker compose up -d mayday
+```
+
+| `MAYDAY_LLM_FAKE` | The agent |
+|---|---|
+| `reply` (default of the `local` profile) | Gets one fixed answer |
+| `budget-exhausted` | Gets HTTP 429 on each call, as when the AI budget is used up. The trace shows the failed run. |
+| empty (`MAYDAY_LLM_FAKE=`) | Uses your real provider, for example with `ANTHROPIC_API_KEY` |
+
+All local settings are in the Spring profile `local`: [application-local.yaml](src/main/resources/application-local.yaml) (PostgreSQL, collector, Loki, demo data, fake LLM, Grafana links). Compose turns it on and only changes the host names to the container names. Each value can still be changed with its environment variable.
+
+**Run Mayday in your IDE** on the same stack:
+
+1. Start PostgreSQL and the monitoring stack (this stops the Mayday container, so port 8080 is free): `make stack`.
+2. Run the main class `mayday.MaydayApplicationKt` with one environment variable: `SPRING_PROFILES_ACTIVE=local`. Or run the jar: `make local`.
+
+Mayday then uses PostgreSQL on `localhost:5432`, sends traces to `localhost:4318` and the audit stream to `localhost:3100`. It shares the database with the compose setup: same data, same sign-in.
+
+Stop the stack with `docker compose down`. Add `-v` to also delete the data (database, traces, metrics, logs).
 
 ### Run from source
 
@@ -89,7 +139,7 @@ make e2e HEADED=1
 4. Optional: teams from your identity provider. Send a `groups` claim, and point your provider's SCIM app at `<public URL>/scim/v2` with an administrator token that has the SCIM scope. `MAYDAY_GROUPS_AUTO_CREATE=true` and `MAYDAY_GROUPS_FILTER=^oncall-` create teams from groups. Steps for Entra ID: [docs/domains/provisioning.md](docs/domains/provisioning.md).
 5. Audit stream: records go to standard output by default. Send them to your SIEM with `MAYDAY_AUDIT_SINKS=sentinel` or `loki` (or `http`, `file`) and the settings in [docs/domains/audit.md](docs/domains/audit.md).
 6. Optional: deliver escalation pages to your chat, SMS or push service with `MAYDAY_PAGING_WEBHOOK_URL` (and `MAYDAY_PAGING_WEBHOOK_SECRET` to sign them). Team owners create escalation policies on the **On-call** page. See [docs/domains/escalation.md](docs/domains/escalation.md).
-7. Optional: send traces to your collector with `MAYDAY_OTEL_ENDPOINT`. Locally: `MAYDAY_OTEL_ENDPOINT=http://jaeger:4318 docker compose --profile observability up` starts Jaeger on http://localhost:16686.
+7. Optional: send traces to your collector with `MAYDAY_OTEL_ENDPOINT`, and the spans of the web interface with `MAYDAY_OTEL_BROWSER=true`. The dashboard and alert rules in [deploy/observability/grafana](deploy/observability/grafana) work with any Grafana that has data sources with the uids `mimir` (Prometheus-compatible), `loki` and `tempo`.
 
 Details: [docs/deployment.md](docs/deployment.md) (enterprise AI gateway, Kubernetes workload identity, token proxy sidecar) and [docs/observability.md](docs/observability.md).
 

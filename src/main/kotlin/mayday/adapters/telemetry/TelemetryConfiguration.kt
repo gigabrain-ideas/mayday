@@ -86,7 +86,16 @@ class TelemetryConfiguration {
         override fun getUrl() = signalUrl(endpoint, true, "metrics")
     }
 
+    /** Probes, metric scrapes and the browser trace relay make no spans: they run every few seconds and tell nothing about requests. */
+    @Bean
+    fun quietPaths() = io.micrometer.observation.ObservationPredicate { _, ctx ->
+        val path = (ctx as? org.springframework.http.server.reactive.observation.ServerRequestObservationContext)?.carrier?.path?.value()
+        path == null || QUIET_PATHS.none { path == it || path.startsWith("$it/") }
+    }
+
     companion object {
+        val QUIET_PATHS = listOf("/metrics", "/healthz", "/livez", "/readyz", "/telemetry")
+
         fun signalUrl(endpoint: String, http: Boolean, signal: String): String {
             val base = endpoint.trim().trimEnd('/')
             return if (!http || base.endsWith("/v1/$signal")) base else "$base/v1/$signal"

@@ -1,0 +1,24 @@
+apiVersion: 1
+
+# Grafana sends every alert to the Alertmanager intake of Mayday. Mayday opens an alert (and an incident, when the
+# team rules say so) for the team in the "team" label, and resolves it when Grafana sends "resolved".
+contactPoints:
+  - orgId: 1
+    name: Mayday
+    receivers:
+      - uid: mayday-intake
+        type: webhook
+        settings:
+          url: $MAYDAY_ALERT_WEBHOOK_URL
+          httpMethod: POST
+          authorization_scheme: Bearer
+          authorization_credentials: $MAYDAY_ALERT_TOKEN
+        disableResolveMessage: false
+
+policies:
+  - orgId: 1
+    receiver: Mayday
+    group_by: [grafana_folder, alertname, team]
+    group_wait: 10s
+    group_interval: 1m
+    repeat_interval: 1h

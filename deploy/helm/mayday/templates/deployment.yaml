@@ -105,6 +105,12 @@ spec:
             {{- if .Values.otel.captureContent }}
             - { name: MAYDAY_OTEL_CAPTURE_CONTENT, value: "true" }
             {{- end }}
+            {{- if .Values.otel.browser }}
+            - { name: MAYDAY_OTEL_BROWSER, value: "true" }
+            {{- end }}
+            {{- if .Values.otel.latencyHistograms }}
+            - { name: MAYDAY_METRICS_HISTOGRAMS, value: "true" }
+            {{- end }}
             {{- with .Values.audit }}
             - { name: MAYDAY_AUDIT_SINKS, value: {{ .sinks | default "stdout" | quote }} }
             - { name: MAYDAY_AUDIT_READS, value: {{ ternary "true" "false" (ne .reads false) | quote }} }

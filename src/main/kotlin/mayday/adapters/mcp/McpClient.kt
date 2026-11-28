@@ -55,15 +55,16 @@ class McpClient(
     val sessionId: String? get() = session.get()?.id?.ifEmpty { null }
 
     private suspend fun exchange(body: JsonObject, sessionId: String?, span: SpanScope?): HttpResponse<String> {
-        val payload = JSON.encodeToString(JsonObject.serializer(), body)
         suspend fun send(): HttpResponse<String> {
+            val h = headers()
+            val payload = JSON.encodeToString(JsonObject.serializer(), withTraceContext(body, h))
             val b = HttpRequest.newBuilder(uri)
                 .timeout(Duration.ofSeconds(60))
                 .header("Content-Type", "application/json")
                 .header("Accept", "application/json, text/event-stream")
                 .header("MCP-Protocol-Version", McpServer.PROTOCOL)
                 .POST(HttpRequest.BodyPublishers.ofString(payload))
-            headers().forEach { (k, v) -> if (k.isNotBlank() && v.isNotEmpty()) b.setHeader(k, v) }
+            h.forEach { (k, v) -> if (k.isNotBlank() && v.isNotEmpty()) b.setHeader(k, v) }
             if (!sessionId.isNullOrEmpty()) b.header("Mcp-Session-Id", sessionId)
             val req = b.build()
             return withContext(Dispatchers.IO) { http.send(req, HttpResponse.BodyHandlers.ofString()) }
@@ -145,6 +146,17 @@ class McpClient(
     }
 
     companion object {
+        private val TRACE_KEYS = listOf("traceparent", "tracestate")
+
+        /** MCP carries trace context in `params._meta` too, so servers behind proxies or on other transports continue the trace. */
+        fun withTraceContext(body: JsonObject, headers: Map<String, String>): JsonObject {
+            val params = body["params"] as? JsonObject ?: return body
+            val trace = TRACE_KEYS.mapNotNull { k -> headers[k]?.takeIf { it.isNotEmpty() }?.let { k to JsonPrimitive(it) } }
+            if (trace.isEmpty()) return body
+            val meta = JsonObject((params["_meta"] as? JsonObject).orEmpty() + trace)
+            return JsonObject(body + ("params" to JsonObject(params + ("_meta" to meta))))
+        }
+
         /** The data payloads of a text/event-stream body, one per event. */
         fun sseData(text: String): List<String> {
             val out = ArrayList<String>()

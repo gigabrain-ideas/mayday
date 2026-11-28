@@ -6,6 +6,7 @@ import { rpc, type ApiError, type Me } from "@/lib/api";
 import { reconnectDelay } from "@/lib/hooks";
 import { SessionProvider } from "@/lib/session";
 import { ToastProvider } from "@/lib/toast";
+import { startTelemetry } from "@/lib/telemetry";
 import { TooltipProvider, Spinner } from "@/components/ui";
 import { Layout } from "@/components/Layout";
 import { LoginPage } from "@/pages/Login";
@@ -18,6 +19,8 @@ import { OnCallPage } from "@/pages/OnCall";
 /** Reports and settings load on first use, so the first visit downloads only what responders need. */
 const ReportsPage = lazy(() => import("@/pages/Reports").then((m) => ({ default: m.ReportsPage })));
 const SettingsPage = lazy(() => import("@/pages/settings/Settings").then((m) => ({ default: m.SettingsPage })));
+
+startTelemetry();
 
 try {
   const t = localStorage.getItem("mayday.theme");

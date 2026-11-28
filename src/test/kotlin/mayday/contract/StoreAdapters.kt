@@ -35,18 +35,36 @@ class JournaledMemoryStoreContractTest : StoreContract() {
 
 /** Uses MAYDAY_TEST_DATABASE_URL when set, else one disposable PostgreSQL container per test run. Each test gets its own schema. */
 class PostgresStoreContractTest : StoreContract() {
-    override fun newPorts(): Ports {
+    override fun newPorts(): Ports = Ports.postgres(PostgresStore(TestDatabase.instance.freshSchema()), InProcessEventBus())
+}
+
+/** The connection pool reports its state to the meter registry, so dashboards show pool saturation under load. */
+class PoolMetricsContractTest {
+    @org.junit.jupiter.api.Test
+    fun `the pool reports active, idle and pending connections and the acquire time`() {
         val db = TestDatabase.instance
-        val schema = "t_" + Ids.new().take(12)
-        Pool.of(db.jdbc, db.user, db.password, 1).use { admin ->
-            admin.dataSource.connection.use { c -> c.createStatement().use { it.execute("create schema $schema") } }
+        val registry = io.micrometer.core.instrument.simple.SimpleMeterRegistry()
+        Pool.of(db.jdbc, db.user, db.password, 2, com.zaxxer.hikari.metrics.micrometer.MicrometerMetricsTrackerFactory(registry)).use { pool ->
+            pool.dataSource.connection.use { }
+            for (name in listOf("hikaricp.connections.active", "hikaricp.connections.idle", "hikaricp.connections.pending", "hikaricp.connections.max"))
+                kotlin.test.assertNotNull(registry.find(name).tag("pool", "mayday").gauge(), name)
+            kotlin.test.assertTrue(registry.get("hikaricp.connections.acquire").tag("pool", "mayday").timer().count() >= 1)
+            kotlin.test.assertEquals(2.0, registry.get("hikaricp.connections.max").gauge().value())
         }
-        val sep = if (db.jdbc.contains('?')) "&" else "?"
-        return Ports.postgres(PostgresStore(Pool.of("${db.jdbc}${sep}currentSchema=$schema", db.user, db.password, 8)), InProcessEventBus())
     }
 }
 
 class TestDatabase private constructor(val jdbc: String, val user: String?, val password: String?) {
+    /** A pool on a new, empty schema. */
+    fun freshSchema(size: Int = 8): Pool {
+        val schema = "t_" + Ids.new().take(12)
+        Pool.of(jdbc, user, password, 1).use { admin ->
+            admin.dataSource.connection.use { c -> c.createStatement().use { it.execute("create schema $schema") } }
+        }
+        val sep = if (jdbc.contains('?')) "&" else "?"
+        return Pool.of("$jdbc${sep}currentSchema=$schema", user, password, size)
+    }
+
     /** A fresh container can refuse the first connections for a moment after it reports ready. */
     private fun awaitConnection() {
         repeat(50) {

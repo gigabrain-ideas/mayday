@@ -38,7 +38,9 @@ Mayday is one process: a Spring Boot jar (`build/libs/mayday.jar`). It needs Jav
 | `ANTHROPIC_API_KEY` | – | Fallback for `MAYDAY_LLM_API_KEY` |
 | `MAYDAY_DEV_LOGIN` | false | Email sign-in without a password, for one machine. Mayday does not start when `MAYDAY_PUBLIC_URL` is not a loopback address (`localhost`, `127.0.0.1`, `::1`). Shared environments use single sign-on. |
 | `MAYDAY_DEMO` | false | Sample data when the store is empty. It does not turn on dev login. |
+| `MAYDAY_DEMO_ALERT_TOKEN` | – | Demo mode only: saves this value (`mdy_…`, 24+ characters) as an `alerts_ingest` token of the demo administrator, for a local monitoring stack. See [observability.md](observability.md#authentication-of-the-alert-webhook) |
 | `MAYDAY_SESSION_HOURS` | 12 | Session lifetime |
+| `MAYDAY_MAX_BODY_SIZE` | 4MB | Largest request body (alert intake, MCP, gRPC-Web). A larger body answers 413. |
 | `MAYDAY_MAX_LIVE_CONNECTIONS` | 100000 | Live event streams (`EventService.Subscribe`) per instance |
 | `MAYDAY_MAX_STREAMS_PER_PRINCIPAL` | 10 | Live event streams of one user or token per instance (one per browser tab) |
 | `MAYDAY_AUTH_RATE_PER_MINUTE` | 300 | Requests a minute to `/auth/*` and `/oauth/token` from one client address. Above it: 429 with `Retry-After`. |
@@ -69,6 +71,8 @@ A set variable overrides the value in Settings → Agents → LLM provider. The 
 | `MAYDAY_LLM_SCOPE`, `MAYDAY_LLM_TOKEN_PARAMS` | `oauth2`: scope, and extra token request fields such as `audience=...,resource=...` |
 | `MAYDAY_LLM_TOKEN_FILE` | Token for `file`. Another process writes and refreshes it. |
 | `MAYDAY_LLM_HEADERS` | Custom headers on each gateway call: `name=value,name2=value2`, for example `x-company-agent-id=mayday-prod` |
+| `MAYDAY_LLM_FAKE` | Local runs and tests only. `reply` (one fixed answer) or `budget-exhausted` (every call refused as HTTP 429) replaces the LLM provider; no network call, no credential. Default empty (off). The `local` profile sets `reply`. |
+| `MAYDAY_LLM_FAKE_REPLY`, `MAYDAY_LLM_FAKE_LATENCY` | Text and delay of the fake answer. Defaults: a fixed note, `0ms` (`local` profile: `800ms`). |
 
 Mayday uses standard OAuth 2.0 only and works with any compliant authorization server. Details: [domains/gateway-identity.md](domains/gateway-identity.md).
 
@@ -108,6 +112,8 @@ MAYDAY_AUDIT_KEY=... java -jar mayday.jar audit-verify audit.jsonl
 | `MAYDAY_OTEL_ENDPOINT` | OTLP/HTTP endpoint, for example `http://otel-collector:4318`. Empty: tracing is off. |
 | `MAYDAY_OTEL_SAMPLING` | Ratio of traces to keep, `0.0` to `1.0` |
 | `MAYDAY_OTEL_CAPTURE_CONTENT` | `true` exports prompts, responses and tool arguments. They can contain incident data. Default `false`. |
+| `MAYDAY_OTEL_BROWSER` | `true` relays spans of the web interface to `MAYDAY_OTEL_ENDPOINT`. Default `false`. |
+| `MAYDAY_METRICS_HISTOGRAMS` | `true` adds histogram buckets to `http_server_requests_seconds` and `grpc_server` for p95 and p99. Default `false`. |
 | `MAYDAY_TRACE_URL_TEMPLATE` | Link from a run to its trace, for example `https://grafana.example.com/explore?traceId={traceId}`. Without it, the interface shows the trace ID for copying. |
 
 Spring Boot reads all other `spring.*` and `server.*` properties from the environment too, for example `spring.grpc.server.ssl.*` (as `SPRING_GRPC_SERVER_SSL_*`) for TLS on the gRPC port. The defaults are in `src/main/resources/application.yaml`.
@@ -122,7 +128,7 @@ Spring Boot reads all other `spring.*` and `server.*` properties from the enviro
 | `/metrics` (9091) | Prometheus text format. The metrics show audit drops and pool use, so they stay off the public port. |
 | `grpc.health.v1.Health/Check` (port 9090) | gRPC health for gRPC load balancers |
 
-Important metrics: `http_server_requests_seconds` (HTTP and gRPC-Web), `grpc_server_*` (native gRPC and gRPC-Web calls), `mayday_live_connections` (open event streams), `mayday_audit_accepted`, `mayday_audit_dropped`, `mayday_audit_sink_delivered`, `_failures`, `_dropped`, `_pending` (tag `sink`), `hikaricp_connections_*` (database pool; `hikaricp_connections_pending` counts callers that wait), `mayday_db_connection_hold_seconds` (time each caller holds a connection), `jvm_*`. Alert when an audit `dropped` metric is above 0.
+Important metrics: `http_server_requests_seconds` (HTTP and gRPC-Web; tag `uri` is the route, `/mayday.v1.<Service>/<Method>` for gRPC-Web), `grpc_server_*` (native gRPC and gRPC-Web calls), `mayday_live_connections` (open event streams), `mayday_audit_accepted`, `mayday_audit_dropped`, `mayday_audit_sink_delivered`, `_failures`, `_dropped`, `_pending` (tag `sink`), `hikaricp_connections_*` (database pool; `hikaricp_connections_pending` counts callers that wait), `mayday_db_connection_hold_seconds` (time each caller holds a connection), `jvm_*`. Alert when an audit `dropped` metric is above 0.
 
 ## On your machine
 
@@ -140,13 +146,11 @@ docker compose up --build
 
 Both open http://localhost:8080 with sample data and email sign-in.
 
-To see the traces of agent runs, start Jaeger with the `observability` profile:
+`docker compose` also starts a monitoring stack: Grafana on http://localhost:3000 with Tempo (traces), Mimir (metrics), Loki (logs) and Alloy (collector, OTLP on ports 4317 and 4318). The dashboard "Mayday performance" and the alert rules are provisioned, and Grafana sends its alerts to Mayday. A run in the interface links to its trace in Grafana. See [observability.md](observability.md#local-monitoring-stack).
 
-```bash
-MAYDAY_OTEL_ENDPOINT=http://jaeger:4318 docker compose --profile observability up --build
-```
+Local settings are in the Spring profile `local` (`src/main/resources/application-local.yaml`). To run Mayday from an IDE on the same PostgreSQL and stack, run `make stack`, then start `mayday.MaydayApplicationKt` with `SPRING_PROFILES_ACTIVE=local` (or `make local`). Do not use this profile in production: it turns on demo data, dev sign-in and the fake LLM.
 
-Jaeger shows the traces on http://localhost:16686. A run in the interface links to its trace.
+Compose also starts the demo: a one-shot `demo-data` service writes about 60 days of history directly to PostgreSQL before Mayday starts, and the `simulator` service (control page http://localhost:8090) sends live alerts and demo load. Both use images that production never deploys. See [domains/demo.md](domains/demo.md).
 
 ## Container
 

@@ -1,0 +1,247 @@
+apiVersion: 1
+
+# Grafana-managed alert rules for Mayday. Each rule has a team label: the Alertmanager intake of Mayday needs it.
+groups:
+  - orgId: 1
+    name: mayday
+    folder: Mayday
+    interval: 30s
+    rules:
+      - uid: mayday-down
+        title: MaydayDown
+        condition: C
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              refId: A
+              expr: 'max(up{job="mayday"})'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: lt, params: [1] }
+        for: 1m
+        noDataState: Alerting
+        execErrState: Error
+        labels:
+          severity: critical
+          team: sre
+        annotations:
+          summary: Mayday does not answer the metrics scrape
+          description: 'No Mayday instance answered /metrics for 1 minute.'
+          __dashboardUid__: mayday-performance
+          __panelId__: "2"
+      - uid: mayday-http-errors
+        title: HighHttpErrorRate
+        condition: C
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              refId: A
+              expr: '(sum(rate(http_server_requests_seconds_count{job="mayday", status=~"5.."}[5m])) or vector(0)) / clamp_min(sum(rate(http_server_requests_seconds_count{job="mayday"}[5m])), 1e-9)'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0.05] }
+        for: 2m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: high
+          team: sre
+        annotations:
+          summary: More than 5% of HTTP requests fail
+          description: 'The 5xx ratio of Mayday is {{ $values.A.Value | humanizePercentage }} for 2 minutes.'
+          __dashboardUid__: mayday-performance
+          __panelId__: "3"
+      - uid: mayday-http-latency
+        title: SlowHttpRequests
+        condition: C
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              refId: A
+              expr: 'histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job="mayday", uri!~"/mayday.v1.EventService/.*"}[5m])))'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0.5] }
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+          team: sre
+        annotations:
+          summary: p95 request latency is above 500 ms
+          description: 'The 95th percentile of request duration is {{ $values.A.Value | humanizeDuration }} for 5 minutes.'
+          __dashboardUid__: mayday-performance
+          __panelId__: "4"
+      - uid: mayday-db-pool
+        title: DatabasePoolSaturated
+        condition: C
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              refId: A
+              expr: 'max(hikaricp_connections_pending{job="mayday"})'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        for: 2m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+          team: sre
+        annotations:
+          summary: Requests wait for a database connection
+          description: '{{ $values.A.Value }} requests wait for a connection for 2 minutes. Raise MAYDAY_DATABASE_POOL or find the slow query.'
+          __dashboardUid__: mayday-performance
+          __panelId__: "34"
+      - uid: mayday-heap
+        title: JvmHeapHigh
+        condition: C
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              refId: A
+              expr: 'max(sum by (instance) (jvm_memory_used_bytes{job="mayday", area="heap"}) / sum by (instance) (jvm_memory_max_bytes{job="mayday", area="heap"}))'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0.9] }
+        for: 5m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+          team: sre
+        annotations:
+          summary: JVM heap use is above 90%
+          description: 'Heap use is {{ $values.A.Value | humanizePercentage }} of the limit for 5 minutes.'
+          __dashboardUid__: mayday-performance
+          __panelId__: "30"
+      - uid: mayday-audit-dropped
+        title: AuditRecordsDropped
+        condition: C
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              refId: A
+              expr: 'max(mayday_audit_dropped{job="mayday"}) + sum(mayday_audit_sink_dropped{job="mayday"})'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: high
+          team: sre
+        annotations:
+          summary: Mayday dropped audit records
+          description: '{{ $values.A.Value }} audit records were dropped since the start. A sink is too slow or unavailable.'
+          __dashboardUid__: mayday-performance
+          __panelId__: "39"
+      - uid: mayday-agent-failures
+        title: AgentRunsFailing
+        condition: C
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              refId: A
+              expr: 'sum(increase(traces_spanmetrics_calls_total{service="mayday", span_name=~"invoke_agent.*|agent.dispatch.*", status_code="STATUS_CODE_ERROR"}[10m]))'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0] }
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+          team: sre
+        annotations:
+          summary: Agent runs failed in the last 10 minutes
+          description: '{{ $values.A.Value }} agent runs or dispatches failed in the last 10 minutes. Open the run in Mayday and its trace.'
+          __dashboardUid__: mayday-performance
+          __panelId__: "18"
+      - uid: mayday-alert-storm
+        title: AlertIntakeStorm
+        condition: C
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              refId: A
+              expr: 'sum(rate(http_server_requests_seconds_count{job="mayday", uri="/api/v1/alerts"}[1m])) * 60'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [120] }
+        for: 0s
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+          team: sre
+        annotations:
+          summary: Alert storm in the Mayday intake
+          description: 'Mayday takes in {{ $values.A.Value | printf "%.0f" }} alerts per minute through its intake.'

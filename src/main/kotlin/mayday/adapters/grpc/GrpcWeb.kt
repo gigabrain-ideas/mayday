@@ -22,6 +22,7 @@ import org.springframework.core.io.buffer.DataBuffer
 import org.springframework.core.io.buffer.DefaultDataBufferFactory
 import org.springframework.http.MediaType
 import org.springframework.http.ReactiveHttpOutputMessage
+import org.springframework.http.server.reactive.observation.ServerRequestObservationContext
 import org.springframework.web.reactive.function.BodyInserter
 import org.springframework.web.reactive.function.server.RequestPredicates
 import org.springframework.web.reactive.function.server.ServerRequest
@@ -54,6 +55,8 @@ class GrpcWebBridge(services: List<BindableService>, inProcessName: String, priv
 
     suspend fun handle(request: ServerRequest): ServerResponse {
         val method = methods[request.path()] ?: return ServerResponse.notFound().buildAndAwait()
+        // The route pattern is the same for all methods. The method path (a fixed set) names the server span and the uri metric tag.
+        ServerRequestObservationContext.findCurrent(request.exchange().attributes).ifPresent { it.pathPattern = request.path() }
         val message = unframe(request.awaitBody<ByteArray>()) ?: return ServerResponse.badRequest().buildAndAwait()
         val headers = Metadata()
         request.headers().firstHeader("Authorization")?.let { headers.put(Grpc.AUTHORIZATION, it) }

@@ -10,9 +10,14 @@ import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.add
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import mayday.adapters.mcp.McpServer
+import mayday.policy.Enforcement
+import mayday.policy.Keys
+import mayday.policy.Scope
 import mayday.adapters.memory.MemoryStore
 import mayday.adapters.telemetry.OtelTelemetry
 import mayday.agents.AgentAction
@@ -48,6 +53,7 @@ import mayday.api.v1.DeclareIncidentRequest
 import mayday.api.v1.IncidentServiceGrpcKt
 import mayday.contract.GrpcPort
 import mayday.identity.TokenScope
+import mayday.shared.InProcessEventBus
 import mayday.shared.Telemetry
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Disabled
@@ -132,6 +138,46 @@ class TracingTest {
     }
 
     @Test
+    fun `agent triggers of an alert are part of the alert trace`() = suspendTest {
+        app.alerts.ingest(admin, AlertSignal("Queue full", Severity.SEV2, "checkout", source = "prometheus"))
+        eventually { spans().any { it.name == "agent.alert_triggers" } }
+        val ingest = named("alert.ingest")
+        val triggers = named("agent.alert_triggers")
+        assertEquals(ingest.traceId, triggers.traceId)
+        assertEquals(ingest.spanId, triggers.parentSpanId)
+        assertTrue(triggers.links.isEmpty(), "a child needs no link")
+    }
+
+    @Test
+    fun `domain events carry the span that published them`() = suspendTest {
+        val got = java.util.concurrent.CopyOnWriteArrayList<mayday.shared.DomainEvent>()
+        app.ports.events.subscribe { got += it }
+        val inc = app.incidents.declare(member, NewIncident("Traced event", severity = Severity.SEV3, teamIds = listOf(team.id)))
+        val declare = named("incident.declare")
+        val event = got.first { it.type.startsWith("incident.") && it.subjectId == inc.id }
+        assertEquals(declare.traceId, event.traceparent.split('-')[1])
+        assertTrue(spans().any { it.traceId == declare.traceId && it.spanId == event.traceparent.split('-')[2] })
+    }
+
+    @Test
+    fun `a run started inside a request continues the request trace`() = suspendTest {
+        app.agents.updateLlm(admin, LlmInput(apiKey = "sk-test", enabled = true))
+        val inc = app.incidents.declare(member, NewIncident("Request run", severity = Severity.SEV3, teamIds = listOf(team.id)))
+        llm.answer("Nothing to change.")
+        exporter.reset()
+        val run = telemetry.span("POST /mayday.v1.AgentRunService/TriggerRun", kind = mayday.shared.SpanKind.SERVER) {
+            app.agents.trigger(member, AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "")
+        }
+        eventually { store.runs.get(run.id)!!.status.terminal }
+        eventually { spans().any { it.name.startsWith("invoke_agent") } }
+        val request = named("POST /mayday.v1.AgentRunService/TriggerRun")
+        val invoke = spans().single { it.name.startsWith("invoke_agent") }
+        assertEquals(request.traceId, invoke.traceId)
+        assertEquals(request.spanId, invoke.parentSpanId)
+        assertEquals(request.traceId, store.runs.get(run.id)!!.traceId, "the run opens the trace of the request")
+    }
+
+    @Test
     fun `incident status changes and denied requests are visible`() = suspendTest {
         val inc = app.incidents.declare(member, NewIncident("Checkout slow", severity = Severity.SEV3, teamIds = listOf(team.id)))
         app.incidents.update(member, inc.key, IncidentPatch(status = IncidentStatus.RESOLVED))
@@ -194,12 +240,67 @@ class TracingTest {
         assertEquals("not_found", named("tools/call update_incident").str("error.type"))
         assertEquals("-32602", named("tools/call set_setting").str("error.type"))
     }
+
+    private fun rpc(method: String, params: JsonObject = JsonObject(emptyMap()), id: Int = 1) = buildJsonObject {
+        put("jsonrpc", "2.0"); put("id", id); put("method", method); put("params", params)
+    }
+
+    @Test
+    fun `every MCP request is a span named after its method`() = suspendTest {
+        val mcp = McpServer(app.maydayTools, VERSION, telemetry)
+        mcp.handle(member, rpc("initialize"))
+        mcp.handle(member, rpc("tools/list"))
+        mcp.handle(member, rpc("ping"))
+        mcp.handle(member, rpc("nope/nope"))
+        mcp.handle(member, buildJsonObject { put("jsonrpc", "2.0"); put("method", "notifications/initialized") })
+
+        for (m in listOf("initialize", "tools/list", "ping")) assertEquals(m, named(m).str("mcp.method.name"))
+        assertEquals("-32601", named("nope/nope").str("error.type"))
+        assertEquals(StatusCode.ERROR, named("nope/nope").status.statusCode)
+        assertTrue(spans().none { it.name.startsWith("notifications") })
+    }
+
+    @Test
+    fun `an MCP tool call continues the trace of the caller in _meta and the domain span is below it`() = suspendTest {
+        val mcp = McpServer(app.maydayTools, VERSION, telemetry)
+        val caller = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+        app.policy.set(admin, Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE)
+        val args = buildJsonObject { put("title", "Checkout slow"); put("severity", "SEV3"); putJsonArray("teams") { add("checkout") } }
+        var http = ""
+        telemetry.span("POST /mcp") {
+            http = telemetry.propagationHeaders().getValue("traceparent")
+            mcp.handle(member, rpc("tools/call", buildJsonObject { put("name", "create_incident"); put("arguments", args); putJsonObject("_meta") { put("traceparent", caller) } }))
+        }
+        val tool = named("tools/call create_incident")
+        assertEquals("4bf92f3577b34da6a3ce929d0e0e4736", tool.traceId)
+        assertEquals("00f067aa0ba902b7", tool.parentSpanId)
+        assertEquals(http.split("-")[2], tool.links.single().spanContext.spanId)
+        assertEquals(listOf("incident.declare"), children(tool).map { it.name }.filter { it.startsWith("incident.") })
+    }
+
+    @Test
+    fun `an MCP _meta traceparent of the same trace keeps the request span as parent`() = suspendTest {
+        val mcp = McpServer(app.maydayTools, VERSION, telemetry)
+        telemetry.span("POST /mcp") {
+            val tp = telemetry.propagationHeaders().getValue("traceparent")
+            mcp.handle(member, rpc("tools/list", buildJsonObject { putJsonObject("_meta") { put("traceparent", tp) } }))
+        }
+        assertEquals(named("POST /mcp").spanId, named("tools/list").parentSpanId)
+        assertTrue(named("tools/list").links.isEmpty())
+    }
 }
 
 @TestConfiguration(proxyBeanMethods = false)
 class TracingServerConfig {
     @Bean fun spanExporter(): InMemorySpanExporter = InMemorySpanExporter.create()
     @Bean fun tracingGrpcPort() = GrpcPort()
+
+    /** PostgreSQL, as in production: its calls resume on IO threads, so the span must live in the coroutine context. */
+    @Bean(destroyMethod = "")
+    @org.springframework.context.annotation.Primary
+    fun tracingPorts(telemetry: Telemetry): Ports = Ports.postgres(
+        mayday.adapters.postgres.PostgresStore(mayday.contract.TestDatabase.instance.freshSchema()), InProcessEventBus(),
+    ).with(telemetry = telemetry)
 }
 
 /** The real Spring application: server spans for HTTP and gRPC, domain spans below them, no OTLP export without an endpoint. */
@@ -228,6 +329,7 @@ class TracingServerTest {
         runBlocking {
             if (app.directory.teamOrNull("checkout") == null) app.directory.createTeam("Checkout", "checkout", null)
             val u = User(Ids.new(), "ops@example.com", "ops", OrgRole.ADMIN, createdAt = Instant.now()).also { app.ports.users.save(it) }
+            app.policy.set(app.identity.principalForUser(u), Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE)
             app.identity.issueToken(app.identity.principalForUser(u), "tracing", TokenScope.entries.toSet(), null).secret
         }
     }
@@ -256,6 +358,27 @@ class TracingServerTest {
         val ingest = spans().last { it.name == "alert.ingest" }
         eventually { spans().any { it.spanId == ingest.parentSpanId } }
         assertEquals(io.opentelemetry.api.trace.SpanKind.SERVER, parentOf(ingest).kind)
+    }
+
+    @Test
+    fun `an MCP request over HTTP continues the caller trace down to the domain span`() = suspendTest {
+        val trace = Ids.new()
+        val body = """{"jsonrpc":"2.0","id":7,"method":"tools/call","params":{"name":"create_incident","arguments":{"title":"MCP traced","severity":"SEV4","teams":["checkout"]}}}"""
+        val r = HttpClient.newHttpClient().send(
+            HttpRequest.newBuilder(URI("http://127.0.0.1:$httpPort/mcp"))
+                .header("Authorization", "Bearer $token").header("Content-Type", "application/json").header("Accept", "application/json, text/event-stream")
+                .header("traceparent", "00-$trace-00f067aa0ba902b7-01")
+                .POST(HttpRequest.BodyPublishers.ofString(body)).build(),
+            HttpResponse.BodyHandlers.ofString(),
+        )
+        assertEquals(200, r.statusCode(), r.body())
+        eventually { spans().any { it.name == "incident.declare" && it.traceId == trace } }
+        val declare = spans().single { it.name == "incident.declare" && it.traceId == trace }
+        eventually { spans().any { it.spanId == declare.parentSpanId } }
+        val tool = parentOf(declare)
+        assertEquals("tools/call create_incident", tool.name)
+        eventually { spans().any { it.spanId == tool.parentSpanId } }
+        assertEquals(io.opentelemetry.api.trace.SpanKind.SERVER, parentOf(tool).kind)
     }
 
     @Test

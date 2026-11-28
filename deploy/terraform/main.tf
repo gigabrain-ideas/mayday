@@ -105,7 +105,7 @@ resource "helm_release" "mayday" {
     serviceAccount   = { create = length(var.service_account_annotations) > 0, name = "", annotations = var.service_account_annotations }
     podLabels        = var.pod_labels
     tokenProxy       = { enabled = var.token_proxy_upstream != "", upstream = var.token_proxy_upstream }
-    otel             = { endpoint = var.otel_endpoint, sampling = var.otel_sampling, captureContent = var.otel_capture_content }
+    otel             = { endpoint = var.otel_endpoint, sampling = var.otel_sampling, captureContent = var.otel_capture_content, browser = var.otel_browser, latencyHistograms = var.latency_histograms }
     traceUrlTemplate = var.trace_url_template
     paging           = { webhookUrl = var.paging_webhook_url }
     audit = {

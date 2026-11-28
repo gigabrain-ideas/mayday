@@ -65,6 +65,16 @@ class GrpcWebContractTest : ServerContract() {
     }
 
     @Test
+    fun `each method is its own route in request metrics`() = mayday.suspendTest {
+        val path = "/mayday.v1.AuthService/GetAuthConfig"
+        assertEquals(200, call(path, Empty.getDefaultInstance()).statusCode())
+        val routes = { http.send(HttpRequest.newBuilder(URI("http://127.0.0.1:$managementPort/metrics")).build(), HttpResponse.BodyHandlers.ofString()).body()
+            .lines().filter { it.startsWith("http_server_requests_seconds_count{") }.mapNotNull { Regex("uri=\"([^\"]+)\"").find(it)?.groupValues?.get(1) } }
+        mayday.eventually(5000, "no request metric for $path") { path in routes() }
+        assertFalse(routes().any { it.contains("{service") }, "the route pattern hides the method")
+    }
+
+    @Test
     fun `the plain grpc-web content type is routed too`() {
         val r = call("/mayday.v1.AuthService/GetAuthConfig", Empty.getDefaultInstance(), contentType = "application/grpc-web")
         assertEquals(200, r.statusCode())

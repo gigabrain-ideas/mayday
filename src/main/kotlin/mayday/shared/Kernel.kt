@@ -107,6 +107,8 @@ data class DomainEvent(
     val data: Map<String, String> = emptyMap(),
     /** The changed row as list pages show it ([listItem]), so clients patch their lists instead of reloading them. */
     val item: Map<String, String> = emptyMap(),
+    /** W3C traceparent of the span that published the event. Consumers (other replicas, browsers) continue that trace. */
+    val traceparent: String = "",
 )
 
 /**
@@ -132,6 +134,14 @@ interface EventBus : EventPublisher {
     companion object {
         /** Events from other replicas may be lost (a connection drop): every cache that events keep fresh reloads. */
         const val RESYNC = "events.resync"
+    }
+}
+
+/** Stamps each published event with the current span, so the work that the event causes joins the same trace. */
+class TracedEventBus(private val delegate: EventBus, private val telemetry: Telemetry) : EventBus by delegate {
+    override suspend fun publish(event: DomainEvent) {
+        val parent = if (event.traceparent.isEmpty()) telemetry.propagationHeaders()["traceparent"].orEmpty() else event.traceparent
+        delegate.publish(if (parent == event.traceparent) event else event.copy(traceparent = parent))
     }
 }
 

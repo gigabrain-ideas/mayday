@@ -41,7 +41,7 @@ import kotlin.test.assertTrue
 
 /** Contract of the tool gateway against a remote MCP server (company tools gateway) over Streamable HTTP. */
 class McpGatewayContractTest {
-    private class Req(val method: String, val headers: Map<String, String>, val tool: String?)
+    private class Req(val method: String, val headers: Map<String, String>, val tool: String?, val meta: String? = null)
     private class Reply(val status: Int, val headers: Map<String, String> = emptyMap(), val body: JsonObject? = null)
 
     /** In-process MCP server. [override] answers instead of the default behaviour when it returns a reply. */
@@ -57,7 +57,8 @@ class McpGatewayContractTest {
                 val msg = JSON.parseToJsonElement(ex.requestBody.readAllBytes().toString(Charsets.UTF_8)).jsonObject
                 val method = msg["method"]!!.jsonPrimitive.content
                 val headers = ex.requestHeaders.entries.associate { it.key.lowercase() to it.value.first() }
-                val req = Req(method, headers, (msg["params"] as? JsonObject)?.get("name")?.jsonPrimitive?.content)
+                val params = msg["params"] as? JsonObject
+                val req = Req(method, headers, params?.get("name")?.jsonPrimitive?.content, ((params?.get("_meta") as? JsonObject)?.get("traceparent"))?.jsonPrimitive?.content)
                 requests += req
                 val reply = override?.invoke(req) ?: answer(req, msg)
                 reply.headers.forEach { (k, v) -> ex.responseHeaders.add(k, v) }
@@ -174,6 +175,7 @@ class McpGatewayContractTest {
             assertEquals("agent-7", r.headers["x-company-agent-id"])
             assertEquals("acme", r.headers["x-tenant"])
             assertTrue(r.headers["traceparent"]!!.startsWith("00-0af7651916cd43dd8448eb211c80319c-"))
+            if (!r.method.startsWith("notifications/")) assertEquals(r.headers["traceparent"], r.meta, "MCP _meta carries the trace context of ${r.method}")
         }
         assertTrue(identityCalls.get() > 0)
     }

@@ -62,6 +62,7 @@ data class MaydayProperties(
     val secretKey: String = "",
     val devLogin: Boolean = false,
     val demo: Boolean = false,
+    val demoAlertToken: String = "",
     val adminEmails: String = "",
     val oidc: Oidc = Oidc(),
     val llm: Llm = Llm(),
@@ -166,7 +167,15 @@ data class MaydayProperties(
         val scope: String = "",
         val tokenParams: String = "",
         val headers: String = "",
+        /** Local runs and tests only: "reply" or "budget-exhausted" replaces every LLM provider with [mayday.adapters.llm.FakeLlm]. */
+        val fake: String = "",
+        val fakeReply: String = "",
+        val fakeLatency: java.time.Duration = java.time.Duration.ZERO,
     ) {
+        fun fakeLlm(): mayday.adapters.llm.FakeLlm? = mayday.adapters.llm.FakeLlm.mode(fake)?.let {
+            mayday.adapters.llm.FakeLlm(it, fakeReply.ifBlank { mayday.adapters.llm.FakeLlm.DEFAULT_REPLY }, fakeLatency)
+        }
+
         fun environment(): LlmEnvironment {
             fun v(s: String) = s.trim().ifEmpty { null }
             fun <E : Enum<E>> enum(name: String, value: String, values: Array<E>): E? = v(value)?.let { raw ->
@@ -180,8 +189,8 @@ data class MaydayProperties(
                 model = v(model),
                 baseUrl = v(baseUrl),
                 effort = v(effort),
-                enabled = v(enabled)?.toBooleanStrict(),
-                apiKey = v(apiKey),
+                enabled = v(enabled)?.toBooleanStrict() ?: (fake.isNotBlank()).takeIf { it },
+                apiKey = v(apiKey) ?: FAKE_CREDENTIAL.takeIf { fake.isNotBlank() },
                 authStyle = v(authStyle)?.let { AuthStyle.valueOf(it.uppercase().replace('-', '_')) },
                 credential = enum("MAYDAY_LLM_CREDENTIAL", credential, CredentialMode.entries.toTypedArray()),
                 tokenUrl = v(tokenUrl),
@@ -205,6 +214,7 @@ data class MaydayProperties(
         val environment: String = "",
         val captureContent: Boolean = false,
         val sampleAgentRuns: Boolean = true,
+        val browser: Boolean = false,
     )
 
     val baseUrl: String get() = publicUrl.trimEnd('/')
@@ -222,6 +232,9 @@ data class MaydayProperties(
     )
 
     companion object {
+        /** Placeholder credential with MAYDAY_LLM_FAKE: the fake provider reads no credential. */
+        const val FAKE_CREDENTIAL = "fake-llm-no-credential"
+
         fun csv(s: String) = s.split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
         /** "name=value,name2=value2" */
@@ -239,6 +252,8 @@ class MaydayApplication
 
 fun main(args: Array<String>) {
     if (args.firstOrNull() == "token-proxy") return mayday.sidecar.TokenProxy.main(args.drop(1).toTypedArray())
+    if (args.firstOrNull() == "simulator") kotlin.system.exitProcess(mayday.simulator.Simulator.main())
+    if (args.firstOrNull() == "demo-data") kotlin.system.exitProcess(DemoData.main())
     if (args.firstOrNull() == "audit-verify") kotlin.system.exitProcess(mayday.audit.AuditVerify.main(args.drop(1).toTypedArray()))
     runApplication<MaydayApplication>(*args)
 }
@@ -269,7 +284,8 @@ class Wiring {
         } ?: Ports.memory(MemoryStore(props.journalDir))).with(
             telemetry = telemetry,
             credentials = credentials,
-            llm = LlmProviders.withTelemetry(telemetry),
+            llm = props.llm.fakeLlm()?.also { log.warning("MAYDAY_LLM_FAKE=${props.llm.fake}: agents use a fake LLM. Only for local runs and tests.") }
+                ?: LlmProviders.withTelemetry(telemetry),
             dispatcher = WebhookDispatcher(telemetry = telemetry),
             audit = props.audit.sinkConfig().build(credentials),
             pager = props.paging.pager(),
@@ -299,7 +315,13 @@ class Wiring {
 
     @Bean
     fun startup(props: MaydayProperties, app: App, oidc: OidcClient?) = ApplicationRunner {
-        if (props.demo) runBlocking { Demo.seed(app) }
+        if (props.demo) runBlocking {
+            // Compose runs the demo-data command first, so Mayday finds data and writes nothing. On PostgreSQL the load test (load/run.sh)
+            // relies on this seed, so it keeps the dataset without the story; the in-memory store (make demo) gets the full story.
+            if (app.ports.incidents.list(mayday.incidents.IncidentFilter(), null, 1).items.isEmpty()) Demo.seed(app, story = props.database.jdbcUrl == null)
+            if (props.demoAlertToken.isNotBlank() && !Demo.alertToken(app, props.demoAlertToken))
+                log.warning("MAYDAY_DEMO_ALERT_TOKEN is not used: it must start with mdy_ and have 24+ characters, and the demo administrator must exist.")
+        } else if (props.demoAlertToken.isNotBlank()) log.warning("MAYDAY_DEMO_ALERT_TOKEN is not used: it works only with MAYDAY_DEMO=true.")
         val storage = when {
             props.database.jdbcUrl != null -> "PostgreSQL"
             props.journalDir != null -> "journal in ${props.journalDir}"

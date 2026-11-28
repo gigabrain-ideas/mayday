@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { Code, ConnectError } from "@connectrpc/connect";
 import { subscribeEvents, type ApiError, type LiveEvent } from "./api";
+import { consume } from "./telemetry";
 
 type Listener = (e: LiveEvent) => void;
 /** What a listener needs from the server: event types (exact, or a prefix such as "runbook.*") and the events of one subject. */
@@ -122,6 +123,7 @@ export function useLive(topic: Topic, filter: (type: string, subjectId: string, 
       if (document.hidden) { stale = true; return; }
       timer ??= window.setTimeout(() => {
         timer = undefined;
+        consume(last!);
         ref.current.onEvent(last!);
       }, 150 + Math.random() * (resync ? Math.max(ref.current.spreadMs, RELOAD_SPREAD) : ref.current.spreadMs));
     };

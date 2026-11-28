@@ -219,6 +219,16 @@ variable "otel_capture_content" {
   type        = bool
   default     = false
 }
+variable "otel_browser" {
+  description = "Relay spans of the web interface to the OTLP endpoint."
+  type        = bool
+  default     = false
+}
+variable "latency_histograms" {
+  description = "Histogram buckets for http_server_requests and grpc_server, for p95 and p99 in PromQL."
+  type        = bool
+  default     = false
+}
 variable "trace_url_template" {
   description = "Link from a run to its trace. {traceId} is the placeholder."
   type        = string

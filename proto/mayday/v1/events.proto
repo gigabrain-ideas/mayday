@@ -17,6 +17,8 @@ message Event {
   // The changed row as list pages show it (alert.created, alert.updated, incident.created, incident.updated): an allow-list of
   // list fields, at most 1 KB, never descriptions or labels. Clients patch their lists with it. Empty: reload instead.
   map<string, string> item = 6;
+  // W3C traceparent of the span that published the event. A client continues that trace for the work the event causes.
+  string traceparent = 7;
 }
 
 // Which events the client needs. This is an efficiency filter, never an access rule: every reader may get every event.

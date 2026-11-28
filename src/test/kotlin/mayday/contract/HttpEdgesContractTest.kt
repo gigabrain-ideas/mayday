@@ -346,7 +346,21 @@ class HttpEdgesContractTest : ServerContract() {
         assertEquals(AlertStatus.FIRING, app.alerts.get(principal("viewer"), id).status)
     }
 
+    @Test
+    fun `request bodies up to the configured 4 MB reach the endpoint`() {
+        val big = """{"title":"Large payload ${unique()}","team":"checkout","description":"${"x".repeat(1024 * 1024)}"}"""
+        assertEquals(201, send("POST", "/api/v1/alerts", big, bearerHeader(token("member"))).statusCode(), "a 1 MB alert is below the limit")
+        val tooBig = """{"title":"Too large","team":"checkout","description":"${"x".repeat(5 * 1024 * 1024)}"}"""
+        assertEquals(413, send("POST", "/api/v1/alerts", tooBig, bearerHeader(token("member"))).statusCode())
+    }
+
     // ---- static files and operations ----
+
+    @Test
+    fun `browser tracing is off by default`() {
+        val headers = mapOf("Cookie" to login("member@example.com"), "X-Requested-With" to "mayday")
+        assertError(send("POST", mayday.adapters.telemetry.BrowserTraces.PATH, """{"resourceSpans":[]}""", headers), 404, "not_found")
+    }
 
     @Test
     fun `unknown GET paths fall back to the web app with security headers`() {

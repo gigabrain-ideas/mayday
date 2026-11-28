@@ -64,7 +64,7 @@ class ProtoMappersContractTest {
 
     private fun event(full: Boolean = false) =
         DomainEvent("t" + s(), s() + "s", t(), List(if (full) 2 else r.nextInt(0, 3)) { s() + "team" }, if (full) labels() + ("k" to "v") else labels(),
-            if (full) labels() + ("id" to "x") else labels())
+            if (full) labels() + ("id" to "x") else labels(), if (full) "00-" + "a".repeat(32) + "-" + "b".repeat(16) + "-01" else "")
 
     @Test
     fun `alerts map like the generic converter`() = repeat(2_000) {

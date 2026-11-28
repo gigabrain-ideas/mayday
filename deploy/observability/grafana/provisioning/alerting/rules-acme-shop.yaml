@@ -1,0 +1,126 @@
+apiVersion: 1
+
+# Alert rules on the metrics of the demo application "Acme Shop" (the simulator of compose.yaml, java -jar mayday.jar simulator).
+# They reach Mayday through the same contact point as the rules on Mayday itself. Without the simulator they have no data and stay OK.
+groups:
+  - orgId: 1
+    name: acme-shop
+    folder: Acme Shop
+    interval: 30s
+    rules:
+      - uid: acme-checkout-latency
+        title: AcmeCheckoutLatencyHigh
+        condition: C
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              refId: A
+              expr: 'histogram_quantile(0.95, sum by (le) (rate(acme_http_request_duration_seconds_bucket{service="checkout-api"}[1m])))'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [1] }
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: high
+          team: checkout
+          app: acme-shop
+        annotations:
+          summary: Checkout is slow
+          description: 'p95 latency of checkout-api is {{ $values.A.Value | printf "%.2f" }} s.'
+      - uid: acme-payment-errors
+        title: AcmePaymentErrors
+        condition: C
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              refId: A
+              expr: 'sum(rate(acme_http_requests_total{service="payments-gateway", code="500"}[1m])) / clamp_min(sum(rate(acme_http_requests_total{service="payments-gateway"}[1m])), 1e-9)'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [0.1] }
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: critical
+          team: billing
+          app: acme-shop
+        annotations:
+          summary: Payments fail
+          description: '{{ $values.A.Value | humanizePercentage }} of charges in payments-gateway fail.'
+      - uid: acme-queue-backlog
+        title: AcmeQueueBacklog
+        condition: C
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              refId: A
+              expr: 'max(acme_queue_depth{queue="invoices"})'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [1000] }
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: warning
+          team: billing
+          app: acme-shop
+        annotations:
+          summary: Invoice queue backlog
+          description: '{{ $values.A.Value }} invoice jobs wait.'
+      - uid: acme-login-failures
+        title: AcmeLoginFailures
+        condition: C
+        data:
+          - refId: A
+            datasourceUid: mimir
+            relativeTimeRange: { from: 600, to: 0 }
+            model:
+              refId: A
+              expr: 'sum(rate(acme_login_failures_total{service="identity"}[1m]))'
+              instant: true
+          - refId: C
+            datasourceUid: __expr__
+            model:
+              refId: C
+              type: threshold
+              expression: A
+              conditions:
+                - evaluator: { type: gt, params: [5] }
+        for: 1m
+        noDataState: OK
+        execErrState: Error
+        labels:
+          severity: high
+          team: identity
+          app: acme-shop
+        annotations:
+          summary: Many failed sign-ins
+          description: '{{ $values.A.Value | printf "%.1f" }} failed sign-ins per second.'

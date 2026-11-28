@@ -9,6 +9,7 @@ Directory: `web/`. Stack: React, TypeScript, Vite, Tailwind CSS, shadcn-style co
 - A generic converter maps protobuf messages to the domain JSON shape and back: field names are the same, enum prefixes are removed (`SEVERITY_SEV1` → `SEV1`), timestamps become ISO-8601 strings. Pages use the domain types and do not know protobuf.
 - Authentication: the session cookie. gRPC-Web needs no `X-Requested-With` header, because its content type forces a CORS preflight. Sign-in and sign-out use the HTTP endpoints `/auth/login`, `/auth/dev-login` and `/auth/logout`.
 - Errors: the client reads `mayday-error-code` from the trailers and shows the status message.
+- Tracing (`src/lib/telemetry.ts`): every page gives a trace (`page.load <route>`, then `page.view <route>`, child of the click that opened it); incident and alert pages add `mayday.incident.key` or `mayday.alert.id`. Clicks and form submits open root spans, and a live event opens a span below the server span that published it (`Event.traceparent`). Each gRPC-Web and HTTP call except the live stream records a CLIENT span below the open span and sends a `traceparent` header. Uncaught errors are spans too. Batches go to `POST /telemetry/v1/traces`; a 404 answer (tracing off) stops recording. See [observability.md](../observability.md#browser-traces).
 
 ## Design rules
 

@@ -31,6 +31,14 @@ class PgEventBusContractTest {
     }
 
     @Test
+    fun `the trace context of an event reaches the other replica`() = suspendTest {
+        val got = record(buses[1])
+        val parent = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
+        eventually { buses[0].publish(DomainEvent("traced", "s", Instant.now(), traceparent = parent)); got.any { it.type == "traced" } }
+        kotlin.test.assertEquals(parent, got.first { it.type == "traced" }.traceparent)
+    }
+
+    @Test
     fun `a replica that lost its listen connection gets a resync event and later events`() = suspendTest {
         val got = record(buses[1])
         eventually { publish("probe"); got.any { it.type == "probe" } }

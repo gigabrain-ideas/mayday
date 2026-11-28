@@ -97,6 +97,8 @@ otel:
   endpoint: ""                # for example http://otel-collector.observability:4318
   sampling: ""                # ratio of traces to keep, 0.0 to 1.0
   captureContent: false       # export prompts, responses and tool arguments. They can contain incident data.
+  browser: false              # relay spans of the web interface to the endpoint (needs endpoint)
+  latencyHistograms: false    # histogram buckets for http_server_requests and grpc_server (p95/p99 in PromQL)
 # Audit stream for your SIEM: every authorization decision, token event, policy change and agent action.
 # See docs/domains/audit.md. Secrets (auditKey, auditLokiPassword, auditLokiToken, auditSentinelClientSecret,
 # auditHttpHeaders) go in the chart secret or in existingSecret.

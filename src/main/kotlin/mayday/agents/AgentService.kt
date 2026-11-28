@@ -62,7 +62,7 @@ import java.time.Instant
 const val INTERNAL_AGENT_ID = "mayday"
 
 /** Span attribute that the telemetry adapter turns into a link to the given W3C traceparent. */
-private const val LINK = "mayday.link.traceparent"
+private const val LINK = Telemetry.LINK
 
 @Serializable
 data class AgentInput(
@@ -592,8 +592,8 @@ class AgentService(
 
     /** Returns at once. Alert ingestion and incident creation never wait for agents. */
     override suspend fun onAlertCreated(alert: Alert) {
-        val link = telemetry.propagationHeaders()["traceparent"]
-        scope.launch {
+        val (trace, link) = background()
+        scope.launch(trace) {
             runCatching { telemetry.span("agent.alert_triggers", mapOf("mayday.alert.id" to alert.id, LINK to link)) { startTriggered(alert) } }
         }
     }
@@ -640,15 +640,24 @@ class AgentService(
         }
     }
 
-    /** Each run is its own trace. Its root span links to the trace that started it. */
+    /** A run continues the trace that started it (request, alert, MCP call). */
     private suspend fun start(agent: AgentConfig, run: AgentRun) {
         publish(run)
-        val link = telemetry.propagationHeaders()["traceparent"]
+        val (trace, link) = background()
         when {
-            agent.kind == AgentKind.INTERNAL -> scope.launch { permits.withPermit { executeInternal(agent, run.id, link) } }
-            agent.delivery == Delivery.PUSH -> scope.launch { push(agent, run.id, link) }
+            agent.kind == AgentKind.INTERNAL -> scope.launch(trace) { permits.withPermit { executeInternal(agent, run.id, link) } }
+            agent.delivery == Delivery.PUSH -> scope.launch(trace) { push(agent, run.id, link) }
             else -> Unit
         }
+    }
+
+    /**
+     * Context for work that outlives the caller: the current span when it is sampled. Otherwise the work starts its own
+     * trace (agent runs are always sampled) with a link to the caller.
+     */
+    private fun background(): Pair<kotlin.coroutines.CoroutineContext, String?> {
+        val trace = telemetry.propagate()
+        return trace to (if (trace == kotlin.coroutines.EmptyCoroutineContext) telemetry.propagationHeaders()["traceparent"] else null)
     }
 
     private suspend fun push(agent: AgentConfig, runId: String, link: String?) {
@@ -771,8 +780,8 @@ class AgentService(
             } catch (e: BudgetExhausted) {
                 pauseFor(e)
                 span.set("mayday.run.status", RunStatus.FAILED.name)
-                span.set("error.type", "budget_exhausted")
                 span.fail(e.message ?: "HTTP 429", e)
+                span.set("error.type", "budget_exhausted")
                 finish(runId, RunStatus.FAILED, "", "${e.message} Mayday does not retry. The agent is paused until ${currentPause()?.until}.")
             } catch (e: Exception) {
                 span.set("mayday.run.status", RunStatus.FAILED.name)
