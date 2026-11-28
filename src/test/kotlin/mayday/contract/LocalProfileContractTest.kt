@@ -4,8 +4,8 @@ import mayday.MaydayProperties
 import mayday.adapters.grpc.GrpcApiProperties
 import org.springframework.boot.context.properties.bind.Binder
 import org.springframework.boot.env.YamlPropertySourceLoader
-import org.springframework.core.env.MapPropertySource
 import org.springframework.core.env.StandardEnvironment
+import org.springframework.core.env.SystemEnvironmentPropertySource
 import org.springframework.core.io.ClassPathResource
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -14,9 +14,9 @@ import kotlin.test.assertTrue
 /** The "local" profile connects Mayday on the host to the compose stack; without it, the defaults stay safe for production. */
 class LocalProfileContractTest {
     private fun environment(local: Boolean, overrides: Map<String, Any> = emptyMap()) = StandardEnvironment().apply {
-        propertySources.remove(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME)
         propertySources.remove(StandardEnvironment.SYSTEM_PROPERTIES_PROPERTY_SOURCE_NAME)
-        propertySources.addFirst(MapPropertySource("overrides", overrides))
+        propertySources.replace(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME,
+            SystemEnvironmentPropertySource(StandardEnvironment.SYSTEM_ENVIRONMENT_PROPERTY_SOURCE_NAME, overrides))
         val yaml = YamlPropertySourceLoader()
         if (local) yaml.load("local", ClassPathResource("application-local.yaml")).forEach { propertySources.addLast(it) }
         yaml.load("base", ClassPathResource("application.yaml")).forEach { propertySources.addLast(it) }

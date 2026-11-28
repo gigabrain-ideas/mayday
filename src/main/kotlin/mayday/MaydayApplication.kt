@@ -53,31 +53,42 @@ internal fun isLoopback(url: String): Boolean {
     return host == "localhost" || host.endsWith(".localhost") || host == "::1" || host.matches(Regex("""127(\.\d{1,3}){3}"""))
 }
 
-/** Bound from application.yaml, which maps the MAYDAY_* environment variables. */
+/**
+ * Bound by Spring Boot from application.yaml and the MAYDAY_* environment variables (`MAYDAY_DATABASE_POOL` for `mayday.database.pool`).
+ * application.yaml holds every value. A Kotlin default here only means "not set": empty, off or zero.
+ */
 @ConfigurationProperties("mayday")
 data class MaydayProperties(
-    val publicUrl: String = "http://localhost:8080",
-    val dataDir: String = "./data",
-    val database: Database = Database(),
+    val publicUrl: String,
+    val dataDir: String,
+    val database: Database,
     val secretKey: String = "",
     val devLogin: Boolean = false,
     val demo: Boolean = false,
     val demoAlertToken: String = "",
     val adminEmails: String = "",
-    val oidc: Oidc = Oidc(),
+    val oidc: Oidc,
     val llm: Llm = Llm(),
     val webDir: String = "",
-    val sessionHours: Long = 12,
+    val sessionHours: Long,
     /** Proxies whose X-Forwarded-For is trusted (comma-separated addresses or CIDR ranges). */
     val trustedProxies: String = "",
     /** Requests a minute to sign-in and token endpoints from one client address. */
-    val authRatePerMinute: Int = 300,
-    val agentConcurrency: Int = 16,
-    val telemetry: TelemetrySettings = TelemetrySettings(),
+    val authRatePerMinute: Int,
+    val agentConcurrency: Int,
+    val telemetry: TelemetrySettings,
     val groups: Groups = Groups(),
-    val audit: Audit = Audit(),
+    val audit: Audit,
     val paging: Paging = Paging(),
+    val agents: Agents,
+    val escalation: Escalation,
 ) {
+    /** Agent runs that report nothing for [staleAfter] are marked as failed. The check runs every [reapInterval]. */
+    data class Agents(val reapInterval: Duration, val staleAfter: Duration)
+
+    /** Escalations that nobody acknowledged in time page their next level. The check runs every [tickInterval]. */
+    data class Escalation(val tickInterval: Duration)
+
     /** Delivery of escalation pages. See docs/domains/escalation.md. */
     data class Paging(val webhookUrl: String = "", val webhookSecret: String = "", val webhookHeaders: String = "") {
         fun pager(): mayday.escalation.Pager = webhookUrl.takeIf { it.isNotBlank() }?.let {
@@ -87,27 +98,27 @@ data class MaydayProperties(
 
     /** Audit stream. See docs/domains/audit.md. */
     data class Audit(
-        val sinks: String = "stdout",
-        val reads: Boolean = true,
+        val sinks: String,
+        val reads: Boolean,
         val key: String = "",
         val instance: String = "",
-        val capacity: Int = 65_536,
+        val capacity: Int,
         val file: String = "",
-        val http: Http = Http(),
+        val http: Http,
         val loki: Loki = Loki(),
-        val sentinel: Sentinel = Sentinel(),
+        val sentinel: Sentinel,
     ) {
-        data class Http(val url: String = "", val headers: String = "", val format: String = "json")
+        data class Http(val url: String = "", val headers: String = "", val format: String)
         data class Loki(val url: String = "", val tenant: String = "", val user: String = "", val password: String = "", val token: String = "", val labels: String = "")
         data class Sentinel(
             val endpoint: String = "",
             val dcrId: String = "",
-            val stream: String = "Custom-MaydayAudit_CL",
+            val stream: String,
             val tenantId: String = "",
             val clientId: String = "",
             val clientSecret: String = "",
             val assertionFile: String = "",
-            val authority: String = "https://login.microsoftonline.com",
+            val authority: String,
         )
 
         fun settings() = mayday.audit.AuditSettings(reads = reads, capacity = capacity.coerceAtLeast(1024),
@@ -129,7 +140,15 @@ data class MaydayProperties(
     /** Teams from identity provider groups (sign-in claims and SCIM). See docs/domains/provisioning.md. */
     data class Groups(val autoCreate: Boolean = false, val filter: String = "", val ownerSuffix: String = "")
 
-    data class Database(val url: String = "", val user: String = "", val password: String = "", val pool: Int = 20, val reportPool: Int = 3) {
+    data class Database(
+        val url: String = "",
+        val user: String = "",
+        val password: String = "",
+        val pool: Int,
+        val reportPool: Int,
+        /** Longest wait of a report query for a connection of the report pool. */
+        val reportAcquireTimeout: Duration,
+    ) {
         val jdbcUrl: String? get() = url.takeIf { it.isNotBlank() }?.let { if (it.startsWith("jdbc:")) it else "jdbc:$it" }
     }
 
@@ -137,9 +156,9 @@ data class MaydayProperties(
         val issuer: String = "",
         val clientId: String = "",
         val clientSecret: String = "",
-        val scopes: String = "openid email profile",
+        val scopes: String,
         val audiences: String = "",
-        val groupsClaim: String = "groups",
+        val groupsClaim: String,
     )
 
     /** Environment settings of the internal agent. Blank means "not set": the admin UI then decides. */
@@ -166,7 +185,7 @@ data class MaydayProperties(
         /** Local runs and tests only: "reply" or "budget-exhausted" replaces every LLM provider with [mayday.adapters.llm.FakeLlm]. */
         val fake: String = "",
         val fakeReply: String = "",
-        val fakeLatency: java.time.Duration = java.time.Duration.ZERO,
+        val fakeLatency: Duration = Duration.ZERO,
     ) {
         fun fakeLlm(): mayday.adapters.llm.FakeLlm? = mayday.adapters.llm.FakeLlm.mode(fake)?.let {
             mayday.adapters.llm.FakeLlm(it, fakeReply.ifBlank { mayday.adapters.llm.FakeLlm.DEFAULT_REPLY }, fakeLatency)
@@ -209,7 +228,7 @@ data class MaydayProperties(
         val endpoint: String = "",
         val environment: String = "",
         val captureContent: Boolean = false,
-        val sampleAgentRuns: Boolean = true,
+        val sampleAgentRuns: Boolean,
         val browser: Boolean = false,
     )
 
@@ -273,7 +292,7 @@ class Wiring {
             val password = props.database.password.ifBlank { null }
             val pool = Pool.of(url, user, password, props.database.pool, metrics) { hold.record(it, java.util.concurrent.TimeUnit.NANOSECONDS) }
             val reports = Pool.of(url, user, password, props.database.reportPool, metrics, name = "mayday-reports",
-                statementTimeout = PostgresStore.REPORT_STATEMENT_TIMEOUT, acquireTimeoutMs = 10_000)
+                statementTimeout = PostgresStore.REPORT_STATEMENT_TIMEOUT, acquireTimeoutMs = props.database.reportAcquireTimeout.toMillis())
             Ports.postgres(PostgresStore(pool, reports), PgEventBus(pool))
         } ?: Ports.memory(MemoryStore(props.journalDir))).with(
             telemetry = telemetry,
@@ -325,14 +344,14 @@ class Wiring {
 
     /** Marks agent runs that stopped reporting as failed. */
     @Bean
-    fun reaper(app: App) = object : DisposableBean {
+    fun reaper(app: App, props: MaydayProperties) = object : DisposableBean {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
         init {
             scope.launch {
                 while (isActive) {
-                    delay(Duration.ofMinutes(5).toMillis())
-                    runCatching { app.agents.reapStale(Duration.ofMinutes(30)) }
+                    delay(props.agents.reapInterval.toMillis())
+                    runCatching { app.agents.reapStale(props.agents.staleAfter) }
                 }
             }
         }
@@ -342,13 +361,13 @@ class Wiring {
 
     /** Pages the next level of escalations that nobody acknowledged in time. */
     @Bean
-    fun escalationTicker(app: App) = object : DisposableBean {
+    fun escalationTicker(app: App, props: MaydayProperties) = object : DisposableBean {
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
 
         init {
             scope.launch {
                 while (isActive) {
-                    delay(Duration.ofSeconds(15).toMillis())
+                    delay(props.escalation.tickInterval.toMillis())
                     runCatching { while (app.escalation.tick() >= 500) Unit }
                 }
             }

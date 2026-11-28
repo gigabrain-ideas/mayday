@@ -26,8 +26,7 @@ class GrpcApiPropertiesContractTest {
         Binder.get(environment(variables)).bindOrCreate("mayday", GrpcApiProperties::class.java)
 
     @Test
-    fun `without variables the defaults apply`() {
-        assertEquals(GrpcApiProperties(), api())
+    fun `without variables the values of application yaml apply`() {
         assertEquals(100_000, api().maxLiveConnections)
         assertEquals(10, api().maxStreamsPerPrincipal)
         assertEquals(Duration.ofSeconds(25), api().livePingInterval)
