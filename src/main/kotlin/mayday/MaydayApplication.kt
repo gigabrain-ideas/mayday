@@ -252,8 +252,6 @@ class MaydayApplication
 
 fun main(args: Array<String>) {
     if (args.firstOrNull() == "token-proxy") return mayday.sidecar.TokenProxy.main(args.drop(1).toTypedArray())
-    if (args.firstOrNull() == "simulator") kotlin.system.exitProcess(mayday.simulator.Simulator.main())
-    if (args.firstOrNull() == "demo-data") kotlin.system.exitProcess(DemoData.main())
     if (args.firstOrNull() == "audit-verify") kotlin.system.exitProcess(mayday.audit.AuditVerify.main(args.drop(1).toTypedArray()))
     runApplication<MaydayApplication>(*args)
 }
@@ -316,9 +314,7 @@ class Wiring {
     @Bean
     fun startup(props: MaydayProperties, app: App, oidc: OidcClient?) = ApplicationRunner {
         if (props.demo) runBlocking {
-            // Compose runs the demo-data command first, so Mayday finds data and writes nothing. On PostgreSQL the load test (load/run.sh)
-            // relies on this seed, so it keeps the dataset without the story; the in-memory store (make demo) gets the full story.
-            if (app.ports.incidents.list(mayday.incidents.IncidentFilter(), null, 1).items.isEmpty()) Demo.seed(app, story = props.database.jdbcUrl == null)
+            Demo.seed(app)
             if (props.demoAlertToken.isNotBlank() && !Demo.alertToken(app, props.demoAlertToken))
                 log.warning("MAYDAY_DEMO_ALERT_TOKEN is not used: it must start with mdy_ and have 24+ characters, and the demo administrator must exist.")
         } else if (props.demoAlertToken.isNotBlank()) log.warning("MAYDAY_DEMO_ALERT_TOKEN is not used: it works only with MAYDAY_DEMO=true.")

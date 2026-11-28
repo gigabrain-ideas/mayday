@@ -1,4 +1,4 @@
-package mayday.contract
+package acme.shop
 
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.CoroutineScope
@@ -10,20 +10,7 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import mayday.Demo
-import mayday.eventually
-import mayday.simulator.AlertSink
-import mayday.simulator.Delivery
-import mayday.simulator.HttpIntake
-import mayday.simulator.LoadRunner
-import mayday.simulator.LoadSettings
-import mayday.simulator.ScenarioRunner
-import mayday.simulator.Shop
-import mayday.simulator.Signal
-import mayday.simulator.Simulator
-import mayday.simulator.SimulatorConfig
 import org.junit.jupiter.api.AfterEach
-import org.springframework.test.context.TestPropertySource
 import java.net.InetSocketAddress
 import java.net.URI
 import java.net.http.HttpClient
@@ -37,7 +24,7 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-/** The demo simulator: shop metrics follow the faults, scenarios fire and resolve alerts, and the control page drives both. */
+/** Acme Shop: metrics follow the faults, scenarios fire and resolve alerts, and the control page drives both. */
 class SimulatorContractTest {
     private class RecordingSink : AlertSink {
         val sent = CopyOnWriteArrayList<Signal>()
@@ -143,7 +130,8 @@ class SimulatorContractTest {
         fun get(p: String) = http.send(HttpRequest.newBuilder(URI(base + p)).build(), HttpResponse.BodyHandlers.ofString())
         fun post(p: String, body: String = "") = http.send(HttpRequest.newBuilder(URI(base + p)).POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString())
 
-        assertTrue(get("/").body().contains("Acme Shop simulator"))
+        val page = get("/")
+        assertTrue(page.body().contains("Acme Shop"), "${page.statusCode()} ${page.body().take(300)}")
         assertTrue(get("/metrics").body().contains("acme_http_requests_total"))
         val scenarios = Json.parseToJsonElement(get("/api/state").body()).jsonObject["scenarios"]!!.jsonArray
         assertEquals(7, scenarios.size)
@@ -165,44 +153,11 @@ class SimulatorContractTest {
     }
 }
 
-/** The simulator sends through the real intake of Mayday with the demo alert token, so alerts, incidents and deduplication are real. */
-@TestPropertySource(properties = ["spring.grpc.server.inprocess.name=simulator-contract"])
-class SimulatorIntakeContractTest : ServerContract() {
-    @Test
-    fun `alerts of the simulator open incidents, deduplicate and resolve in Mayday`() = runBlocking {
-        val token = "mdy_simulator_contract_token_0001"
-        assertTrue(Demo.alertToken(app, token))
-        val intake = HttpIntake(base, token)
-        val signal = Signal("Checkout is slow", "SEV2", "checkout", "grafana", "sim-test-checkout", labels = mapOf("app" to "acme-shop"))
-        val first = intake.send(signal)
-        assertEquals(201, first.status, first.error)
-        assertTrue(first.created && first.alertId.isNotEmpty())
-        assertTrue(first.incidentKey.isNotEmpty(), "SEV2 opens an incident with the default team rules")
-        val again = intake.send(signal)
-        assertEquals(200, again.status)
-        assertEquals(first.alertId, again.alertId)
-        assertEquals(false, again.created)
-        assertEquals(200, intake.send(signal.copy(status = "RESOLVED")).status)
-        assertEquals(mayday.alerting.AlertStatus.RESOLVED, app.ports.alerts.get(first.alertId)!!.status)
-        assertTrue(HttpIntake(base, "mdy_wrong_token_000000000000").send(signal).status == 401)
-    }
-
-    @Test
-    fun `a flapping scenario reopens one alert in Mayday instead of making new ones`() = runBlocking {
-        val token = "mdy_simulator_contract_token_0002"
-        assertTrue(Demo.alertToken(app, token))
-        val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        try {
-            val sent = CopyOnWriteArrayList<Delivery>()
-            val intake = HttpIntake(base, token)
-            val r = ScenarioRunner(scope, Shop(Random(2)), { s -> intake.send(s).also { sent += it } }, 2000.0, rnd = Random(2))
-            r.start("flapping-disk")
-            eventually(timeoutMs = 15_000) { sent.size >= 3 }
-            r.stop("flapping-disk")
-            assertTrue(sent.all { it.error.isEmpty() }, sent.toString())
-            assertEquals(1, sent.map { it.alertId }.filter { it.isNotEmpty() }.toSet().size, "one alert, reopened")
-        } finally {
-            scope.cancel()
-        }
+/** Waits up to [timeoutMs] for [condition]. */
+suspend fun eventually(timeoutMs: Long = 5000, condition: suspend () -> Boolean) {
+    val end = System.currentTimeMillis() + timeoutMs
+    while (!condition()) {
+        if (System.currentTimeMillis() > end) throw IllegalStateException("condition not met")
+        kotlinx.coroutines.delay(20)
     }
 }

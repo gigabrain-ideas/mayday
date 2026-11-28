@@ -1,4 +1,4 @@
-package mayday.simulator
+package acme.shop
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
@@ -24,41 +24,46 @@ import java.net.InetSocketAddress
 import java.net.URLEncoder
 import java.time.Instant
 
-/** Settings of the simulator, from the environment of its compose service. */
+/** Settings of the shop, from the environment of its compose service. */
 data class SimulatorConfig(
     val port: Int = 8090,
-    /** Mayday as the simulator reaches it (the container name in compose). */
+    /** Mayday as the shop reaches it (the container name in the local stack). */
     val maydayUrl: String = "http://mayday:8080",
     /** Mayday as the browser of the person reaches it, for links on the control page. */
     val maydayPublicUrl: String = "http://localhost:8080",
+    /** Grafana as the shop reaches it, to deploy its rules and dashboard. Null: deploy nothing. */
+    val grafanaUrl: String? = null,
+    val grafanaToken: String? = null,
     val grafanaPublicUrl: String = "http://localhost:3000",
     val alertToken: String = "",
     val otlpEndpoint: String? = null,
     val maydayMetricsUrl: String? = null,
-    val loadGenClasspath: String = "/opt/mayday/load",
+    val loadGenClasspath: String = "/opt/acme-shop/loadgen",
     val benchmarkProbe: String? = null,
 ) {
     companion object {
         fun from(env: Map<String, String>) = SimulatorConfig(
-            port = env["SIM_PORT"]?.toIntOrNull() ?: 8090,
-            maydayUrl = env["SIM_MAYDAY_URL"] ?: "http://mayday:8080",
-            maydayPublicUrl = env["SIM_MAYDAY_PUBLIC_URL"] ?: "http://localhost:8080",
-            grafanaPublicUrl = env["SIM_GRAFANA_PUBLIC_URL"] ?: "http://localhost:3000",
-            alertToken = env["MAYDAY_ALERT_TOKEN"].orEmpty(),
-            otlpEndpoint = env["SIM_OTLP_ENDPOINT"]?.ifBlank { null },
-            maydayMetricsUrl = env["SIM_MAYDAY_METRICS_URL"]?.ifBlank { null },
-            loadGenClasspath = env["SIM_LOADGEN_CLASSPATH"] ?: "/opt/mayday/load",
-            benchmarkProbe = env["SIM_BENCHMARK_PROBE"]?.ifBlank { null },
+            port = env["ACME_PORT"]?.toIntOrNull() ?: 8090,
+            maydayUrl = env["ACME_MAYDAY_URL"] ?: "http://mayday:8080",
+            maydayPublicUrl = env["ACME_MAYDAY_PUBLIC_URL"] ?: "http://localhost:8080",
+            grafanaUrl = env["ACME_GRAFANA_URL"]?.ifBlank { null },
+            grafanaToken = env["ACME_GRAFANA_TOKEN"]?.ifBlank { null },
+            grafanaPublicUrl = env["ACME_GRAFANA_PUBLIC_URL"] ?: "http://localhost:3000",
+            alertToken = env["ACME_ALERT_TOKEN"].orEmpty(),
+            otlpEndpoint = env["ACME_OTLP_ENDPOINT"]?.ifBlank { null },
+            maydayMetricsUrl = env["ACME_MAYDAY_METRICS_URL"]?.ifBlank { null },
+            loadGenClasspath = env["ACME_LOADGEN_CLASSPATH"] ?: "/opt/acme-shop/loadgen",
+            benchmarkProbe = env["ACME_BENCHMARK_PROBE"]?.ifBlank { null },
         )
     }
 }
 
 /**
- * `java -jar mayday.jar simulator`: the demo simulator of the compose stack. It plays "Acme Shop", an application that Mayday
- * monitors: it publishes the shop's metrics and traces into the LGTM stack, starts scenarios that make alerts reach Mayday through
- * the real paths (Grafana rules and the webhook, or the alert intake as other tools send them), and runs demo load with LoadGen.
- * A control page on [SimulatorConfig.port] starts and stops all of it. It talks to Mayday over HTTP only, as a customer's
- * systems do, and never runs in production deployments.
+ * Acme Shop, a demo application that Mayday monitors. It publishes its metrics (`/metrics`) and traces (OTLP) into the local
+ * LGTM stack, deploys its own Grafana rules and dashboard ([GrafanaSetup]), starts scenarios that make alerts reach Mayday through
+ * the real paths (its Grafana rules and Mayday's webhook, or the alert intake as other tools send them), and runs demo load with
+ * LoadGen. A control page on [SimulatorConfig.port] starts and stops all of it. It talks to Mayday over HTTP only, as a
+ * customer's systems do.
  */
 class Simulator(
     val config: SimulatorConfig,
@@ -84,6 +89,7 @@ class Simulator(
         server.start()
         scope.launch { while (isActive) { shop.tick(1.0); delay(1000) } }
         scope.launch { while (isActive) { traces.emit(); delay(2000) } }
+        config.grafanaUrl?.let { url -> scope.launch { GrafanaSetup(url, config.grafanaToken).deployWithRetry() } }
         return this
     }
 
@@ -160,7 +166,7 @@ class Simulator(
         put("now", Instant.now().toString())
     }
 
-    private fun page(): String = Simulator::class.java.getResource("/simulator/index.html")!!.readText()
+    private fun page(): String = Simulator::class.java.getResource("/acme/index.html")!!.readText()
 
     companion object {
         private const val JSON = "application/json"
@@ -176,7 +182,7 @@ class Simulator(
 
         fun main(env: Map<String, String> = System.getenv()): Int {
             val sim = Simulator(SimulatorConfig.from(env)).start()
-            println("simulator: control page on port ${sim.port}, Mayday at ${sim.config.maydayUrl}")
+            println("acme-shop: control page on port ${sim.port}, Mayday at ${sim.config.maydayUrl}")
             Runtime.getRuntime().addShutdownHook(Thread { sim.close() })
             Thread.currentThread().join()
             return 0

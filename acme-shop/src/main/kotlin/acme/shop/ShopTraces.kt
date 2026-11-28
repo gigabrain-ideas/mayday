@@ -1,4 +1,4 @@
-package mayday.simulator
+package acme.shop
 
 import java.net.URI
 import java.net.http.HttpClient

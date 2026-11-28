@@ -6,10 +6,15 @@
 #   Alloy    http://localhost:12345  (collector pipeline); OTLP on localhost:4317 (gRPC) and localhost:4318 (HTTP)
 #   Postgres localhost:5432 (MAYDAY_POSTGRES_PORT), database/user/password mayday
 #   Loki     localhost:3100 (audit stream of a Mayday in the IDE)
-#   Demo     http://localhost:8090   (simulator: start alert scenarios and demo load)
 #
 # Mayday in the IDE: start only the stack (README, "Run Mayday in your IDE") and run Mayday with SPRING_PROFILES_ACTIVE=local.
+# Local stack configs: local/observability/. Mayday's Grafana dashboard and alert rules: deploy/grafana/ (also for production).
+# Other local apps join through the include below; Alloy collects from any container with the labels in local/observability/alloy.alloy.
 x-alert-token: &alert-token ${MAYDAY_DEMO_ALERT_TOKEN:-mdy_local_monitoring_alert_token}
+
+# The demo application "Acme Shop" that Mayday monitors: its own project, image and Grafana content (acme-shop/README.md).
+include:
+  - acme-shop/compose.yaml
 
 services:
   postgres:
@@ -20,7 +25,7 @@ services:
       POSTGRES_PASSWORD: mayday
     ports:
       - "127.0.0.1:${MAYDAY_POSTGRES_PORT:-5432}:5432"
-    labels: { dev.mayday.logs: "true" }
+    labels: { dev.local.logs: "true" }
     volumes:
       - pgdata:/var/lib/postgresql
     healthcheck:
@@ -29,32 +34,16 @@ services:
       timeout: 3s
       retries: 20
 
-  # Demo data: writes the past alerts and incidents of the demo story directly to PostgreSQL, once, before Mayday starts.
-  demo-data:
-    build: .
-    image: mayday:local
-    command: ["demo-data"]
-    depends_on:
-      postgres:
-        condition: service_healthy
-    environment:
-      MAYDAY_DATABASE_URL: postgresql://postgres:5432/mayday
-      MAYDAY_DATABASE_USER: mayday
-      MAYDAY_DATABASE_PASSWORD: mayday
-      MAYDAY_SECRET_KEY: ${MAYDAY_SECRET_KEY:-change-me-to-a-long-random-value}
-
   mayday:
     build: .
     image: mayday:local
     depends_on:
       postgres:
         condition: service_healthy
-      demo-data:
-        condition: service_completed_successfully
     ports:
       - "8080:8080"   # web, gRPC-Web, MCP, alert intake
       - "9090:9090"   # native gRPC
-    labels: { dev.mayday.logs: "true" }
+    labels: { dev.local.logs: "true" }
     # Settings: src/main/resources/application-local.yaml. Here only the container host names and values you pass from the shell.
     environment:
       SPRING_PROFILES_ACTIVE: local
@@ -68,34 +57,19 @@ services:
       ANTHROPIC_API_KEY:
       MAYDAY_SECRET_KEY:
 
-  # Demo simulator: plays "Acme Shop", an application that Mayday monitors, and runs demo load. Control page: http://localhost:8090
-  simulator:
-    build: { context: ., target: simulator }
-    image: mayday-simulator:local
-    ports:
-      - "8090:8090"
-    environment:
-      SIM_MAYDAY_URL: ${SIM_MAYDAY_URL:-http://mayday:8080}
-      SIM_MAYDAY_METRICS_URL: ${SIM_MAYDAY_METRICS_URL:-http://mayday:9091/metrics}
-      SIM_OTLP_ENDPOINT: http://alloy:4318
-      SIM_BENCHMARK_PROBE: http://host.docker.internal:18080/readyz   # a running make load benchmark
-      MAYDAY_ALERT_TOKEN: *alert-token
-    extra_hosts: ["host.docker.internal:host-gateway"]
-
   alloy:
     image: grafana/alloy:v1.22.0
     command: ["run", "--server.http.listen-addr=0.0.0.0:12345", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
     environment:
       POSTGRES_DSN: postgresql://mayday:mayday@postgres:5432/mayday?sslmode=disable
       MAYDAY_SCRAPE_TARGET: ${MAYDAY_SCRAPE_TARGET:-mayday:9091}
-      SIM_SCRAPE_TARGET: simulator:8090
     extra_hosts: ["host.docker.internal:host-gateway"]
     ports:
       - "12345:12345"
       - "4317:4317"
       - "4318:4318"
     volumes:
-      - ./deploy/observability/alloy.alloy:/etc/alloy/config.alloy:ro
+      - ./local/observability/alloy.alloy:/etc/alloy/config.alloy:ro
       - /var/run/docker.sock:/var/run/docker.sock:ro
     depends_on: [tempo, loki, mimir]
 
@@ -104,7 +78,7 @@ services:
     command: ["-config.file=/etc/tempo.yaml"]
     user: "0"   # writes to a named volume that Docker creates as root
     volumes:
-      - ./deploy/observability/tempo.yaml:/etc/tempo.yaml:ro
+      - ./local/observability/tempo.yaml:/etc/tempo.yaml:ro
       - tempo:/var/tempo
     depends_on: [mimir]
 
@@ -115,14 +89,14 @@ services:
     ports:
       - "127.0.0.1:3100:3100"
     volumes:
-      - ./deploy/observability/loki.yaml:/etc/loki.yaml:ro
+      - ./local/observability/loki.yaml:/etc/loki.yaml:ro
       - loki:/loki
 
   mimir:
     image: grafana/mimir:2.17.12
     command: ["-config.file=/etc/mimir.yaml"]
     volumes:
-      - ./deploy/observability/mimir.yaml:/etc/mimir.yaml:ro
+      - ./local/observability/mimir.yaml:/etc/mimir.yaml:ro
       - mimir:/data
 
   grafana:
@@ -141,8 +115,9 @@ services:
       MAYDAY_ALERT_TOKEN: *alert-token
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
-      - ./deploy/observability/grafana/provisioning:/etc/grafana/provisioning:ro
-      - ./deploy/observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+      - ./local/observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./deploy/grafana/alerting:/etc/grafana/provisioning/alerting:ro
+      - ./deploy/grafana/dashboards:/var/lib/grafana/dashboards:ro
       - grafana:/var/lib/grafana
 
 volumes:

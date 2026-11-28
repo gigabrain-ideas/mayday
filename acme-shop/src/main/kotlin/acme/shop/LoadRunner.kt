@@ -1,4 +1,4 @@
-package mayday.simulator
+package acme.shop
 
 import java.net.URI
 import java.net.http.HttpClient
@@ -15,8 +15,8 @@ data class LoadSample(val t: Int, val users: Int, val streams: Int, val rps: Int
 data class LoadSettings(val users: Int = 1000, val rampSeconds: Int = 60, val durationSeconds: Int = 300, val writes: Boolean = false)
 
 /**
- * Demo load: runs `load/LoadGen.java` (the generator of `make load`, unchanged) as a child process against the Mayday of the
- * compose stack. Virtual users sign in, open lists and read alerts and incidents at random, with live updates.
+ * Demo load: runs `load/LoadGen.java` (the generator of Mayday's `make load`, unchanged) as a child process against the Mayday of
+ * the local stack. Virtual users sign in, open lists and read alerts and incidents at random, with live updates.
  * This load is for watching Mayday in Grafana; it is no benchmark (the stack shares the machine's CPUs). `make load` stays the
  * benchmark: it uses its own containers, and this runner refuses to start while a benchmark answers on [benchmarkProbe].
  */

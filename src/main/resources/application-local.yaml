@@ -16,7 +16,7 @@ mayday:
     password: ${MAYDAY_DATABASE_PASSWORD:mayday}
   secret-key: ${MAYDAY_SECRET_KEY:change-me-to-a-long-random-value}
   dev-login: ${MAYDAY_DEV_LOGIN:true}
-  # The demo load of the simulator signs in up to thousands of virtual users per minute.
+  # Local load tests sign in thousands of virtual users per minute through dev login.
   auth-rate-per-minute: ${MAYDAY_AUTH_RATE_PER_MINUTE:100000}
   demo: ${MAYDAY_DEMO:true}
   # Grafana sends this token with its alerts (compose.yaml, MAYDAY_ALERT_TOKEN).

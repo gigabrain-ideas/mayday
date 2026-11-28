@@ -1,5 +1,7 @@
-// Collector of the local monitoring stack. OTLP in (Mayday, the web interface relay, load generators);
-// traces to Tempo, metrics to Mimir, logs to Loki. It also scrapes Mayday and PostgreSQL and reads container logs.
+// Collector of the local monitoring stack. OTLP in (Mayday, the web interface relay, load generators, other local apps);
+// traces to Tempo, metrics to Mimir, logs to Loki. It scrapes Mayday and PostgreSQL, and any container that asks for it with labels:
+//   dev.local.metrics.port=<port> (and dev.local.metrics.path, default /metrics): Prometheus scrape, job = compose service
+//   dev.local.logs=true: container logs to Loki, service_name = compose service
 
 otelcol.receiver.otlp "default" {
   grpc { endpoint = "0.0.0.0:4317" }
@@ -44,16 +46,6 @@ prometheus.scrape "mayday" {
   forward_to      = [prometheus.remote_write.mimir.receiver]
 }
 
-// The demo application of the simulator (SIM_SCRAPE_TARGET, default simulator:8090). Without the simulator the target is down; no rule uses up{}.
-prometheus.scrape "acme_shop" {
-  job_name        = "acme-shop"
-  targets         = [{"__address__" = sys.env("SIM_SCRAPE_TARGET")}]
-  metrics_path    = "/metrics"
-  scrape_interval = "5s"
-  scrape_timeout  = "4s"
-  forward_to      = [prometheus.remote_write.mimir.receiver]
-}
-
 prometheus.exporter.postgres "mayday" {
   data_source_names = [sys.env("POSTGRES_DSN")]
 }
@@ -72,15 +64,46 @@ prometheus.remote_write "mimir" {
   }
 }
 
-// Logs of containers with the label dev.mayday.logs=true.
 discovery.docker "containers" {
   host = "unix:///var/run/docker.sock"
 }
 
+// Metrics of containers with the label dev.local.metrics.port: one target, on that port.
+discovery.relabel "metrics" {
+  targets = discovery.docker.containers.targets
+  rule {
+    source_labels = ["__meta_docker_container_label_dev_local_metrics_port"]
+    regex         = ".+"
+    action        = "keep"
+  }
+  rule {
+    source_labels = ["__meta_docker_port_private"]
+    target_label  = "__meta_docker_container_label_dev_local_metrics_port"
+    action        = "keepequal"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_dev_local_metrics_path"]
+    regex         = "(.+)"
+    target_label  = "__metrics_path__"
+  }
+  rule {
+    source_labels = ["__meta_docker_container_label_com_docker_compose_service"]
+    target_label  = "job"
+  }
+}
+
+prometheus.scrape "containers" {
+  targets         = discovery.relabel.metrics.output
+  scrape_interval = "5s"
+  scrape_timeout  = "4s"
+  forward_to      = [prometheus.remote_write.mimir.receiver]
+}
+
+// Logs of containers with the label dev.local.logs=true.
 discovery.relabel "logs" {
   targets = discovery.docker.containers.targets
   rule {
-    source_labels = ["__meta_docker_container_label_dev_mayday_logs"]
+    source_labels = ["__meta_docker_container_label_dev_local_logs"]
     regex         = "true"
     action        = "keep"
   }

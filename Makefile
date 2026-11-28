@@ -8,7 +8,7 @@ HAVE_NODE := $(shell command -v npm 2>/dev/null)
 HAVE_JAVA := $(shell command -v java 2>/dev/null)
 JAR := build/libs/mayday.jar
 
-.PHONY: web build test e2e run demo stack local demo-reset demo-alert demo-calm image up down clean site-check load
+.PHONY: web build test e2e run demo stack local image up down clean site-check load
 
 web:
 ifdef HAVE_NODE
@@ -53,8 +53,7 @@ endif
 stack:
 	-docker compose stop mayday
 	MAYDAY_SCRAPE_TARGET=host.docker.internal:9091 MAYDAY_ALERT_WEBHOOK_URL=http://host.docker.internal:8080/api/v1/integrations/alertmanager \
-	SIM_MAYDAY_URL=http://host.docker.internal:8080 SIM_MAYDAY_METRICS_URL=http://host.docker.internal:9091/metrics \
-		docker compose up -d --no-deps postgres demo-data alloy tempo loki mimir grafana simulator
+		docker compose up -d --no-deps postgres alloy tempo loki mimir grafana
 
 # Mayday from the jar with the settings of src/main/resources/application-local.yaml, on the stack above.
 local: build stack
@@ -63,20 +62,6 @@ ifdef HAVE_JAVA
 else
 	@echo "make local needs Java 21+ on this machine. Without it, run all in Docker: docker compose up --build"; exit 1
 endif
-
-# Demo: delete the PostgreSQL volume of the stack and write the demo data again (traces, metrics and logs stay).
-demo-reset:
-	docker compose rm -sf mayday demo-data postgres
-	docker volume rm $$(docker compose config | sed -n 's/^name: //p')_pgdata
-	docker compose up -d
-
-# Demo: start one scenario of the simulator (control page http://localhost:8090), for example make demo-alert SCENARIO=checkout-latency.
-demo-alert:
-	@curl -fsS -X POST http://localhost:8090/api/scenarios/$(or $(SCENARIO),checkout-latency)/start > /dev/null && echo "started $(or $(SCENARIO),checkout-latency)"
-
-# Demo: stop all scenarios and the demo load; their alerts resolve.
-demo-calm:
-	@curl -fsS -X POST http://localhost:8090/api/stop > /dev/null && echo "stopped all scenarios and the demo load"
 
 # The landing page is for customers. It must not show internal names: decision records, product briefs,
 # repository instruction files, test classes, source files, repository links. It must not mention factories or the shop floor.

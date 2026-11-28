@@ -1,4 +1,4 @@
-package mayday.simulator
+package acme.shop
 
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Job
@@ -16,7 +16,7 @@ import kotlin.random.Random
 /** How alerts of a scenario reach Mayday: Grafana rules on the shop's metrics (webhook), direct sends of other tools, or both. */
 enum class Path { GRAFANA, DIRECT, BOTH }
 
-/** "acme" scenarios break the simulated shop; "self" scenarios make Mayday's own Grafana rules fire on Mayday. */
+/** "acme" scenarios break the shop; "self" scenarios also make Mayday's own Grafana rules fire on Mayday. */
 enum class Subject { ACME, SELF }
 
 class Scenario(
@@ -58,7 +58,7 @@ class ScenarioContext(
 
     /** Sends a firing alert (again: Mayday deduplicates it by fingerprint). The latest failing trace of [service] becomes its link. */
     fun fire(title: String, severity: String, team: String, source: String, service: String, rule: String, description: String = "") {
-        val s = Signal(title, severity, team, source, "sim-${scenario.id}-$rule-$service", description = description,
+        val s = Signal(title, severity, team, source, "acme-${scenario.id}-$rule-$service", description = description,
             labels = mapOf("app" to "acme-shop", "service" to service, "alertname" to rule, "scenario" to scenario.id), externalUrl = traceLink(service))
         firing[s.fingerprint] = s
         deliver(s, "fired $title ($severity, $source → team $team)")
@@ -196,7 +196,7 @@ object Scenarios {
                 sleep(15.0)
             }
         },
-        Scenario("alert-storm", "Alert storm (Mayday monitors Mayday)", "400 alerts in 60 s from many services, as in a large outage. Mayday's own Grafana rule AlertIntakeStorm fires on Mayday's intake rate (SEV3, SRE).",
+        Scenario("alert-storm", "Alert storm", "400 alerts in 60 s from many services of the shop, as in a large outage. Mayday's own Grafana rule AlertIntakeStorm then fires on Mayday's intake rate (SEV3, SRE): Mayday monitors Mayday.",
             Path.DIRECT, Subject.SELF, 6) {
             val services = shop.services.map { it.name } + listOf("edge-lb", "kafka", "postgres-primary", "redis")
             repeat(400) { i ->

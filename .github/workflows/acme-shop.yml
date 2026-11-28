@@ -1,0 +1,40 @@
+name: Acme Shop
+
+# The demo application of the local stack. It runs when its own files change, and when Mayday's sources change, because its
+# history writer must keep Mayday's row format (HistoryContractTest reads the rows with Mayday's store adapter).
+on:
+  push:
+    branches: [main]
+    paths: ["acme-shop/**", "src/main/**", "load/LoadGen.java", ".github/workflows/acme-shop.yml"]
+  pull_request:
+    branches: [main]
+    paths: ["acme-shop/**", "src/main/**", "load/LoadGen.java", ".github/workflows/acme-shop.yml"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: acme-shop-${{ github.event_name == 'pull_request' && github.head_ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-java@v6
+        with:
+          distribution: temurin
+          java-version: 25
+      - uses: gradle/actions/setup-gradle@v6
+      - name: Acme Shop tests
+        run: ./gradlew --no-daemon -p acme-shop test
+      - name: Image builds
+        run: docker build -f acme-shop/Dockerfile -t acme-shop:ci .
+      - if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: acme-shop-test-reports
+          path: acme-shop/build/reports/tests/test

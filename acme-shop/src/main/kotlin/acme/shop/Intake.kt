@@ -1,4 +1,4 @@
-package mayday.simulator
+package acme.shop
 
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.Json
@@ -31,7 +31,7 @@ fun interface AlertSink {
     fun send(signal: Signal): Delivery
 }
 
-/** The public alert intake of Mayday, with an `alerts_ingest` token (the demo alert token in compose). */
+/** The public alert intake of Mayday, with an `alerts_ingest` token (the demo alert token of the local stack). */
 class HttpIntake(private val base: String, private val token: String, private val http: HttpClient = HttpClient.newHttpClient()) : AlertSink {
     private val json = Json { encodeDefaults = true }
 

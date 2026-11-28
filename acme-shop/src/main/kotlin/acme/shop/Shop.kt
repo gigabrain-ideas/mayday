@@ -1,4 +1,4 @@
-package mayday.simulator
+package acme.shop
 
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.DoubleAdder
@@ -7,7 +7,7 @@ import kotlin.random.Random
 /**
  * The simulated "Acme Shop": a few services with request, error and latency metrics, a job queue and sign-in failures.
  * Scenarios change the fault values; [tick] turns them into counters, which Alloy scrapes from `/metrics` like the metrics of
- * a real application. Grafana rules in the folder "Acme Shop" fire on them.
+ * a real application. The shop's own Grafana rules ([GrafanaSetup], folder "Acme Shop") fire on them.
  */
 class Shop(private val rnd: Random = Random.Default) {
     class Service(val name: String, val team: String, val rps: Double) {
