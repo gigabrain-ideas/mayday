@@ -46,9 +46,8 @@ class UseCaseTest : BrowserContract() {
         openOnCall(name)
         val members = card("Members")
         for (email in people) {
-            members.getByRole(AriaRole.SEARCHBOX, Locator.GetByRoleOptions().setName("Find a person")).fill(email)
-            members.getByRole(AriaRole.COMBOBOX, Locator.GetByRoleOptions().setName("Add member"))
-                .selectOption(SelectOption().setLabel("${email.substringBefore('@')} · $email"))
+            members.getByRole(AriaRole.COMBOBOX, Locator.GetByRoleOptions().setName("Add member")).fill(email)
+            members.getByRole(AriaRole.OPTION, Locator.GetByRoleOptions().setName("${email.substringBefore('@')} · $email")).click()
             assertThat(members.getByText(email, Locator.GetByTextOptions().setExact(true))).isVisible()
         }
         assertThat(members.getByRole(AriaRole.COMBOBOX, Locator.GetByRoleOptions().setName(Regex("^Role of ").toPattern()))).hasCount(3)
@@ -211,8 +210,8 @@ class UseCaseTest : BrowserContract() {
 
         openOnCall("Checkout")
         val members = card("Members")
-        members.getByRole(AriaRole.SEARCHBOX, Locator.GetByRoleOptions().setName("Find a person")).fill("zzz-late")
-        members.getByRole(AriaRole.COMBOBOX, Locator.GetByRoleOptions().setName("Add member")).selectOption(SelectOption().setLabel("Zed Late · $late"))
+        members.getByRole(AriaRole.COMBOBOX, Locator.GetByRoleOptions().setName("Add member")).fill("zzz-late")
+        members.getByRole(AriaRole.OPTION, Locator.GetByRoleOptions().setName("Zed Late · $late")).click()
         assertThat(members.getByText(late, Locator.GetByTextOptions().setExact(true))).isVisible()
     }
 
@@ -397,6 +396,26 @@ class UseCaseTest : BrowserContract() {
         runBlocking { app.incidents.declare(principal("admin"), mayday.incidents.NewIncident(incident, severity = mayday.shared.Severity.SEV3, teamIds = listOf(team.id))) }
         assertThat(page.getByText(incident)).isVisible()
         assertEquals(0, lists.get(), "the lists patched themselves from the events")
+    }
+
+    @Test
+    fun `20 a responder types 2 characters of a name and picks the commander from the suggestions`() {
+        val email = unique("quinn").replace(' ', '-') + "@example.com"
+        runBlocking { app.ports.users.save(mayday.identity.User(mayday.shared.Ids.new(), email, "Quinn Commander", createdAt = Instant.now())) }
+        signIn()
+        declareIncident(unique("Search is down"), "Checkout")
+        val commander = card("Details").getByRole(AriaRole.COMBOBOX, Locator.GetByRoleOptions().setName("Commander"))
+        val suggestions = card("Details").getByRole(AriaRole.LISTBOX, Locator.GetByRoleOptions().setName("Commander"))
+
+        commander.fill("q")
+        page.waitForTimeout(400.0)
+        assertThat(suggestions).hasCount(0)
+
+        commander.pressSequentially(email.substringBefore('@').drop(1))
+        suggestions.getByRole(AriaRole.OPTION, Locator.GetByRoleOptions().setName("Quinn Commander · $email")).click()
+
+        assertThat(suggestions).hasCount(0)
+        assertThat(commander).hasValue("Quinn Commander · $email")
     }
 
     private fun createTeam(name: String) {
