@@ -46,12 +46,24 @@ variable "database_password" {
   sensitive = true
 }
 variable "oidc_issuer" {
-  type    = string
-  default = ""
+  type        = string
+  default     = ""
+  description = "OpenID Connect issuer (Keycloak realm). Mayday accepts only its access tokens."
+}
+variable "oidc_audience" {
+  type        = string
+  default     = "mayday"
+  description = "Audience that access tokens must name."
+}
+variable "oidc_web_client_id" {
+  type        = string
+  default     = "mayday-web"
+  description = "Public client of the web interface (authorization code flow with PKCE)."
 }
 variable "oidc_client_id" {
-  type    = string
-  default = ""
+  type        = string
+  default     = "mayday"
+  description = "Confidential client that exchanges tokens for agent runs. Its secret is oidc_client_secret."
 }
 variable "oidc_groups_claim" {
   type        = string
