@@ -11,7 +11,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import mayday.agents.FakeGateway
+import mayday.infrastructure.inmemory.FakeGateway
 import mayday.agents.LlmApi
 import mayday.agents.LlmBlock
 import mayday.agents.LlmMessage

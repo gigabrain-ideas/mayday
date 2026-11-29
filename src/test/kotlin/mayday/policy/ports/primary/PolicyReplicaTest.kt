@@ -8,17 +8,24 @@ import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
 import mayday.suspendTest
+import org.springframework.beans.factory.annotation.Autowired
+import mayday.agents.AgentService
+import mayday.agents.ToolCatalog
+import mayday.alerting.AlertService
+import mayday.identity.IdentityService
+import mayday.incidents.IncidentService
+import mayday.tools.MaydayTools
 
 /** Two instances share storage and events, as replicas share PostgreSQL and LISTEN/NOTIFY. */
 @ComponentTest
 class PolicyReplicaTest {
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: Fixture
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var agents: mayday.agents.AgentService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var alerts: mayday.alerting.AlertService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var identity: mayday.identity.IdentityService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var incidents: mayday.incidents.IncidentService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var maydayTools: mayday.tools.MaydayTools
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var tools: mayday.agents.ToolCatalog
+    @Autowired private lateinit var f: Fixture
+    @Autowired private lateinit var agents: AgentService
+    @Autowired private lateinit var alerts: AlertService
+    @Autowired private lateinit var identity: IdentityService
+    @Autowired private lateinit var incidents: IncidentService
+    @Autowired private lateinit var maydayTools: MaydayTools
+    @Autowired private lateinit var tools: ToolCatalog
     private val replica by lazy { mayday.policy.domain.logic.PolicyService(f.store.settings, f.store.changeRequests, mayday.directory.domain.logic.DirectoryService(f.store.projects, f.store.teams, f.clock), f.events, f.clock, mayday.audit.ports.primary.AuditTrail.none, emptyList()) }
 
     @Test

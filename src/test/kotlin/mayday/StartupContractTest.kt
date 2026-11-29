@@ -4,7 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertTrue
-import mayday.adapters.postgres.TestDatabase
+import mayday.infrastructure.testcontainers.Postgres
 import org.flywaydb.core.Flyway
 import org.springframework.boot.builder.SpringApplicationBuilder
 
@@ -31,13 +31,13 @@ class StartupContractTest {
     fun `a database without a secret key does not start`() =
         assertRefused("spring.grpc.server.inprocess.name=startup-db", "mayday.database.url=postgresql://127.0.0.1:1/mayday", "mayday.secret-key=")
 
-    private val db by lazy { TestDatabase.instance }
+    private val db = Postgres
 
     private fun flyway(schema: String, url: String, vararg locations: String) =
-        Flyway.configure().dataSource(url, db.user, db.password).schemas(schema).locations("classpath:db/migration", *locations).load()
+        Flyway.configure().dataSource(url, db.username, db.password).schemas(schema).locations("classpath:db/migration", *locations).load()
 
     private fun startOn(schema: String, url: String, name: String) = start("spring.grpc.server.inprocess.name=$name", "spring.flyway.schemas=$schema",
-        "mayday.database.url=$url", "mayday.database.user=${db.user.orEmpty()}", "mayday.database.password=${db.password.orEmpty()}",
+        "mayday.database.url=$url", "mayday.database.user=${db.username}", "mayday.database.password=${db.password}",
         "mayday.secret-key=startup-test-key").close()
 
     @Test

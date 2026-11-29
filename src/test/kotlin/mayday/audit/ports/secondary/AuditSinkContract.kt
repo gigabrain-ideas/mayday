@@ -1,5 +1,7 @@
 package mayday.audit.ports.secondary
 
+import mayday.infrastructure.inmemory.RecordingSink
+
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

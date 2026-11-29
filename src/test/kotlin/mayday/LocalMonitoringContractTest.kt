@@ -19,6 +19,7 @@ import mayday.shared.domain.model.Severity
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.context.TestPropertySource
+import org.springframework.beans.factory.annotation.Autowired
 
 /**
  * The local monitoring stack (compose.yaml): the web interface sends its spans through Mayday to the collector, and
@@ -26,7 +27,7 @@ import org.springframework.test.context.TestPropertySource
  */
 @TestPropertySource(properties = ["spring.grpc.server.inprocess.name=local-monitoring-contract", "mayday.telemetry.browser=true"])
 class LocalMonitoringContractTest : ServerContract() {
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var demo: mayday.Demo
+    @Autowired private lateinit var demo: Demo
     class Received(val path: String, val contentType: String?, val body: ByteArray)
 
     companion object {

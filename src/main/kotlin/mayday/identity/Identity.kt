@@ -1,6 +1,8 @@
 package mayday.identity
 
 import mayday.AppSettings
+import org.springframework.cache.annotation.CacheEvict
+import org.springframework.cache.annotation.Cacheable
 import org.springframework.stereotype.Service
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonPrimitive
@@ -81,13 +83,19 @@ data class ApiToken(
     val expiresAt: Ts? = null,
 )
 
+const val USERS_CACHE = "users"
+const val TOKENS_CACHE = "tokens"
+
+/** Every authenticated call reads its user: [USERS_CACHE] keeps a row for a few seconds, and a save here evicts it. */
 interface UserRepository {
+    @Cacheable(USERS_CACHE, key = "#id", sync = true)
     suspend fun get(id: String): User?
     suspend fun byEmail(email: String): User?
     suspend fun byExternalId(externalId: String): User?
     suspend fun list(query: String?, cursor: String?, limit: Int): Page<User>
     suspend fun byIds(ids: Collection<String>): List<User>
     suspend fun count(): Long
+    @CacheEvict(USERS_CACHE, key = "#user.id")
     suspend fun save(user: User)
     suspend fun withAgentAdmin(): List<User>
     suspend fun byTeam(teamId: String): List<User>
@@ -110,11 +118,16 @@ interface GroupMembershipSync {
 @Serializable
 data class TeamMember(val userId: String, val name: String, val email: String, val role: TeamRole, val managed: Boolean, val disabled: Boolean = false)
 
+/** Every token call reads its token: [TOKENS_CACHE] keeps a row for a few seconds, and a write here evicts them all. */
 interface TokenRepository {
+    @Cacheable(TOKENS_CACHE, key = "#hash", sync = true)
     suspend fun byHash(hash: String): ApiToken?
     suspend fun byOwner(kind: OwnerKind, ownerId: String): List<ApiToken>
     suspend fun get(id: String): ApiToken?
+    @CacheEvict(TOKENS_CACHE, allEntries = true)
     suspend fun save(token: ApiToken)
+
+    @CacheEvict(TOKENS_CACHE, allEntries = true)
     suspend fun delete(id: String)
 }
 

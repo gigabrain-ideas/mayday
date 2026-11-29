@@ -1,5 +1,7 @@
 package mayday.adapters.credentials
 
+import mayday.infrastructure.inmemory.RecordingTelemetry
+
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime

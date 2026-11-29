@@ -12,13 +12,16 @@ import mayday.ComponentTest
 import mayday.Fixture
 import mayday.shared.domain.model.Invalid
 import mayday.suspendTest
+import org.springframework.beans.factory.annotation.Autowired
+import mayday.alerting.AlertService
+import mayday.incidents.IncidentService
 
 @ComponentTest
 class GatewaySettingsTest {
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: Fixture
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var agents: mayday.agents.AgentService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var incidents: mayday.incidents.IncidentService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var alerts: mayday.alerting.AlertService
+    @Autowired private lateinit var f: Fixture
+    @Autowired private lateinit var agents: AgentService
+    @Autowired private lateinit var incidents: IncidentService
+    @Autowired private lateinit var alerts: AlertService
     @Test
     fun `identity headers carry the token in the configured style plus the custom headers`() = suspendTest {
         val bearer = GatewayAuth(AuthStyle.BEARER, StaticCredential("t1"), mapOf("x-company-agent-id" to "agent-42", "x-team" to "sre"))

@@ -12,7 +12,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import mayday.ComponentTest
 import mayday.Fixture
-import mayday.TestClock
+import mayday.infrastructure.inmemory.TestClock
 import mayday.agents.AgentAction
 import mayday.agents.AgentRun
 import mayday.agents.LlmBlock
@@ -21,7 +21,7 @@ import mayday.agents.LlmResponse
 import mayday.agents.LlmRole
 import mayday.agents.RunStatus
 import mayday.agents.RunTrigger
-import mayday.agents.ScriptedLlm
+import mayday.infrastructure.inmemory.ScriptedLlm
 import mayday.agents.StopReason
 import mayday.agents.SubjectKind
 import mayday.alerting.AlertSignal
@@ -49,19 +49,25 @@ import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
+import org.springframework.beans.factory.annotation.Autowired
+import mayday.agents.AgentService
+import mayday.alerting.AlertService
+import mayday.escalation.EscalationService
+import mayday.identity.IdentityService
+import mayday.incidents.IncidentService
+import mayday.oncall.OnCallService
 
 @ComponentTest
 class RunbookTest {
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var clock: TestClock
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: Fixture
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var runbooks: mayday.runbooks.RunbookService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var agents: mayday.agents.AgentService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var alerts: mayday.alerting.AlertService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var escalation: mayday.escalation.EscalationService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var identity: mayday.identity.IdentityService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var incidents: mayday.incidents.IncidentService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var onCall: mayday.oncall.OnCallService
-    private val esc = escalation
+    @Autowired private lateinit var clock: TestClock
+    @Autowired private lateinit var f: Fixture
+    @Autowired private lateinit var runbooks: RunbookService
+    @Autowired private lateinit var agents: AgentService
+    @Autowired private lateinit var alerts: AlertService
+    @Autowired private lateinit var escalation: EscalationService
+    @Autowired private lateinit var identity: IdentityService
+    @Autowired private lateinit var incidents: IncidentService
+    @Autowired private lateinit var onCall: OnCallService
 
     private val automaticAgent = Principal(Actor(ActorKind.AGENT, "mayday", "Mayday agent"), null, OrgRole.MEMBER, setOf(TokenScope.READ, TokenScope.WRITE), "run-x")
 
@@ -75,7 +81,7 @@ class RunbookTest {
 
     private suspend fun policy() {
         val s = onCall.create(f.lead, ScheduleInput(f.team.id, "Primary", "UTC", clock.instant().minus(Duration.ofDays(1)), 1, ShiftUnit.WEEKS, listOf(f.teamAdminUser.id)))
-        esc.create(f.lead, EscalationPolicyInput(f.team.id, "Default", levels = listOf(EscalationLevel(5, listOf(EscalationTarget(TargetKind.SCHEDULE, s.id))),
+        escalation.create(f.lead, EscalationPolicyInput(f.team.id, "Default", levels = listOf(EscalationLevel(5, listOf(EscalationTarget(TargetKind.SCHEDULE, s.id))),
             EscalationLevel(10, listOf(EscalationTarget(TargetKind.USER, f.memberUser.id)))), teamDefault = true))
     }
 
@@ -180,10 +186,10 @@ class RunbookTest {
         assertEquals(AlertStatus.RESOLVED, done.status)
         assertEquals(rb.id, done.resolvedUnderRunbook)
         assertFalse(done.waitsForHuman)
-        assertEquals(EscalationStatus.RESOLVED, esc.escalation(f.viewer, alert.id).status)
+        assertEquals(EscalationStatus.RESOLVED, escalation.escalation(f.viewer, alert.id).status)
         val pages = f.pager.pages.size
         clock.advance(Duration.ofMinutes(30))
-        esc.tick()
+        escalation.tick()
         assertEquals(pages, f.pager.pages.size, "nobody is paged again")
     }
 
@@ -200,7 +206,7 @@ class RunbookTest {
         val done = alerts.get(f.viewer, alert.id)
         assertNull(done.resolvedUnderRunbook)
         assertTrue(done.waitsForHuman, "a person must confirm")
-        assertEquals(EscalationStatus.ACTIVE, esc.escalation(f.viewer, alert.id).status)
+        assertEquals(EscalationStatus.ACTIVE, escalation.escalation(f.viewer, alert.id).status)
         assertEquals(RunbookStatus.APPROVED, runbooks.get(f.viewer, rb.id).status)
     }
 
@@ -214,15 +220,15 @@ class RunbookTest {
         assertEquals("mayday", resolved.resolvedBy?.id)
         assertNull(resolved.resolvedUnderRunbook)
         assertTrue(resolved.waitsForHuman)
-        assertEquals(EscalationStatus.ACTIVE, esc.escalation(f.viewer, alert.id).status)
+        assertEquals(EscalationStatus.ACTIVE, escalation.escalation(f.viewer, alert.id).status)
         assertEquals(resolved, alerts.acknowledge(automaticAgent, alert.id), "an automated agent cannot confirm its own resolve")
         clock.advance(Duration.ofMinutes(5))
-        esc.tick()
+        escalation.tick()
         assertEquals(listOf(f.memberUser.id), f.pager.pages.last().recipients.map { it.id }, "the next level is paged")
         val confirmed = alerts.acknowledge(f.member, alert.id)
         assertEquals(AlertStatus.RESOLVED, confirmed.status)
         assertFalse(confirmed.waitsForHuman)
-        assertEquals(EscalationStatus.RESOLVED, esc.escalation(f.viewer, alert.id).status)
+        assertEquals(EscalationStatus.RESOLVED, escalation.escalation(f.viewer, alert.id).status)
     }
 
     @Test
@@ -233,7 +239,7 @@ class RunbookTest {
         alerts.resolve(automaticAgent, alert.id)
         val byPerson = alerts.resolve(f.member, alert.id, "Checked the dashboards")
         assertEquals(f.memberUser.id, byPerson.resolvedBy?.id)
-        assertEquals(EscalationStatus.RESOLVED, esc.escalation(f.viewer, alert.id).status)
+        assertEquals(EscalationStatus.RESOLVED, escalation.escalation(f.viewer, alert.id).status)
     }
 
     @Test
@@ -246,7 +252,7 @@ class RunbookTest {
         assertEquals(alert.id, r.alert.id)
         assertEquals(ActorKind.SYSTEM, r.alert.resolvedBy?.kind)
         assertFalse(r.alert.waitsForHuman)
-        assertEquals(EscalationStatus.RESOLVED, esc.escalation(f.viewer, alert.id).status)
+        assertEquals(EscalationStatus.RESOLVED, escalation.escalation(f.viewer, alert.id).status)
     }
 
     @Test
@@ -257,7 +263,7 @@ class RunbookTest {
         alerts.acknowledge(f.member, alert.id)
         val r = alerts.resolve(automaticAgent, alert.id)
         assertFalse(r.waitsForHuman)
-        assertEquals(EscalationStatus.ACKNOWLEDGED, esc.escalation(f.viewer, alert.id).status)
+        assertEquals(EscalationStatus.ACKNOWLEDGED, escalation.escalation(f.viewer, alert.id).status)
     }
 
     @Test
@@ -269,7 +275,7 @@ class RunbookTest {
         val alert = alerts.get(f.viewer, inc.alertIds.single())
         assertEquals(AlertStatus.RESOLVED, alert.status)
         assertTrue(alert.waitsForHuman)
-        assertEquals(EscalationStatus.ACTIVE, esc.escalation(f.viewer, alert.id).status)
+        assertEquals(EscalationStatus.ACTIVE, escalation.escalation(f.viewer, alert.id).status)
     }
 
     @Test
@@ -323,7 +329,7 @@ class RunbookTest {
         val after = alerts.get(f.viewer, alert.id)
         assertEquals(AlertStatus.FIRING, after.status, "the refused tool changed nothing")
         assertTrue(after.updates.any { it.text.startsWith("Raised to a person") && "acknowledge_alert" in it.text })
-        assertEquals(EscalationStatus.ACTIVE, esc.escalation(f.viewer, alert.id).status)
+        assertEquals(EscalationStatus.ACTIVE, escalation.escalation(f.viewer, alert.id).status)
         assertEquals(listOf(f.teamAdminUser.id), f.pager.pages.single().recipients.map { it.id })
         assertTrue(f.auditSink.records.any { it.action == "run.raised_to_human" })
     }
@@ -371,9 +377,9 @@ class RunbookTest {
         f.store.runs.save(r, null)
         val resolved = alerts.resolve(automaticAgent, alert.id)
         assertEquals(rb.id, resolved.resolvedUnderRunbook)
-        assertEquals(EscalationStatus.RESOLVED, esc.escalation(f.viewer, alert.id).status)
+        assertEquals(EscalationStatus.RESOLVED, escalation.escalation(f.viewer, alert.id).status)
         val raised = alerts.raiseToHuman(alert.id, automaticAgent.actor, "Verification failed after the resolve")!!
         assertTrue(raised.waitsForHuman)
-        assertEquals(EscalationStatus.ACTIVE, esc.escalation(f.viewer, alert.id).status)
+        assertEquals(EscalationStatus.ACTIVE, escalation.escalation(f.viewer, alert.id).status)
     }
 }

@@ -16,7 +16,6 @@ import mayday.incidents.IncidentStatus
 import mayday.reporting.ReportQuery
 import mayday.shared.domain.model.Page
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
@@ -44,10 +43,10 @@ import kotlin.test.assertTrue
 )
 class HistoryContractTest {
     // The stores themselves: the history writes rows past the list caches.
-    @Autowired @Qualifier("incidentRepository") private lateinit var incidentStore: IncidentRepository
-    @Autowired @Qualifier("alertRepository") private lateinit var alertStore: AlertRepository
+    @Autowired private lateinit var incidentStore: IncidentRepository
+    @Autowired private lateinit var alertStore: AlertRepository
     @Autowired private lateinit var timelineStore: TimelineRepository
-    @Autowired @Qualifier("userRepository") private lateinit var userStore: UserRepository
+    @Autowired private lateinit var userStore: UserRepository
     @Autowired private lateinit var identity: IdentityService
     @Autowired private lateinit var reports: ReportService
 

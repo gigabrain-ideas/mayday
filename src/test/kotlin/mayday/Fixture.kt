@@ -1,5 +1,7 @@
 package mayday
 
+import mayday.infrastructure.inmemory.ExtraTools
+
 import java.time.Clock
 import java.time.Instant
 import kotlinx.coroutines.runBlocking
@@ -7,12 +9,12 @@ import mayday.adapters.memory.MemoryStore
 import mayday.agents.AgentRun
 import mayday.agents.AgentService
 import mayday.agents.LlmInput
-import mayday.agents.RecordingDispatcher
+import mayday.infrastructure.inmemory.RecordingDispatcher
 import mayday.agents.RunRepository
-import mayday.agents.ScriptedLlm
-import mayday.audit.ports.secondary.RecordingSink
+import mayday.infrastructure.inmemory.ScriptedLlm
+import mayday.infrastructure.inmemory.RecordingSink
 import mayday.directory.ports.primary.Directory
-import mayday.escalation.RecordingPager
+import mayday.infrastructure.inmemory.RecordingPager
 import mayday.identity.IdentityService
 import mayday.identity.OrgRole
 import mayday.identity.Principal
@@ -22,10 +24,12 @@ import mayday.identity.UserRepository
 import mayday.policy.domain.logic.PolicyService
 import mayday.shared.domain.model.Ids
 import mayday.shared.ports.secondary.EventBus
-import org.springframework.stereotype.Component
+import org.springframework.boot.test.context.TestComponent
+import org.springframework.context.annotation.Lazy
 
 /** The seed data of a [ComponentTest]: one project, two teams, four users, and the recording adapters. */
-@Component
+@TestComponent
+@Lazy
 class Fixture(
     val store: MemoryStore,
     val directory: Directory,

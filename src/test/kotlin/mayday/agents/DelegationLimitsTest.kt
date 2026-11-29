@@ -15,15 +15,19 @@ import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Severity
 import mayday.shared.domain.model.Unauthenticated
 import mayday.suspendTest
+import org.springframework.beans.factory.annotation.Autowired
+import mayday.alerting.AlertService
+import mayday.identity.IdentityService
+import mayday.incidents.IncidentService
 
 /** Delegated tokens give the agent only what the run needs, and only while the run is active. */
 @ComponentTest
 class DelegationLimitsTest {
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: Fixture
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var agents: mayday.agents.AgentService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var alerts: mayday.alerting.AlertService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var identity: mayday.identity.IdentityService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var incidents: mayday.incidents.IncidentService
+    @Autowired private lateinit var f: Fixture
+    @Autowired private lateinit var agents: AgentService
+    @Autowired private lateinit var alerts: AlertService
+    @Autowired private lateinit var identity: IdentityService
+    @Autowired private lateinit var incidents: IncidentService
 
     private suspend fun patchRunBy(person: mayday.identity.Principal): Triple<String, String, String> {
         val creds = agents.create(f.admin, AgentInput("Fixer", endpointUrl = "https://agent.example.com/hook", actions = setOf(AgentAction.PATCH)))

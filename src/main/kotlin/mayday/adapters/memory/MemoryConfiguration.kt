@@ -1,13 +1,15 @@
 package mayday.adapters.memory
 
 import mayday.MaydayProperties
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression
+import mayday.adapters.postgres.NoDatabaseConfigured
+import mayday.adapters.postgres.PostgresConfiguration
 import org.springframework.context.annotation.Bean
-import org.springframework.context.annotation.Configuration
+import org.springframework.context.annotation.Conditional
+import org.springframework.boot.autoconfigure.AutoConfiguration
 
-/** The memory storage adapter, on when MAYDAY_DATABASE_URL is not set. MAYDAY_DATA_DIR keeps a journal on disk. */
-@Configuration(proxyBeanMethods = false)
-@ConditionalOnExpression("'\${mayday.database.url:}' == ''")
+/** The memory storage adapter, on when no database is configured. MAYDAY_DATA_DIR keeps a journal on disk. */
+@AutoConfiguration(after = [PostgresConfiguration::class])
+@Conditional(NoDatabaseConfigured::class)
 class MemoryConfiguration {
     @Bean
     fun memoryStore(props: MaydayProperties) = MemoryStore(props.journalDir)

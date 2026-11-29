@@ -1,5 +1,6 @@
 package mayday.adapters.postgres
 
+import mayday.infrastructure.testcontainers.Postgres
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
@@ -11,11 +12,11 @@ import mayday.suspendTest
 
 /** Domain events reach every replica. A replica that lost its LISTEN connection is told to drop what it cached. */
 class PgEventBusContractTest {
-    private val db = TestDatabase.instance
+    private val db = Postgres
     private val pools = listOf(pool(), pool())
     private val buses = pools.map { PgEventBus(it) }
 
-    private fun pool() = Pool.of(db.jdbc, db.user, db.password, 2)
+    private fun pool() = Pool.of(db.jdbcUrl, db.username, db.password, 2)
 
     @AfterTest
     fun close() { buses.forEach { it.close() }; pools.forEach { it.close() } }

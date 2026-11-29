@@ -1,9 +1,23 @@
-package mayday.agents
+package mayday.infrastructure.inmemory
 
+import org.springframework.boot.test.context.TestComponent
+import org.springframework.context.annotation.Primary
+import mayday.agents.GatewayAuth
+import mayday.agents.LlmBlock
+import mayday.agents.LlmConfig
+import mayday.agents.LlmMessage
+import mayday.agents.LlmProvider
+import mayday.agents.LlmProviderFactory
+import mayday.agents.LlmRequest
+import mayday.agents.LlmResponse
+import mayday.agents.LlmRole
+import mayday.agents.StopReason
 import java.util.concurrent.CopyOnWriteArrayList
 import mayday.shared.domain.model.Ids
 
 /** Scripted LLM: returns the queued responses in order and records the requests. */
+@TestComponent
+@Primary
 class ScriptedLlm : LlmProvider, LlmProviderFactory {
     val requests = CopyOnWriteArrayList<LlmRequest>()
     val script = ArrayDeque<(LlmRequest) -> LlmResponse>()

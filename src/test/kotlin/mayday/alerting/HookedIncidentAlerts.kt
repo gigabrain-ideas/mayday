@@ -1,17 +1,18 @@
 package mayday.alerting
 
-
+import mayday.incidents.Incident
+import mayday.incidents.IncidentAlerts
+import mayday.shared.domain.model.Actor
+import org.springframework.boot.test.context.TestComponent
+import org.springframework.context.annotation.Lazy
+import org.springframework.context.annotation.Primary
 
 /** Runs a hook after the alerts for added teams are raised, like a concurrent writer. */
-class HookedIncidentAlerts(private val real: mayday.alerting.AlertService) : mayday.incidents.IncidentAlerts by real {
+@TestComponent
+@Primary
+class HookedIncidentAlerts(@Lazy private val real: AlertService) : IncidentAlerts by real {
     var afterAddedTeams: suspend () -> Unit = {}
 
-    override suspend fun raiseForAddedTeams(incident: mayday.incidents.Incident, teamIds: List<String>, actor: mayday.shared.domain.model.Actor) =
+    override suspend fun raiseForAddedTeams(incident: Incident, teamIds: List<String>, actor: Actor) =
         real.raiseForAddedTeams(incident, teamIds, actor).also { afterAddedTeams() }
-}
-
-@org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods = false)
-class HookedIncidentAlertsConfig {
-    @org.springframework.context.annotation.Bean @org.springframework.context.annotation.Primary
-    fun hookedIncidentAlerts(@org.springframework.context.annotation.Lazy real: mayday.alerting.AlertService) = HookedIncidentAlerts(real)
 }

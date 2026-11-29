@@ -206,7 +206,10 @@ class MemoryStore(dataDir: Path?) : AutoCloseable {
         override suspend fun delete(id: String) = teamsC.remove(id)
     }
 
-    val users = object : UserRepository {
+    val users: UserRepository = Users()
+
+    /** Open, so the Spring cache can proxy it. */
+    open inner class Users : UserRepository {
         override suspend fun get(id: String) = usersC.map[id]
         override suspend fun byEmail(email: String) = usersByEmail[email.lowercase()]?.let { usersC.map[it] }
         override suspend fun byExternalId(externalId: String) = usersByExternal[externalId]?.let { usersC.map[it] }
@@ -231,7 +234,10 @@ class MemoryStore(dataDir: Path?) : AutoCloseable {
         }
     }
 
-    val tokens = object : TokenRepository {
+    val tokens: TokenRepository = Tokens()
+
+    /** Open, so the Spring cache can proxy it. */
+    open inner class Tokens : TokenRepository {
         override suspend fun byHash(hash: String) = tokensByHash[hash]?.let { tokensC.map[it] }
         override suspend fun byOwner(kind: OwnerKind, ownerId: String) = tokensC.map.values.filter { it.ownerKind == kind && it.ownerId == ownerId }
         override suspend fun get(id: String) = tokensC.map[id]
@@ -251,7 +257,10 @@ class MemoryStore(dataDir: Path?) : AutoCloseable {
         override suspend fun save(request: ChangeRequest) = requestsC.put(request.id, request)
     }
 
-    val incidents = object : IncidentRepository {
+    val incidents: IncidentRepository = Incidents()
+
+    /** Open, so the Spring cache can proxy it. */
+    open inner class Incidents : IncidentRepository {
         override suspend fun nextNumber(): Long {
             val n = counter.incrementAndGet()
             journal.write("counter", "incident", JsonPrimitive(n.toString()))
@@ -301,7 +310,10 @@ class MemoryStore(dataDir: Path?) : AutoCloseable {
         override suspend fun list(incidentId: String): List<TimelineEntry> = timelineByIncident[incidentId]?.toList() ?: emptyList()
     }
 
-    val alerts = object : AlertRepository {
+    val alerts: AlertRepository = Alerts()
+
+    /** Open, so the Spring cache can proxy it. */
+    open inner class Alerts : AlertRepository {
         override suspend fun get(id: String) = alertsC.map[id]
         override suspend fun latestByFingerprint(teamId: String, fingerprint: String) = alertByFingerprint["$teamId|$fingerprint"]?.let { alertsC.map[it] }
 

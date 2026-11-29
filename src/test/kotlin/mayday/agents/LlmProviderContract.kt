@@ -1,5 +1,9 @@
 package mayday.agents
 
+import mayday.infrastructure.inmemory.RotatingCredential
+
+import mayday.infrastructure.inmemory.FakeGateway
+
 import java.net.ServerSocket
 import java.time.Duration
 import kotlin.test.AfterTest

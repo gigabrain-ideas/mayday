@@ -1,114 +1,81 @@
 package mayday.adapters.telemetry
 
-import io.opentelemetry.api.common.AttributeKey
-import io.opentelemetry.api.trace.StatusCode
-import io.opentelemetry.sdk.OpenTelemetrySdk
-import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter
-import io.opentelemetry.sdk.trace.SdkTracerProvider
-import io.opentelemetry.sdk.trace.data.SpanData
-import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor
-import java.time.Instant
-import java.util.ArrayDeque
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import mayday.AppSettings
-import mayday.TestApp
+import io.opentelemetry.api.common.AttributeKey
+import io.opentelemetry.api.trace.StatusCode
+import io.opentelemetry.sdk.trace.data.SpanData
+import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter
+import io.opentelemetry.sdk.trace.SdkTracerProvider
+import java.util.concurrent.TimeUnit
+import mayday.ComponentTest
+import mayday.Fixture
 import mayday.VERSION
 import mayday.adapters.mcp.McpServer
-import mayday.adapters.memory.MemoryStore
 import mayday.agents.AgentAction
-import mayday.agents.AgentConfig
-import mayday.agents.AgentDispatcher
-import mayday.agents.DispatchPayload
-import mayday.agents.GatewayAuth
-import mayday.agents.LlmBlock
-import mayday.agents.LlmConfig
+import mayday.agents.AgentService
 import mayday.agents.LlmInput
-import mayday.agents.LlmMessage
-import mayday.agents.LlmProvider
-import mayday.agents.LlmProviderFactory
-import mayday.agents.LlmRequest
-import mayday.agents.LlmResponse
-import mayday.agents.LlmRole
 import mayday.agents.RunStatus
-import mayday.agents.ScriptedLlm
-import mayday.agents.StopReason
 import mayday.agents.SubjectKind
+import mayday.alerting.AlertService
 import mayday.alerting.AlertSignal
 import mayday.eventually
-import mayday.identity.OrgRole
-import mayday.identity.TeamRole
-import mayday.identity.User
 import mayday.incidents.IncidentPatch
+import mayday.incidents.IncidentService
 import mayday.incidents.IncidentStatus
 import mayday.incidents.NewIncident
+import mayday.infrastructure.inmemory.InMemorySpans
+import mayday.policy.domain.logic.PolicyService
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
-import mayday.ports
-import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Severity
+import mayday.shared.ports.secondary.EventBus
+import mayday.shared.ports.secondary.SpanKind
+import mayday.shared.ports.secondary.Telemetry
 import mayday.suspendTest
-import org.junit.jupiter.api.AfterEach
+import mayday.tools.MaydayTools
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.context.annotation.Import
 
 /** The application emits a meaningful trace for alert intake, incident changes, agent runs and MCP tool calls. */
+@ComponentTest
+@Import(InMemorySpans::class)
 class TracingTest {
-    /** Scripted LLM: first a tool call, then a final answer. */
-    private class ScriptedLlm : LlmProvider, LlmProviderFactory {
-        val script = ArrayDeque<LlmResponse>()
-        override fun create(config: LlmConfig, auth: GatewayAuth) = this
-        override suspend fun complete(request: LlmRequest): LlmResponse = synchronized(script) { script.pollFirst() }
-            ?: LlmResponse(LlmMessage(LlmRole.ASSISTANT, listOf(LlmBlock.Text("done"))), StopReason.END)
+    @Autowired private lateinit var f: Fixture
+    @Autowired private lateinit var exporter: InMemorySpanExporter
+    @Autowired private lateinit var tracerProvider: SdkTracerProvider
+    @Autowired private lateinit var telemetry: Telemetry
+    @Autowired private lateinit var alerts: AlertService
+    @Autowired private lateinit var incidents: IncidentService
+    @Autowired private lateinit var agents: AgentService
+    @Autowired private lateinit var policy: PolicyService
+    @Autowired private lateinit var maydayTools: MaydayTools
+    @Autowired private lateinit var events: EventBus
+    private val llm get() = f.llm
+    private val team get() = f.team
+    private val admin get() = f.admin
+    private val member get() = f.member
 
-        fun tool(name: String, input: JsonObject) = script.addLast(LlmResponse(LlmMessage(LlmRole.ASSISTANT, listOf(LlmBlock.ToolUse(Ids.new(), name, input))), StopReason.TOOL_USE))
-        fun answer(text: String) = script.addLast(LlmResponse(LlmMessage(LlmRole.ASSISTANT, listOf(LlmBlock.Text(text))), StopReason.END))
-    }
-
-    private val exporter = InMemorySpanExporter.create()
-    private val sdk = OpenTelemetrySdk.builder()
-        .setTracerProvider(SdkTracerProvider.builder().addSpanProcessor(SimpleSpanProcessor.create(exporter)).build())
-        .build()
-    private val telemetry = OtelTelemetry(sdk)
-    private val llm = ScriptedLlm()
-    private val store = MemoryStore(null)
-    private val directory = mayday.directory.domain.logic.DirectoryService(store.projects, store.teams, java.time.Clock.systemUTC())
-    private val ports = store.ports().with(telemetry = telemetry, llm = llm, credentials = mayday.adapters.credentials.Credentials(), dispatcher = object : AgentDispatcher {
-            override suspend fun dispatch(agent: AgentConfig, secret: String, payload: DispatchPayload) = Unit
-        })
-    private val app = TestApp(AppSettings(secretKey = "test-secret", publicUrl = "http://mayday.test"), ports)
-    private val policy = app.policy
-    private val team = runBlocking {
-        app.start()
-        directory.createTeam("Checkout", "checkout", directory.createProject("Payments", "payments").id)
-    }
-    private fun user(email: String, role: OrgRole, teams: Map<String, TeamRole> = emptyMap()) =
-        User(Ids.new(), email, email.substringBefore('@'), role, teams, createdAt = Instant.now()).also { runBlocking { store.users.save(it) } }
-    private val admin = app.identity.principalForUser(user("admin@example.com", OrgRole.ADMIN))
-    private val member = app.identity.principalForUser(user("member@example.com", OrgRole.MEMBER, mapOf(team.id to TeamRole.MEMBER)))
-
-    @AfterEach
-    fun close() {
-        app.stop()
-        sdk.close()
-    }
-
-    private fun spans(): List<SpanData> = exporter.finishedSpanItems
+    private fun spans(): List<SpanData> = flushed().finishedSpanItems
+    private fun flushed() = exporter.also { tracerProvider.forceFlush().join(5, TimeUnit.SECONDS) }
     private fun named(name: String) = spans().single { it.name == name }
     private fun SpanData.str(key: String) = attributes.get(AttributeKey.stringKey(key))
     private fun children(parent: SpanData) = spans().filter { it.parentSpanId == parent.spanId && it.traceId == parent.traceId }
 
     @Test
     fun `alert intake records the outcome and the automatic incident`() = suspendTest {
-        app.alerts.ingest(admin, AlertSignal("DB down", Severity.SEV1, "checkout", source = "prometheus"))
-        app.alerts.ingest(admin, AlertSignal("DB down", Severity.SEV1, "checkout", source = "prometheus"))
+        alerts.ingest(admin, AlertSignal("DB down", Severity.SEV1, "checkout", source = "prometheus"))
+        alerts.ingest(admin, AlertSignal("DB down", Severity.SEV1, "checkout", source = "prometheus"))
 
         val ingests = spans().filter { it.name == "alert.ingest" }
         assertEquals(listOf("created", "deduplicated"), ingests.map { it.str("mayday.alert.outcome") })
@@ -123,7 +90,7 @@ class TracingTest {
 
     @Test
     fun `agent triggers of an alert are part of the alert trace`() = suspendTest {
-        app.alerts.ingest(admin, AlertSignal("Queue full", Severity.SEV2, "checkout", source = "prometheus"))
+        alerts.ingest(admin, AlertSignal("Queue full", Severity.SEV2, "checkout", source = "prometheus"))
         eventually { spans().any { it.name == "agent.alert_triggers" } }
         val ingest = named("alert.ingest")
         val triggers = named("agent.alert_triggers")
@@ -134,9 +101,9 @@ class TracingTest {
 
     @Test
     fun `domain events carry the span that published them`() = suspendTest {
-        val got = java.util.concurrent.CopyOnWriteArrayList<mayday.shared.domain.model.DomainEvent>()
-        app.ports.events.subscribe { got += it }
-        val inc = app.incidents.declare(member, NewIncident("Traced event", severity = Severity.SEV3, teamIds = listOf(team.id)))
+        val got = CopyOnWriteArrayList<DomainEvent>()
+        events.subscribe { got += it }
+        val inc = incidents.declare(member, NewIncident("Traced event", severity = Severity.SEV3, teamIds = listOf(team.id)))
         val declare = named("incident.declare")
         val event = got.first { it.type.startsWith("incident.") && it.subjectId == inc.id }
         assertEquals(declare.traceId, event.traceparent.split('-')[1])
@@ -145,34 +112,34 @@ class TracingTest {
 
     @Test
     fun `a run started inside a request continues the request trace`() = suspendTest {
-        app.agents.updateLlm(admin, LlmInput(apiKey = "sk-test", enabled = true))
-        val inc = app.incidents.declare(member, NewIncident("Request run", severity = Severity.SEV3, teamIds = listOf(team.id)))
+        agents.updateLlm(admin, LlmInput(apiKey = "sk-test", enabled = true))
+        val inc = incidents.declare(member, NewIncident("Request run", severity = Severity.SEV3, teamIds = listOf(team.id)))
         llm.answer("Nothing to change.")
-        exporter.reset()
-        val run = telemetry.span("POST /mayday.v1.AgentRunService/TriggerRun", kind = mayday.shared.ports.secondary.SpanKind.SERVER) {
-            app.agents.trigger(member, AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "")
+        flushed().reset()
+        val run = telemetry.span("POST /mayday.v1.AgentRunService/TriggerRun", kind = SpanKind.SERVER) {
+            agents.trigger(member, AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "")
         }
-        eventually { store.runs.get(run.id)!!.status.terminal }
+        eventually { f.runs.get(run.id)!!.status.terminal }
         eventually { spans().any { it.name.startsWith("invoke_agent") } }
         val request = named("POST /mayday.v1.AgentRunService/TriggerRun")
         val invoke = spans().single { it.name.startsWith("invoke_agent") }
         assertEquals(request.traceId, invoke.traceId)
         assertEquals(request.spanId, invoke.parentSpanId)
-        assertEquals(request.traceId, store.runs.get(run.id)!!.traceId, "the run opens the trace of the request")
+        assertEquals(request.traceId, f.runs.get(run.id)!!.traceId, "the run opens the trace of the request")
     }
 
     @Test
     fun `incident status changes and denied requests are visible`() = suspendTest {
-        val inc = app.incidents.declare(member, NewIncident("Checkout slow", severity = Severity.SEV3, teamIds = listOf(team.id)))
-        app.incidents.update(member, inc.key, IncidentPatch(status = IncidentStatus.RESOLVED))
+        val inc = incidents.declare(member, NewIncident("Checkout slow", severity = Severity.SEV3, teamIds = listOf(team.id)))
+        incidents.update(member, inc.key, IncidentPatch(status = IncidentStatus.RESOLVED))
         val update = named("incident.update")
         assertEquals("INVESTIGATING", update.str("mayday.incident.status.from"))
         assertEquals("RESOLVED", update.str("mayday.incident.status.to"))
         assertTrue(update.events.any { it.name == "incident.resolved" })
         assertEquals("manual", named("incident.declare").str("mayday.incident.trigger"))
 
-        val viewer = app.identity.principalForUser(user("viewer@example.com", OrgRole.VIEWER))
-        runCatching { app.incidents.declare(viewer, NewIncident("No", severity = Severity.SEV3, teamIds = listOf(team.id))) }
+        val viewer = f.viewer
+        runCatching { incidents.declare(viewer, NewIncident("No", severity = Severity.SEV3, teamIds = listOf(team.id))) }
         val denied = spans().last { it.name == "incident.declare" }
         assertEquals(StatusCode.ERROR, denied.status.statusCode)
         assertEquals("forbidden", denied.str("error.type"))
@@ -180,16 +147,16 @@ class TracingTest {
 
     @Test
     fun `an internal agent run is one trace with chat and tool spans`() = suspendTest {
-        app.agents.updateLlm(admin, LlmInput(apiKey = "sk-test", enabled = true))
-        val inc = app.incidents.declare(member, NewIncident("Pool exhausted", severity = Severity.SEV3, teamIds = listOf(team.id)))
-        llm.tool("update_incident", buildJsonObject { put("ref", inc.key); put("status", "IDENTIFIED") })
+        agents.updateLlm(admin, LlmInput(apiKey = "sk-test", enabled = true))
+        val inc = incidents.declare(member, NewIncident("Pool exhausted", severity = Severity.SEV3, teamIds = listOf(team.id)))
+        llm.toolCall("update_incident", buildJsonObject { put("ref", inc.key); put("status", "IDENTIFIED") })
         llm.answer("Summary: the pool is exhausted.")
-        exporter.reset()
+        flushed().reset()
 
-        val run = app.agents.trigger(member, AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "")
-        eventually { store.runs.get(run.id)!!.status.terminal }
+        val run = agents.trigger(member, AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "")
+        eventually { f.runs.get(run.id)!!.status.terminal }
         eventually { spans().any { it.name.startsWith("invoke_agent") } }
-        val done = store.runs.get(run.id)!!
+        val done = f.runs.get(run.id)!!
         assertEquals(RunStatus.SUCCEEDED, done.status, done.error)
 
         val root = spans().single { it.name.startsWith("invoke_agent") }
@@ -208,7 +175,7 @@ class TracingTest {
 
     @Test
     fun `MCP tool calls record the tool, the caller kind and errors`() = suspendTest {
-        val mcp = McpServer(app.maydayTools, VERSION, telemetry)
+        val mcp = McpServer(maydayTools, VERSION, telemetry)
         fun call(name: String, args: JsonObject) = buildJsonObject {
             put("jsonrpc", "2.0"); put("id", 1); put("method", "tools/call")
             putJsonObject("params") { put("name", name); put("arguments", args) }
@@ -231,7 +198,7 @@ class TracingTest {
 
     @Test
     fun `every MCP request is a span named after its method`() = suspendTest {
-        val mcp = McpServer(app.maydayTools, VERSION, telemetry)
+        val mcp = McpServer(maydayTools, VERSION, telemetry)
         mcp.handle(member, rpc("initialize"))
         mcp.handle(member, rpc("tools/list"))
         mcp.handle(member, rpc("ping"))
@@ -246,7 +213,7 @@ class TracingTest {
 
     @Test
     fun `an MCP tool call continues the trace of the caller in _meta and the domain span is below it`() = suspendTest {
-        val mcp = McpServer(app.maydayTools, VERSION, telemetry)
+        val mcp = McpServer(maydayTools, VERSION, telemetry)
         val caller = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
         policy.set(admin, Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE)
         val args = buildJsonObject { put("title", "Checkout slow"); put("severity", "SEV3"); putJsonArray("teams") { add("checkout") } }
@@ -264,7 +231,7 @@ class TracingTest {
 
     @Test
     fun `an MCP _meta traceparent of the same trace keeps the request span as parent`() = suspendTest {
-        val mcp = McpServer(app.maydayTools, VERSION, telemetry)
+        val mcp = McpServer(maydayTools, VERSION, telemetry)
         telemetry.span("POST /mcp") {
             val tp = telemetry.propagationHeaders().getValue("traceparent")
             mcp.handle(member, rpc("tools/list", buildJsonObject { putJsonObject("_meta") { put("traceparent", tp) } }))

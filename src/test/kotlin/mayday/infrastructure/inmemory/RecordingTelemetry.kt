@@ -1,4 +1,4 @@
-package mayday.adapters.credentials
+package mayday.infrastructure.inmemory
 
 import java.util.concurrent.ConcurrentLinkedQueue
 import mayday.shared.ports.secondary.SpanKind

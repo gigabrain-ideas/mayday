@@ -12,7 +12,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import mayday.ComponentTest
 import mayday.Fixture
-import mayday.TestClock
+import mayday.infrastructure.inmemory.TestClock
 import mayday.alerting.AlertSignal
 import mayday.alerting.AlertStatus
 import mayday.incidents.IncidentPatch
@@ -30,15 +30,19 @@ import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
+import org.springframework.beans.factory.annotation.Autowired
+import mayday.alerting.AlertService
+import mayday.incidents.IncidentService
+import mayday.oncall.OnCallService
 
 @ComponentTest
 class EscalationTest {
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var clock: TestClock
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: Fixture
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var escalation: mayday.escalation.EscalationService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var alerts: mayday.alerting.AlertService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var incidents: mayday.incidents.IncidentService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var onCall: mayday.oncall.OnCallService
+    @Autowired private lateinit var clock: TestClock
+    @Autowired private lateinit var f: Fixture
+    @Autowired private lateinit var escalation: EscalationService
+    @Autowired private lateinit var alerts: AlertService
+    @Autowired private lateinit var incidents: IncidentService
+    @Autowired private lateinit var onCall: OnCallService
     private val esc get() = escalation
     private val now get() = clock.instant()
 

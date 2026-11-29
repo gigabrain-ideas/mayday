@@ -4,15 +4,16 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import mayday.ComponentTest
 import mayday.Fixture
-import mayday.TestClock
+import mayday.infrastructure.inmemory.TestClock
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
+import org.springframework.beans.factory.annotation.Autowired
 
 @ComponentTest
 class AlertAnnounceWindowTest {
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var clock: TestClock
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: Fixture
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var alerts: mayday.alerting.AlertService
+    @Autowired private lateinit var clock: TestClock
+    @Autowired private lateinit var f: Fixture
+    @Autowired private lateinit var alerts: AlertService
 
     @Test
     fun `repeats that change only the count announce at most one event in 10 seconds`() = suspendTest {

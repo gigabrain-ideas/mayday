@@ -4,12 +4,13 @@ import com.zaxxer.hikari.metrics.micrometer.MicrometerMetricsTrackerFactory
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.Timer
 import mayday.MaydayProperties
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression
+import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.boot.flyway.autoconfigure.FlywayConnectionDetails
 import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails
 import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization
 import org.springframework.context.annotation.Bean
-import org.springframework.context.annotation.Configuration
+import org.springframework.context.annotation.Conditional
+import org.springframework.boot.autoconfigure.AutoConfiguration
 import java.util.concurrent.TimeUnit
 
 /** MAYDAY_DATABASE_* as Spring Boot connection details. Flyway migrates `db/migration` with them. */
@@ -20,17 +21,18 @@ class PostgresConnection(private val url: String, private val user: String?, pri
     override fun getDriverClassName(): String = super<JdbcConnectionDetails>.getDriverClassName()
 }
 
-/** The PostgreSQL storage adapter, on when MAYDAY_DATABASE_URL is set. Flyway migrates the schema before the pools open. */
-@Configuration(proxyBeanMethods = false)
-@ConditionalOnExpression("'\${mayday.database.url:}' != ''")
+/** The PostgreSQL storage adapter, on when a database is configured. An auto-configuration, so it sees service connections. Flyway migrates the schema before the pools open. */
+@AutoConfiguration
+@Conditional(DatabaseConfigured::class)
 class PostgresConfiguration {
     @Bean
+    @ConditionalOnMissingBean(JdbcConnectionDetails::class)
     fun postgresConnection(props: MaydayProperties) =
         PostgresConnection(checkNotNull(props.database.jdbcUrl), props.database.user.ifBlank { null }, props.database.password.ifBlank { null })
 
     @Bean
     @DependsOnDatabaseInitialization
-    fun postgresStore(props: MaydayProperties, connection: PostgresConnection, registry: MeterRegistry): PostgresStore {
+    fun postgresStore(props: MaydayProperties, connection: JdbcConnectionDetails, registry: MeterRegistry): PostgresStore {
         // Pool metrics: hikaricp_connections_* (pending = callers waiting for a connection) and the time each borrow holds a connection.
         val hold = Timer.builder("mayday.db.connection.hold").publishPercentileHistogram()
             .description("Time a caller holds a pooled database connection").register(registry)

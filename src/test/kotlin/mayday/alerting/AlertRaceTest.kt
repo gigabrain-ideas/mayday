@@ -9,14 +9,17 @@ import mayday.incidents.IncidentPatch
 import mayday.incidents.NewIncident
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.context.annotation.Import
+import mayday.incidents.IncidentService
 
 @ComponentTest
-@org.springframework.context.annotation.Import(HookedIncidentAlertsConfig::class)
+@Import(HookedIncidentAlerts::class)
 class AlertRaceTest {
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: Fixture
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var alerts: mayday.alerting.AlertService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var incidents: mayday.incidents.IncidentService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var hook: HookedIncidentAlerts
+    @Autowired private lateinit var f: Fixture
+    @Autowired private lateinit var alerts: AlertService
+    @Autowired private lateinit var incidents: IncidentService
+    @Autowired private lateinit var hook: HookedIncidentAlerts
 
     @Test
     fun `alerts raised by an update that loses a race are withdrawn`() = suspendTest {
