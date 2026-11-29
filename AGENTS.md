@@ -6,7 +6,7 @@ On design matters that are not defined, first consult PRODUCT, then [Ztyle](http
 - The software must be plug and play easily in a cloud environment, provisioned via terraform or helm charts or manually.
 - Avoid comment bloat.
 - User must be able to start and run the software on their machine.
-- Performance is key. Optimize for speed and 50K-100K concurrent users scale, with 1000-10K incidents and alerts per day.
+- Performance is key. Optimize for speed, with 1000-10K incidents and alerts per day.
 - Use conventional commits. Full commit messages explain WHY something was done and use up to 10 bullet points to explain what was done. Linear history on main ONLY.
 - ASD-STE100 for technical texts.
 - DO NOT modify top level Markdown files without prior approval. Exception: README.md

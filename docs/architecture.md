@@ -248,7 +248,7 @@ Each service publishes a `DomainEvent`. `PgEventBus` sends it to local listeners
 
 ## Scale
 
-Design targets: 50,000 to 100,000 concurrent users, 1,000 to 10,000 incidents and alerts each day. **To be confirmed.** The first load test (one 10-core host, outage data) reached its limit at 2,000 to 3,000 users. `load/README.md` gives the test and the sizing case: a major outage, because responders need Mayday most when their systems fail.
+Design target: 1,000 to 10,000 incidents and alerts each day. **To be confirmed.** The first load test (one 10-core host, outage data) reached its limit at 2,000 to 3,000 users. `load/README.md` gives the test and the sizing case: a major outage, because responders need Mayday most when their systems fail.
 
 - Tomcat serves HTTP and runs each request on a virtual thread; suspend handlers run as Kotlin coroutines. Netty serves native gRPC, and each call runs on a virtual thread. A waiting call or an open event stream costs a few kilobytes, not a platform thread. Over HTTP/1.1 each open stream also holds one TCP connection to the gateway, and a browser opens at most 6 connections to one host.
 - The gateway (Envoy) runs in its own pods and scales apart from Mayday. It finds the Mayday pods through a headless service and spreads requests and gRPC streams over them (least request).

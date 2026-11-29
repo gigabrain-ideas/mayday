@@ -246,7 +246,7 @@ Negative:
 
 ## Sampling at scale
 
-At 50,000 to 100,000 users most spans come from requests. Agent runs are few (thousands each day) and are always sampled by default.
+Most spans come from requests. Agent runs are few (thousands each day) and are always sampled by default.
 
 - Small installations: keep `MAYDAY_OTEL_SAMPLING=1.0`.
 - Large installations: set `MAYDAY_OTEL_SAMPLING=0.05` to `0.1`. Keep `MAYDAY_OTEL_SAMPLE_AGENT_RUNS=true`. Alert intake and incident changes from agents stay complete in the run trace.
