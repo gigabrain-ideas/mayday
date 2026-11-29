@@ -1,6 +1,6 @@
 # API and integration contracts
 
-The API contract is protobuf: `proto/mayday/v1/*.proto`, package `mayday.v1`. Gradle generates the server stubs (grpc-java and grpc-kotlin). The web build generates the browser client from the same files. The contract tests check this document (see [testing.md](testing.md)).
+The API contract is protobuf: `proto/mayday/v1/*.proto`, package `mayday.v1`. Gradle generates the server stubs (grpc-java and grpc-kotlin). The web build generates the browser client from the same files.
 
 | Port | Protocol | Use |
 |---|---|---|
@@ -11,23 +11,6 @@ The API contract is protobuf: `proto/mayday/v1/*.proto`, package `mayday.v1`. Gr
 gRPC reflection and the standard gRPC health service (`grpc.health.v1.Health`) are on. The gRPC server uses the Spring gRPC properties `spring.grpc.server.*` (port, TLS, keepalive, connection age). The API settings are in [deployment.md](deployment.md#configuration).
 
 ## Services
-
-| Proto file | Service | Methods |
-|---|---|---|
-| `identity.proto` | `AuthService` | `GetAuthConfig`, `GetMe`, `WhoAmI` |
-| `identity.proto` | `UserService` | `ListUsers` (search `q` by name or email, at least 2 characters, keyset `cursor`; only administrators can omit `q`; `ids` returns those users, at most 500, and ignores the other fields), `CreateUser`, `UpdateUser`, `ListTokens`, `IssueToken` (the secret is in this response only), `RevokeToken`, `SetAgentAdmin` (the caller's own `allow_agent_admin`; agents get `PERMISSION_DENIED`) |
-| `directory.proto` | `DirectoryService` | `ListProjects`, `CreateProject`, `UpdateProject`, `DeleteProject`, `ListTeams`, `CreateTeam`, `UpdateTeam` (`replace_groups` sets `member_groups` and `owner_groups`, administrators), `DeleteTeam`, `ListTeamMembers`, `SetTeamMember` (team owners; role unspecified removes; `conflict` when identity provider groups manage the team) |
-| `oncall.proto` | `OnCallService` | `ListSchedules`, `GetSchedule`, `CreateSchedule`, `UpdateSchedule` (with `version`), `DeleteSchedule`, `ListOverrides`, `CreateOverride`, `DeleteOverride`, `ListShifts` (rotation with overrides, window at most 93 days), `GetOnCall`. See [oncall.md](domains/oncall.md) |
-| `escalation.proto` | `EscalationService` | `ListPolicies`, `GetPolicy`, `CreatePolicy`, `UpdatePolicy` (with `version`), `DeletePolicy` (team owners), `GetEscalation` (by alert id), `EscalateNow` (WRITE). See [escalation.md](domains/escalation.md) |
-| `runbooks.proto` | `RunbookService` | `ListRunbooks`, `GetRunbook`, `SaveRunbook` (create with empty `id`; update with `version`), `ApproveRunbook` (team owners as a person, with the `version` they read), `RevokeRunbook` (team owners). See [runbooks.md](domains/runbooks.md) |
-| `incidents.proto` | `IncidentService` | `ListIncidents` (keyset: `cursor`, `next_cursor`), `DeclareIncident`, `GetIncident` (`ref` = key, number or id), `UpdateIncident` (with `version`), `ListTimeline`, `AddTimelineEntry`, `SavePostmortem`, `SaveResolution`, `SaveRunbook` |
-| `alerting.proto` | `AlertService` | `ListAlerts`, `CountAlerts` (exact number for the same filter; the sidebar badge), `IngestAlert`, `GetAlert`, `AcknowledgeAlert`, `ResolveAlert`, `AddAlertUpdate`, `LinkAlert`. `Alert.resolved_by` and `Alert.resolved_under_runbook` show who resolved it and under which approved runbook; an automated agent resolve with no runbook keeps paging |
-| `reporting.proto` | `ReportService` | `GetReport` |
-| `policy.proto` | `PolicyService` | `GetSettings`, `SetSetting`, `ClearSetting`, `ListChangeRequests`, `RequestChange`, `DecideChange` |
-| `agents.proto` | `AgentService` | `ListAgents`, `ListEligibleAgents`, `GetAgent`, `CreateAgent`, `UpdateAgent`, `DeleteAgent`, `RotateAgentCredentials` (secrets in the response only), `GetLlm`, `UpdateLlm`, `ListMcpServers`, `SaveMcpServer`, `DeleteMcpServer` |
-| `agents.proto` | `AgentRunService` | `ListRuns`, `GetRun`, `StartRun`, `CancelRun`, `ClaimRuns`, `ReportProgress`, `CompleteRun`, `ApproveRun`, `RejectRun` |
-| `audit.proto` | `AuditService` | `GetAuditStatus` (administrators): instance, reads switch, accepted and lost records, per sink delivered, pending, failures, lost and last error. See [audit.md](domains/audit.md) |
-| `events.proto` | `EventService` | `Subscribe` (server stream): `incident.*`, `alert.*` (`alert.created` and `alert.updated` carry `firing`, the number of firing alerts after the change), `agent_run.updated`, `setting.changed`, `oncall.changed`, `escalation.changed`, `runbook.*`, `alert.paged`, `alert.page_failed`, `alert.escalation_exhausted`, `events.resync` (live updates may have missed events: reload), and `ping` every 25 seconds (`MAYDAY_LIVE_PING_INTERVAL`). `alert.created`, `alert.updated`, `incident.created` and `incident.updated` carry `item`: the changed row as lists show it (an allow-list of list fields, at most 1 KB, never descriptions or labels). Each event has `traceparent`, the W3C trace context of the span that published it (empty when tracing is off); a client continues that trace for the work the event causes. `SubscribeRequest.types` (exact types or prefixes such as `runbook.*`) and `subject_ids` limit the stream to the events a client needs; empty means all. The filter saves work and is no access rule. One user or token holds at most `MAYDAY_MAX_STREAMS_PER_PRINCIPAL` streams on one replica (then `RESOURCE_EXHAUSTED`). |
 
 Conventions (`common.proto`):
 
@@ -114,13 +97,13 @@ HTTP edges return the body `{"error": "<code>", "message": "<text for people>"}`
 | Method and path | Purpose |
 |---|---|
 | `GET /auth/login?redirect=`, `GET /auth/callback` | OIDC flow with PKCE. Sets the session cookie. The groups claim updates team membership. |
-| `/scim/v2/Users`, `/scim/v2/Groups`, `/scim/v2/ServiceProviderConfig`, `/scim/v2/ResourceTypes`, `/scim/v2/Schemas` | SCIM 2.0 (RFC 7644) for identity providers. Errors use the SCIM error schema. See [provisioning.md](domains/provisioning.md) |
+| `/scim/v2/Users`, `/scim/v2/Groups`, `/scim/v2/ServiceProviderConfig`, `/scim/v2/ResourceTypes`, `/scim/v2/Schemas` | SCIM 2.0 (RFC 7644) for identity providers. Errors use the SCIM error schema.|
 | `POST /auth/logout` | Clears the session. Response: `{"logoutUrl": "..."}` |
 | `POST /oauth/token` | RFC 8693 token exchange (below) |
-| `POST /mcp` | MCP server, see [domains/mcp.md](domains/mcp.md). `GET /mcp` answers 405. |
+| `POST /mcp` | MCP server. `GET /mcp` answers 405. |
 | `POST /api/v1/alerts` | Alert intake: `{title, team, severity?, source?, fingerprint?, status?, description?, labels?, externalUrl?}`. 201 when new, 200 when deduplicated. |
 | `POST /api/v1/integrations/alertmanager?team=` | Prometheus Alertmanager webhook. Response: `{"created": n, "updated": n, "rejected": n, "errors": [{"index", "error", "message"}]}`. A bad alert is skipped and listed in `errors`; when every alert is bad, the error of the first one. |
-| `POST /telemetry/v1/traces` | OTLP/HTTP spans of the web interface (`application/json` or `application/x-protobuf`, at most 256 KiB). Signed-in users only. Mayday sends the body unchanged to the collector and answers 202; 404 when `MAYDAY_OTEL_BROWSER` is off, 503 when the collector refuses, 413 when too large. See [observability.md](observability.md#browser-traces) |
+| `POST /telemetry/v1/traces` | OTLP/HTTP spans of the web interface (`application/json` or `application/x-protobuf`, at most 256 KiB). Signed-in users only. Mayday sends the body unchanged to the collector and answers 202; 404 when `MAYDAY_OTEL_BROWSER` is off, 503 when the collector refuses, 413 when too large. |
 | `GET /livez`, `/readyz` | Liveness and readiness probes (also on the management port) |
 | `GET /healthz` (management port 9091) | Overall health |
 | `GET /metrics` (management port 9091) | Prometheus text format (Micrometer) |

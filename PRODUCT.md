@@ -23,4 +23,4 @@ The benefit of Mayday-mayday is its agentic-first approach. A few use-case scena
 Use shadcn. Wording is professional but friendly. Go grayscale (B&W) and introduce colors only to signal importance and severity. Red = Error, Green = solved / clear, Yellow = warning / needs attention. ASD-STE100 is used in technical texts and runbooks.
 
 ## Scale
-Applicable and usable from the tiny startup to the Apple/Microsoft/Google/Amazon teams scale. Performant and scalable.
+Applicable and usable from the tiny startup to the Apple/Microsoft/Google/Amazon teams scale. Performant and scalable. Scaling is achieved via horizontal scaling, load balancing, caching and best practices in microservices, connections and database management. Not everything must be optimized within Mayday's code, some things are better optimized on the system architecture level!
