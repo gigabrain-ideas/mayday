@@ -4,13 +4,13 @@
 #   Mayday   http://localhost:8080
 #   Grafana  http://localhost:3000   (no sign-in; dashboards and alerts in the folder "Mayday")
 #   Alloy    http://localhost:12345  (collector pipeline); OTLP on localhost:4317 (gRPC) and localhost:4318 (HTTP)
-#   Postgres localhost:5432 (MAYDAY_POSTGRES_PORT), database/user/password mayday
+#   Postgres localhost:5432 (MAYDAY_POSTGRES_PORT), database mayday
 #   Loki     localhost:3100 (audit stream of a Mayday in the IDE)
 #
+# Credentials: local/local.env, which make creates (make up). Never commit it.
 # Mayday in the IDE: start only the stack (README, "Run Mayday in your IDE") and run Mayday with SPRING_PROFILES_ACTIVE=local.
 # Local stack configs: local/observability/. Mayday's Grafana dashboard and alert rules: deploy/grafana/ (also for production).
 # Other local apps join through the include below; Alloy collects from any container with the labels in local/observability/alloy.alloy.
-x-alert-token: &alert-token ${MAYDAY_DEMO_ALERT_TOKEN:-mdy_local_monitoring_alert_token}
 
 # The demo application "Acme Shop" that Mayday monitors: its own project, image and Grafana content (acme-shop/README.md).
 include:
@@ -19,17 +19,16 @@ include:
 services:
   postgres:
     image: postgres:18-alpine
+    env_file: local/local.env
     environment:
       POSTGRES_DB: mayday
-      POSTGRES_USER: mayday
-      POSTGRES_PASSWORD: mayday
     ports:
       - "127.0.0.1:${MAYDAY_POSTGRES_PORT:-5432}:5432"
     labels: { dev.local.logs: "true" }
     volumes:
       - pgdata:/var/lib/postgresql
     healthcheck:
-      test: ["CMD-SHELL", "pg_isready -U mayday -d mayday"]
+      test: ["CMD-SHELL", "pg_isready -U $$POSTGRES_USER -d mayday"]
       interval: 5s
       timeout: 3s
       retries: 20
@@ -52,16 +51,15 @@ services:
       MAYDAY_OTEL_ENDPOINT: http://alloy:4318
       MAYDAY_AUDIT_LOKI_URL: http://loki:3100
       LOGGING_STRUCTURED_FORMAT_CONSOLE: ecs   # JSON logs, which Alloy parses for Loki
-      MAYDAY_DEMO_ALERT_TOKEN: *alert-token
       MAYDAY_LLM_FAKE:
       MAYDAY_LLM_FAKE_LATENCY:
       ANTHROPIC_API_KEY:
 
   alloy:
     image: grafana/alloy:v1.22.0
+    env_file: local/local.env
     command: ["run", "--server.http.listen-addr=0.0.0.0:12345", "--storage.path=/var/lib/alloy/data", "/etc/alloy/config.alloy"]
     environment:
-      POSTGRES_DSN: postgresql://mayday:mayday@postgres:5432/mayday?sslmode=disable
       MAYDAY_SCRAPE_TARGET: ${MAYDAY_SCRAPE_TARGET:-mayday:9091}
     extra_hosts: ["host.docker.internal:host-gateway"]
     ports:
@@ -101,6 +99,7 @@ services:
 
   grafana:
     image: grafana/grafana:13.3.2
+    env_file: local/local.env
     depends_on: [mimir, loki, tempo]
     ports:
       - "3000:3000"
@@ -112,7 +111,6 @@ services:
       GF_NEWS_NEWS_FEED_ENABLED: "false"
       GF_DASHBOARDS_DEFAULT_HOME_DASHBOARD_PATH: /var/lib/grafana/dashboards/mayday-performance.json
       MAYDAY_ALERT_WEBHOOK_URL: ${MAYDAY_ALERT_WEBHOOK_URL:-http://mayday:8080/api/v1/integrations/alertmanager}
-      MAYDAY_ALERT_TOKEN: *alert-token
     extra_hosts: ["host.docker.internal:host-gateway"]
     volumes:
       - ./local/observability/grafana/provisioning:/etc/grafana/provisioning:ro

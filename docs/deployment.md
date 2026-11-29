@@ -146,7 +146,7 @@ make demo
 With Docker only:
 
 ```bash
-docker compose up --build
+make up
 ```
 
 Both open http://localhost:8080 with sample data and email sign-in.

@@ -4,7 +4,7 @@ Mayday sends OpenTelemetry traces. Operators use them to see what an agent did d
 
 Metrics stay on Prometheus at `/metrics` on the management port 9091 (see [deployment.md](deployment.md)).
 
-For development and load tests, `docker compose up` starts a full monitoring stack next to Mayday: see [Local monitoring stack](#local-monitoring-stack).
+For development and load tests, `make up` starts a full monitoring stack next to Mayday: see [Local monitoring stack](#local-monitoring-stack).
 
 ## Design
 
@@ -148,7 +148,7 @@ Negative:
 
 ## Local monitoring stack
 
-`docker compose up --build` starts Mayday, PostgreSQL and a monitoring stack. Everything runs on the machine of the developer. Use it to explore traces, watch dashboards during load tests and try alert rules. Grafana sends its alerts to Mayday, so an alert rule opens a Mayday alert like in production.
+`make up` starts Mayday, PostgreSQL and a monitoring stack. Everything runs on the machine of the developer. Use it to explore traces, watch dashboards during load tests and try alert rules. Grafana sends its alerts to Mayday, so an alert rule opens a Mayday alert like in production.
 
 | Component | Image | Port on the host | Job |
 |---|---|---|---|
@@ -210,7 +210,7 @@ Grafana reads everything from files at start. Change a file and restart Grafana 
 
 ### Authentication of the alert webhook
 
-With `MAYDAY_DEMO=true`, `MAYDAY_DEMO_ALERT_TOKEN` is saved as an API token of the demo administrator with only the `alerts_ingest` scope. Grafana sends it as a bearer token. The value must start with `mdy_` and have 24 or more characters; the compose file sets `mdy_local_monitoring_alert_token`. Without demo mode Mayday ignores the variable and logs a warning. In production, create an `alerts_ingest` token in Mayday and put it in the contact point of your Grafana.
+With `MAYDAY_DEMO=true`, `MAYDAY_DEMO_ALERT_TOKEN` is saved as an API token of the demo administrator with only the `alerts_ingest` scope. Grafana sends it as a bearer token. The value must start with `mdy_` and have 24 or more characters; `make` writes a random value to `local/local.env`. Without demo mode Mayday ignores the variable and logs a warning. In production, create an `alerts_ingest` token in Mayday and put it in the contact point of your Grafana.
 
 ### Settings
 
@@ -220,7 +220,7 @@ The Mayday settings for local runs are in the Spring profile `local` (`src/main/
 |---|---|---|
 | `MAYDAY_SCRAPE_TARGET` | `mayday:9091` | Metrics on the management port. `make stack` sets `host.docker.internal:9091` for a Mayday on the host. |
 | `MAYDAY_ALERT_WEBHOOK_URL` | `http://mayday:8080/api/v1/integrations/alertmanager` | `make stack` sets `http://host.docker.internal:8080/api/v1/integrations/alertmanager`. |
-| `MAYDAY_DEMO_ALERT_TOKEN` | `mdy_local_monitoring_alert_token` | Shared by Mayday and Grafana. |
+| `MAYDAY_DEMO_ALERT_TOKEN` | random, in `local/local.env` | Shared by Mayday, Grafana and Acme Shop. |
 | `MAYDAY_POSTGRES_PORT` | `5432` | Host port of PostgreSQL (127.0.0.1 only). Loki is on 127.0.0.1:3100. |
 | `MAYDAY_LLM_FAKE`, `MAYDAY_LLM_FAKE_LATENCY`, `ANTHROPIC_API_KEY`, `MAYDAY_SECRET_KEY` | from the profile | Passed from the shell when set. |
 

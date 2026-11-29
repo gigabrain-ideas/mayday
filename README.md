@@ -51,7 +51,7 @@ If the agent's gateway budget runs out during step 3, the run fails once with "H
 ### Try it (Docker)
 
 ```bash
-docker compose up --build
+make up
 ```
 
 Open http://localhost:8080 and sign in as `admin@example.com` (sample data and email sign-in are on in this setup).
@@ -69,7 +69,7 @@ The monitoring stack (Grafana, Tempo, Mimir, Loki, Alloy) runs next to Mayday. U
 
 ### Run locally with traces, metrics and logs
 
-1. Start Mayday, PostgreSQL and the monitoring stack: `docker compose up -d --build`.
+1. Start Mayday, PostgreSQL and the monitoring stack: `make up`.
 2. Open http://localhost:8080 and sign in as `admin@example.com`.
 3. Open an incident and click **Analyze**. The agent uses a fake LLM: it answers one fixed text after 800 ms, at no cost and with no API key.
 4. Open Grafana at http://localhost:3000 (no sign-in). The home dashboard is "Mayday performance". Click a dot on a latency graph to open the trace of that request.

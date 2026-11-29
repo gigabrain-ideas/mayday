@@ -52,9 +52,11 @@ endif
 # PostgreSQL and the monitoring stack for a Mayday on this machine (IDE or `make local`). The Mayday container stops: port 8080 is for the host.
 # Credentials of the local stack, created once on this machine with a random secret key. Never commit it (.gitignore).
 local/local.env:
-	@printf "%s\n" "# Credentials of the local stack on this machine. Created by make. Never commit this file." \
-		"MAYDAY_DATABASE_USER=mayday" "MAYDAY_DATABASE_PASSWORD=mayday" \
-		"MAYDAY_SECRET_KEY=$$(openssl rand -hex 32)" "MAYDAY_DEMO_ALERT_TOKEN=mdy_local_monitoring_alert_token" > $@
+	@token=mdy_local_$$(openssl rand -hex 16); printf "%s\n" "# Credentials of the local stack on this machine. Created by make. Never commit this file." \
+		"POSTGRES_USER=mayday" "POSTGRES_PASSWORD=mayday" \
+		"MAYDAY_DATABASE_USER=mayday" "MAYDAY_DATABASE_PASSWORD=mayday" "ACME_DATABASE_USER=mayday" "ACME_DATABASE_PASSWORD=mayday" \
+		"MAYDAY_SECRET_KEY=$$(openssl rand -hex 32)" \
+		"MAYDAY_DEMO_ALERT_TOKEN=$$token" "MAYDAY_ALERT_TOKEN=$$token" "ACME_ALERT_TOKEN=$$token" > $@
 
 stack: local/local.env
 	-docker compose stop mayday
@@ -66,7 +68,7 @@ local: build stack
 ifdef HAVE_JAVA
 	set -a; . ./local/local.env; set +a; SPRING_PROFILES_ACTIVE=local java -jar $(JAR)
 else
-	@echo "make local needs Java 21+ on this machine. Without it, run all in Docker: docker compose up --build"; exit 1
+	@echo "make local needs Java 21+ on this machine. Without it, run all in Docker: make up"; exit 1
 endif
 
 # The landing page is for customers. It must not show internal names: decision records, product briefs,

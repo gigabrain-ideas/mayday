@@ -12,13 +12,13 @@ services:
     <<: *acme-image
     command: ["history"]
     restart: "no"
+    env_file: ../local/local.env
     environment:
       ACME_DATABASE_URL: ${ACME_DATABASE_URL:-postgresql://postgres:5432/mayday}
-      ACME_DATABASE_USER: mayday
-      ACME_DATABASE_PASSWORD: mayday
 
   acme-shop:
     <<: *acme-image
+    env_file: ../local/local.env
     ports:
       - "8090:8090"
     labels:
@@ -27,7 +27,6 @@ services:
     environment:
       ACME_MAYDAY_URL: ${ACME_MAYDAY_URL:-http://mayday:8080}
       ACME_MAYDAY_METRICS_URL: ${ACME_MAYDAY_METRICS_URL:-http://mayday:9091/metrics}
-      ACME_ALERT_TOKEN: ${MAYDAY_DEMO_ALERT_TOKEN:-mdy_local_monitoring_alert_token}
       ACME_OTLP_ENDPOINT: http://alloy:4318
       ACME_GRAFANA_URL: http://grafana:3000
       ACME_BENCHMARK_PROBE: http://host.docker.internal:18080/readyz   # a running `make load` benchmark of Mayday
