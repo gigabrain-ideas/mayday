@@ -79,12 +79,12 @@ class RecordingDispatcher : AgentDispatcher {
 }
 
 /** Keeps every audit batch in memory. */
-class RecordingSink : mayday.audit.AuditSink {
+class RecordingSink : mayday.audit.ports.secondary.AuditSink {
     override val name = "recording"
-    val records = CopyOnWriteArrayList<mayday.audit.AuditRecord>()
+    val records = CopyOnWriteArrayList<mayday.audit.domain.model.AuditRecord>()
     val lines = CopyOnWriteArrayList<String>()
 
-    override fun write(batch: mayday.audit.AuditBatch) {
+    override fun write(batch: mayday.audit.ports.secondary.AuditBatch) {
         records += batch.records
         lines += batch.lines
     }
@@ -123,10 +123,12 @@ class Fixture(
     val events = InProcessEventBus()
     val store = MemoryStore(null)
     val directory = mayday.directory.domain.logic.DirectoryService(store.projects, store.teams, clock)
+    val audit = mayday.adapters.audit.AuditLog(listOf(auditSink), mayday.audit.domain.model.AuditSettings(), mayday.audit.domain.logic.AuditChain.key("test-secret"), clock)
     val app = App(
         AppSettings(secretKey = "test-secret", publicUrl = "http://mayday.test", llm = llmEnv),
         store.ports(events).with(llm = llm, dispatcher = dispatcher, credentials = mayday.adapters.credentials.Credentials(), audit = listOf(auditSink), clock = clock, pager = pager),
         directory,
+        audit,
     ).also { a -> if (extraTools.isNotEmpty()) a.tools = mayday.tools.CompositeCatalog(listOf(a.tools) + extraTools) }
     val project = runBlocking { app.start(); directory.createProject("Payments", "payments") }
     val team = runBlocking { directory.createTeam("Checkout", "checkout", project.id) }

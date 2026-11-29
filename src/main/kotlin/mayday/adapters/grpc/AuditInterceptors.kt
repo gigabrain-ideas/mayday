@@ -13,14 +13,13 @@ import io.grpc.ServerCallHandler
 import io.grpc.ServerInterceptor
 import io.grpc.Status
 import io.grpc.kotlin.CoroutineContextServerInterceptor
-import mayday.App
-import mayday.audit.AuditActor
-import mayday.audit.AuditCategory
-import mayday.audit.AuditContext
-import mayday.audit.AuditEntry
-import mayday.audit.AuditOutcome
-import mayday.audit.AuditSource
-import mayday.audit.AuditTarget
+import mayday.audit.domain.model.AuditActor
+import mayday.audit.domain.model.AuditCategory
+import mayday.audit.domain.model.AuditContext
+import mayday.audit.domain.model.AuditEntry
+import mayday.audit.domain.model.AuditOutcome
+import mayday.audit.domain.model.AuditSource
+import mayday.audit.domain.model.AuditTarget
 import mayday.shared.domain.model.DomainException
 import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order
@@ -49,10 +48,10 @@ object AuditHeaders {
 @Component
 @GlobalServerInterceptor
 @Order(Ordered.HIGHEST_PRECEDENCE + 20)
-class AuditInterceptor(private val app: App) : ServerInterceptor {
+class AuditInterceptor(private val audit: mayday.audit.ports.primary.AuditTrail, private val telemetry: mayday.shared.ports.secondary.Telemetry) : ServerInterceptor {
     override fun <Q, R> interceptCall(call: ServerCall<Q, R>, headers: Metadata, next: ServerCallHandler<Q, R>): ServerCall.Listener<Q> {
         val ctx = AuditContext(source(call, headers))
-        val traceId = app.ports.telemetry.currentTraceId().ifEmpty { null }
+        val traceId = telemetry.currentTraceId().ifEmpty { null }
         var request: Any? = null
         val audited = object : ForwardingServerCall.SimpleForwardingServerCall<Q, R>(call) {
             override fun close(status: Status, trailers: Metadata) {
@@ -93,7 +92,7 @@ class AuditInterceptor(private val app: App) : ServerInterceptor {
         }
         val fields = (request as? Message)?.let(::identifiers).orEmpty()
         val targetId = fields["id"] ?: fields.entries.firstOrNull { it.key.endsWith("_ref") || it.key.endsWith("_id") }?.value
-        app.audit.emit(AuditEntry(
+        audit.emit(AuditEntry(
             category = AuditCategory.AUTHORIZATION,
             action = "grpc:$service/$method",
             by = ctx.caller ?: AuditActor.anonymous,

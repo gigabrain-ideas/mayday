@@ -2,11 +2,11 @@ package mayday.adapters.auth
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.currentCoroutineContext
-import mayday.audit.AuditActor
-import mayday.audit.AuditContext
-import mayday.audit.AuditCategory
-import mayday.audit.AuditTrail
-import mayday.audit.record
+import mayday.audit.domain.model.AuditActor
+import mayday.audit.domain.model.AuditContext
+import mayday.audit.domain.model.AuditCategory
+import mayday.audit.ports.primary.AuditTrail
+import mayday.audit.domain.logic.record
 import mayday.identity.audit
 import mayday.identity.target
 import kotlinx.coroutines.withContext

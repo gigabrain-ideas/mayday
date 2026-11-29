@@ -1,14 +1,13 @@
 package mayday.adapters.http
 
 import kotlinx.coroutines.withContext
-import mayday.App
-import mayday.audit.AuditActor
-import mayday.audit.AuditCategory
-import mayday.audit.AuditContext
-import mayday.audit.AuditEntry
-import mayday.audit.AuditOutcome
-import mayday.audit.AuditSource
-import mayday.audit.AuditTarget
+import mayday.audit.domain.model.AuditActor
+import mayday.audit.domain.model.AuditCategory
+import mayday.audit.domain.model.AuditContext
+import mayday.audit.domain.model.AuditEntry
+import mayday.audit.domain.model.AuditOutcome
+import mayday.audit.domain.model.AuditSource
+import mayday.audit.domain.model.AuditTarget
 import org.springframework.http.HttpMethod
 import org.springframework.stereotype.Component
 import org.springframework.web.reactive.HandlerMapping
@@ -21,7 +20,7 @@ import org.springframework.web.server.ServerWebExchange
  * the result. gRPC-Web calls are not recorded here: the gRPC audit interceptor records them.
  */
 @Component
-class AuditFilter(private val app: App) : CoWebFilter() {
+class AuditFilter(private val audit: mayday.audit.ports.primary.AuditTrail, private val telemetry: mayday.shared.ports.secondary.Telemetry) : CoWebFilter() {
     override suspend fun filter(exchange: ServerWebExchange, chain: CoWebFilterChain) {
         val path = exchange.request.path.pathWithinApplication().value()
         if (AUDITED.none { path.startsWith(it) }) return chain.filter(exchange)
@@ -37,7 +36,7 @@ class AuditFilter(private val app: App) : CoWebFilter() {
             req.headers.getFirst("X-Forwarded-For")?.take(300),
             req.headers.getFirst("User-Agent")?.take(300),
         ))
-        val traceId = app.ports.telemetry.currentTraceId().ifEmpty { null }
+        val traceId = telemetry.currentTraceId().ifEmpty { null }
         var failed = false
         try {
             withContext(ctx) { chain.filter(exchange) }
@@ -61,7 +60,7 @@ class AuditFilter(private val app: App) : CoWebFilter() {
             else -> AuditOutcome.FAILURE
         }
         val reason = exchange.getAttribute<String>(REASON) ?: if (status >= 400) HttpErrors.codeOf(status) else null
-        app.audit.emit(AuditEntry(
+        audit.emit(AuditEntry(
             category = AuditCategory.AUTHORIZATION,
             action = "http:${method.name()} $pattern",
             by = ctx.caller ?: AuditActor.anonymous,

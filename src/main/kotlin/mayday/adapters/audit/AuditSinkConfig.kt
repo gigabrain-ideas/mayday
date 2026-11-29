@@ -5,7 +5,7 @@ import mayday.agents.CredentialMode
 import mayday.agents.CredentialProviderFactory
 import mayday.agents.CredentialSpec
 import mayday.agents.OAuthGrant
-import mayday.audit.AuditSink
+import mayday.audit.ports.secondary.AuditSink
 import java.net.URI
 import java.nio.file.Path
 

@@ -1,10 +1,8 @@
-package mayday.audit
+package mayday.audit.domain.model
 
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
 import mayday.shared.domain.model.Ts
-import java.time.Instant
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
@@ -120,45 +118,3 @@ class AuditContext(val source: AuditSource) : AbstractCoroutineContextElement(Ke
     @Volatile var caller: AuditActor? = null
 }
 
-/** The recording port of the bounded contexts. [emit] never blocks and never throws. */
-interface AuditTrail {
-    fun emit(entry: AuditEntry)
-
-    companion object {
-        val none: AuditTrail = object : AuditTrail {
-            override fun emit(entry: AuditEntry) = Unit
-        }
-    }
-}
-
-/** Records with the request source of the current coroutine. */
-suspend fun AuditTrail.record(
-    category: AuditCategory,
-    action: String,
-    by: AuditActor,
-    target: AuditTarget? = null,
-    details: Map<String, String> = emptyMap(),
-    teams: List<String> = emptyList(),
-    outcome: AuditOutcome = AuditOutcome.SUCCESS,
-    reason: String? = null,
-) {
-    val ctx = currentCoroutineContext()[AuditContext]
-    val caller = ctx?.caller
-    val actor = if (by.credential == null && caller?.credential != null && caller.actor.id == by.actor.id) by.copy(credential = caller.credential) else by
-    emit(AuditEntry(category, action, actor, outcome, target, teams, details, reason, ctx?.source))
-}
-
-/** Port to a destination of the stream: stdout, a file, Loki, Microsoft Sentinel, any HTTP collector. */
-interface AuditSink {
-    val name: String
-
-    /** Delivers the batch or throws. [AuditLog] retries a failed batch. */
-    fun write(batch: AuditBatch)
-}
-
-/** [lines] are the JSON lines of [records], encoded once for all sinks. */
-class AuditBatch(val records: List<AuditRecord>, val lines: List<String>) {
-    val size get() = records.size
-}
-
-internal data class Pending(val entry: AuditEntry, val time: Instant, val traceId: String?)

@@ -106,6 +106,7 @@ class FakeLlmContractTest {
                 override suspend fun dispatch(agent: AgentConfig, secret: String, payload: DispatchPayload) = Unit
             }),
             directory,
+            mayday.audit.ports.primary.AuditTrail.none,
         ).also { runBlocking { it.start() }; started = true }
     }
 

@@ -2,8 +2,8 @@ package mayday.adapters.audit
 
 import kotlinx.coroutines.runBlocking
 import mayday.agents.CredentialProvider
-import mayday.audit.AuditBatch
-import mayday.audit.AuditSink
+import mayday.audit.ports.secondary.AuditBatch
+import mayday.audit.ports.secondary.AuditSink
 import java.io.IOException
 import java.io.PrintStream
 import java.net.URI

@@ -472,17 +472,17 @@ class AgentRunGrpc(private val auth: Authenticator, private val app: App) : Agen
 }
 
 @Serializable private data class AuditStatusView(
-    val schema: String, val instance: String, val reads: Boolean, val accepted: Long, val dropped: Long, val sinks: List<mayday.audit.SinkStats>,
+    val schema: String, val instance: String, val reads: Boolean, val accepted: Long, val dropped: Long, val sinks: List<mayday.audit.domain.model.SinkStats>,
 )
 
 @GrpcService
-class AuditGrpc(private val auth: Authenticator, private val app: App, registry: MeterRegistry) : AuditServiceGrpcKt.AuditServiceCoroutineImplBase() {
+class AuditGrpc(private val auth: Authenticator, private val auditLog: mayday.adapters.audit.AuditLog, registry: MeterRegistry) : AuditServiceGrpcKt.AuditServiceCoroutineImplBase() {
     init {
-        Gauge.builder("mayday.audit.accepted", app.audit) { it.stats().accepted.toDouble() }.register(registry)
-        Gauge.builder("mayday.audit.dropped", app.audit) { it.stats().securityDropped.toDouble() }.tag("lane", "security").register(registry)
-        Gauge.builder("mayday.audit.dropped", app.audit) { it.stats().readsDropped.toDouble() }.tag("lane", "reads").register(registry)
-        app.audit.stats().sinks.forEach { s ->
-            fun sink(metric: String, f: (mayday.audit.SinkStats) -> Long) = Gauge.builder(metric, app.audit) { a -> f(a.stats().sinks.first { it.name == s.name }).toDouble() }
+        Gauge.builder("mayday.audit.accepted", auditLog) { it.stats().accepted.toDouble() }.register(registry)
+        Gauge.builder("mayday.audit.dropped", auditLog) { it.stats().securityDropped.toDouble() }.tag("lane", "security").register(registry)
+        Gauge.builder("mayday.audit.dropped", auditLog) { it.stats().readsDropped.toDouble() }.tag("lane", "reads").register(registry)
+        auditLog.stats().sinks.forEach { s ->
+            fun sink(metric: String, f: (mayday.audit.domain.model.SinkStats) -> Long) = Gauge.builder(metric, auditLog) { a -> f(a.stats().sinks.first { it.name == s.name }).toDouble() }
                 .tag("sink", s.name).register(registry)
             sink("mayday.audit.sink.delivered") { it.delivered }
             sink("mayday.audit.sink.failures") { it.failures }
@@ -493,8 +493,8 @@ class AuditGrpc(private val auth: Authenticator, private val app: App, registry:
 
     override suspend fun getAuditStatus(request: Empty): AuditStatus {
         Access.requireAdmin(auth.caller())
-        val s = app.audit.stats()
-        return AuditStatusView(mayday.audit.AUDIT_SCHEMA, app.audit.instance, app.audit.reads, s.accepted, s.dropped, s.sinks)
+        val s = auditLog.stats()
+        return AuditStatusView(mayday.audit.domain.model.AUDIT_SCHEMA, auditLog.instance, auditLog.reads, s.accepted, s.dropped, s.sinks)
             .into(AuditStatus.newBuilder()).build()
     }
 }

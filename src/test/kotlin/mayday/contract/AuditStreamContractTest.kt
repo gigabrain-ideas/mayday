@@ -20,10 +20,10 @@ import mayday.api.v1.SetAgentAdminRequest
 import mayday.api.v1.SetSettingRequest
 import mayday.api.v1.TokenScope as PTokenScope
 import mayday.api.v1.UserServiceGrpcKt
-import mayday.audit.AuditCategory
-import mayday.audit.AuditChain
-import mayday.audit.AuditOutcome
-import mayday.audit.AuditRecord
+import mayday.audit.domain.model.AuditCategory
+import mayday.audit.domain.logic.AuditChain
+import mayday.audit.domain.model.AuditOutcome
+import mayday.audit.domain.model.AuditRecord
 import mayday.eventually
 import mayday.identity.TokenScope
 import mayday.incidents.NewIncident
@@ -49,13 +49,14 @@ import kotlin.test.assertTrue
 @TestPropertySource(properties = ["spring.grpc.server.inprocess.name=audit-stream-contract"])
 class AuditStreamContractTest : ServerContract() {
     @Autowired private lateinit var sink: RecordingSink
+    @Autowired private lateinit var auditLog: mayday.adapters.audit.AuditLog
 
     private fun unique() = UUID.randomUUID().toString().take(8)
 
     private suspend fun await(what: String, match: (AuditRecord) -> Boolean): AuditRecord {
         var found: AuditRecord? = null
         eventually(5000, "no audit record: $what") {
-            app.audit.flush()
+            auditLog.flush()
             found = sink.records.lastOrNull(match)
             found != null
         }
@@ -107,7 +108,7 @@ class AuditStreamContractTest : ServerContract() {
         assertEquals(issued.secret.take(10), r.details["prefix"])
         users.revokeToken(mayday.api.v1.IdRequest.newBuilder().setId(issued.token.id).build(), auth("member"))
         await("token.revoked") { it.action == "token.revoked" && it.target?.id == issued.token.id }
-        app.audit.flush()
+        auditLog.flush()
         assertTrue(sink.lines.none { issued.secret in it }, "the token secret never reaches the stream")
     }
 

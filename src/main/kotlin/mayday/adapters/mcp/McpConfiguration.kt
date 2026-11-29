@@ -15,5 +15,5 @@ class McpConfiguration {
     fun remoteTools(telemetry: Telemetry) = RemoteToolsFactory { servers, box, identity -> McpGateway(servers, box, identity, telemetry) }
 
     @Bean
-    fun mcpServer(app: App) = McpServer(AuditedCatalog(app.maydayTools, app.audit), VERSION, app.ports.telemetry, app.audit)
+    fun mcpServer(app: App, audit: mayday.audit.ports.primary.AuditTrail) = McpServer(AuditedCatalog(app.maydayTools, audit), VERSION, app.ports.telemetry, audit)
 }

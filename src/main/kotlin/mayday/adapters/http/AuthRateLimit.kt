@@ -1,11 +1,10 @@
 package mayday.adapters.http
 
-import mayday.App
 import mayday.MaydayProperties
-import mayday.audit.AuditActor
-import mayday.audit.AuditCategory
-import mayday.audit.AuditEntry
-import mayday.audit.AuditOutcome
+import mayday.audit.domain.model.AuditActor
+import mayday.audit.domain.model.AuditCategory
+import mayday.audit.domain.model.AuditEntry
+import mayday.audit.domain.model.AuditOutcome
 import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order
 import org.springframework.http.HttpStatus
@@ -79,7 +78,7 @@ class RateLimiter(private val perMinute: Int, private val burst: Int = perMinute
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 5)
-class AuthRateLimit(props: MaydayProperties, private val app: App) : CoWebFilter() {
+class AuthRateLimit(props: MaydayProperties, private val audit: mayday.audit.ports.primary.AuditTrail) : CoWebFilter() {
     private val ip = ClientIp(props.trustedProxies)
     private val limiter = RateLimiter(props.authRatePerMinute)
     private val reported = ConcurrentHashMap<String, Long>()
@@ -99,7 +98,7 @@ class AuthRateLimit(props: MaydayProperties, private val app: App) : CoWebFilter
         val minute = System.currentTimeMillis() / 60_000
         if (reported.put(client, minute) == minute) return
         if (reported.size > 100_000) reported.clear()
-        app.audit.emit(AuditEntry(AuditCategory.AUTHENTICATION, "auth.rate_limited", AuditActor.anonymous, AuditOutcome.DENIED,
+        audit.emit(AuditEntry(AuditCategory.AUTHENTICATION, "auth.rate_limited", AuditActor.anonymous, AuditOutcome.DENIED,
             reason = "rate_limited", details = mapOf("client_ip" to client, "path" to path)))
     }
 }
