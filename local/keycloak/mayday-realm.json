@@ -276,6 +276,7 @@
  ],
  "users": [
   {
+   "id": "455eee55-a06a-57bf-91e7-777e8dfe0602",
    "username": "admin",
    "email": "admin@example.com",
    "emailVerified": true,
@@ -294,6 +295,7 @@
    ]
   },
   {
+   "id": "4177aaa8-8687-59a4-b952-3a89661b6728",
    "username": "ana",
    "email": "ana@example.com",
    "emailVerified": true,
@@ -314,6 +316,7 @@
    ]
   },
   {
+   "id": "83ec1966-cccc-5089-bd45-1d3ef2c12f62",
    "username": "sam",
    "email": "sam@example.com",
    "emailVerified": true,
@@ -332,6 +335,7 @@
    ]
   },
   {
+   "id": "c16c15fa-3d86-577e-9c58-883ebd039031",
    "username": "lee",
    "email": "lee@example.com",
    "emailVerified": true,
@@ -350,6 +354,7 @@
    ]
   },
   {
+   "id": "9ea0d4bc-8c39-5586-92cb-d2dcbc9fcf2f",
    "username": "vic",
    "email": "vic@example.com",
    "emailVerified": true,
@@ -366,6 +371,7 @@
    "groups": []
   },
   {
+   "id": "e052071c-8132-52d5-886e-87872ff065ea",
    "username": "service-account-alertmanager",
    "enabled": true,
    "serviceAccountClientId": "alertmanager",
@@ -375,6 +381,7 @@
    "lastName": "integration"
   },
   {
+   "id": "6f8e5896-97bf-5624-ba31-c72039ecf335",
    "username": "service-account-acme-shop",
    "enabled": true,
    "serviceAccountClientId": "acme-shop",
@@ -384,6 +391,7 @@
    "lastName": "integration"
   },
   {
+   "id": "6a96769a-eded-5400-9cd1-dfa3866a5ed9",
    "username": "service-account-scim",
    "enabled": true,
    "serviceAccountClientId": "scim",
