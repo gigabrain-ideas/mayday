@@ -31,19 +31,15 @@ import kotlin.coroutines.EmptyCoroutineContext
 import mayday.audit.ports.primary.AuditTrail
 import mayday.shared.ports.secondary.Telemetry
 
-/** Headers that the gRPC-Web bridge sets on its in-process calls. Mayday ignores them on network calls. */
 object AuditHeaders {
-    val CHANNEL: Metadata.Key<String> = Metadata.Key.of("x-mayday-channel", Metadata.ASCII_STRING_MARSHALLER)
-    val CLIENT_IP: Metadata.Key<String> = Metadata.Key.of("x-mayday-client-ip", Metadata.ASCII_STRING_MARSHALLER)
+    /** Set by the gateway or another proxy. Recorded as the caller claims it, next to the real peer address. */
     val FORWARDED_FOR: Metadata.Key<String> = Metadata.Key.of("x-forwarded-for", Metadata.ASCII_STRING_MARSHALLER)
     val USER_AGENT: Metadata.Key<String> = Metadata.Key.of("user-agent", Metadata.ASCII_STRING_MARSHALLER)
-    /** The in-process transport replaces user-agent, so the bridge passes the browser's in its own header. */
-    val CLIENT_USER_AGENT: Metadata.Key<String> = Metadata.Key.of("x-mayday-user-agent", Metadata.ASCII_STRING_MARSHALLER)
     val CONTEXT: Context.Key<AuditContext> = Context.key("mayday-audit")
 }
 
 /**
- * Records every gRPC and gRPC-Web call as an authorization decision: the method, the identifiers in the request,
+ * Records every gRPC call (native clients, and browsers through the gRPC-Web gateway) as an authorization decision: the method, the identifiers in the request,
  * the caller as the authenticator resolved it, and the result. Allowed reads follow MAYDAY_AUDIT_READS.
  * It runs inside [ErrorInterceptor], so it sees the domain error before the translation.
  */
@@ -71,13 +67,12 @@ class AuditInterceptor(private val audit: AuditTrail, private val telemetry: Tel
     }
 
     private fun source(call: ServerCall<*, *>, headers: Metadata): AuditSource {
-        val remote = call.attributes.get(IoGrpc.TRANSPORT_ATTR_REMOTE_ADDR)
-        if (remote is InetSocketAddress) return AuditSource("grpc", remote.address?.hostAddress ?: remote.hostString, null, headers.get(AuditHeaders.USER_AGENT)?.take(300))
+        val remote = call.attributes.get(IoGrpc.TRANSPORT_ATTR_REMOTE_ADDR) as? InetSocketAddress
         return AuditSource(
-            headers.get(AuditHeaders.CHANNEL) ?: "grpc",
-            headers.get(AuditHeaders.CLIENT_IP),
+            "grpc",
+            remote?.let { it.address?.hostAddress ?: it.hostString },
             headers.get(AuditHeaders.FORWARDED_FOR)?.take(300),
-            headers.get(AuditHeaders.CLIENT_USER_AGENT)?.take(300),
+            headers.get(AuditHeaders.USER_AGENT)?.take(300),
         )
     }
 

@@ -12,7 +12,7 @@ The C4 diagrams (system context, containers, components, code) are in [c4.md](c4
   - `ports/primary`: the interfaces that drive the context (use cases). Adapters and other contexts call only these.
   - `ports/secondary`: the interfaces that the context drives (repositories, providers, callbacks to other contexts).
 - Shared code is in `mayday.shared` with the same layout. For example `DomainException`, `Ids` and `Page` are in `shared/domain/model`, `SecretBox` is in `shared/domain/logic`, and `EventPublisher` and `Telemetry` are in `shared/ports/secondary`.
-- `mayday.adapters` holds the driving (primary) adapters: gRPC, gRPC-Web, HTTP edges, MCP server and Mayday tools, SCIM, sign-in, CLI, the scheduled jobs and the demo data.
+- `mayday.adapters` holds the driving (primary) adapters: gRPC, HTTP edges, MCP server and Mayday tools, SCIM, sign-in, CLI, the scheduled jobs and the demo data.
 - `mayday.infrastructure` holds the driven (secondary) adapters: storage, LLM providers, credentials, webhooks, paging, audit sinks, MCP client, token signing and telemetry.
 - The domain has no serialization. Each adapter owns its data transfer objects (DTOs) and converts them at the port:
   - `infrastructure/json`: `*Json` DTOs, the wire format of gRPC, MCP tools, HTTP edges, run subjects and claimed runs. `toJson()` maps a domain object to its DTO; input DTOs also have `toDomain()`.
@@ -23,7 +23,7 @@ The C4 diagrams (system context, containers, components, code) are in [c4.md](c4
 - Each infrastructure package has its own `@Configuration`. Spring Boot is the composition root. `MaydayApplication.kt` binds the settings and runs the start-up task only.
 - Background work uses Spring executors and `@Scheduled` jobs. Built-in agent runs use a thread pool of `MAYDAY_AGENT_CONCURRENCY` threads. Push deliveries and alert triggers use virtual threads.
 - Ports and services are `suspend` functions. Blocking work (JDBC, LLM and identity-provider calls) runs on the IO dispatcher.
-- The API contract is in `proto/mayday/v1/*.proto`. The front end and other clients use it through gRPC or gRPC-Web.
+- The API contract is in `proto/mayday/v1/*.proto`. Scripts and services use it through native gRPC. The web interface uses gRPC-Web through the gateway (Envoy), which turns each call into native gRPC.
 - Each port has a contract test suite. Each adapter must pass it (see [testing.md](testing.md)).
 - The service is stateless when it uses PostgreSQL. Sessions are signed cookies. Live events use PostgreSQL `LISTEN/NOTIFY`. You can run many replicas.
 
@@ -96,13 +96,12 @@ flowchart LR
 flowchart TB
   subgraph Driving adapters
     GRPC[gRPC services, port 9090<br/>adapters/grpc/Services]
-    GWEB[gRPC-Web bridge, port 8080<br/>adapters/grpc/GrpcWeb]
     EDGE[HTTP edges: sign-in, token exchange, alert intake<br/>adapters/http/Edges]
     MCPS[MCP server<br/>adapters/mcp/McpServer]
     OIDC[OIDC login, groups claim<br/>adapters/auth]
     SCIMA[SCIM 2.0<br/>adapters/scim]
   end
-  GWEB -- in-process channel --> GRPC
+  GWEB[gRPC-Web gateway, Envoy<br/>own pods, port 8080] -- native gRPC --> GRPC
   subgraph Application
     SVC[Services of each context]
   end
@@ -156,11 +155,13 @@ Contexts also use the primary ports of other contexts: `Directory`, `Identity`, 
 | Driving adapter | Port | Clients |
 |---|---|---|
 | gRPC services (`adapters/grpc/Services.kt`) | 9090, h2c (TLS optional) | Scripts, services, pull agents, `grpcurl` |
-| gRPC-Web bridge (`adapters/grpc/GrpcWeb.kt`) | 8080, `/mayday.v1.<Service>/<Method>` | The web interface. The bridge sends each call through an in-process channel to the same gRPC services, so interceptors and authentication are the same. No Envoy is necessary. |
+| Envoy (`local/envoy/envoy.yaml`, Helm `files/envoy.yaml`) | 8443 mTLS (Helm), 8080 (local); `/mayday.v1.<Service>/<Method>` | The web interface. The gRPC-Web filter turns each call into a native gRPC call to port 9090, so interceptors and authentication are the same. Envoy checks the Keycloak token and applies RBAC first. It passes the HTTP API to port 8080. In Kubernetes it is a sidecar in each Mayday pod. |
 | HTTP edges (`adapters/http/Edges.kt`) | 8080 | Browser sign-in, RFC 8693 token exchange, alert intake for monitoring tools |
 | MCP server (`/mcp`) | 8080 | External agents |
 | SCIM 2.0 (`adapters/scim/ScimEndpoints.kt`) | 8080, `/scim/v2` | Identity providers (Entra ID, Okta, any SCIM client) |
-| Static files and operations (`adapters/http/Web.kt`, Actuator) | 8080 | Browsers, probes, Prometheus |
+| Operations (Actuator) | 8080 (`/livez`, `/readyz`), 9091 | Probes, Prometheus |
+
+The front-end (nginx, `web/nginx/`) serves the web interface, its page headers and `/config.json`. It is not part of the back-end, so it stays reachable when the back-end is down.
 
 `ProtoJson` converts between protobuf messages and the `*Json` DTOs through the JSON names. A proto field has the JSON name of the DTO property (`team_ids` = `teamIds`). Thus one generic converter serves all services. A DTO carries only what a client may see, so secrets (for example token hashes and identity provider groups) never leave the server.
 
@@ -200,7 +201,7 @@ sequenceDiagram
 ```mermaid
 sequenceDiagram
   participant U as Person (browser)
-  participant API as gRPC-Web
+  participant API as gRPC (through the gateway)
   participant AG as AgentRunService
   participant ID as IdentityService
   participant WH as Webhook dispatcher
@@ -249,28 +250,29 @@ Each service publishes a `DomainEvent`. `PgEventBus` sends it to local listeners
 
 ## Scale
 
-Design targets: 50,000 to 100,000 concurrent users, 1,000 to 10,000 incidents and alerts each day. **To be confirmed.** The first load test (one 10-core host, outage data) reached its limit at 2,000 to 3,000 users. `load/README.md` gives the test and the sizing case: a major outage, because responders need Mayday most when their systems fail.
+Design target: 1,000 to 10,000 incidents and alerts each day. **To be confirmed.** The first load test (one 10-core host, outage data) reached its limit at 2,000 to 3,000 users. `load/README.md` gives the test and the sizing case: a major outage, because responders need Mayday most when their systems fail.
 
-- Netty event loops serve HTTP and gRPC. Each call runs as a Kotlin coroutine, so a waiting call or an open event stream costs a few kilobytes, not a thread. Over HTTP/1.1 each open stream also holds one TCP connection, and a browser opens at most 6 connections to one host.
+- Tomcat serves HTTP and runs each request on a virtual thread; suspend handlers run as Kotlin coroutines. Netty serves native gRPC, and each call runs on a virtual thread. A waiting call or an open event stream costs a few kilobytes, not a platform thread. Over HTTP/1.1 each open stream also holds one TCP connection to the gateway, and a browser opens at most 6 connections to one host.
+- The gateway (Envoy) runs in its own pods and scales apart from Mayday. It finds the Mayday pods through a headless service and spreads requests and gRPC streams over them (least request).
 - One bus listener converts each event to protobuf once and hands it to the streams whose filter (`SubscribeRequest.types`, `subject_ids`) wants it, on one fan-out coroutine; a publisher never waits for the streams.
 - The hot messages (alerts, incidents, their pages, events) and reports use direct protobuf mappers (`ProtoMappers`), checked by `ProtoMappersContractTest`. Other messages use `ProtoJson`.
 - The first page of the alert and incident lists comes from a shared cache; users and tokens come from a 5-second cache.
-- Both gRPC servers run calls on virtual threads (one Spring gRPC executor for both). Native connections have keepalive and age limits (`spring.grpc.server.keepalive.*`). The gRPC-Web bridge spreads calls over a few in-process channels. The HTTP server closes a connection that sends nothing for 75 seconds.
+- The gRPC server runs calls on virtual threads (Spring gRPC executor). Native connections have keepalive and age limits (`spring.grpc.server.keepalive.*`). Tomcat closes a keep-alive connection that sends nothing for 75 seconds, and the gateway closes a stream that sends nothing for 75 seconds.
 - Each `EventService.Subscribe` stream has a bounded buffer of 256 events. When it is full, the buffer is emptied and the client gets one `events.resync`: a slow client reloads, and the server keeps no memory for it. Each ping (every 25 seconds, `MAYDAY_LIVE_PING_INTERVAL`) checks the credentials again, so an expired session or a disabled user ends the stream.
 - JDBC calls run on the IO dispatcher with a HikariCP pool (`MAYDAY_DATABASE_POOL`). Blocking work never runs on an event loop. No connection is held for long: a borrow runs the statements and copies the raw rows, and decoding happens after the release. At most pool-size callers wait for JDBC; a caller that gets no connection in 2 seconds fails with `unavailable`. A fifth of the pool is kept for critical work (alert intake, paging), and reports use their own small pool. Each connection has `statement_timeout` 3 s, `idle_in_transaction_session_timeout` 5 s and `lock_timeout` 2 s. Lost connections, timeouts and server shutdowns are `unavailable` (retry), never `unauthenticated` or `internal`.
 - List queries use keyset pagination (`number` for incidents, `(first_seen_at, id)` for alerts) and indexes.
 - Report queries stream rows with a server-side cursor and a statement timeout of 15 s. They do not load all rows into memory. **To be changed:** the cursor holds a connection for the whole report; reports move to SQL aggregates.
 - Writes use optimistic concurrency (`version`) instead of locks. Pull agents claim runs with `FOR UPDATE SKIP LOCKED`.
-- Static assets have content hashes and immutable cache headers. HTTP responses above 1 KiB use gzip. gRPC messages are binary protobuf.
+- Static assets of the front-end have content hashes and immutable cache headers. HTTP responses above 1 KiB use gzip. gRPC messages are binary protobuf.
 - Settings resolution uses an in-memory cache. A `setting.changed` event clears it on all replicas.
 
 ## Security
 
 - Authentication: OIDC with PKCE, JWT validation with JWKS (RS256, ES256), API tokens (stored as SHA-256), delegated tokens (HS256; run tokens have READ and WRITE only and stop when the run is finished).
 - Prompt injection: the built-in agent gets alert and incident data as untrusted JSON in `<subject_data>`, apart from the task text.
-- gRPC authentication: metadata `authorization: Bearer <token>`, or the session cookie for gRPC-Web. One interceptor reads the credentials. Each service resolves the principal and applies RBAC.
-- CSRF: gRPC-Web requests need the content type `application/grpc-web+proto`. A cross-site page cannot send it without a CORS preflight, and Mayday allows no cross-origin requests. Cookie sessions on the HTTP edges need the `X-Requested-With: mayday` header for changes.
-- Native gRPC is plaintext h2c by default. Use TLS at the ingress, or set `spring.grpc.server.ssl.*`.
+- gRPC authentication: metadata `authorization: Bearer <token>`. Browsers send the same header with gRPC-Web, and the gateway passes it on. One interceptor reads the credentials. Each service resolves the principal and applies RBAC.
+- CSRF: gRPC-Web requests need the content type `application/grpc-web+proto`. A cross-site page cannot send it without a CORS preflight, and the gateway and Mayday allow no cross-origin requests. Cookie sessions on the HTTP edges need the `X-Requested-With: mayday` header for changes.
+- Native gRPC is plaintext h2c by default. In Kubernetes it listens on 127.0.0.1 and Envoy ends mTLS. Elsewhere set `spring.grpc.server.ssl.*`.
 - Secrets at rest (LLM key, webhook secrets, MCP credentials) use AES-256-GCM with a key from `MAYDAY_SECRET_KEY`.
 - Webhooks are signed with HMAC-SHA256 over the timestamp and the body.
 - The built-in agent uses the same tools as external agents. RBAC applies to each call.

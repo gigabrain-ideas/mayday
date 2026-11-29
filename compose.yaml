@@ -1,7 +1,8 @@
 # Local trial with PostgreSQL and a monitoring stack (Grafana, Loki, Tempo, Mimir, Alloy). See docs/observability.md.
 # For production, set MAYDAY_SECRET_KEY and your own OpenID Connect issuer, and turn off demo.
 #
-#   Mayday   http://localhost:8080   (users admin, ana, sam, lee, vic; password "<user>-password")
+#   Mayday   http://localhost:8080   (Envoy; users admin, ana, sam, lee, vic; password "<user>-password")
+#            web interface: front-end container; Mayday itself: HTTP on localhost:8082, native gRPC on localhost:9090
 #   Keycloak http://localhost:8081   (realm mayday from local/keycloak/; console user admin, password admin)
 #   Grafana  http://localhost:3000   (no sign-in; dashboards and alerts in the folder "Mayday")
 #   Alloy    http://localhost:12345  (collector pipeline); OTLP on localhost:4317 (gRPC) and localhost:4318 (HTTP)
@@ -55,6 +56,27 @@ services:
       timeout: 3s
       retries: 20
 
+  # Front-end: the web interface (nginx, Dockerfile target "frontend"), like the front-end pods in Kubernetes.
+  frontend:
+    build: { context: ., target: frontend }
+    image: mayday-frontend:local
+    environment:
+      MAYDAY_OIDC_ISSUER: http://localhost:8081/realms/mayday
+    labels: { dev.local.logs: "true" }
+
+  # Envoy: the address of the web interface. Same filters as the sidecar of the Mayday pods in Kubernetes (gRPC-Web,
+  # Keycloak token check, RBAC); locally it also splits the paths: Mayday paths to Mayday on the host ports 8082 and 9090
+  # (the Mayday container or a Mayday on the host), all other paths to the front-end. See local/envoy/envoy.yaml.
+  gateway:
+    image: envoyproxy/envoy:distroless-v1.40.2
+    command: ["-c", "/etc/envoy/envoy.yaml"]
+    extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on: [frontend, keycloak]
+    ports:
+      - "8080:8080"   # web interface, gRPC-Web, MCP, alert intake
+    volumes:
+      - ./local/envoy/envoy.yaml:/etc/envoy/envoy.yaml:ro
+
   mayday:
     build: .
     image: mayday:local
@@ -64,13 +86,14 @@ services:
       keycloak:
         condition: service_healthy
     ports:
-      - "8080:8080"   # web, gRPC-Web, MCP, alert intake
-      - "9090:9090"   # native gRPC
+      - "127.0.0.1:8082:8080"   # HTTP, behind the gateway
+      - "9090:9090"             # native gRPC
     labels: { dev.local.logs: "true" }
     # Settings: src/main/resources/application-local.yaml, credentials: local/local.env. Here only the container host names and values you pass from the shell.
     env_file: local/local.env
     environment:
       SPRING_PROFILES_ACTIVE: local
+      MAYDAY_PORT: "8080"
       MAYDAY_DATABASE_URL: postgresql://postgres:5432/mayday
       KEYCLOAK_URL: http://keycloak:8081
       MAYDAY_OTEL_ENDPOINT: http://alloy:4318

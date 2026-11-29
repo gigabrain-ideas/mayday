@@ -3,7 +3,7 @@ import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import "./index.css";
 import { ApiError, rpc, type Me } from "@/lib/api";
-import { completeSignIn, configure, type AuthConfig } from "@/lib/oidc";
+import { completeSignIn, configure, loadConfig } from "@/lib/oidc";
 import { reconnectDelay } from "@/lib/hooks";
 import { SessionProvider } from "@/lib/session";
 import { ToastProvider } from "@/lib/toast";
@@ -30,11 +30,13 @@ try {
 
 function Root() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
-  // Only "unauthenticated" shows sign-in. Other errors (server restart, overload) keep the spinner and try again later.
+  const [unavailable, setUnavailable] = useState(false);
+  // Only "unauthenticated" shows sign-in. Other errors (back-end down, restart, overload) show that Mayday is unavailable and try again later.
   const loadMe = useCallback(() => {
-    const load = (attempt: number): Promise<void> => rpc.auth.getAuthConfig<AuthConfig>().then(configure).then(completeSignIn).then(() => rpc.auth.getMe<Me>()).then(setMe).catch((e: unknown) => {
-      if (!(e instanceof ApiError) || e.status === 401) setMe(null);
-      else setTimeout(() => load(attempt + 1), reconnectDelay(attempt));
+    const load = (attempt: number): Promise<void> => loadConfig().then(configure).then(completeSignIn).then(() => rpc.auth.getMe<Me>()).then((m) => { setUnavailable(false); setMe(m); }).catch((e: unknown) => {
+      if (e instanceof ApiError && e.status === 401) { setUnavailable(false); setMe(null); return; }
+      setUnavailable(true);
+      setTimeout(() => load(attempt + 1), reconnectDelay(attempt));
     });
     return load(0);
   }, []);
@@ -45,7 +47,12 @@ function Root() {
     return () => window.removeEventListener("mayday:unauthenticated", off);
   }, [loadMe]);
 
-  if (me === undefined) return <div className="flex h-screen items-center justify-center"><Spinner /></div>;
+  if (me === undefined) return (
+    <div className="flex h-screen flex-col items-center justify-center gap-3" role="status">
+      <Spinner />
+      {unavailable && <p className="text-sm text-muted-foreground">Mayday is unavailable. Trying again…</p>}
+    </div>
+  );
   if (me === null) return <LoginPage />;
   return (
     <SessionProvider me={me} onLogout={() => setMe(null)} onReloadMe={loadMe}>

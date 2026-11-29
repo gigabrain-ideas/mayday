@@ -20,7 +20,7 @@ import mayday.suspendTest
 import org.springframework.test.context.TestPropertySource
 
 /** SCIM 2.0 contract with the request shapes that Microsoft Entra ID and Okta send. */
-@TestPropertySource(properties = ["spring.grpc.server.inprocess.name=scim-contract", "mayday.groups.auto-create=true"])
+@TestPropertySource(properties = ["mayday.test.context=scim-contract", "mayday.groups.auto-create=true"])
 class ScimContractTest : ServerContract() {
     private val scimToken by lazy { scoped("admin", TokenScope.SCIM) }
     private fun headers(token: String = scimToken) = mapOf("Authorization" to "Bearer $token")

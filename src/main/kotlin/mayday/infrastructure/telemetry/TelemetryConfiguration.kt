@@ -23,7 +23,6 @@ import org.springframework.boot.micrometer.tracing.opentelemetry.autoconfigure.o
 import org.springframework.boot.micrometer.tracing.opentelemetry.autoconfigure.otlp.Transport
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
-import reactor.core.publisher.Hooks
 import java.util.logging.Logger
 
 /**
@@ -72,13 +71,6 @@ class TelemetryConfiguration {
             .onFailure { Logger.getLogger("mayday.telemetry").fine("GlobalOpenTelemetry is set already: ${it.message}") }
     }
 
-    /**
-     * Same as spring.reactor.context-propagation=auto: WebFlux handlers (also suspend handlers) see the server span,
-     * so domain spans of an HTTP request nest below it.
-     */
-    @Bean
-    fun reactorContextPropagation() = InitializingBean { Hooks.enableAutomaticContextPropagation() }
-
     /** MAYDAY_OTEL_ENDPOINT is the OTLP base URL; it has priority over OTEL_EXPORTER_OTLP_ENDPOINT. */
     @Bean
     @ConditionalOnExpression("!'\${mayday.telemetry.endpoint:}'.isBlank()")
@@ -95,7 +87,7 @@ class TelemetryConfiguration {
     /** Probes, metric scrapes and the browser trace relay make no spans: they run every few seconds and tell nothing about requests. */
     @Bean
     fun quietPaths() = io.micrometer.observation.ObservationPredicate { _, ctx ->
-        val path = (ctx as? org.springframework.http.server.reactive.observation.ServerRequestObservationContext)?.carrier?.path?.value()
+        val path = (ctx as? org.springframework.http.server.observation.ServerRequestObservationContext)?.carrier?.requestURI
         path == null || QUIET_PATHS.none { path == it || path.startsWith("$it/") }
     }
 

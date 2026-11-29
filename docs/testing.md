@@ -8,8 +8,8 @@ flowchart LR
   SC --> J[MemoryStore + journal]
   SC --> P[PostgresStore]
   GC[GrpcContractTest] --> G[gRPC services on a network port]
-  WC[GrpcWebContractTest] --> B[gRPC-Web bridge on the HTTP port]
-  EC[HttpEdgesContractTest] --> E[HTTP edges, MCP, static files, probes]
+  WC[GatewayContractTest] --> B[Envoy and the front-end in front of the real server]
+  EC[HttpEdgesContractTest] --> E[HTTP edges, MCP, probes]
   PJ[ProtoJsonContractTest] --> C[ProtoJson converter and proto files]
   HC[WebhookContractTest] --> WH[WebhookDispatcher]
   SCT[ScimContractTest] --> SC[SCIM 2.0 endpoints]
@@ -17,7 +17,7 @@ flowchart LR
   ASC[AuditSinkContract] --> AS1[StdoutSink, FileSink]
   ASC --> AS2[HttpSink, LokiSink, SentinelSink<br/>against a local HTTP destination]
   ALC[AuditLogContractTest] --> AL[AuditLog: queue, chain, retries]
-  AST[AuditStreamContractTest] --> AE[Real server: gRPC, gRPC-Web, HTTP, MCP, agent records]
+  AST[AuditStreamContractTest] --> AE[Real server: gRPC, HTTP, MCP, agent records]
   DT[Domain tests] --> S[Services with fakes]
   UC[UseCaseTest] --> UI[Web interface in Chromium<br/>against the real server]
 ```
@@ -31,10 +31,11 @@ flowchart LR
 | `PgEventBusContractTest` | `contract/PgEventBusContractTest.kt` | Events reach the other replica with their trace context; a replica that lost its LISTEN connection gets `events.resync` |
 | `PoolMetricsContractTest` | `contract/StoreAdapters.kt` | The PostgreSQL pool reports `hikaricp.connections.*` (active, idle, pending, max, acquire time) to the meter registry |
 | `GrpcContractTest` | `contract/GrpcContractTest.kt` | Native gRPC: credentials (bearer token, session cookie, none), status codes and the `mayday-error-code` trailer, `locked` = `FAILED_PRECONDITION`, incident list and patch semantics, timeline and documents, alerts, policy and change requests, directory and user RBAC, token and agent secrets shown once, delegated runs, pull agents, reports, `EventService.Subscribe`, token scopes, stream filters by type and subject, at most ten streams per user, the stream of a disabled user ends at the next ping, native calls run on virtual threads |
-| `GrpcWebContractTest` | `contract/GrpcWebContractTest.kt` | gRPC-Web bridge: message and trailer frames, both content types, errors as trailer frames, 404 for unknown methods, 400 for malformed frames, other content types not routed, streamed frames before the stream ends, each method is its own `uri` in request metrics, calls run on virtual threads in the in-process server |
+| `GatewayContractTest` | `adapters/grpc/GatewayContractTest.kt` | Envoy of `local/envoy/envoy.yaml` and the front-end (Testcontainers) in front of the real server: message frames and OK status, both content types, refusal of a missing, wrong or tampered token, errors with status, message and domain code, `UNIMPLEMENTED` for unknown methods, streamed frames before the stream ends, web interface and `/config.json` from the front-end, HTTP API with a token, probes and metrics not reachable |
+| `HelmChartContractTest` | `deploy/HelmChartContractTest.kt` | The HTTPRoute of the Helm chart has one path prefix for each gRPC service of `proto/mayday/v1` |
 | `GrpcApiPropertiesContractTest` | `contract/GrpcApiPropertiesContractTest.kt` | The gRPC API settings bind from the `MAYDAY_*` variables with their stable names and no placeholder in `application.yaml`; defaults; a ping interval without a unit is seconds; a value that is not a number or not positive stops the start; native connections have keepalive and age limits in `spring.grpc.server.*` |
 | `MaydayPropertiesContractTest` | `contract/MaydayPropertiesContractTest.kt` | `application.yaml` holds every value of the Mayday settings; each `MAYDAY_*` variable binds to its setting by name; `ANTHROPIC_API_KEY` and `AZURE_FEDERATED_TOKEN_FILE` fill in when the `MAYDAY_*` variable is not set; `MAYDAY_PORT` moves the default public URL; a missing value or a value that is not a number stops the start |
-| `HttpEdgesContractTest` | `contract/HttpEdgesContractTest.kt` | HTTP error shape, dev login cookie and safe redirects, logout, token exchange, MCP JSON-RPC and RBAC, CSRF rule (`X-Requested-With`), admin scope in token exchange with `SetAgentAdmin`, alert intake 201/200, request bodies up to 4 MB and 413 above, Alertmanager format, single-page-app fallback with security headers, health, readiness and metrics |
+| `HttpEdgesContractTest` | `contract/HttpEdgesContractTest.kt` | HTTP error shape, dev login cookie and safe redirects, logout, token exchange, MCP JSON-RPC and RBAC, CSRF rule (`X-Requested-With`), admin scope in token exchange with `SetAgentAdmin`, alert intake 201/200, Alertmanager format, single-page-app fallback with security headers, health, readiness and metrics |
 | `ProtoJsonContractTest` | `contract/ProtoJsonContractTest.kt` | DTO → proto → DTO loses no data. Secrets (token hashes, identity provider groups) never reach the proto. Each domain enum value has a proto value. Each proto field has a DTO property with the same JSON name. Bad input is `invalid`. |
 | `WebhookContractTest` | `contract/WebhookContractTest.kt` | The webhook signature and payload that push agents rely on |
 | `ScimContractTest` | `contract/ScimContractTest.kt` | SCIM 2.0 with Entra and Okta request shapes: discovery, token rules (401 without token or with a cookie, 403 without SCIM scope or for a non-administrator), user create after a filter miss, 409 `uniqueness`, PATCH with string booleans, value objects and email paths, groups as teams, member add and remove, `excludedAttributes=members`, PUT, deprovisioning, `invalidFilter` |
@@ -68,7 +69,7 @@ flowchart LR
 | `GroupClaimTest`, `ProvisioningTest` | `GroupSyncTest.kt` | Groups claim parsing (list, nested path, string, missing claim, overage), automatic teams with filter and owner suffix, reconcile rules, manual changes locked by links, rotation exit on group loss, SCIM groups and users |
 | `DelegationLimitsTest`, `UntrustedSubjectDataTest`, `AlertIngestScopeTest`, `AgentAdminExchangeTest`, `AgentAdminOptInResetTest` | `SecurityTest.kt` | Delegated run tokens have no ADMIN scope and stop when the run is finished; token exchange keeps ADMIN only with the organization setting and the user's opt-in, agents cannot opt in for the user, and turning the organization setting off clears every opt-in; alert content reaches the model only as untrusted data, apart from the task; ingest-only tokens send alerts only for the teams of their owner |
 | `AgentIndependenceTest`, `BudgetExhaustedTest`, `GatewaySettingsTest` | `AgentGatewayTest.kt` | Alerts and incidents work with no agent, a hanging agent or a failing agent; 429 makes one call and pauses the agent; settings and identity headers |
-| `TracingTest`, `TracingServerTest` | `TracingTest.kt` | Agent run trace tree and stored trace ID; a run started in a request continues the request trace; agent triggers are children of `alert.ingest`; domain events carry the publishing span; server spans for HTTP, gRPC and gRPC-Web on the PostgreSQL store (calls resume on IO threads); no export without an endpoint; every MCP method is a span, `_meta.traceparent` continues the caller trace, MCP over HTTP reaches the domain span |
+| `TracingTest`, `TracingServerTest` | `TracingTest.kt` | Agent run trace tree and stored trace ID; a run started in a request continues the request trace; agent triggers are children of `alert.ingest`; domain events carry the publishing span; server spans for HTTP and gRPC on the PostgreSQL store (calls resume on IO threads); no export without an endpoint; every MCP method is a span, `_meta.traceparent` continues the caller trace, MCP over HTTP reaches the domain span |
 | `UseCaseTest` | `e2e/UseCaseTest.kt` | The main flows of work in the web interface. See [Use-case tests](#use-case-tests). |
 
 `ServerContract` (`contract/ServerSupport.kt`) starts the real Spring Boot application on random HTTP and gRPC ports, with memory storage, `FakeLlm` and `RecordingDispatcher`. Both servers listen on `127.0.0.1` only. On a wildcard address, another local server (an IDE, a fake gateway in another test) could bind `127.0.0.1` on the same port and receive the test calls; the gRPC client then failed with "First received frame was not SETTINGS". Each subclass runs the check `no other loopback listener can take the ports of the test servers`. Test HTTP calls have a 30 s timeout, so a broken server fails a test instead of stopping the run. Each subclass sets its own `spring.grpc.server.inprocess.name`.
@@ -99,7 +100,7 @@ The demo application in `acme-shop/` has its own tests (`./gradlew -p acme-shop 
 
 ## Use-case tests
 
-`UseCaseTest` drives the built web interface (`web/dist`) in Chromium with [Playwright for Java](https://playwright.dev/java/). `BrowserContract` starts the real server like `ServerContract` does and serves `web/dist`. The tests have the JUnit tag `e2e`. `make test` does not run them.
+`UseCaseTest` drives the built web interface (`web/dist`) in Chromium with [Playwright for Java](https://playwright.dev/java/). `BrowserContract` starts the real server like `ServerContract` does, and starts Envoy and the front-end with `web/dist` (Testcontainers); the browser uses Envoy. The tests have the JUnit tag `e2e`. `make test` does not run them.
 
 | # | Use case | Result |
 |---|---|---|

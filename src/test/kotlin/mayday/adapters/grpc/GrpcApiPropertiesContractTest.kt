@@ -58,7 +58,6 @@ class GrpcApiPropertiesContractTest {
     fun `native gRPC connections have keepalive and age limits`() {
         val server = Binder.get(environment()).bind("spring.grpc.server", GrpcServerProperties::class.java).get()
         assertEquals(9090, server.port)
-        assertEquals("mayday-inprocess", server.inprocess.name)
         assertEquals(Duration.ofSeconds(60), server.keepalive.time)
         assertEquals(Duration.ofSeconds(20), server.keepalive.timeout)
         assertEquals(Duration.ofSeconds(20), server.keepalive.permit.time)

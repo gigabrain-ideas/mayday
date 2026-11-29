@@ -5,8 +5,8 @@
 | [architecture.md](architecture.md) | Bounded contexts, ports and adapters, interaction diagrams, scale, security |
 | [c4.md](c4.md) | C4 model: system context, containers, components, code |
 | [domains/](domains/) | One product brief per context. Each brief is enough to rebuild the context. |
-| [api.md](api.md) | gRPC services, gRPC-Web, HTTP endpoints, errors, webhook and pull contracts |
-| [testing.md](testing.md) | Contract tests (gRPC, gRPC-Web, HTTP edges, ProtoJson, store, webhook, audit stream and sinks) and domain tests |
+| [api.md](api.md) | gRPC services, the gRPC-Web gateway, HTTP endpoints, errors, webhook and pull contracts |
+| [testing.md](testing.md) | Contract tests (gRPC, gRPC-Web gateway, HTTP edges, ProtoJson, store, webhook, audit stream and sinks) and domain tests |
 | [deployment.md](deployment.md) | Ports, configuration, probes, metrics, local run, Docker, Helm, Terraform, enterprise AI gateway, sizing |
 | [landing-page.md](landing-page.md) | Static landing page for GitHub Pages: sections, sources, deployment |
 | [observability.md](observability.md) | OpenTelemetry traces, browser traces, agent run traces, metrics, local monitoring stack (Grafana, Loki, Tempo, Mimir, Alloy) |

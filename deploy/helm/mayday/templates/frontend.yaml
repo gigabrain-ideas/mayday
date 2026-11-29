@@ -1,0 +1,87 @@
+{{- /*
+Front-end: the web interface (nginx with web/dist) in its own pods. It stays reachable when the back-end is down and then
+shows that Mayday is unavailable. Its OpenID Connect settings go to the browser as /config.json.
+*/ -}}
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: {{ include "mayday.fullname" . }}-frontend
+  labels: {{- include "mayday.frontendLabels" . | nindent 4 }}
+spec:
+  replicas: {{ .Values.frontend.replicaCount }}
+  selector:
+    matchLabels: {{- include "mayday.frontendSelector" . | nindent 6 }}
+  template:
+    metadata:
+      labels: {{- include "mayday.frontendSelector" . | nindent 8 }}
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 101
+      containers:
+        - name: nginx
+          image: "{{ .Values.frontend.image.repository }}:{{ .Values.frontend.image.tag }}"
+          imagePullPolicy: {{ .Values.frontend.image.pullPolicy }}
+          ports:
+            - { name: http, containerPort: 8080 }
+          {{- if .Values.vault.enabled }}
+          envFrom:
+            - secretRef: { name: {{ include "mayday.fullname" . }}-config, optional: true }
+          {{- end }}
+          env:
+            {{- with .Values.oidc.issuer }}
+            - { name: MAYDAY_OIDC_ISSUER, value: {{ . | quote }} }
+            {{- end }}
+            - { name: MAYDAY_WEB_CLIENT_ID, value: {{ .Values.oidc.webClientId | quote }} }
+          readinessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 5
+          livenessProbe:
+            httpGet: { path: /healthz, port: http }
+            periodSeconds: 20
+          lifecycle:
+            preStop:
+              sleep: { seconds: 5 }
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources: {{- toYaml .Values.frontend.resources | nindent 12 }}
+          volumeMounts:
+            - { name: conf, mountPath: /etc/nginx/conf.d }
+            - { name: tmp, mountPath: /tmp }
+      volumes:
+        - { name: conf, emptyDir: {} }
+        - { name: tmp, emptyDir: {} }
+      {{- with .Values.frontend.nodeSelector }}
+      nodeSelector: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.frontend.tolerations }}
+      tolerations: {{- toYaml . | nindent 8 }}
+      {{- end }}
+      {{- with .Values.frontend.affinity }}
+      affinity: {{- toYaml . | nindent 8 }}
+      {{- end }}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: {{ include "mayday.fullname" . }}-frontend
+  labels: {{- include "mayday.frontendLabels" . | nindent 4 }}
+spec:
+  type: ClusterIP
+  selector: {{- include "mayday.frontendSelector" . | nindent 4 }}
+  ports:
+    - { name: http, port: 80, targetPort: http }
+{{- if .Values.frontend.podDisruptionBudget.enabled }}
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: {{ include "mayday.fullname" . }}-frontend
+  labels: {{- include "mayday.frontendLabels" . | nindent 4 }}
+spec:
+  minAvailable: {{ .Values.frontend.podDisruptionBudget.minAvailable }}
+  selector:
+    matchLabels: {{- include "mayday.frontendSelector" . | nindent 6 }}
+{{- end }}

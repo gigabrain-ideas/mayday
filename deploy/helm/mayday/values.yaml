@@ -27,6 +27,7 @@ oidc:
   webClientId: "mayday-web"   # public client of the web interface (authorization code flow with PKCE)
   clientId: "mayday"          # confidential client that exchanges tokens for agent runs
   clientSecret: ""            # or put it in existingSecret with key: oidcClientSecret
+  jwksUri: ""                 # signing keys for Envoy; default: <issuer>/protocol/openid-connect/certs (Keycloak)
   groupsClaim: "groups"       # claim with the groups of the person; dotted path for nested claims; "" turns sync from sign-in off
 
 # Teams from identity provider groups (groups claim and SCIM at /scim/v2). See docs/domains/provisioning.md.
@@ -103,13 +104,13 @@ otel:
 # See docs/domains/audit.md. Secrets (auditKey, auditLokiPassword, auditLokiToken, auditSentinelClientSecret,
 # auditHttpHeaders) go in the chart secret or in existingSecret.
 audit:
-  sinks: stdout               # comma separated: stdout, file, http, loki, sentinel, none
-  reads: true                 # record allowed reads; refusals are always recorded
+  sinks: ""                   # default stdout; comma separated: stdout, file, http, loki, sentinel, none
+  reads: ""                   # default true; record allowed reads; refusals are always recorded
   auditKey: ""                # HMAC key of the hash chain; give it to auditors. Empty: derived from secretKey.
   file: ""                    # sink file: path on a mounted volume
   http:
     url: ""                   # sink http: Splunk HEC, Elastic, Vector, any collector
-    format: json              # json (array) | ndjson
+    format: ""                # default json; json (array) | ndjson
     headers: ""               # name=value,name2=value2 (stored in the secret)
   loki:
     url: ""                   # for example http://loki-gateway.monitoring
@@ -121,7 +122,7 @@ audit:
   sentinel:
     endpoint: ""              # data collection endpoint, for example https://mayday-abcd.westeurope-1.ingest.monitor.azure.com
     dcrId: ""                 # immutable id of the data collection rule
-    stream: Custom-MaydayAudit_CL
+    stream: ""                # default Custom-MaydayAudit_CL
     tenantId: ""
     clientId: ""
     clientSecret: ""          # stored in the secret; leave empty with Azure workload identity
@@ -144,27 +145,60 @@ persistence:
   size: 5Gi
   storageClass: ""
 
-service:
-  type: ClusterIP
-  port: 80                    # web interface, gRPC-Web, MCP, alert intake
-  grpcPort: 9090              # native gRPC (h2c)
+# Envoy sidecar in each Mayday pod: the only way in. TLS with client certificates (the Gateway), Keycloak
+# token check and RBAC, gRPC-Web for the web interface. Mayday itself listens on localhost. See files/envoy.yaml.
+envoy:
+  image:
+    repository: envoyproxy/envoy
+    tag: distroless-v1.40.2
+    pullPolicy: IfNotPresent
+  trustedProxyHops: 1         # proxies in front of Envoy (the Gateway) whose X-Forwarded-For it trusts
+  maxConnections: 50000       # open client connections per pod; Envoy refuses more
+  tls:
+    # Secret with tls.crt and tls.key (certificate for <release>-mayday.<namespace>.svc) and ca.crt (CA of the client
+    # certificate of the Gateway). Default: <release>-mayday-envoy-tls, from the vault (vault.envoyTlsKey) or cert-manager.
+    secretName: ""
+  resources:
+    requests: { cpu: 100m, memory: 64Mi }
+    limits: { memory: 256Mi }
 
-# Native gRPC for scripts and services. Browsers use gRPC-Web on the HTTP port and need no extra setup.
-grpc:
-  enabled: true
-  ingress:
-    enabled: false            # needs an ingress controller with gRPC support and TLS (HTTP/2)
-    host: grpc.mayday.example.com
-    annotations:
-      nginx.ingress.kubernetes.io/backend-protocol: GRPC
-    tls: []
+# Front-end: the web interface (nginx) in its own pods. Image: docker build --target frontend.
+frontend:
+  image:
+    repository: ghcr.io/your-org/mayday-frontend
+    tag: "0.1.0"
+    pullPolicy: IfNotPresent
+  replicaCount: 2
+  resources:
+    requests: { cpu: 50m, memory: 32Mi }
+    limits: { memory: 128Mi }
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
 
-ingress:
+# Secrets and settings from the secrets vault through the External Secrets Operator (external-secrets.io).
+# Each key names a vault entry; the properties of the entry become the keys of the Kubernetes Secret.
+vault:
   enabled: false
-  className: ""
-  annotations: {}
+  secretStoreRef: { name: vault, kind: ClusterSecretStore }
+  refreshInterval: 1h
+  secretsKey: ""              # secretKey, oidcClientSecret, databasePassword, ... (keys of templates/secret.yaml)
+  configKey: ""               # settings as environment variables (MAYDAY_*, SPRING_*) for Mayday and the front-end
+  envoyTlsKey: ""             # tls.crt, tls.key, ca.crt of the Envoy sidecar
+
+# Gateway API route on the Gateway of the cluster (owned by the platform team). The Gateway ends the TLS of the clients,
+# presents a client certificate to backends (spec.tls.backend.clientCertificateRef) and speaks HTTP/2 for gRPC.
+route:
+  enabled: false
   host: mayday.example.com
-  tls: []
+  parentRefs: []              # for example [{ name: shared-gateway, namespace: gateway-system, sectionName: https }]
+  # ConfigMap with ca.crt: the CA of the Envoy certificate (for example from trust-manager). Default: <release>-mayday-envoy-ca.
+  envoyCaConfigMap: ""
+  # gRPC services of proto/mayday/v1 (one path prefix each). HelmChartContractTest checks this list against the proto files.
+  grpcServices: [AgentRunService, AgentService, AlertService, AuditService, AuthService, DirectoryService, EscalationService, EventService, IncidentService, OnCallService, PolicyService, ReportService, RunbookService, UserService]
 
 resources:
   requests: { cpu: 500m, memory: 768Mi }

@@ -1,11 +1,10 @@
-public_url        = "https://mayday.example.com"
-ingress_host      = "mayday.example.com"
-# grpc_ingress_host = "grpc.mayday.example.com"  # native gRPC; set ingress_tls_secret too
-admin_emails      = ["you@example.com"]
-database_url      = "postgresql://postgres.internal:5432/mayday"
-database_user     = "mayday"
-oidc_issuer       = "https://sso.example.com/realms/acme"
-oidc_client_id    = "mayday"
+public_url     = "https://mayday.example.com"
+route_host     = "mayday.example.com"
+admin_emails   = ["you@example.com"]
+database_url   = "postgresql://postgres.internal:5432/mayday"
+database_user  = "mayday"
+oidc_issuer    = "https://sso.example.com/realms/acme"
+oidc_client_id = "mayday"
 
 # Enterprise AI gateway with Kubernetes workload identity and any OAuth 2.0 provider. See docs/deployment.md.
 # llm_provider               = "openai"

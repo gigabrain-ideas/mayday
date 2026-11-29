@@ -58,7 +58,8 @@ Open http://localhost:8080 and sign in as `admin@example.com` (sample data and e
 
 | Port | Serves |
 |---|---|
-| 8080 | Web interface, gRPC-Web, MCP (`/mcp`), alert webhooks, probes (`/livez`, `/readyz`). Metrics and health are on the management port 9091, which only the stack reaches. |
+| 8080 | Envoy: web interface (from the front-end container), gRPC-Web, MCP (`/mcp`), HTTP API and alert webhooks, with the Keycloak token check |
+| 8082 | Mayday's HTTP port behind the gateway, on 127.0.0.1 only. Metrics and health are on the management port 9091, which only the stack reaches. |
 | 9090 | Native gRPC (for example `grpcurl -plaintext localhost:9090 list`) |
 | 3000 | Grafana: dashboard "Mayday performance", traces, logs and alert rules that send alerts to Mayday |
 | 8090 | Acme Shop, the demo application: alert scenarios and demo load |
@@ -96,16 +97,16 @@ All local settings are in the Spring profile `local`: [application-local.yaml](s
 
 **Run Mayday in your IDE** on the same stack:
 
-1. Start PostgreSQL and the monitoring stack (this stops the Mayday container, so port 8080 is free): `make stack`.
+1. Start PostgreSQL, Envoy, the front-end and the monitoring stack (this stops the Mayday container): `make stack`.
 2. Run the main class `mayday.MaydayApplicationKt` with one environment variable: `SPRING_PROFILES_ACTIVE=local`. Or run the jar: `make local`.
 
-Mayday then uses PostgreSQL on `localhost:5432`, sends traces to `localhost:4318` and the audit stream to `localhost:3100`. It shares the database with the compose setup: same data, same sign-in.
+Mayday then listens on port 8082 behind the gateway at http://localhost:8080, uses PostgreSQL on `localhost:5432`, sends traces to `localhost:4318` and the audit stream to `localhost:3100`. It shares the database with the compose setup: same data, same sign-in.
 
 Stop the stack with `docker compose down`. Add `-v` to also delete the data (database, traces, metrics, logs).
 
 ### Run from source
 
-Needs Java 21+ and Node.js 22+ (or Docker, which the Makefile uses when they are missing). `make demo` builds `build/libs/mayday.jar` and starts it with `java -jar`.
+Needs Java 21+, Node.js 22+ and Docker (the Makefile also builds with Docker when Java or Node.js are missing). `make demo` builds `build/libs/mayday.jar`, starts Envoy, the front-end and Keycloak in Docker, and starts Mayday with `java -jar` on port 8082. Open http://localhost:8080.
 
 ```bash
 make demo
@@ -126,7 +127,7 @@ make e2e HEADED=1
 ### Production
 
 1. Set `MAYDAY_SECRET_KEY`, `MAYDAY_PUBLIC_URL`, single sign-on (`MAYDAY_OIDC_ISSUER`, `MAYDAY_OIDC_CLIENT_ID`, `MAYDAY_OIDC_CLIENT_SECRET`) and `MAYDAY_DATABASE_URL`.
-2. Deploy with the Helm chart in [deploy/helm/mayday](deploy/helm/mayday) or the Terraform module in [deploy/terraform](deploy/terraform).
+2. Deploy with the Helm chart in [deploy/helm/mayday](deploy/helm/mayday) or the Terraform module in [deploy/terraform](deploy/terraform). The chart runs the front-end (web interface) in its own pods and Mayday with an Envoy sidecar (mTLS, token check, RBAC). A Gateway API route on one host splits the paths. Secrets can come from a vault through the External Secrets Operator.
 3. Optional: connect the built-in agent to your AI gateway with `MAYDAY_LLM_*` (base URL, provider, OAuth 2.0 issuer, custom headers) or in **Settings → LLM provider**. Add MCP servers and external agents in **Settings**.
 4. Optional: teams from your identity provider. Send a `groups` claim, and point your provider's SCIM app at `<public URL>/scim/v2` with an administrator token that has the SCIM scope. `MAYDAY_GROUPS_AUTO_CREATE=true` and `MAYDAY_GROUPS_FILTER=^oncall-` create teams from groups. Steps for Entra ID: [docs/domains/provisioning.md](docs/domains/provisioning.md).
 5. Audit stream: records go to standard output by default. Send them to your SIEM with `MAYDAY_AUDIT_SINKS=sentinel` or `loki` (or `http`, `file`) and the settings in [docs/domains/audit.md](docs/domains/audit.md).

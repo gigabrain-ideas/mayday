@@ -82,7 +82,6 @@
           <li><svg class="i"><use href="#i-users"/></svg>OIDC + SCIM 2.0</li>
           <li><svg class="i"><use href="#i-user"/></svg>RFC 8693 delegation</li>
           <li><svg class="i"><use href="#i-link"/></svg>HMAC-chained audit</li>
-          <li><svg class="i"><use href="#i-chart"/></svg>Design target: 100,000 concurrent users</li>
         </ul>
       </div>
 
@@ -322,7 +321,7 @@
       <div class="sec-head reveal">
         <div class="eyebrow">Architecture</div>
         <h2>Built for the scale of your largest team.</h2>
-        <p>Design target: 50,000 to 100,000 concurrent users and 1,000 to 10,000 incidents and alerts a day. One service, from a single VM to many replicas.</p>
+        <p>Design target: 1,000 to 10,000 incidents and alerts a day. One service, from a single VM to many replicas.</p>
       </div>
 
       <div class="arch reveal">
@@ -429,7 +428,7 @@
         <details><summary>Can an agent get admin rights?</summary><p>Run tokens carry member rights. Admin rights through an agent need the agent's own role, or token exchange with both the organization switch and the person's own opt-in on.</p></details>
         <details><summary>What happens when the LLM or its budget is unavailable?</summary><p>Alerts open incidents and page people at once. On HTTP 429 the agent pauses for the stated cooldown, then continues with new work.</p></details>
         <details><summary>How do our alert sources and pagers connect?</summary><p>Alert sources post to the Alertmanager endpoint or the generic alerts API (<code>POST /api/v1/alerts</code>). Pages go to your chat, SMS or push bridge through one signed webhook. Teams come from your identity provider.</p></details>
-        <details><summary>Will it scale to our organization?</summary><p>The design target is 50,000 to 100,000 concurrent users and 10,000 incidents and alerts a day. With PostgreSQL it runs many stateless replicas.</p></details>
+        <details><summary>Will it scale to our organization?</summary><p>The design target is 10,000 incidents and alerts a day. With PostgreSQL it runs many stateless replicas.</p></details>
         <details><summary>Which identity providers work?</summary><p>Entra ID, Okta, Keycloak, or any OIDC and SCIM 2.0 provider. Groups become teams and owners.</p></details>
         <details><summary>Which agents can connect?</summary><p>Claude, coding agents and your own bots, through the built-in MCP server, signed webhooks or gRPC. Writes by agents are configurable.</p></details>
       </div>

@@ -4,6 +4,9 @@
 # Each value can still be changed with its environment variable. Never use this profile in production.
 # Credentials are never in this file: local/local.env holds the ones of the local stack.
 
+# The gateway of compose.yaml (http://localhost:8080) is the address of the web interface. Mayday listens behind it.
+server.port: ${PORT:${MAYDAY_PORT:8082}}
+
 management:
   metrics.distribution.percentiles-histogram:
     "[http.server.requests]": ${MAYDAY_METRICS_HISTOGRAMS:true}
@@ -23,6 +26,7 @@ spring.security.oauth2:
     provider.keycloak.token-uri: ${KEYCLOAK_URL:http://localhost:8081}/realms/mayday/protocol/openid-connect/token
 
 mayday:
+  public-url: http://localhost:8080
   data-dir: none
   database:
     url: postgresql://localhost:5432/mayday

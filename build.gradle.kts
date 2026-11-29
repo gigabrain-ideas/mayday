@@ -20,7 +20,8 @@ val protobufVersion = "4.36.2"
 
 dependencies {
     implementation(platform(org.springframework.boot.gradle.plugin.SpringBootPlugin.BOM_COORDINATES))
-    implementation("org.springframework.boot:spring-boot-starter-webflux")
+    implementation("org.springframework.boot:spring-boot-starter-webmvc")
+    implementation("org.springframework.boot:spring-boot-reactor")
     implementation("org.springframework.boot:spring-boot-starter-actuator")
     implementation("org.springframework.boot:spring-boot-starter-cache")
     implementation("org.springframework.boot:spring-boot-starter-security-oauth2-resource-server")
@@ -29,7 +30,6 @@ dependencies {
     implementation("org.springframework.boot:spring-boot-starter-grpc-server")
     implementation("io.micrometer:micrometer-registry-prometheus")
     implementation("io.grpc:grpc-protobuf")
-    implementation("io.grpc:grpc-inprocess")
     implementation("io.grpc:grpc-kotlin-stub")
     implementation("com.google.protobuf:protobuf-java:$protobufVersion")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-core")
@@ -76,10 +76,6 @@ protobuf {
 }
 
 springBoot { mainClass.set("mayday.AppKt") }
-
-tasks.processResources {
-    from("web/dist") { into("static") }
-}
 
 tasks.bootJar { archiveFileName.set("mayday.jar") }
 tasks.jar { enabled = false }

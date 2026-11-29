@@ -95,25 +95,37 @@ variable "anthropic_api_key" {
   default   = ""
   sensitive = true
 }
-variable "ingress_host" {
+variable "frontend_image_repository" {
+  description = "Image of the front-end (web interface). It has the same tag as the Mayday image."
+  type        = string
+  default     = "ghcr.io/your-org/mayday-frontend"
+}
+variable "route_host" {
+  description = "Host of the web interface, the HTTP API and gRPC on the Gateway of the cluster. Empty = no HTTPRoute."
+  type        = string
+  default     = ""
+}
+variable "gateway_name" {
+  description = "Gateway (Gateway API) that ends the TLS of the clients and presents a client certificate to Envoy."
+  type        = string
+  default     = "shared-gateway"
+}
+variable "gateway_namespace" {
   type    = string
-  default = ""
+  default = "gateway-system"
 }
-variable "ingress_class" {
-  type    = string
-  default = "nginx"
+variable "gateway_section" {
+  description = "HTTPS listener of the Gateway."
+  type        = string
+  default     = "https"
 }
-variable "ingress_tls_secret" {
-  type    = string
-  default = ""
+variable "envoy_tls_secret" {
+  description = "Secret with tls.crt, tls.key and ca.crt of the Envoy sidecar (for example from cert-manager). Empty: mayday-envoy-tls."
+  type        = string
+  default     = ""
 }
-variable "grpc_enabled" {
-  description = "Expose native gRPC (port 9090) in the service. Browsers use gRPC-Web on the HTTP port."
-  type        = bool
-  default     = true
-}
-variable "grpc_ingress_host" {
-  description = "Host for native gRPC through the ingress. Empty = no gRPC ingress. Needs TLS (ingress_tls_secret must cover this host)."
+variable "envoy_ca_config_map" {
+  description = "ConfigMap with ca.crt, the CA of the Envoy certificate, for the Gateway (for example from trust-manager). Empty: mayday-envoy-ca."
   type        = string
   default     = ""
 }

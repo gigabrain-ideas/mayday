@@ -25,7 +25,7 @@ import org.springframework.test.context.TestPropertySource
  * MAYDAY_GROUPS_CLAIM changes.
  */
 @TestPropertySource(properties = [
-    "spring.grpc.server.inprocess.name=group-sync",
+    "mayday.test.context=group-sync",
     "mayday.groups.auto-create=true",
     "mayday.groups.filter=^oncall-",
     "mayday.groups.owner-suffix=-owners",

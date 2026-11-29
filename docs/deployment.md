@@ -1,12 +1,34 @@
 # Deployment
 
-Mayday is one process: a Spring Boot jar (`build/libs/mayday.jar`). It needs Java 21 or later (the container image includes Java 25). PostgreSQL is optional.
+Mayday has three parts:
+
+- The back-end: a Spring Boot jar (`build/libs/mayday.jar`) on Tomcat. It needs Java 21 or later (the container image includes Java 25). PostgreSQL is optional.
+- Envoy in front of the back-end (`local/envoy/envoy.yaml`, Helm `files/envoy.yaml`). It turns gRPC-Web into native gRPC, checks the Keycloak token and applies RBAC. In Kubernetes it is a sidecar in each Mayday pod and accepts only mTLS from the Gateway.
+- The front-end: nginx with the web interface (Dockerfile target `frontend`). It serves the page headers and `/config.json` (the sign-in settings). It runs in its own pods, so the web interface stays reachable and shows an error when the back-end is down.
+
+```mermaid
+flowchart LR
+  B[Browser, agents, tools] -->|HTTPS| GW[Gateway of the cluster<br/>one host, path split]
+  GW -->|"/ (all other paths)"| FE[Front-end pods<br/>nginx]
+  GW -->|"mTLS: /mayday.v1.*, /api, /scim, /telemetry, /mcp"| E
+  subgraph pod[Mayday pod]
+    E[Envoy sidecar<br/>gRPC-Web, JWT, RBAC] -->|127.0.0.1:9090 gRPC| M[Mayday]
+    E -->|127.0.0.1:8080 HTTP| M
+  end
+  E -.->|JWKS| KC[Keycloak]
+  B -.->|sign-in| KC
+  V[(Vault)] -.->|External Secrets Operator| pod
+  V -.-> FE
+```
 
 | Port | Default | Serves |
 |---|---|---|
-| HTTP | 8080 | Web interface, gRPC-Web, MCP (`/mcp`), alert intake and webhooks, sign-in, `/livez` and `/readyz` |
-| Management | 9091 | `/metrics` and `/healthz`. Keep it inside the cluster network: scrape it, but do not route it through the ingress. `MAYDAY_MANAGEMENT_PORT` changes it. |
-| gRPC | 9090 | Native gRPC (h2c), reflection, gRPC health. Optional: open it only for clients that use native gRPC. |
+| Envoy | 8443 (Helm, mTLS) / 8080 (local) | Public address of the back-end. gRPC-Web to the gRPC port, the HTTP API to the HTTP port. Locally it also sends all other paths to the front-end. |
+| Envoy ready | 8081 | `/ready`: probe of Envoy |
+| HTTP | 8080 | MCP (`/mcp`), alert intake and webhooks, SCIM, browser traces, `/livez` and `/readyz` |
+| Management | 9091 | `/metrics` and `/healthz`. Keep it inside the cluster network: scrape it, but do not route it through the Gateway. `MAYDAY_MANAGEMENT_PORT` and `MAYDAY_MANAGEMENT_HOST` change it. |
+| gRPC | 9090 | Native gRPC (h2c), reflection, gRPC health. Envoy calls it. |
+| Front-end | 8080 | Web interface, `/config.json`, `/healthz` |
 
 | Mode | Storage | Replicas | Use |
 |---|---|---|---|
@@ -28,7 +50,8 @@ Rules for migrations that are safe to roll back:
 | Variable | Default | Meaning |
 |---|---|---|
 | `PORT` / `MAYDAY_PORT` | 8080 | HTTP port |
-| `MAYDAY_HOST` | `0.0.0.0` | HTTP bind address |
+| `MAYDAY_HOST` | `0.0.0.0` | Bind address of HTTP and gRPC. The Helm chart sets `127.0.0.1`, so only the Envoy sidecar reaches them. |
+| `MAYDAY_MANAGEMENT_HOST` | `0.0.0.0` | Bind address of the management port (probes, metrics) |
 | `MAYDAY_GRPC_PORT` | 9090 | Native gRPC port |
 | `MAYDAY_PUBLIC_URL` | `http://localhost:<port>` | External URL (OIDC callback, links for agents). With `https`, cookies are `Secure`. |
 | `MAYDAY_SECRET_KEY` | development key (single machine only) | Signs sessions and delegated tokens, encrypts stored secrets. Use 32+ random characters. Keep it stable. Required with `MAYDAY_DATABASE_URL` or `MAYDAY_OIDC_ISSUER`: without it Mayday does not start, because the development key is public. |
@@ -46,13 +69,11 @@ Rules for migrations that are safe to roll back:
 | `MAYDAY_GROUPS_OWNER_SUFFIX` | – | Group `<name><suffix>` is the owner group of the team of group `<name>` (for example `-owners`) |
 | `MAYDAY_ADMIN_EMAILS` | – | These users become administrators at first login. The first user is always an administrator. |
 | `ANTHROPIC_API_KEY` | – | Fallback for `MAYDAY_LLM_API_KEY` |
-| `MAYDAY_DEV_LOGIN` | false | Email sign-in without a password, for one machine. Mayday does not start when `MAYDAY_PUBLIC_URL` is not a loopback address (`localhost`, `127.0.0.1`, `::1`). Shared environments use single sign-on. |
 | `MAYDAY_DEMO` | false | Sample data when the store is empty. It does not turn on dev login. |
 | `MAYDAY_DEMO_ALERT_TOKEN` | – | Demo mode only: saves this value (`mdy_…`, 24+ characters) as an `alerts_ingest` token of the demo administrator, for a local monitoring stack. See [observability.md](observability.md#authentication-of-the-alert-webhook) |
 | `MAYDAY_SESSION_HOURS` | 12 | Session lifetime |
-| `MAYDAY_MAX_BODY_SIZE` | 4MB | Largest request body (alert intake, MCP, gRPC-Web). A larger body answers 413. |
 | `MAYDAY_MAX_STREAMS_PER_PRINCIPAL` | 10 | Live event streams of one user or token per instance (one per browser tab) |
-| `MAYDAY_LIVE_PING_INTERVAL` | 25s | Interval of the `ping` event on each live stream (`25s`, `300ms`; a number without a unit is seconds). Each ping checks the credentials again. Keep it below the idle timeout of the HTTP server (75 s) and of your load balancer. |
+| `MAYDAY_LIVE_PING_INTERVAL` | 25s | Interval of the `ping` event on each live stream (`25s`, `300ms`; a number without a unit is seconds). Each ping checks the credentials again. Keep it below the stream idle timeout of Envoy (75 s) and of your load balancer. |
 | `MAYDAY_AUTH_RATE_PER_MINUTE` | 300 | Requests a minute to `/auth/*` and `/oauth/token` from one client address. Above it: 429 with `Retry-After`. |
 | `MAYDAY_TRUSTED_PROXIES` | – | Addresses or CIDR ranges of your proxies and load balancers. Only behind them does `X-Forwarded-For` give the client address (the rightmost address that is not a proxy). |
 | `MAYDAY_AGENT_CONCURRENCY` | 16 | Parallel built-in agent runs per instance |
@@ -60,7 +81,6 @@ Rules for migrations that are safe to roll back:
 | `MAYDAY_ESCALATION_TICK_INTERVAL` | 15s | Interval of the check that pages the next escalation level |
 | `MAYDAY_PAGING_WEBHOOK_URL` | – | Escalation pages as signed JSON to a chat bridge, SMS gateway or push service. Empty: pages show only in Mayday and on the event stream. See [api.md](api.md#page-webhook) |
 | `MAYDAY_PAGING_WEBHOOK_SECRET`, `MAYDAY_PAGING_WEBHOOK_HEADERS` | – | HMAC secret of `X-Mayday-Signature`; extra headers `name=value,name2=value2` |
-| `MAYDAY_WEB_DIR` | – | Serve the interface from a directory instead of the built-in copy |
 
 ### Built-in agent (LLM provider)
 
@@ -142,11 +162,11 @@ Native gRPC connections have limits: a keepalive ping after 60 s without data (`
 | `/metrics` (9091) | Prometheus text format. The metrics show audit drops and pool use, so they stay off the public port. |
 | `grpc.health.v1.Health/Check` (port 9090) | gRPC health for gRPC load balancers |
 
-Important metrics: `http_server_requests_seconds` (HTTP and gRPC-Web; tag `uri` is the route, `/mayday.v1.<Service>/<Method>` for gRPC-Web), `grpc_server_*` (native gRPC and gRPC-Web calls), `mayday_live_connections` (open event streams), `mayday_audit_accepted`, `mayday_audit_dropped`, `mayday_audit_sink_delivered`, `_failures`, `_dropped`, `_pending` (tag `sink`), `hikaricp_connections_*` (database pool; `hikaricp_connections_pending` counts callers that wait), `mayday_db_connection_hold_seconds` (time each caller holds a connection), `jvm_*`. Alert when an audit `dropped` metric is above 0.
+Important metrics: `http_server_requests_seconds` (HTTP; tag `uri` is the route), `grpc_server_*` (gRPC calls, also the gRPC-Web calls of browsers), `mayday_live_connections` (open event streams), `mayday_audit_accepted`, `mayday_audit_dropped`, `mayday_audit_sink_delivered`, `_failures`, `_dropped`, `_pending` (tag `sink`), `hikaricp_connections_*` (database pool; `hikaricp_connections_pending` counts callers that wait), `mayday_db_connection_hold_seconds` (time each caller holds a connection), `jvm_*`. Alert when an audit `dropped` metric is above 0.
 
 ## On your machine
 
-With Java 21+ and Node.js 22+ (`make build` runs `npm run build` in `web/` and `./gradlew bootJar`):
+With Java 21+, Node.js 22+ and Docker for the gateway and Keycloak (`make build` runs `npm run build` in `web/` and `./gradlew bootJar`; Mayday listens on 8082 behind the gateway):
 
 ```bash
 make demo
@@ -162,11 +182,11 @@ Both open http://localhost:8080 with sample data and email sign-in.
 
 `docker compose` also starts a monitoring stack: Grafana on http://localhost:3000 with Tempo (traces), Mimir (metrics), Loki (logs) and Alloy (collector, OTLP on ports 4317 and 4318). The dashboard "Mayday performance" and the alert rules are provisioned, and Grafana sends its alerts to Mayday. A run in the interface links to its trace in Grafana. See [observability.md](observability.md#local-monitoring-stack).
 
-Local settings are in the Spring profile `local` (`src/main/resources/application-local.yaml`). To run Mayday from an IDE on the same PostgreSQL and stack, run `make stack`, then start `mayday.MaydayApplicationKt` with `SPRING_PROFILES_ACTIVE=local` and the variables of `local/local.env` (or `make local`). `make` creates `local/local.env` once per machine with the credentials of the local stack and a random secret key; git ignores it. Configuration files hold no credentials: a deployment gives them as environment variables from its secret store. Do not use this profile in production: it turns on demo data, dev sign-in and the fake LLM.
+Local settings are in the Spring profile `local` (`src/main/resources/application-local.yaml`). To run Mayday from an IDE on the same PostgreSQL, gateway and stack, run `make stack`, then start `mayday.MaydayApplicationKt` with `SPRING_PROFILES_ACTIVE=local` and the variables of `local/local.env` (or `make local`). `make` creates `local/local.env` once per machine with the credentials of the local stack and a random secret key; git ignores it. Configuration files hold no credentials: a deployment gives them as environment variables from its secret store. Do not use this profile in production: it turns on demo data, dev sign-in and the fake LLM.
 
 Compose also starts the demo application [Acme Shop](../acme-shop/README.md) from `acme-shop/compose.yaml`. It is a separate app with its own image; production never deploys it.
 
-`deploy/` holds only what production uses: the Helm chart, the Terraform module and `deploy/grafana/` (Mayday's dashboard, alert rules and contact point). The configs of the local stack are in `local/observability/`.
+`deploy/` holds only what production uses: the Helm chart, the Terraform module and `deploy/grafana/` (Mayday's dashboard, alert rules and contact point). The configs of the local stack are in `local/observability/` and `local/envoy/`.
 
 ## Container
 
@@ -175,29 +195,51 @@ docker build -t mayday .
 ```
 
 ```bash
-docker run -p 8080:8080 -p 9090:9090 -v mayday-data:/data -e MAYDAY_SECRET_KEY=$(openssl rand -hex 32) -e MAYDAY_DEV_LOGIN=true mayday
+docker build --target frontend -t mayday-frontend .
 ```
 
-The image runs `java -XX:+UseZGC -XX:MaxRAMPercentage=75 -jar /opt/mayday/mayday.jar` as user 10001. It exposes ports 8080 and 9090 and has a health check on `/readyz`.
+```bash
+make keycloak
+```
+
+```bash
+docker run -p 8082:8080 -p 9090:9090 -v mayday-data:/data --env-file local/local.env -e MAYDAY_PUBLIC_URL=http://localhost:8080 -e SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=http://localhost:8081/realms/mayday -e SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI=http://host.docker.internal:8081/realms/mayday/protocol/openid-connect/certs --add-host=host.docker.internal:host-gateway mayday
+```
+
+```bash
+make gateway
+```
+
+`make gateway` starts the front-end container and Envoy of `compose.yaml`. Open http://localhost:8080 and sign in with a Keycloak user of the local realm.
+
+The front-end image reads `MAYDAY_OIDC_ISSUER` (required), `MAYDAY_WEB_CLIENT_ID` (default `mayday-web`) and `MAYDAY_WEB_SCOPE`. It runs nginx as user 101 on port 8080 and has a health check on `/healthz`.
+
+The image runs `java -XX:+UseZGC -XX:MaxRAMPercentage=75 -jar /opt/mayday/mayday.jar` as user 10001. It exposes ports 8080 and 9090 and has a health check on `/readyz`. The web interface is in the front-end image only.
 
 ## Kubernetes (Helm)
 
 ```bash
-helm install mayday deploy/helm/mayday --set secretKey=$(openssl rand -hex 32) --set publicUrl=https://mayday.example.com --set database.url=postgresql://db:5432/mayday --set database.user=mayday --set database.password=... --set ingress.enabled=true --set ingress.host=mayday.example.com
+helm install mayday deploy/helm/mayday --set secretKey=$(openssl rand -hex 32) --set publicUrl=https://mayday.example.com --set oidc.issuer=https://sso.example.com/realms/acme --set oidc.audience=mayday --set oidc.webClientId=mayday-web --set database.url=postgresql://db:5432/mayday --set database.user=mayday --set database.password=... --set route.enabled=true --set route.host=mayday.example.com --set 'route.parentRefs[0].name=shared-gateway' --set 'route.parentRefs[0].namespace=gateway-system'
 ```
+
+The chart needs Kubernetes 1.30 or later (native sidecars, `preStop.sleep`) and the Gateway API with `BackendTLSPolicy` (v1).
 
 - With `database.url`, the chart runs two or more replicas, a PodDisruptionBudget and (optional) a HorizontalPodAutoscaler.
 - Without it, the chart forces one replica and the `Recreate` strategy. Set `persistence.enabled=true` to keep the journal.
-- The pod has the ports `http` (8080) and `grpc` (9090). Probes: `/livez` and `/readyz`.
-- The service has port `http` (`service.port`, 80) and, with `grpc.enabled` (default), port `grpc` (`service.grpcPort`, 9090, `appProtocol: kubernetes.io/h2c`).
-- The ingress (`ingress.*`) serves the web interface, gRPC-Web, MCP and webhooks. It turns off proxy buffering for the live event stream.
-- Native gRPC through an ingress: set `grpc.ingress.enabled=true`, `grpc.ingress.host` and `grpc.ingress.tls`. The default annotation is for ingress-nginx (`backend-protocol: GRPC`). Clients need TLS, because the ingress accepts HTTP/2 only with TLS.
+- Each Mayday pod has Envoy as a native sidecar (`envoy.*`). Envoy listens on 8443 and asks for a client certificate signed by `ca.crt`. It checks the Keycloak token (issuer `oidc.issuer`, audience `oidc.audience`, keys `oidc.jwksUri` or the issuer's default JWKS URI) and applies RBAC. Unknown paths get 404. The configuration is `files/envoy.yaml`; a change restarts the pods. `envoy.trustedProxyHops` is the number of proxies in front of Envoy (default 1, the Gateway). `envoy.maxConnections` is the limit of open client connections per pod (default 50,000).
+- Mayday binds HTTP and gRPC to 127.0.0.1 (`MAYDAY_HOST`). Only the management port (9091) is open to the cluster network, for the probes (`/healthz/readiness`, `/healthz/liveness`) and Prometheus.
+- The service has one port `https` (443, `appProtocol: https`) to Envoy.
+- The Envoy certificate: a Secret with `tls.crt` and `tls.key` for `<release>-mayday.<namespace>.svc`, and `ca.crt`, the CA of the client certificate of the Gateway. Name: `envoy.tls.secretName` (default `<release>-mayday-envoy-tls`). Get it from cert-manager or from the vault (`vault.envoyTlsKey`).
+- The front-end (`frontend.*`) is a Deployment with its own Service and PodDisruptionBudget (2 replicas by default).
+- The route (`route.*`) is a Gateway API HTTPRoute on the Gateway of the cluster, on one host. It sends `/mayday.v1.<Service>` (one prefix for each service in `route.grpcServices`), `/api`, `/scim`, `/telemetry` and `/mcp` to Envoy, and all other paths to the front-end. A BackendTLSPolicy tells the Gateway to verify Envoy with the CA in the ConfigMap `route.envoyCaConfigMap` (default `<release>-mayday-envoy-ca`, for example from trust-manager). The platform team sets the client certificate of the Gateway (`spec.tls.backend.clientCertificateRef`).
+- Secrets from a vault (`vault.*`): with `vault.enabled=true`, the chart makes ExternalSecrets (External Secrets Operator, `external-secrets.io/v1`) from the store `vault.secretStoreRef`. `vault.secretsKey` holds the keys of `templates/secret.yaml`, `vault.configKey` holds settings as environment variables (`MAYDAY_*`, `SPRING_*`) for Mayday and the front-end, and `vault.envoyTlsKey` holds the Envoy certificate. Envoy needs `oidc.issuer`, `oidc.audience` and `oidc.jwksUri` when Helm renders, so they stay Helm values. Without a vault, use `existingSecret` or `secretKey`.
+- Mayday, Envoy and front-end pods wait 5 seconds in `preStop`, so the endpoint removal reaches the Gateway before the process stops.
 - `llm.*` sets the `MAYDAY_LLM_*` variables. `llm.apiKeySecret` and `llm.clientSecretSecret` refer to existing secrets.
 - `workloadIdentity.*`, `serviceAccount.*`, `podLabels`, `podAnnotations`, `tokenProxy.*`, `otel.*` and `traceUrlTemplate`: see [Enterprise AI gateway](#enterprise-ai-gateway).
 
 ## Terraform
 
-`deploy/terraform` installs the chart on any Kubernetes cluster, creates the namespace, a random secret key and the secrets. `grpc_enabled` (default true) adds the gRPC service port. `grpc_ingress_host` adds a gRPC ingress with the TLS secret `ingress_tls_secret`.
+`deploy/terraform` installs the chart on any Kubernetes cluster, creates the namespace, a random secret key and the secrets. `route_host` adds the HTTPRoute on the Gateway `gateway_name` in `gateway_namespace` (listener `gateway_section`). `envoy_tls_secret` and `envoy_ca_config_map` name the Envoy certificate and its CA. `frontend_image_repository` is the front-end image; it has the tag `image_tag`.
 
 ```bash
 cd deploy/terraform && terraform init && terraform apply -var-file=example.tfvars
@@ -283,11 +325,11 @@ You can add an LLM provider or an external agent at any time. A restart is not n
 
 ## Bare metal
 
-Run `java -XX:+UseZGC -jar mayday.jar` with systemd, set the variables in an environment file, and put a TLS reverse proxy in front. Turn off response buffering for gRPC-Web (`/mayday.v1.*`), because `EventService.Subscribe` is a long stream. For native gRPC, the proxy must forward HTTP/2 to port 9090 (h2c).
+Run `java -XX:+UseZGC -jar mayday.jar` with systemd, set the variables in an environment file, and run the gateway (Envoy with `local/envoy/envoy.yaml`, upstream addresses changed to the Mayday host), and put a TLS reverse proxy in front of the gateway. Turn off response buffering for gRPC-Web (`/mayday.v1.*`), because `EventService.Subscribe` is a long stream. For native gRPC, the proxy must forward HTTP/2 to port 9090 (h2c).
 
 ## Sizing
 
-**To be confirmed.** No load test supports these numbers yet; `load/README.md` gives the test that will measure users per replica. For 50,000 to 100,000 concurrent users, start with 3 to 6 replicas of 2 CPU and 2 GiB, PostgreSQL with 4 CPU and 16 GiB, and `MAYDAY_DATABASE_POOL=30` per replica. Measured: one user (a browser tab with its live stream and about 4 connections) costs about 65 KiB of live heap (class histogram after a full GC); 1,000 users fit one replica of 2 CPU and 2 GiB (`load/README.md`). Scale on CPU. Watch `http_server_requests_seconds`, `grpc_server_*` and `mayday_live_connections` on `/metrics`.
+Measured: one user (a browser tab with its live stream and about 4 connections) costs about 65 KiB of live heap (class histogram after a full GC); 1,000 users fit one replica of 2 CPU and 2 GiB (`load/README.md`). Scale on CPU. Watch `http_server_requests_seconds`, `grpc_server_*` and `mayday_live_connections` on `/metrics`.
 
 ## Back up and restore
 

@@ -1,0 +1,9 @@
+{{- $_ := required "Set oidc.issuer: Envoy checks the access tokens of this issuer" .Values.oidc.issuer -}}
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: {{ include "mayday.fullname" . }}-envoy
+  labels: {{- include "mayday.labels" . | nindent 4 }}
+data:
+  envoy.yaml: |
+    {{- tpl (.Files.Get "files/envoy.yaml") . | nindent 4 }}

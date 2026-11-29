@@ -21,7 +21,7 @@ Agents act on behalf of people. The organization must be able to prove who did w
 ```mermaid
 flowchart LR
   subgraph Driving adapters
-    GI[AuditInterceptor<br/>gRPC and gRPC-Web]
+    GI[AuditInterceptor<br/>gRPC, also gRPC-Web through the gateway]
     HF[AuditFilter<br/>HTTP, MCP, SCIM, sign-in]
     TC[AuditedTools<br/>MCP and built-in agent tools]
   end
@@ -181,7 +181,7 @@ The stream gives evidence for these Annex A controls in Mayday's domain. The org
 - A viewer tries to change an organization setting: `denied`, reason `forbidden`, with the viewer as actor.
 - A call with an invalid token: actor `anonymous`, `credential=api_token`, `denied`, reason `unauthenticated`.
 - An agent with a delegated token calls an admin tool it cannot see: `tool:<name>` `denied`, reason `not_allowed`, with the agent and the person.
-- A native gRPC client sends `x-mayday-channel: grpc-web` and `x-mayday-client-ip`: ignored; the record shows the real peer address and channel `grpc`.
+- A gRPC client sends `x-mayday-channel` or `x-mayday-client-ip`: ignored; the record shows the real peer address and channel `grpc`. `x-forwarded-for` (set by the gateway) is recorded as `forwardedFor`, next to the peer address.
 - Someone edits a record in the SIEM, deletes one, or signs one with another key: `audit-verify` reports the instance and sequence number.
 - A lane is full: its new records are dropped (requests never wait), and the next batch starts with `audit.dropped` and the count per lane.
 - A client floods cheap reads to fill the queue: the read lane fills and drops reads; sign-ins, denials and writes go on in the security lane (`AuditLogContractTest`).

@@ -41,8 +41,8 @@ import mayday.adapters.telemetry.BrowserTraces
 import mayday.alerting.domain.model.AlertSignal
 import mayday.identity.domain.model.OrgRole
 
-/** Plain HTTP edges: browser sign-in, token exchange, MCP, alert intake, static files and operations endpoints. */
-@TestPropertySource(properties = ["spring.grpc.server.inprocess.name=http-edges-contract"])
+/** Plain HTTP edges: browser sign-in, token exchange, MCP, alert intake and operations endpoints. */
+@TestPropertySource(properties = ["mayday.test.context=http-edges-contract"])
 class HttpEdgesContractTest : ServerContract() {
     private fun unique() = UUID.randomUUID().toString().take(8)
     private fun bearerHeader(secret: String) = mapOf("Authorization" to "Bearer $secret")
@@ -287,15 +287,7 @@ class HttpEdgesContractTest : ServerContract() {
         assertEquals(AlertStatus.FIRING, alertService.get(principal("viewer"), id).status)
     }
 
-    @Test
-    fun `request bodies up to the configured 4 MB reach the endpoint`() {
-        val big = """{"title":"Large payload ${unique()}","team":"checkout","description":"${"x".repeat(1024 * 1024)}"}"""
-        assertEquals(201, send("POST", "/api/v1/alerts", big, bearerHeader(token("member"))).statusCode(), "a 1 MB alert is below the limit")
-        val tooBig = """{"title":"Too large","team":"checkout","description":"${"x".repeat(5 * 1024 * 1024)}"}"""
-        assertEquals(413, send("POST", "/api/v1/alerts", tooBig, bearerHeader(token("member"))).statusCode())
-    }
-
-    // ---- static files and operations ----
+    // ---- operations ----
 
     @Test
     fun `browser tracing is off by default`() {
@@ -304,18 +296,8 @@ class HttpEdgesContractTest : ServerContract() {
     }
 
     @Test
-    fun `unknown GET paths fall back to the web app with security headers`() {
-        val r = send("GET", "/incidents/INC-1")
-        assertEquals(200, r.statusCode())
-        assertTrue(r.headers().firstValue("Content-Type").get().startsWith("text/html"))
-        assertTrue(r.body().contains("<title>") && (r.body() == WebFilters.PLACEHOLDER || r.body().contains("<div id=")), r.body().take(200))
-        assertEquals(r.body(), send("GET", "/").body())
-        assertEquals("nosniff", r.headers().firstValue("X-Content-Type-Options").get())
-        assertEquals("DENY", r.headers().firstValue("X-Frame-Options").get())
-        assertEquals("same-origin", r.headers().firstValue("Referrer-Policy").get())
-        assertTrue(r.headers().firstValue("Content-Security-Policy").get().contains("frame-ancestors 'none'"))
-
-        assertEquals(404, send("GET", "/no-such-file.js").statusCode())
+    fun `Mayday serves only APIs - unknown paths answer 404 and API answers carry the API headers`() {
+        assertEquals(404, send("GET", "/incidents/INC-1").statusCode())
         assertEquals(401, send("GET", "/api/v1/nothing").statusCode())
         val api = send("GET", "/api/v1/nothing", headers = bearerHeader(token("member")))
         assertEquals(404, api.statusCode())

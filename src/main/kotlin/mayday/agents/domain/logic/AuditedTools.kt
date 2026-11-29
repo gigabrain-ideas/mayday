@@ -1,13 +1,12 @@
 package mayday.agents.domain.logic
 
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import mayday.agents.ports.secondary.ToolCatalog
 import mayday.agents.domain.model.ToolOutcome
 import mayday.audit.domain.model.AuditCategory
-import mayday.audit.domain.model.AuditContext
+import mayday.audit.domain.model.auditContext
 import mayday.audit.domain.model.AuditEntry
 import mayday.audit.domain.model.AuditOutcome
 import mayday.audit.domain.model.AuditSource
@@ -23,7 +22,7 @@ class AuditedTools(private val inner: ToolCatalog, private val audit: AuditTrail
     override suspend fun tools(principal: Principal, internal: Boolean) = inner.tools(principal, internal)
 
     override suspend fun call(principal: Principal, name: String, args: JsonObject, internal: Boolean): ToolOutcome {
-        val ctx = currentCoroutineContext()[AuditContext]
+        val ctx = auditContext()
         val source = if (internal) AuditSource("internal-agent") else ctx?.source ?: AuditSource("mcp")
         val by = principal.audit(ctx?.caller?.credential)
         val write = inner.tools(principal, internal).firstOrNull { it.name == name }?.write
@@ -52,7 +51,7 @@ class AuditedTools(private val inner: ToolCatalog, private val audit: AuditTrail
     companion object {
         /** The MCP server refused a tool that the principal cannot see. */
         suspend fun refused(audit: AuditTrail, principal: Principal, name: String, args: JsonObject) {
-            val ctx = currentCoroutineContext()[AuditContext]
+            val ctx = auditContext()
             audit.emit(AuditEntry(AuditCategory.AUTHORIZATION, "tool:$name", principal.audit(ctx?.caller?.credential), AuditOutcome.DENIED,
                 details = mapOf("tool" to name, "visible" to "false") + arguments(args), reason = "not_allowed", source = ctx?.source ?: AuditSource("mcp")))
         }

@@ -54,3 +54,20 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
 {{- define "mayday.workloadTokenPath" -}}/var/run/secrets/mayday/workload-identity/token{{- end -}}
+{{- define "mayday.frontendSelector" -}}
+app.kubernetes.io/name: {{ .Chart.Name }}-frontend
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end -}}
+{{- define "mayday.frontendLabels" -}}
+{{ include "mayday.frontendSelector" . }}
+app.kubernetes.io/component: frontend
+app.kubernetes.io/part-of: {{ .Chart.Name }}
+app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+{{- end -}}
+
+{{/* TLS of the Envoy sidecar (tls.crt, tls.key, ca.crt: the CA of the client certificate of the Gateway). */}}
+{{- define "mayday.envoyTlsSecret" -}}
+{{ .Values.envoy.tls.secretName | default (printf "%s-envoy-tls" (include "mayday.fullname" .)) }}
+{{- end }}
+

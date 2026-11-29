@@ -44,7 +44,7 @@ import mayday.shared.domain.model.Severity
 import mayday.shared.ports.secondary.EventBus
 
 /** The main flows of work, as a user does them in the web interface. See docs/testing.md#use-case-tests. */
-@TestPropertySource(properties = ["spring.grpc.server.inprocess.name=e2e-use-cases"])
+@TestPropertySource(properties = ["mayday.test.context=e2e-use-cases"])
 class UseCaseTest : BrowserContract() {
     @Autowired private lateinit var pager: RecordingPager
 

@@ -57,7 +57,6 @@ java -cp "<playwright jars>" load/BrowserProbe.java --base http://127.0.0.1:1808
 
 - One host has about 16,000 ephemeral ports for each pair of source and target addresses. The generator uses one connection for each user's stream, plus a small shared pool. Above about 12,000 users, give two target addresses (`--base a,b`) or use more hosts.
 - Dev login works only on a loopback address. On a shared environment, use API tokens.
-- A laptop measures one replica. The claim of 50,000 to 100,000 users needs a cluster test with several generator hosts.
 
 ## Negative cases
 
