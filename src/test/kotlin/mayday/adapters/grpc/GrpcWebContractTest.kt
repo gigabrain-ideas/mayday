@@ -45,17 +45,17 @@ class GrpcWebContractTest : ServerContract() {
 
     private fun frames(body: ByteArray): List<Frame> = body.inputStream().let { s -> generateSequence { readFrame(s) }.toList() }
 
-    private fun request(path: String, body: ByteArray, cookie: String? = null, contentType: String = "application/grpc-web+proto") =
+    private fun request(path: String, body: ByteArray, bearer: String? = null, contentType: String = "application/grpc-web+proto") =
         HttpRequest.newBuilder(URI(base + path)).header("Content-Type", contentType).header("X-Grpc-Web", "1")
-            .apply { cookie?.let { header("Cookie", it) } }
+            .apply { bearer?.let { header("Authorization", "Bearer $it") } }
             .POST(HttpRequest.BodyPublishers.ofByteArray(body)).build()
 
-    private fun call(path: String, m: Message, cookie: String? = null, contentType: String = "application/grpc-web+proto") =
-        http.send(request(path, frame(m), cookie, contentType), HttpResponse.BodyHandlers.ofByteArray())
+    private fun call(path: String, m: Message, bearer: String? = null, contentType: String = "application/grpc-web+proto") =
+        http.send(request(path, frame(m), bearer, contentType), HttpResponse.BodyHandlers.ofByteArray())
 
     @Test
     fun `a successful call returns a message frame and an OK trailer frame`() {
-        val r = call("/mayday.v1.AuthService/GetMe", Empty.getDefaultInstance(), login("member@example.com"))
+        val r = call("/mayday.v1.AuthService/GetMe", Empty.getDefaultInstance(), token("member"))
         assertEquals(200, r.statusCode())
         assertTrue(r.headers().firstValue("Content-Type").get().startsWith("application/grpc-web+proto"))
         val (message, trailer) = frames(r.body()).also { assertEquals(2, it.size) }
@@ -95,7 +95,7 @@ class GrpcWebContractTest : ServerContract() {
         assertEquals("16", unauth.trailers["grpc-status"])
         assertEquals("unauthenticated", unauth.trailers["mayday-error-code"])
 
-        val missing = call("/mayday.v1.IncidentService/GetIncident", IncidentRef.newBuilder().setRef("INC-424242").build(), login("viewer@example.com"))
+        val missing = call("/mayday.v1.IncidentService/GetIncident", IncidentRef.newBuilder().setRef("INC-424242").build(), token("viewer"))
         assertEquals(200, missing.statusCode())
         val t = frames(missing.body()).single().trailers
         assertEquals("5", t["grpc-status"])
@@ -122,7 +122,7 @@ class GrpcWebContractTest : ServerContract() {
 
     @Test
     fun `server streaming delivers frames before the stream ends`() {
-        val cookie = login("viewer@example.com")
+        val cookie = token("viewer")
         val resp = http.send(request("/mayday.v1.EventService/Subscribe", frame(SubscribeRequest.getDefaultInstance()), cookie), HttpResponse.BodyHandlers.ofInputStream())
         assertEquals(200, resp.statusCode())
         resp.body().use { input ->

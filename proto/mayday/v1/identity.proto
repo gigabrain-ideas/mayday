@@ -32,12 +32,6 @@ enum TokenScope {
   TOKEN_SCOPE_SCIM = 5;
 }
 
-enum OwnerKind {
-  OWNER_KIND_UNSPECIFIED = 0;
-  OWNER_KIND_USER = 1;
-  OWNER_KIND_AGENT = 2;
-}
-
 message User {
   string id = 1;
   string email = 2;
@@ -57,31 +51,12 @@ message UserPage {
   optional string next_cursor = 2;
 }
 
-message ApiToken {
-  string id = 1;
-  string name = 2;
-  OwnerKind owner_kind = 3;
-  string owner_id = 4;
-  string prefix = 5;
-  repeated TokenScope scopes = 6;
-  google.protobuf.Timestamp created_at = 7;
-  optional google.protobuf.Timestamp expires_at = 8;
-}
-
-message ApiTokens {
-  repeated ApiToken items = 1;
-}
-
-// The secret is in this response only. Mayday stores a hash.
-message IssuedToken {
-  ApiToken token = 1;
-  string secret = 2;
-}
-
+// The browser signs in at this OpenID Connect issuer (Keycloak) with the authorization code flow and PKCE.
 message AuthConfig {
-  bool sso = 1;
-  bool dev_login = 2;
-  string sso_name = 3;
+  string issuer = 1;
+  string client_id = 2;
+  // OAuth scopes that the browser requests.
+  string scope = 3;
 }
 
 message Me {
@@ -133,13 +108,7 @@ message SetAgentAdminRequest {
   bool allow = 1;
 }
 
-message IssueTokenRequest {
-  string name = 1;
-  repeated TokenScope scopes = 2;
-  optional int64 ttl_days = 3;
-}
-
-// Session and identity. GetAuthConfig needs no credentials.
+// Identity of the caller. GetAuthConfig needs no credentials.
 service AuthService {
   rpc GetAuthConfig(google.protobuf.Empty) returns (AuthConfig);
   rpc GetMe(google.protobuf.Empty) returns (Me);
@@ -150,9 +119,6 @@ service UserService {
   rpc ListUsers(ListUsersRequest) returns (UserPage);
   rpc CreateUser(CreateUserRequest) returns (User);
   rpc UpdateUser(UpdateUserRequest) returns (User);
-  rpc ListTokens(google.protobuf.Empty) returns (ApiTokens);
-  rpc IssueToken(IssueTokenRequest) returns (IssuedToken);
-  rpc RevokeToken(IdRequest) returns (google.protobuf.Empty);
   // Changes allow_agent_admin of the caller. Agents cannot call it.
   rpc SetAgentAdmin(SetAgentAdminRequest) returns (User);
 }

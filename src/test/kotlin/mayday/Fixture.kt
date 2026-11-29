@@ -15,7 +15,9 @@ import mayday.infrastructure.inmemory.ScriptedLlm
 import mayday.infrastructure.inmemory.RecordingSink
 import mayday.directory.ports.primary.Directory
 import mayday.infrastructure.inmemory.RecordingPager
+import mayday.infrastructure.inmemory.RecordingDelegations
 import mayday.identity.ports.primary.Identity
+import mayday.identity.domain.model.Credential
 import mayday.identity.domain.model.OrgRole
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.model.TeamRole
@@ -46,6 +48,7 @@ class Fixture(
     val pager: RecordingPager,
     val auditSink: RecordingSink,
     val extraTools: ExtraTools,
+    val delegations: RecordingDelegations,
 ) {
     val project = runBlocking { agents.ensureInternalAgent(); directory.createProject("Payments", "payments") }
     val team = runBlocking { directory.createTeam("Checkout", "checkout", project.id) }
@@ -59,10 +62,13 @@ class Fixture(
     val memberUser = user("member@example.com", OrgRole.MEMBER, mapOf(team.id to TeamRole.MEMBER))
     val viewerUser = user("viewer@example.com", OrgRole.VIEWER)
 
-    val admin: Principal get() = identity.principalForUser(adminUser)
-    val lead: Principal get() = identity.principalForUser(teamAdminUser)
-    val member: Principal get() = identity.principalForUser(memberUser)
-    val viewer: Principal get() = identity.principalForUser(viewerUser)
+    val admin: Principal get() = signedIn(adminUser)
+    val lead: Principal get() = signedIn(teamAdminUser)
+    val member: Principal get() = signedIn(memberUser)
+    val viewer: Principal get() = signedIn(viewerUser)
+
+    /** The principal of a person who signed in: it carries the access token that agent runs exchange. */
+    fun signedIn(user: User): Principal = identity.principalForUser(user).copy(credential = Credential("token-of-${user.email}"))
 
     suspend fun enableLlm() = llmSettings.updateLlm(admin, LlmInput(apiKey = "sk-test", enabled = true))
 

@@ -20,9 +20,6 @@ import mayday.directory.domain.model.Project
 import mayday.directory.ports.secondary.ProjectRepository
 import mayday.directory.domain.model.Team
 import mayday.directory.ports.secondary.TeamRepository
-import mayday.identity.domain.model.ApiToken
-import mayday.identity.domain.model.OwnerKind
-import mayday.identity.ports.secondary.TokenRepository
 import mayday.identity.domain.model.User
 import mayday.identity.ports.secondary.UserRepository
 import mayday.incidents.domain.model.Incident
@@ -283,21 +280,6 @@ class PostgresStore(val pool: Pool, val reports: Pool = pool) : AutoCloseable {
         }
     }
 
-    val tokens: TokenRepository = Tokens()
-
-    /** Open, so the Spring cache can proxy it. */
-    open inner class Tokens : TokenRepository {
-        private val ser = Documents.apiToken
-        override suspend fun byHash(hash: String) = docs(ser, "select doc from tokens where hash = ?", hash).firstOrNull()
-        override suspend fun byOwner(kind: OwnerKind, ownerId: String) = docs(ser, "select doc from tokens where owner_kind = ? and owner_id = ?", kind.name, ownerId)
-        override suspend fun get(id: String) = docs(ser, "select doc from tokens where id = ?", id).firstOrNull()
-        override suspend fun save(token: ApiToken) {
-            exec("insert into tokens (id, hash, owner_kind, owner_id, doc) values (?, ?, ?, ?, ?) on conflict (id) do update set doc = excluded.doc",
-                token.id, token.hash, token.ownerKind.name, token.ownerId, JsonDoc(enc(ser, token)))
-        }
-        override suspend fun delete(id: String) { exec("delete from tokens where id = ?", id) }
-    }
-
     val settings = object : SettingRepository {
         override suspend fun all() = settingsT.all()
         override suspend fun save(value: SettingValue) { settingsT.put(value.id, value) }
@@ -444,9 +426,13 @@ class PostgresStore(val pool: Pool, val reports: Pool = pool) : AutoCloseable {
         override suspend fun alertCounts(filter: AlertFilter) = alertRows.counts(filter)
     }
 
-    val agents = object : AgentRepository {
+    val agents: AgentRepository = Agents()
+
+    /** Open, so the Spring cache can proxy it. */
+    open inner class Agents : AgentRepository {
         override suspend fun get(id: String) = agentsT.get(id)
         override suspend fun list() = agentsT.all()
+        override suspend fun byClientId(clientId: String) = docs(Documents.agentConfig, "select doc from agents where doc->>'clientId' = ?", clientId).firstOrNull()
         override suspend fun save(agent: AgentConfig) { agentsT.put(agent.id, agent) }
         override suspend fun delete(id: String) { agentsT.delete(id) }
     }
@@ -473,6 +459,7 @@ class PostgresStore(val pool: Pool, val reports: Pool = pool) : AutoCloseable {
         override suspend fun bySubject(subjectId: String) = docs(ser, "select doc from agent_runs where subject_id = ?", subjectId)
         override suspend fun recent(limit: Int) = docs(ser, "select doc from agent_runs order by created_at desc limit ?", limit)
         override suspend fun active() = docs(ser, "select doc from agent_runs where status in ('QUEUED','DISPATCHED','RUNNING')")
+        override suspend fun byDelegation(delegationId: String) = docs(ser, "select doc from agent_runs where doc->>'delegationId' = ?", delegationId).firstOrNull()
 
         override suspend fun claim(agentId: String, limit: Int, at: Instant): List<AgentRun> = pool.withConnection { c ->
             c.autoCommit = false

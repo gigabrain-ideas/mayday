@@ -38,10 +38,6 @@ import mayday.escalation.domain.model.EscalationTarget
 import mayday.escalation.domain.model.TargetKind
 import mayday.escalation.ports.secondary.EscalationPolicyRepository
 import mayday.escalation.ports.secondary.EscalationRepository
-import mayday.identity.domain.model.ApiToken
-import mayday.identity.domain.model.OwnerKind
-import mayday.identity.domain.model.TokenScope
-import mayday.identity.ports.secondary.TokenRepository
 import mayday.identity.ports.secondary.UserRepository
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.ports.secondary.IncidentRepository
@@ -54,7 +50,6 @@ import mayday.oncall.ports.secondary.OverrideRepository
 import mayday.oncall.ports.secondary.ScheduleRepository
 import mayday.policy.domain.logic.PolicyService
 import mayday.policy.ports.secondary.SettingRepository
-import mayday.shared.domain.logic.Crypto
 import mayday.shared.domain.model.DomainEvent
 import mayday.shared.ports.secondary.EventBus
 
@@ -64,7 +59,6 @@ class Demo(
     private val directory: Directory,
     private val onCall: OnCallSchedules,
     private val users: UserRepository,
-    private val tokens: TokenRepository,
     private val settings: SettingRepository,
     private val incidents: IncidentRepository,
     private val timeline: TimelineRepository,
@@ -229,21 +223,6 @@ class Demo(
     }
 
 
-    /**
-     * Saves [secret] as an alert intake token of the demo administrator, so a local monitoring stack can send alerts
-     * with a value that is known before Mayday starts (MAYDAY_DEMO_ALERT_TOKEN). Returns false and saves nothing when the
-     * value is not an API token, or when the demo administrator does not exist.
-     */
-    suspend fun alertToken(secret: String): Boolean {
-        val value = secret.trim()
-        if (!value.startsWith("mdy_") || value.length < 24) return false
-        val hash = Crypto.sha256Hex(value)
-        if (tokens.byHash(hash) != null) return true
-        val admin = users.byEmail(ADMIN_EMAIL) ?: return false
-        tokens.save(ApiToken(Ids.new(), "Local monitoring stack", OwnerKind.USER, admin.id,
-            hash, value.take(10), setOf(TokenScope.ALERTS_INGEST), Instant.now()))
-        return true
-    }
 
     companion object {
         const val ADMIN_EMAIL = "admin@example.com"

@@ -9,7 +9,7 @@ import io.grpc.ServerCallHandler
 import io.grpc.ServerInterceptor
 import io.grpc.Status
 import kotlinx.serialization.SerializationException
-import mayday.adapters.auth.Authenticator
+import mayday.adapters.security.Callers
 import mayday.identity.domain.model.Principal
 import mayday.shared.domain.model.DomainException
 import org.springframework.core.Ordered
@@ -20,14 +20,11 @@ import java.util.logging.Level
 import java.util.logging.Logger
 import mayday.shared.domain.model.Invalid
 
-/** Raw credentials of the current call. Services resolve them lazily, so calls without credentials stay possible. */
-data class Credentials(val authorization: String?, val cookie: String?)
-
 object Grpc {
     val AUTHORIZATION: Metadata.Key<String> = Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER)
-    val COOKIE: Metadata.Key<String> = Metadata.Key.of("cookie", Metadata.ASCII_STRING_MARSHALLER)
     val ERROR_CODE: Metadata.Key<String> = Metadata.Key.of("mayday-error-code", Metadata.ASCII_STRING_MARSHALLER)
-    val CREDENTIALS: Context.Key<Credentials> = Context.key("mayday-credentials")
+    /** The `Authorization` header of the current call. Services resolve it lazily, so calls without credentials stay possible. */
+    val AUTHORIZATION_HEADER: Context.Key<String> = Context.key("mayday-authorization")
 
     fun status(code: String): Status = when (code) {
         "not_found" -> Status.NOT_FOUND
@@ -42,17 +39,14 @@ object Grpc {
     }
 }
 
-suspend fun Authenticator.caller(): Principal {
-    val c = Grpc.CREDENTIALS.get() ?: Credentials(null, null)
-    return principal(c.authorization, c.cookie)
-}
+suspend fun Callers.caller(): Principal = of(Grpc.AUTHORIZATION_HEADER.get())
 
 @Component
 @GlobalServerInterceptor
 @Order(Ordered.HIGHEST_PRECEDENCE + 10)
 class CredentialsInterceptor : ServerInterceptor {
     override fun <Q, R> interceptCall(call: ServerCall<Q, R>, headers: Metadata, next: ServerCallHandler<Q, R>): ServerCall.Listener<Q> {
-        val ctx = Context.current().withValue(Grpc.CREDENTIALS, Credentials(headers.get(Grpc.AUTHORIZATION), headers.get(Grpc.COOKIE)))
+        val ctx = Context.current().withValue(Grpc.AUTHORIZATION_HEADER, headers.get(Grpc.AUTHORIZATION))
         return Contexts.interceptCall(ctx, call, headers, next)
     }
 }

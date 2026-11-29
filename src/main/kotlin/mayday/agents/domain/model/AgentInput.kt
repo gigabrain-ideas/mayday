@@ -13,4 +13,5 @@ data class AgentInput(
     val role: OrgRole = OrgRole.VIEWER,
     val enabled: Boolean = true,
     val instructions: String = "",
+    val clientId: String? = null,
 )

@@ -4,7 +4,16 @@ spring:
   application.name: mayday
   main.banner-mode: off
   # The storage adapter owns its connection pools.
-  autoconfigure.exclude: org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+  # Mayday signs in nobody itself: Boot must not create a user with a generated password.
+  autoconfigure.exclude:
+    - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+    - org.springframework.boot.security.autoconfigure.ReactiveUserDetailsServiceAutoConfiguration
+    # The gRPC services resolve the caller from the Authorization metadata themselves; GetAuthConfig needs no credentials.
+    - org.springframework.boot.grpc.server.autoconfigure.security.GrpcServerSecurityAutoConfiguration
+    - org.springframework.boot.grpc.server.autoconfigure.security.GrpcServerOAuth2ResourceServerAutoConfiguration
+  # Sign-in: Mayday is an OAuth 2.0 resource server of the identity provider (Keycloak). docs/deployment.md lists the variables.
+  # Set SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI to turn it on. Token exchange for agent runs uses the client registration "keycloak".
+  security.oauth2.resourceserver.jwt.audiences: ${MAYDAY_OIDC_AUDIENCE:mayday}
   # Largest request body that Mayday buffers (alert intake, MCP, gRPC-Web). Spring Boot 4 key; spring.codec.* is no longer read.
   http.codecs.max-in-memory-size: ${MAYDAY_MAX_BODY_SIZE:4MB}
   grpc.server:
@@ -63,14 +72,12 @@ mayday:
     pool: 20
     report-pool: 3
     report-acquire-timeout: 10s
-  oidc:
-    scopes: openid email profile
-    groups-claim: groups
+  groups:
+    claim: groups
+  web-client-id: mayday-web
   # Internal agent. A set value overrides the admin UI and is shown read-only there.
   llm:
     api-key: ${ANTHROPIC_API_KEY:}
-  session-hours: 12
-  auth-rate-per-minute: 300
   agent-concurrency: 16
   max-streams-per-principal: 10
   live-ping-interval: 25s

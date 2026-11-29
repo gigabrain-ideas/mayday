@@ -2,6 +2,8 @@ package mayday.agents
 
 import mayday.agents.ports.primary.Agents
 import kotlin.test.Test
+import mayday.identity.agentSignIn
+import mayday.identity.delegatedSignIn
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -40,7 +42,7 @@ class PatchApprovalTest {
 
     private suspend fun incident() = incidents.declare(f.member, NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
 
-    private suspend fun patchAgent() = agents.create(f.admin, AgentInput("Fixer", endpointUrl = "https://agent.example.com/hook", actions = setOf(AgentAction.PATCH)))
+    private suspend fun patchAgent() = agents.create(f.admin, AgentInput("Fixer", clientId = "fixer", endpointUrl = "https://agent.example.com/hook", actions = setOf(AgentAction.PATCH)))
 
     private suspend fun awaitStatus(id: String, status: RunStatus) =
         eventually(message = "run $id did not reach $status") { f.store.runs.get(id)!!.status == status }
@@ -54,11 +56,11 @@ class PatchApprovalTest {
         eventually { f.dispatcher.sent.isNotEmpty() }
         val payload = f.dispatcher.sent.single().second
         assertTrue(payload.run.requiresApproval)
-        val agent = identity.authenticate(creds.token!!.secret)
+        val agent = identity.agentSignIn(creds.agent)
 
         val waiting = agentRuns.complete(agent, run.id, true, "PR #12 opened", "")
         assertEquals(RunStatus.AWAITING_APPROVAL, waiting.status)
-        assertFailsWith<Unauthenticated> { identity.authenticate(payload.delegatedToken!!) }
+        assertFailsWith<Unauthenticated> { identity.delegatedSignIn(f.memberUser, f.delegations.delegationOf(payload.delegatedToken!!)) }
         assertFailsWith<Conflict> { agentRuns.complete(agent, run.id, true, "merged", "") }
         assertFailsWith<Conflict> { agentRuns.progress(agent, run.id, "merging") }
         assertTrue(incidents.timeline(f.viewer, i.key).any { it.text.contains("PR #12 opened") && it.text.contains("approval") })
@@ -69,7 +71,7 @@ class PatchApprovalTest {
         val creds = patchAgent()
         val run = agentRuns.trigger(f.member, AgentAction.PATCH, SubjectKind.INCIDENT, incident().key, creds.agent.id, "")
         eventually { f.dispatcher.sent.isNotEmpty() }
-        val agent = identity.authenticate(creds.token!!.secret)
+        val agent = identity.agentSignIn(creds.agent)
         agentRuns.complete(agent, run.id, true, "PR #12 opened", "")
 
         assertFailsWith<Forbidden> { agentRuns.approve(agent, run.id) }
@@ -91,7 +93,7 @@ class PatchApprovalTest {
         val i = incident()
         val run = agentRuns.trigger(f.member, AgentAction.PATCH, SubjectKind.INCIDENT, i.key, creds.agent.id, "")
         eventually { f.dispatcher.sent.isNotEmpty() }
-        agentRuns.complete(identity.authenticate(creds.token!!.secret), run.id, true, "PR #12 opened", "")
+        agentRuns.complete(identity.agentSignIn(creds.agent), run.id, true, "PR #12 opened", "")
 
         val rejected = agentRuns.reject(f.member, run.id, "Changes the wrong service")
         assertEquals(RunStatus.REJECTED, rejected.status)
@@ -106,7 +108,7 @@ class PatchApprovalTest {
         val creds = patchAgent()
         val run = agentRuns.trigger(f.member, AgentAction.PATCH, SubjectKind.INCIDENT, incident().key, creds.agent.id, "")
         eventually { f.dispatcher.sent.isNotEmpty() }
-        agentRuns.complete(identity.authenticate(creds.token!!.secret), run.id, true, "PR #12 opened", "")
+        agentRuns.complete(identity.agentSignIn(creds.agent), run.id, true, "PR #12 opened", "")
         agentRuns.reapStale(java.time.Duration.ZERO)
         assertEquals(RunStatus.AWAITING_APPROVAL, agentRuns.run(f.viewer, run.id).status)
     }
@@ -118,7 +120,7 @@ class PatchApprovalTest {
         val run = agentRuns.trigger(f.member, AgentAction.PATCH, SubjectKind.INCIDENT, incident().key, creds.agent.id, "")
         assertFalse(run.requiresApproval)
         eventually { f.dispatcher.sent.isNotEmpty() }
-        val done = agentRuns.complete(identity.authenticate(creds.token!!.secret), run.id, true, "PR #12 merged", "")
+        val done = agentRuns.complete(identity.agentSignIn(creds.agent), run.id, true, "PR #12 merged", "")
         assertEquals(RunStatus.SUCCEEDED, done.status)
     }
 
@@ -133,11 +135,11 @@ class PatchApprovalTest {
 
     @Test
     fun `other actions never wait for approval`() = suspendTest {
-        val creds = agents.create(f.admin, AgentInput("Analyst", endpointUrl = "https://agent.example.com/hook", actions = setOf(AgentAction.ANALYZE)))
+        val creds = agents.create(f.admin, AgentInput("Analyst", clientId = "analyst", endpointUrl = "https://agent.example.com/hook", actions = setOf(AgentAction.ANALYZE)))
         val run = agentRuns.trigger(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, incident().key, creds.agent.id, "")
         assertFalse(run.requiresApproval)
         eventually { f.dispatcher.sent.isNotEmpty() }
-        val done = agentRuns.complete(identity.authenticate(creds.token!!.secret), run.id, true, "Root cause found", "")
+        val done = agentRuns.complete(identity.agentSignIn(creds.agent), run.id, true, "Root cause found", "")
         assertEquals(RunStatus.SUCCEEDED, done.status)
     }
 

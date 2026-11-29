@@ -3,9 +3,6 @@ package mayday.adapters.http
 import mayday.infrastructure.json.AlertSignalJson
 import mayday.infrastructure.json.toDomain
 import mayday.infrastructure.json.toJson
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.reactor.awaitSingle
-import kotlinx.coroutines.withContext
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -15,19 +12,16 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.serializer
-import mayday.adapters.auth.Authenticator
-import mayday.adapters.auth.Sessions
 import mayday.adapters.mcp.McpServer
+import mayday.adapters.security.Callers
+import org.springframework.security.core.annotation.AuthenticationPrincipal
+import org.springframework.security.oauth2.jwt.Jwt
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.model.AlertStatus
-import mayday.identity.domain.model.Principal
 import mayday.shared.domain.model.DomainException
-import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
 import mayday.infrastructure.json.JSON
 import mayday.shared.domain.model.Severity
-import mayday.shared.domain.model.Unauthenticated
-import mayday.shared.domain.model.Unavailable
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
@@ -36,30 +30,16 @@ import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
-import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.server.ServerWebExchange
-import java.net.URI
-import java.time.Duration
 import java.util.logging.Level
 import java.util.logging.Logger
 import mayday.alerting.ports.primary.Alerts
 
-private inline fun <reified T> json(value: T, status: HttpStatus = HttpStatus.OK, cookie: String? = null): ResponseEntity<String> {
-    val b = ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON)
-    cookie?.let { b.header(HttpHeaders.SET_COOKIE, it) }
-    return b.body(JSON.encodeToString(serializer<T>(), value))
-}
-
-private fun redirect(location: String, cookie: String? = null): ResponseEntity<String> {
-    val b = ResponseEntity.status(HttpStatus.FOUND).location(URI(location))
-    cookie?.let { b.header(HttpHeaders.SET_COOKIE, it) }
-    return b.build()
-}
-
-private fun safeRedirect(r: String?) = r?.takeIf { it.startsWith("/") && !it.startsWith("//") } ?: "/"
+private inline fun <reified T> json(value: T, status: HttpStatus = HttpStatus.OK): ResponseEntity<String> =
+    ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(JSON.encodeToString(serializer<T>(), value))
 
 fun errorBody(code: String, message: String) = JSON.encodeToString(JsonElement.serializer(), buildJsonObject { put("error", code); put("message", message) })
 
@@ -70,7 +50,6 @@ private inline fun <reified T> decode(body: String?): T {
     }
 }
 
-@Serializable private data class DevLogin(val email: String, val name: String = "")
 @Serializable private data class BatchError(val index: Int, val error: String, val message: String)
 @Serializable private data class BatchResult(val created: Int, val updated: Int, val rejected: Int, val errors: List<BatchError>)
 
@@ -80,83 +59,15 @@ private const val MAX_BATCH = 1000
 /** Errors of one alert in a batch. Alertmanager does not retry a 4xx answer, so these skip the alert and keep the others. */
 private val REJECTED = setOf("invalid", "not_found", "forbidden")
 
-@Serializable private data class ExchangeResult(val access_token: String, val issued_token_type: String, val token_type: String, val expires_in: Long)
-
-/** Browser sign-in. These endpoints set or clear the session cookie, so they stay plain HTTP. */
-@RestController
-class AuthEndpoints(private val auth: Authenticator) {
-    private val sessions get() = auth.sessions
-
-    @GetMapping("/auth/login")
-    suspend fun login(@RequestParam(required = false) redirect: String?): ResponseEntity<String> {
-        val client = auth.oidc ?: throw Unavailable("Single sign-on is not configured")
-        val state = Ids.secret(18); val nonce = Ids.secret(18); val verifier = Ids.secret(48)
-        val url = withContext(Dispatchers.IO) { client.authorizeUrl(state, nonce, verifier) }
-        return redirect(url, sessions.cookie(Sessions.FLOW_COOKIE, sessions.flow(state, nonce, verifier, safeRedirect(redirect)), Duration.ofMinutes(10)))
-    }
-
-    @GetMapping("/auth/callback")
-    suspend fun callback(
-        @RequestParam(required = false) code: String?,
-        @RequestParam(required = false) state: String?,
-        @RequestParam(required = false) error: String?,
-        @RequestHeader(HttpHeaders.COOKIE, required = false) cookies: String?,
-    ): ResponseEntity<String> {
-        val client = auth.oidc ?: throw Unavailable("Single sign-on is not configured")
-        val flow = sessions.readFlow(Authenticator.cookie(cookies, Sessions.FLOW_COOKIE)) ?: throw Unauthenticated("The login took too long. Try again.")
-        error?.let { throw Unauthenticated("The identity provider refused the login: $it") }
-        if (state != flow.state) throw Unauthenticated("Invalid login state")
-        val id = withContext(Dispatchers.IO) { client.exchange(code ?: throw Invalid("Missing code"), flow.verifier, flow.nonce) }
-        val user = auth.ssoUser(id)
-        return redirect(flow.redirect, sessions.sessionCookie(user.id))
-    }
-
-    @PostMapping("/auth/dev-login")
-    suspend fun devLogin(@RequestBody(required = false) body: String?): ResponseEntity<String> {
-        val b = decode<DevLogin>(body)
-        val user = auth.devUser(b.email, b.name)
-        return json(user.toJson(), cookie = sessions.sessionCookie(user.id))
-    }
-
-    @GetMapping("/auth/dev-login")
-    suspend fun devLoginLink(@RequestParam(required = false) email: String?, @RequestParam(required = false) redirect: String?): ResponseEntity<String> {
-        val user = auth.devUser(email ?: throw Invalid("email is required"), "")
-        return redirect(safeRedirect(redirect), sessions.sessionCookie(user.id))
-    }
-
-    @PostMapping("/auth/logout")
-    suspend fun logout(@RequestHeader(HttpHeaders.COOKIE, required = false) cookies: String?): ResponseEntity<String> {
-        auth.signedOut(cookies)
-        val url = auth.oidc?.let { withContext(Dispatchers.IO) { it.logoutUrl(auth.publicUrl) } } ?: "/"
-        return json(mapOf("logoutUrl" to url), cookie = sessions.clear(Sessions.COOKIE))
-    }
-
-    /** RFC 8693 token exchange: an agent trades its own token and a user's token for a delegated token. */
-    @PostMapping("/oauth/token", consumes = [MediaType.APPLICATION_FORM_URLENCODED_VALUE])
-    suspend fun token(exchange: ServerWebExchange): ResponseEntity<String> {
-        val form = exchange.formData.awaitSingle().toSingleValueMap()
-        if (form["grant_type"] != "urn:ietf:params:oauth:grant-type:token-exchange") throw Invalid("unsupported_grant_type")
-        val subject = auth.bearer(form["subject_token"] ?: throw Invalid("subject_token is required"))
-        val actor = auth.bearer(form["actor_token"] ?: throw Invalid("actor_token is required"))
-        val ttl = Duration.ofHours(1)
-        return json(ExchangeResult(auth.exchange(subject, actor, ttl), "urn:ietf:params:oauth:token-type:access_token", "Bearer", ttl.seconds))
-    }
-}
-
 /** MCP server (Streamable HTTP, JSON responses) and alert intake for monitoring systems. */
 @RestController
-class IntegrationEndpoints(private val alerts: Alerts, private val auth: Authenticator, private val mcpServer: McpServer) {
-    private suspend fun principal(authorization: String?, cookie: String?, requestedWith: String?): Principal =
-        auth.principalForHttp(authorization, cookie, mutating = true, requestedWith = requestedWith)
-
+class IntegrationEndpoints(private val alerts: Alerts, private val callers: Callers, private val mcpServer: McpServer) {
     @PostMapping("/mcp")
     suspend fun mcp(
         @RequestBody(required = false) body: String?,
-        @RequestHeader(HttpHeaders.AUTHORIZATION, required = false) authorization: String?,
-        @RequestHeader(HttpHeaders.COOKIE, required = false) cookie: String?,
-        @RequestHeader("X-Requested-With", required = false) requestedWith: String?,
+        @AuthenticationPrincipal jwt: Jwt?,
     ): ResponseEntity<String> {
-        val p = principal(authorization, cookie, requestedWith)
+        val p = callers.of(jwt)
         val msg = runCatching { JSON.parseToJsonElement(body.orEmpty()) }.getOrElse { throw Invalid("Parse error") }
         val out = mcpServer.handle(p, msg) ?: return ResponseEntity.accepted().build()
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(JSON.encodeToString(JsonElement.serializer(), out))
@@ -169,11 +80,9 @@ class IntegrationEndpoints(private val alerts: Alerts, private val auth: Authent
     @PostMapping("/api/v1/alerts")
     suspend fun ingest(
         @RequestBody(required = false) body: String?,
-        @RequestHeader(HttpHeaders.AUTHORIZATION, required = false) authorization: String?,
-        @RequestHeader(HttpHeaders.COOKIE, required = false) cookie: String?,
-        @RequestHeader("X-Requested-With", required = false) requestedWith: String?,
+        @AuthenticationPrincipal jwt: Jwt?,
     ): ResponseEntity<String> {
-        val res = alerts.ingest(principal(authorization, cookie, requestedWith), decode<AlertSignalJson>(body).toDomain())
+        val res = alerts.ingest(callers.of(jwt), decode<AlertSignalJson>(body).toDomain())
         return json(res.toJson(), if (res.created) HttpStatus.CREATED else HttpStatus.OK)
     }
 
@@ -182,11 +91,9 @@ class IntegrationEndpoints(private val alerts: Alerts, private val auth: Authent
     suspend fun alertmanager(
         @RequestBody(required = false) body: String?,
         @RequestParam(required = false) team: String?,
-        @RequestHeader(HttpHeaders.AUTHORIZATION, required = false) authorization: String?,
-        @RequestHeader(HttpHeaders.COOKIE, required = false) cookie: String?,
-        @RequestHeader("X-Requested-With", required = false) requestedWith: String?,
+        @AuthenticationPrincipal jwt: Jwt?,
     ): ResponseEntity<String> {
-        val p = principal(authorization, cookie, requestedWith)
+        val p = callers.of(jwt)
         val root = runCatching { JSON.parseToJsonElement(body.orEmpty()).jsonObject }.getOrElse { throw Invalid("Invalid JSON") }
         val batch = (root["alerts"] as? JsonArray).orEmpty()
         if (batch.size > MAX_BATCH) throw org.springframework.web.server.ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "At most $MAX_BATCH alerts in one request")

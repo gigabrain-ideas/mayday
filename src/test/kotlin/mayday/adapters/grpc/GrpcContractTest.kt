@@ -20,6 +20,8 @@ import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.withTimeout
 import mayday.ServerContract
+import mayday.AGENT_CLIENT
+import mayday.infrastructure.testcontainers.Keycloak
 import mayday.agents.domain.model.BudgetExhausted
 import mayday.api.v1.*
 import mayday.eventually
@@ -71,18 +73,17 @@ class GrpcContractTest : ServerContract() {
     @Test
     fun `calls without credentials are unauthenticated except the auth config`() = suspendTest {
         assertStatus(Status.Code.UNAUTHENTICATED, "unauthenticated") { incidents.listIncidents(ListIncidentsRequest.getDefaultInstance()) }
-        assertStatus(Status.Code.UNAUTHENTICATED, "unauthenticated") { incidents.listIncidents(ListIncidentsRequest.getDefaultInstance(), bearer("mdy_nope")) }
-        assertStatus(Status.Code.UNAUTHENTICATED, "unauthenticated") {
-            incidents.listIncidents(ListIncidentsRequest.getDefaultInstance(), Metadata().apply { put(Grpc.COOKIE, "mayday_session=forged") })
-        }
+        assertStatus(Status.Code.UNAUTHENTICATED, "unauthenticated") { incidents.listIncidents(ListIncidentsRequest.getDefaultInstance(), bearer("not-a-token")) }
+        assertStatus(Status.Code.UNAUTHENTICATED, "unauthenticated") { incidents.listIncidents(ListIncidentsRequest.getDefaultInstance(), bearer(token("admin").dropLast(4) + "AAAA")) }
         assertEquals("https://traces.example.com/trace/{traceId}", authn.getMe(empty, auth("viewer")).traceUrlTemplate)
         val config = authn.getAuthConfig(empty)
-        assertTrue(config.devLogin)
-        assertFalse(config.sso)
+        assertEquals(Keycloak.issuer, config.issuer)
+        assertEquals("mayday-web", config.clientId)
+        assertTrue("mayday.write" in config.scope.split(' '))
     }
 
     @Test
-    fun `bearer API tokens work over native gRPC`() = suspendTest {
+    fun `access tokens of the identity provider work over native gRPC`() = suspendTest {
         val me = authn.getMe(empty, auth("member"))
         assertEquals("member@example.com", me.user.email)
         assertEquals(OrgRole.ORG_ROLE_MEMBER, me.user.orgRole)
@@ -90,13 +91,6 @@ class GrpcContractTest : ServerContract() {
         val who = authn.whoAmI(empty, auth("admin"))
         assertEquals("ADMIN", who.role)
         assertEquals("USER", who.kind)
-    }
-
-    @Test
-    fun `session cookies work over native gRPC too`() = suspendTest {
-        val cookie = login("viewer@example.com")
-        val me = authn.getMe(empty, Metadata().apply { put(Grpc.COOKIE, cookie) })
-        assertEquals(OrgRole.ORG_ROLE_VIEWER, me.user.orgRole)
     }
 
     // ---- error mapping ----
@@ -412,7 +406,7 @@ class GrpcContractTest : ServerContract() {
             .addLevels(level(5, TargetKind.TARGET_KIND_SCHEDULE to s.id)).addLevels(level(10, TargetKind.TARGET_KIND_USER to userOf("member").id)).build(), auth("lead"))
         val creds = agents.createAgent(agentInput("Watcher ${unique()}", Delivery.DELIVERY_PULL, AgentAction.AGENT_ACTION_ANALYZE), auth("admin"))
         val alert = alerts.ingestAlert(AlertSignal.newBuilder().setTitle("Disk ${unique()}").setSeverity(Severity.SEVERITY_SEV2).setTeam("checkout").build(), auth("member")).alert
-        val byAgent = alerts.acknowledgeAlert(id(alert.id), bearer(creds.token.secret))
+        val byAgent = alerts.acknowledgeAlert(id(alert.id), agentAuth())
         assertEquals(AlertStatus.ALERT_STATUS_ACKNOWLEDGED, byAgent.status)
         assertEquals(EscalationStatus.ESCALATION_STATUS_ACTIVE, escalation.getEscalation(id(alert.id), auth("viewer")).status)
         assertEquals(2, escalation.escalateNow(id(alert.id), auth("member")).pagesList.size, "responders can still escalate")
@@ -532,26 +526,6 @@ class GrpcContractTest : ServerContract() {
         assertEquals(listOf(userOf("admin").id), users.listUsers(ListUsersRequest.newBuilder().addIds(userOf("admin").id).build(), auth("viewer")).itemsList.map { it.id })
     }
 
-    @Test
-    fun `token secrets appear only in the issue response and hashes never`() = suspendTest {
-        val issued = users.issueToken(IssueTokenRequest.newBuilder().setName("cli").addScopes(TokenScope.TOKEN_SCOPE_READ).addScopes(TokenScope.TOKEN_SCOPE_ADMIN).setTtlDays(3).build(), auth("lead"))
-        assertTrue(issued.secret.startsWith("mdy_"))
-        assertEquals(listOf(TokenScope.TOKEN_SCOPE_READ), issued.token.scopesList, "non-admins cannot get the admin scope")
-        assertTrue(issued.token.hasExpiresAt())
-        assertTrue(issued.secret.startsWith(issued.token.prefix))
-        assertNull(ApiToken.getDescriptor().findFieldByName("hash"))
-
-        val listed = users.listTokens(empty, auth("lead"))
-        val mine = listed.itemsList.single { it.id == issued.token.id }
-        assertFalse(listed.toString().contains(issued.secret))
-        assertEquals(OwnerKind.OWNER_KIND_USER, mine.ownerKind)
-
-        assertEquals("lead@example.com", authn.getMe(empty, bearer(issued.secret)).user.email)
-        assertStatus(Status.Code.PERMISSION_DENIED, "forbidden") { incidents.declareIncident(declare("read only"), bearer(issued.secret)) }
-        users.revokeToken(id(issued.token.id), auth("lead"))
-        assertStatus(Status.Code.UNAUTHENTICATED, "unauthenticated") { authn.getMe(empty, bearer(issued.secret)) }
-    }
-
     // ---- runbooks ----
 
     private fun draft(source: String, vararg tools: String) = SaveAgentRunbookRequest.newBuilder().setTeamId("checkout").setTitle("Disk full on $source")
@@ -600,7 +574,7 @@ class GrpcContractTest : ServerContract() {
         val creds = agents.createAgent(agentInput("Runbook agent ${unique()}", Delivery.DELIVERY_PULL, AgentAction.AGENT_ACTION_ANALYZE).toBuilder()
             .addTriggers(AgentTrigger.newBuilder().setEvent(TriggerEvent.TRIGGER_EVENT_ALERT_CREATED).setMinSeverity(Severity.SEVERITY_SEV2)
                 .addTeamIds(team.id).setAction(AgentAction.AGENT_ACTION_ANALYZE)).build(), auth("admin"))
-        val agentAuth = bearer(creds.token.secret)
+        val agentAuth = agentAuth()
         try {
             val covered = alerts.ingestAlert(AlertSignal.newBuilder().setTitle("Disk ${unique()}").setSource(source).setSeverity(Severity.SEVERITY_SEV2)
                 .setTeam("checkout").build(), auth("member")).alert
@@ -633,10 +607,14 @@ class GrpcContractTest : ServerContract() {
 
     // ---- agents ----
 
+    /** The agent is the Keycloak client agent-bot: it signs in with its client credentials. One agent at a time may use the client. */
     private fun agentInput(name: String, delivery: Delivery, vararg actions: AgentAction) = AgentInput.newBuilder().setName(name).setDelivery(delivery)
-        .addAllActions(actions.toList()).setRole(OrgRole.ORG_ROLE_MEMBER).setEnabled(true).apply {
+        .addAllActions(actions.toList()).setRole(OrgRole.ORG_ROLE_MEMBER).setEnabled(true).setClientId(AGENT_CLIENT).apply {
             if (delivery == Delivery.DELIVERY_PUSH) endpointUrl = "https://agent.example.com/hook"
         }.build()
+
+    private fun agentAuth() = bearer(agentToken())
+
 
     @Test
     fun `creating an agent returns its credentials once`() = suspendTest {
@@ -645,10 +623,9 @@ class GrpcContractTest : ServerContract() {
             agents.createAgent(agentInput("No url", Delivery.DELIVERY_PUSH, AgentAction.AGENT_ACTION_ANALYZE).toBuilder().clearEndpointUrl().build(), auth("admin"))
         }
         val creds = agents.createAgent(agentInput("Pusher ${unique()}", Delivery.DELIVERY_PUSH, AgentAction.AGENT_ACTION_PATCH), auth("admin"))
-        assertTrue(creds.token.secret.startsWith("mdy_"))
         assertTrue(creds.hasSigningSecret() && creds.signingSecret.isNotBlank())
         assertEquals("set", creds.agent.secretSealed)
-        assertEquals(OwnerKind.OWNER_KIND_AGENT, creds.token.token.ownerKind)
+        assertEquals(AGENT_CLIENT, creds.agent.clientId)
 
         val read = agents.getAgent(id(creds.agent.id), auth("viewer"))
         assertEquals("set", read.secretSealed)
@@ -660,11 +637,11 @@ class GrpcContractTest : ServerContract() {
         assertTrue(eligible.itemsList.none { it.kind == AgentKind.AGENT_KIND_INTERNAL }, "the built-in agent needs an LLM provider")
         assertStatus(Status.Code.INVALID_ARGUMENT, "invalid") { agents.listEligibleAgents(EligibleAgentsRequest.getDefaultInstance(), auth("viewer")) }
 
-        val who = authn.whoAmI(empty, bearer(creds.token.secret))
+        val who = authn.whoAmI(empty, agentAuth())
         assertEquals("AGENT", who.kind)
         val rotated = agents.rotateAgentCredentials(id(creds.agent.id), auth("admin"))
-        assertStatus(Status.Code.UNAUTHENTICATED, "unauthenticated") { authn.whoAmI(empty, bearer(creds.token.secret)) }
-        assertEquals("AGENT", authn.whoAmI(empty, bearer(rotated.token.secret)).kind)
+        assertTrue(rotated.signingSecret.isNotBlank() && rotated.signingSecret != creds.signingSecret)
+        agents.deleteAgent(id(creds.agent.id), auth("admin"))
     }
 
     @Test
@@ -687,11 +664,11 @@ class GrpcContractTest : ServerContract() {
         assertEquals("MEMBER", who.role)
         eventually { runs.getRun(id(run.id), auth("viewer")).status == RunStatus.RUN_STATUS_DISPATCHED }
 
-        val done = runs.completeRun(CompleteRunRequest.newBuilder().setId(run.id).setSuccess(true).setOutput("PR #12").build(), bearer(creds.token.secret))
+        val done = runs.completeRun(CompleteRunRequest.newBuilder().setId(run.id).setSuccess(true).setOutput("PR #12").build(), agentAuth())
         assertTrue(run.requiresApproval)
         assertEquals(RunStatus.RUN_STATUS_AWAITING_APPROVAL, done.status)
         assertStatus(Status.Code.UNAUTHENTICATED, null) { authn.whoAmI(empty, bearer(obo)) }
-        assertStatus(Status.Code.PERMISSION_DENIED, "forbidden") { runs.approveRun(id(run.id), bearer(creds.token.secret)) }
+        assertStatus(Status.Code.PERMISSION_DENIED, "forbidden") { runs.approveRun(id(run.id), agentAuth()) }
         assertStatus(Status.Code.PERMISSION_DENIED, "forbidden") { runs.approveRun(id(run.id), auth("viewer")) }
         val approved = runs.approveRun(id(run.id), auth("member"))
         assertEquals(RunStatus.RUN_STATUS_SUCCEEDED, approved.status)
@@ -712,7 +689,7 @@ class GrpcContractTest : ServerContract() {
     @Test
     fun `pull agents claim, report and complete runs with their own token`() = suspendTest {
         val creds = agents.createAgent(agentInput("Puller ${unique()}", Delivery.DELIVERY_PULL, AgentAction.AGENT_ACTION_RUNBOOK), auth("admin"))
-        val agentAuth = bearer(creds.token.secret)
+        val agentAuth = agentAuth()
         val i = incidents.declareIncident(declare("Pull ${unique()}"), auth("member"))
         val run = runs.startRun(StartRunRequest.newBuilder().setSubjectKind(SubjectKind.SUBJECT_KIND_INCIDENT).setSubjectRef(i.key)
             .setAction(AgentAction.AGENT_ACTION_RUNBOOK).setAgentId(creds.agent.id).build(), auth("member"))
@@ -954,9 +931,8 @@ class GrpcContractTest : ServerContract() {
 
     @Test
     fun `one user can hold at most ten live streams and others are not affected`() = suspendTest {
-        val u = DomainUser(Ids.new(), "tabs-${unique()}@example.com", "Tabs", DomainOrgRole.VIEWER, emptyMap(), createdAt = java.time.Instant.now())
-        userRepository.save(u)
-        val secret = identityService.issueToken(identityService.principalForUser(u), "tabs", DomainTokenScope.entries.toSet(), null).secret
+        val secret = token("ana")
+        authn.getMe(empty, bearer(secret))
         val opened = List(10) { CompletableDeferred<Unit>() }
         val streams = opened.map { ready ->
             async { runCatching { withTimeout(15_000) { events.subscribe(SubscribeRequest.getDefaultInstance(), bearer(secret)).collect { ready.complete(Unit) } } } }
@@ -969,9 +945,8 @@ class GrpcContractTest : ServerContract() {
 
     @Test
     fun `the stream of a user who is disabled ends at the next ping`() = suspendTest {
-        val u = DomainUser(Ids.new(), "leaver-${unique()}@example.com", "Leaver", DomainOrgRole.VIEWER, emptyMap(), createdAt = java.time.Instant.now())
-        userRepository.save(u)
-        val secret = identityService.issueToken(identityService.principalForUser(u), "stream", DomainTokenScope.entries.toSet(), null).secret
+        val secret = token("ben")
+        val u = authn.getMe(empty, bearer(secret)).user
         val first = CompletableDeferred<Unit>()
         val ended = async {
             runCatching { withTimeout(10_000) { events.subscribe(SubscribeRequest.getDefaultInstance(), bearer(secret)).collect { first.complete(Unit) } } }
@@ -997,11 +972,12 @@ class GrpcContractTest : ServerContract() {
 
     @Test
     fun `scopes on the token limit what the user may do`() = suspendTest {
-        val readOnly = identityService.issueToken(principal("member"), "ro", setOf(DomainTokenScope.READ), null).secret
+        val readOnly = scoped("member", DomainTokenScope.READ)
         assertStatus(Status.Code.PERMISSION_DENIED, "forbidden") {
             alerts.ingestAlert(AlertSignal.newBuilder().setTitle("x").setSeverity(Severity.SEVERITY_SEV4).setTeam("checkout").build(), bearer(readOnly))
         }
-        val ingest = identityService.issueToken(principal("member"), "am", setOf(DomainTokenScope.ALERTS_INGEST), null).secret
+        val ingest = scoped("member", DomainTokenScope.ALERTS_INGEST)
         assertTrue(alerts.ingestAlert(AlertSignal.newBuilder().setTitle("Ingest ${unique()}").setSeverity(Severity.SEVERITY_SEV4).setTeam("checkout").build(), bearer(ingest)).created)
     }
+
 }

@@ -41,7 +41,6 @@ import mayday.alerting.domain.model.AlertUpdate
 import mayday.api.v1.AgentConfig as AgentConfigProto
 import mayday.api.v1.AgentRun as AgentRunProto
 import mayday.api.v1.Alert as AlertProto
-import mayday.api.v1.ApiToken as ApiTokenProto
 import mayday.api.v1.ChangeRequest as ChangeRequestProto
 import mayday.api.v1.ClaimedRun as ClaimedRunProto
 import mayday.api.v1.EffectiveSetting as EffectiveSettingProto
@@ -51,9 +50,7 @@ import mayday.api.v1.SettingDef as SettingDefProto
 import mayday.api.v1.SettingValue as SettingValueProto
 import mayday.api.v1.TimelineEntry as TimelineEntryProto
 import mayday.api.v1.User as UserProto
-import mayday.identity.domain.model.ApiToken
 import mayday.identity.domain.model.OrgRole
-import mayday.identity.domain.model.OwnerKind
 import mayday.identity.domain.model.TeamRole
 import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.model.User
@@ -121,7 +118,6 @@ import mayday.api.v1.EscalationTarget as EscalationTargetProto
 import mayday.api.v1.IncidentStatus as IncidentStatusProto
 import mayday.api.v1.OnCall as OnCallProto
 import mayday.api.v1.OrgRole as OrgRoleProto
-import mayday.api.v1.OwnerKind as OwnerKindProto
 import mayday.api.v1.Postmortem as PostmortemProto
 import mayday.api.v1.PostmortemStatus as PostmortemStatusProto
 import mayday.api.v1.RunStatus as RunStatusProto
@@ -253,7 +249,7 @@ class ProtoJsonContractTest {
     @Test
     fun `agent config`() {
         val c = AgentConfig("a1", "Bot", "desc", AgentKind.EXTERNAL, Delivery.PULL, "https://hook", "set", setOf(AgentAction.ANALYZE, AgentAction.RUNBOOK),
-            listOf(AgentTrigger(TriggerEvent.ALERT_CREATED, Severity.SEV3, listOf("t1"), AgentAction.RUNBOOK)), OrgRole.MEMBER, false, "be brief", t0, t1)
+            listOf(AgentTrigger(TriggerEvent.ALERT_CREATED, Severity.SEV3, listOf("t1"), AgentAction.RUNBOOK)), OrgRole.MEMBER, false, "be brief", "bot-client", t0, t1)
         assertEquals(c.toJson(), roundTrip(c.toJson(), AgentConfigProto.newBuilder()))
         val bare = c.copy(endpointUrl = null, secretSealed = "", triggers = emptyList())
         assertEquals(bare.toJson(), roundTrip(bare.toJson(), AgentConfigProto.newBuilder()))
@@ -265,17 +261,6 @@ class ProtoJsonContractTest {
         assertEquals(u.toJson(), roundTrip(u.toJson(), UserProto.newBuilder()))
         val bare = User("u2", "b@example.com", "B", createdAt = t0)
         assertEquals(bare.toJson(), roundTrip(bare.toJson(), UserProto.newBuilder()))
-    }
-
-    @Test
-    fun `api token never carries its hash`() {
-        val tok = ApiToken("k1", "cli", OwnerKind.AGENT, "a1", "secret-hash", "mdy_ab", setOf(TokenScope.READ, TokenScope.ALERTS_INGEST), t0, t1)
-        val proto = tok.toJson().into(ApiTokenProto.newBuilder()).build()
-        assertNull(ApiTokenProto.getDescriptor().findFieldByName("hash"))
-        assertFalse(proto.toString().contains("secret-hash"))
-        assertEquals(tok.toJson(), proto.decode<ApiTokenJson>())
-        val noExpiry = tok.copy(expiresAt = null)
-        assertFalse(noExpiry.toJson().into(ApiTokenProto.newBuilder()).build().hasExpiresAt())
     }
 
     @Test
@@ -328,7 +313,6 @@ class ProtoJsonContractTest {
         OrgRole.entries.toTypedArray() to OrgRoleProto.getDescriptor(),
         TeamRole.entries.toTypedArray() to TeamRoleProto.getDescriptor(),
         TokenScope.entries.toTypedArray() to TokenScopeProto.getDescriptor(),
-        OwnerKind.entries.toTypedArray() to OwnerKindProto.getDescriptor(),
         AgentKind.entries.toTypedArray() to AgentKindProto.getDescriptor(),
         Delivery.entries.toTypedArray() to DeliveryProto.getDescriptor(),
         AgentAction.entries.toTypedArray() to AgentActionProto.getDescriptor(),
@@ -366,7 +350,6 @@ class ProtoJsonContractTest {
         serializer<AgentConfigJson>() to AgentConfigProto.getDescriptor(),
         serializer<AgentTriggerJson>() to AgentTriggerProto.getDescriptor(),
         serializer<UserJson>() to UserProto.getDescriptor(),
-        serializer<ApiTokenJson>() to ApiTokenProto.getDescriptor(),
         serializer<SettingDefJson>() to SettingDefProto.getDescriptor(),
         serializer<EffectiveSettingJson>() to EffectiveSettingProto.getDescriptor(),
         serializer<SettingValueJson>() to SettingValueProto.getDescriptor(),

@@ -34,10 +34,8 @@ class MaydayPropertiesContractTest {
         assertEquals(20, p.database.pool)
         assertEquals(3, p.database.reportPool)
         assertEquals(Duration.ofSeconds(10), p.database.reportAcquireTimeout)
-        assertEquals("openid email profile", p.oidc.scopes)
-        assertEquals("groups", p.oidc.groupsClaim)
-        assertEquals(12, p.sessionHours)
-        assertEquals(300, p.authRatePerMinute)
+        assertEquals("groups", p.groups.claim)
+        assertEquals("mayday-web", p.webClientId)
         assertEquals(16, p.agentConcurrency)
         assertEquals(Duration.ofMinutes(5), p.agents.reapInterval)
         assertEquals(Duration.ofMinutes(30), p.agents.staleAfter)
@@ -51,7 +49,6 @@ class MaydayPropertiesContractTest {
         assertEquals(true, p.telemetry.sampleAgentRuns)
         assertEquals(MaydayProperties.Llm(), p.llm)
         assertEquals("", p.secretKey)
-        assertEquals(false, p.devLogin)
     }
 
     @Test
@@ -65,16 +62,10 @@ class MaydayPropertiesContractTest {
             "MAYDAY_DATABASE_POOL" to "40",
             "MAYDAY_DATABASE_REPORT_POOL" to "5",
             "MAYDAY_SECRET_KEY" to "k",
-            "MAYDAY_DEV_LOGIN" to "true",
             "MAYDAY_DEMO" to "true",
-            "MAYDAY_DEMO_ALERT_TOKEN" to "mdy_t",
             "MAYDAY_ADMIN_EMAILS" to "a@example.com",
-            "MAYDAY_OIDC_ISSUER" to "https://idp",
-            "MAYDAY_OIDC_CLIENT_ID" to "cid",
-            "MAYDAY_OIDC_CLIENT_SECRET" to "cs",
-            "MAYDAY_OIDC_SCOPES" to "openid",
-            "MAYDAY_OIDC_AUDIENCES" to "aud",
-            "MAYDAY_OIDC_GROUPS_CLAIM" to "roles",
+            "MAYDAY_GROUPS_CLAIM" to "roles",
+            "MAYDAY_WEB_CLIENT_ID" to "web",
             "MAYDAY_GROUPS_AUTO_CREATE" to "true",
             "MAYDAY_GROUPS_FILTER" to "^sre-",
             "MAYDAY_GROUPS_OWNER_SUFFIX" to "-owners",
@@ -104,9 +95,6 @@ class MaydayPropertiesContractTest {
             "MAYDAY_LLM_FAKE_REPLY" to "hi",
             "MAYDAY_LLM_FAKE_LATENCY" to "800ms",
             "MAYDAY_WEB_DIR" to "/web",
-            "MAYDAY_SESSION_HOURS" to "8",
-            "MAYDAY_TRUSTED_PROXIES" to "10.0.0.0/8",
-            "MAYDAY_AUTH_RATE_PER_MINUTE" to "60",
             "MAYDAY_AGENT_CONCURRENCY" to "4",
             "MAYDAY_AGENTS_REAP_INTERVAL" to "1m",
             "MAYDAY_AGENTS_STALE_AFTER" to "10m",
@@ -145,11 +133,8 @@ class MaydayPropertiesContractTest {
             dataDir = "/var/lib/mayday",
             database = MaydayProperties.Database("postgresql://db:5432/mayday", "u", "p", 40, 5, Duration.ofSeconds(10)),
             secretKey = "k",
-            devLogin = true,
             demo = true,
-            demoAlertToken = "mdy_t",
             adminEmails = "a@example.com",
-            oidc = MaydayProperties.Oidc("https://idp", "cid", "cs", "openid", "aud", "roles"),
             llm = MaydayProperties.Llm(
                 provider = "anthropic", model = "m", baseUrl = "https://llm", effort = "high", enabled = "true", apiKey = "key",
                 authStyle = "bearer", credential = "oauth2", tokenUrl = "https://token", issuer = "https://issuer",
@@ -158,12 +143,10 @@ class MaydayPropertiesContractTest {
                 fake = "reply", fakeReply = "hi", fakeLatency = Duration.ofMillis(800),
             ),
             webDir = "/web",
-            sessionHours = 8,
-            trustedProxies = "10.0.0.0/8",
-            authRatePerMinute = 60,
+            webClientId = "web",
             agentConcurrency = 4,
             telemetry = MaydayProperties.TelemetrySettings("http://otel:4318", "prod", captureContent = true, sampleAgentRuns = false, browser = true),
-            groups = MaydayProperties.Groups(true, "^sre-", "-owners"),
+            groups = MaydayProperties.Groups(true, "^sre-", "-owners", "roles"),
             audit = MaydayProperties.Audit(
                 sinks = "http,loki", reads = false, key = "ak", instance = "i1", capacity = 2048, file = "/audit.log",
                 http = MaydayProperties.Audit.Http("https://siem", "h=1", "cef"),

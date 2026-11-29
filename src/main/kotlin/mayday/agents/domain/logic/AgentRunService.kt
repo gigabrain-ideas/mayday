@@ -1,5 +1,11 @@
 package mayday.agents.domain.logic
 
+import org.springframework.context.annotation.Lazy
+
+import mayday.shared.domain.logic.SecretBox
+
+import mayday.identity.ports.primary.Identity
+
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentConfig
 import mayday.agents.domain.model.AgentKind
@@ -24,6 +30,7 @@ import mayday.audit.ports.primary.AuditTrail
 import mayday.identity.domain.logic.Access
 import mayday.identity.domain.logic.audit
 import mayday.identity.domain.model.AgentIdentity
+import mayday.identity.domain.model.DelegatedRun
 import mayday.identity.domain.model.Principal
 import mayday.identity.ports.secondary.AgentIdentityLookup
 import mayday.policy.domain.model.Keys
@@ -55,11 +62,19 @@ class AgentRunService(
     private val runbooks: Runbooks,
     private val clock: Clock,
     private val audit: AuditTrail,
+    @Lazy private val identity: Identity,
+    private val box: SecretBox,
 ) : AgentRuns, AgentIdentityLookup, AlertAutomation, RunbookCoverage {
     override suspend fun find(agentId: String): AgentIdentity? =
         agents.get(agentId)?.let { AgentIdentity(it.id, it.name, it.role, it.enabled) }
 
-    override suspend fun runActive(runId: String): Boolean = runs.get(runId)?.status?.active == true
+    override suspend fun byClientId(clientId: String): AgentIdentity? =
+        agents.byClientId(clientId)?.let { AgentIdentity(it.id, it.name, it.role, it.enabled) }
+
+    override suspend fun delegatedRun(delegationId: String): DelegatedRun? {
+        val run = runs.byDelegation(delegationId)?.takeIf { it.status.active } ?: return null
+        return DelegatedRun(run.id, find(run.agentId) ?: return null, run.onBehalfOf ?: return null)
+    }
 
     override suspend fun runsFor(by: Principal, subjectId: String): List<AgentRun> = Access.requireRead(by).let { runs.bySubject(subjectId).sortedByDescending { it.createdAt } }
 
@@ -98,12 +113,19 @@ class AgentRunService(
             prompt = prompt.take(8000),
             requiresApproval = subjects.approvalRequired(action, subject.teamIds),
             createdAt = clock.instant(),
-        )
+        ).let { delegated(by, agent, it) }
         runs.save(run, null)
         audit.record(AuditCategory.AGENT, "run.started", by.audit(), run.target(), run.auditDetails())
         subjects.note(run, "${by.actor.name} started ${agent.name}: ${action.label}.")
         executor.start(agent, run)
         return runs.get(run.id) ?: run
+    }
+
+    /** An external agent acts for the person who starts it: the identity provider exchanges the person's token for one with fewer scopes. */
+    private suspend fun delegated(by: Principal, agent: AgentConfig, run: AgentRun): AgentRun {
+        if (agent.kind != AgentKind.EXTERNAL) return run
+        val delegation = identity.delegate(by, AgentIdentity(agent.id, agent.name, agent.role, agent.enabled), run.id, Principal.DELEGATED) ?: return run
+        return run.copy(delegationId = delegation.id, delegatedTokenSealed = box.seal(delegation.token))
     }
 
     /** Returns at once. Alert ingestion and incident creation never wait for agents. */
@@ -116,7 +138,7 @@ class AgentRunService(
         return runs.claim(agent.id, limit.coerceIn(1, 50), clock.instant()).map {
             ledger.publish(it)
             audit.record(AuditCategory.AGENT, "run.claimed", by.audit(), it.target(), it.auditDetails())
-            ClaimedRun(it, executor.delegatedToken(agent, it), subjects.snapshot(it))
+            ClaimedRun(it, executor.delegatedToken(it), subjects.snapshot(it))
         }
     }
 

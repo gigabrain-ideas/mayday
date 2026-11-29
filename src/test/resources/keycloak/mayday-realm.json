@@ -1,45 +1,493 @@
 {
-  "realm": "mayday",
-  "enabled": true,
-  "groups": [
-    { "name": "oncall-payments" },
-    { "name": "oncall-payments-owners" },
-    { "name": "staff" }
-  ],
-  "users": [
+ "realm": "mayday",
+ "enabled": true,
+ "duplicateEmailsAllowed": true,
+ "loginWithEmailAllowed": false,
+ "accessTokenLifespan": 900,
+ "groups": [
+  {
+   "name": "oncall-payments"
+  },
+  {
+   "name": "oncall-payments-owners"
+  },
+  {
+   "name": "staff"
+  }
+ ],
+ "clientScopes": [
+  {
+   "name": "basic",
+   "protocol": "openid-connect",
+   "attributes": {
+    "include.in.token.scope": "false",
+    "display.on.consent.screen": "false"
+   },
+   "protocolMappers": [
     {
-      "username": "ana", "email": "ana@example.com", "emailVerified": true, "firstName": "Ana", "lastName": "Responder", "enabled": true,
-      "credentials": [{ "type": "password", "value": "ana-password", "temporary": false }],
-      "groups": ["/oncall-payments", "/oncall-payments-owners", "/staff"]
-    },
-    {
-      "username": "ben", "email": "ben@example.com", "emailVerified": true, "firstName": "Ben", "lastName": "Oncall", "enabled": true,
-      "credentials": [{ "type": "password", "value": "ben-password", "temporary": false }],
-      "groups": ["/oncall-payments"]
-    },
-    {
-      "username": "eve", "email": "member@example.com", "emailVerified": false, "firstName": "Eve", "lastName": "Unverified", "enabled": true,
-      "credentials": [{ "type": "password", "value": "eve-password", "temporary": false }]
-    },
-    {
-      "username": "lead", "email": "lead@example.com", "emailVerified": true, "firstName": "Lead", "lastName": "Owner", "enabled": true,
-      "credentials": [{ "type": "password", "value": "lead-password", "temporary": false }]
+     "name": "sub",
+     "protocol": "openid-connect",
+     "protocolMapper": "oidc-sub-mapper",
+     "config": {
+      "access.token.claim": "true",
+      "id.token.claim": "true",
+      "introspection.token.claim": "true",
+      "userinfo.token.claim": "true"
+     }
     }
-  ],
-  "clients": [
+   ]
+  },
+  {
+   "name": "email",
+   "protocol": "openid-connect",
+   "attributes": {
+    "include.in.token.scope": "false",
+    "display.on.consent.screen": "false"
+   },
+   "protocolMappers": [
     {
-      "clientId": "mayday", "enabled": true, "publicClient": false, "secret": "mayday-secret",
-      "directAccessGrantsEnabled": true, "standardFlowEnabled": true, "redirectUris": ["*"],
-      "protocolMappers": [
-        {
-          "name": "groups", "protocol": "openid-connect", "protocolMapper": "oidc-group-membership-mapper",
-          "config": { "claim.name": "groups", "full.path": "false", "id.token.claim": "true", "access.token.claim": "true", "userinfo.token.claim": "true" }
-        },
-        {
-          "name": "audience", "protocol": "openid-connect", "protocolMapper": "oidc-audience-mapper",
-          "config": { "included.client.audience": "mayday", "access.token.claim": "true", "id.token.claim": "false" }
-        }
-      ]
+     "name": "email",
+     "protocol": "openid-connect",
+     "protocolMapper": "oidc-usermodel-property-mapper",
+     "config": {
+      "access.token.claim": "true",
+      "id.token.claim": "true",
+      "introspection.token.claim": "true",
+      "userinfo.token.claim": "true",
+      "user.attribute": "email",
+      "claim.name": "email",
+      "jsonType.label": "String"
+     }
+    },
+    {
+     "name": "email verified",
+     "protocol": "openid-connect",
+     "protocolMapper": "oidc-usermodel-property-mapper",
+     "config": {
+      "access.token.claim": "true",
+      "id.token.claim": "true",
+      "introspection.token.claim": "true",
+      "userinfo.token.claim": "true",
+      "user.attribute": "emailVerified",
+      "claim.name": "email_verified",
+      "jsonType.label": "boolean"
+     }
     }
-  ]
+   ]
+  },
+  {
+   "name": "profile",
+   "protocol": "openid-connect",
+   "attributes": {
+    "include.in.token.scope": "false",
+    "display.on.consent.screen": "false"
+   },
+   "protocolMappers": [
+    {
+     "name": "full name",
+     "protocol": "openid-connect",
+     "protocolMapper": "oidc-full-name-mapper",
+     "config": {
+      "access.token.claim": "true",
+      "id.token.claim": "true",
+      "introspection.token.claim": "true",
+      "userinfo.token.claim": "true"
+     }
+    },
+    {
+     "name": "username",
+     "protocol": "openid-connect",
+     "protocolMapper": "oidc-usermodel-property-mapper",
+     "config": {
+      "access.token.claim": "true",
+      "id.token.claim": "true",
+      "introspection.token.claim": "true",
+      "userinfo.token.claim": "true",
+      "user.attribute": "username",
+      "claim.name": "preferred_username",
+      "jsonType.label": "String"
+     }
+    }
+   ]
+  },
+  {
+   "name": "groups",
+   "protocol": "openid-connect",
+   "attributes": {
+    "include.in.token.scope": "false",
+    "display.on.consent.screen": "false"
+   },
+   "protocolMappers": [
+    {
+     "name": "groups",
+     "protocol": "openid-connect",
+     "protocolMapper": "oidc-group-membership-mapper",
+     "config": {
+      "access.token.claim": "true",
+      "id.token.claim": "true",
+      "introspection.token.claim": "true",
+      "userinfo.token.claim": "true",
+      "claim.name": "groups",
+      "full.path": "false"
+     }
+    }
+   ]
+  },
+  {
+   "name": "service_account",
+   "protocol": "openid-connect",
+   "attributes": {
+    "include.in.token.scope": "false",
+    "display.on.consent.screen": "false"
+   },
+   "protocolMappers": [
+    {
+     "name": "client id",
+     "protocol": "openid-connect",
+     "protocolMapper": "oidc-usersessionmodel-note-mapper",
+     "config": {
+      "access.token.claim": "true",
+      "id.token.claim": "true",
+      "introspection.token.claim": "true",
+      "userinfo.token.claim": "true",
+      "user.session.note": "client_id",
+      "claim.name": "client_id",
+      "jsonType.label": "String"
+     }
+    }
+   ]
+  },
+  {
+   "name": "mayday.read",
+   "protocol": "openid-connect",
+   "attributes": {
+    "include.in.token.scope": "true",
+    "display.on.consent.screen": "false"
+   },
+   "protocolMappers": [
+    {
+     "name": "audience",
+     "protocol": "openid-connect",
+     "protocolMapper": "oidc-audience-mapper",
+     "config": {
+      "access.token.claim": "true",
+      "id.token.claim": "false",
+      "introspection.token.claim": "true",
+      "userinfo.token.claim": "false",
+      "included.custom.audience": "mayday"
+     }
+    }
+   ]
+  },
+  {
+   "name": "mayday.write",
+   "protocol": "openid-connect",
+   "attributes": {
+    "include.in.token.scope": "true",
+    "display.on.consent.screen": "false"
+   },
+   "protocolMappers": [
+    {
+     "name": "audience",
+     "protocol": "openid-connect",
+     "protocolMapper": "oidc-audience-mapper",
+     "config": {
+      "access.token.claim": "true",
+      "id.token.claim": "false",
+      "introspection.token.claim": "true",
+      "userinfo.token.claim": "false",
+      "included.custom.audience": "mayday"
+     }
+    }
+   ]
+  },
+  {
+   "name": "mayday.admin",
+   "protocol": "openid-connect",
+   "attributes": {
+    "include.in.token.scope": "true",
+    "display.on.consent.screen": "false"
+   },
+   "protocolMappers": [
+    {
+     "name": "audience",
+     "protocol": "openid-connect",
+     "protocolMapper": "oidc-audience-mapper",
+     "config": {
+      "access.token.claim": "true",
+      "id.token.claim": "false",
+      "introspection.token.claim": "true",
+      "userinfo.token.claim": "false",
+      "included.custom.audience": "mayday"
+     }
+    }
+   ]
+  },
+  {
+   "name": "mayday.alerts",
+   "protocol": "openid-connect",
+   "attributes": {
+    "include.in.token.scope": "true",
+    "display.on.consent.screen": "false"
+   },
+   "protocolMappers": [
+    {
+     "name": "audience",
+     "protocol": "openid-connect",
+     "protocolMapper": "oidc-audience-mapper",
+     "config": {
+      "access.token.claim": "true",
+      "id.token.claim": "false",
+      "introspection.token.claim": "true",
+      "userinfo.token.claim": "false",
+      "included.custom.audience": "mayday"
+     }
+    }
+   ]
+  },
+  {
+   "name": "mayday.scim",
+   "protocol": "openid-connect",
+   "attributes": {
+    "include.in.token.scope": "true",
+    "display.on.consent.screen": "false"
+   },
+   "protocolMappers": [
+    {
+     "name": "audience",
+     "protocol": "openid-connect",
+     "protocolMapper": "oidc-audience-mapper",
+     "config": {
+      "access.token.claim": "true",
+      "id.token.claim": "false",
+      "introspection.token.claim": "true",
+      "userinfo.token.claim": "false",
+      "included.custom.audience": "mayday"
+     }
+    }
+   ]
+  }
+ ],
+ "defaultDefaultClientScopes": [
+  "basic",
+  "email",
+  "profile",
+  "groups"
+ ],
+ "users": [
+  {
+   "username": "admin",
+   "email": "admin@example.com",
+   "emailVerified": true,
+   "firstName": "Admin",
+   "lastName": "Example",
+   "enabled": true,
+   "credentials": [
+    {
+     "type": "password",
+     "value": "admin-password",
+     "temporary": false
+    }
+   ],
+   "groups": []
+  },
+  {
+   "username": "lead",
+   "email": "lead@example.com",
+   "emailVerified": true,
+   "firstName": "Lead",
+   "lastName": "Owner",
+   "enabled": true,
+   "credentials": [
+    {
+     "type": "password",
+     "value": "lead-password",
+     "temporary": false
+    }
+   ],
+   "groups": []
+  },
+  {
+   "username": "member",
+   "email": "member@example.com",
+   "emailVerified": true,
+   "firstName": "Member",
+   "lastName": "Example",
+   "enabled": true,
+   "credentials": [
+    {
+     "type": "password",
+     "value": "member-password",
+     "temporary": false
+    }
+   ],
+   "groups": []
+  },
+  {
+   "username": "viewer",
+   "email": "viewer@example.com",
+   "emailVerified": true,
+   "firstName": "Viewer",
+   "lastName": "Example",
+   "enabled": true,
+   "credentials": [
+    {
+     "type": "password",
+     "value": "viewer-password",
+     "temporary": false
+    }
+   ],
+   "groups": []
+  },
+  {
+   "username": "ana",
+   "email": "ana@example.com",
+   "emailVerified": true,
+   "firstName": "Ana",
+   "lastName": "Responder",
+   "enabled": true,
+   "credentials": [
+    {
+     "type": "password",
+     "value": "ana-password",
+     "temporary": false
+    }
+   ],
+   "groups": [
+    "/oncall-payments",
+    "/oncall-payments-owners",
+    "/staff"
+   ]
+  },
+  {
+   "username": "ben",
+   "email": "ben@example.com",
+   "emailVerified": true,
+   "firstName": "Ben",
+   "lastName": "Oncall",
+   "enabled": true,
+   "credentials": [
+    {
+     "type": "password",
+     "value": "ben-password",
+     "temporary": false
+    }
+   ],
+   "groups": [
+    "/oncall-payments"
+   ]
+  },
+  {
+   "username": "eve",
+   "email": "admin@example.com",
+   "emailVerified": false,
+   "firstName": "Eve",
+   "lastName": "Unverified",
+   "enabled": true,
+   "credentials": [
+    {
+     "type": "password",
+     "value": "eve-password",
+     "temporary": false
+    }
+   ],
+   "groups": []
+  },
+  {
+   "username": "service-account-alertmanager",
+   "enabled": true,
+   "serviceAccountClientId": "alertmanager",
+   "email": "alertmanager@example.com",
+   "emailVerified": true,
+   "firstName": "alertmanager",
+   "lastName": "integration"
+  },
+  {
+   "username": "service-account-agent-bot",
+   "enabled": true,
+   "serviceAccountClientId": "agent-bot",
+   "email": "agent-bot@example.com",
+   "emailVerified": true,
+   "firstName": "agent-bot",
+   "lastName": "integration"
+  }
+ ],
+ "clients": [
+  {
+   "clientId": "mayday",
+   "enabled": true,
+   "publicClient": false,
+   "secret": "mayday-secret",
+   "standardFlowEnabled": false,
+   "directAccessGrantsEnabled": false,
+   "attributes": {
+    "standard.token.exchange.enabled": "true",
+    "access.token.lifespan": "3600"
+   },
+   "defaultClientScopes": [
+    "basic",
+    "email",
+    "profile",
+    "groups"
+   ],
+   "optionalClientScopes": [
+    "mayday.read",
+    "mayday.write"
+   ]
+  },
+  {
+   "clientId": "mayday-test",
+   "enabled": true,
+   "publicClient": true,
+   "directAccessGrantsEnabled": true,
+   "standardFlowEnabled": false,
+   "defaultClientScopes": [
+    "basic",
+    "email",
+    "profile",
+    "groups"
+   ],
+   "optionalClientScopes": [
+    "mayday.read",
+    "mayday.write",
+    "mayday.admin",
+    "mayday.alerts",
+    "mayday.scim"
+   ]
+  },
+  {
+   "clientId": "alertmanager",
+   "enabled": true,
+   "publicClient": false,
+   "secret": "alertmanager-secret",
+   "standardFlowEnabled": false,
+   "serviceAccountsEnabled": true,
+   "directAccessGrantsEnabled": false,
+   "defaultClientScopes": [
+    "basic",
+    "email",
+    "profile",
+    "service_account",
+    "mayday.alerts"
+   ]
+  },
+  {
+   "clientId": "agent-bot",
+   "enabled": true,
+   "publicClient": false,
+   "secret": "agent-bot-secret",
+   "standardFlowEnabled": false,
+   "serviceAccountsEnabled": true,
+   "directAccessGrantsEnabled": true,
+   "defaultClientScopes": [
+    "basic",
+    "email",
+    "profile",
+    "service_account",
+    "mayday.read",
+    "mayday.write",
+    "mayday.admin"
+   ]
+  }
+ ]
 }

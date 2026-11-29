@@ -17,6 +17,8 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mayday.ServerContract
+import mayday.AGENT_CLIENT
+import mayday.infrastructure.testcontainers.Keycloak
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentInput
 import mayday.agents.domain.model.Delivery
@@ -44,7 +46,6 @@ import mayday.identity.domain.model.OrgRole
 class HttpEdgesContractTest : ServerContract() {
     private fun unique() = UUID.randomUUID().toString().take(8)
     private fun bearerHeader(secret: String) = mapOf("Authorization" to "Bearer $secret")
-    private fun scoped(user: String, vararg scopes: TokenScope) = runBlocking { identityService.issueToken(principal(user), "t", scopes.toSet(), null).secret }
 
     private fun assertError(r: HttpResponse<String>, status: Int, code: String) {
         assertEquals(status, r.statusCode(), r.body())
@@ -60,10 +61,8 @@ class HttpEdgesContractTest : ServerContract() {
     @Test
     fun `errors use one JSON shape with the matching status`() {
         assertError(send("POST", "/api/v1/alerts", """{"title":"x","team":"checkout"}"""), 401, "unauthenticated")
-        assertError(send("POST", "/auth/dev-login", ""), 400, "invalid")
-        assertError(send("POST", "/auth/dev-login", "{not json"), 400, "invalid")
-        assertError(send("GET", "/auth/login"), 503, "unavailable")
-        assertError(send("GET", "/auth/callback?code=x&state=y"), 503, "unavailable")
+        assertError(send("POST", "/api/v1/alerts", """{"title":"x","team":"checkout"}""", bearerHeader("not-a-token")), 401, "unauthenticated")
+        assertError(send("POST", "/api/v1/alerts", "{not json", bearerHeader(token("member"))), 400, "invalid")
         assertError(send("POST", "/api/v1/alerts", """{"title":"x","team":"nope"}""", bearerHeader(token("member"))), 404, "not_found")
         assertError(send("POST", "/api/v1/alerts", """{"title":"x","team":"checkout"}""", bearerHeader(scoped("member", TokenScope.READ))), 403, "forbidden")
         assertError(send("PUT", "/api/v1/alerts", "{}", bearerHeader(token("member"))), 405, "method_not_allowed")
@@ -73,75 +72,22 @@ class HttpEdgesContractTest : ServerContract() {
         assertEquals("POST", get.headers().firstValue("Allow").get())
     }
 
-    @Test
-    fun `dev login sets an HttpOnly session cookie that authenticates`() = suspendTest {
-        val r = send("POST", "/auth/dev-login", """{"email":"Member@Example.com","name":"M"}""")
-        assertEquals(200, r.statusCode())
-        assertEquals("member@example.com", json(r).jsonObject["email"]!!.jsonPrimitive.content)
-        val cookie = r.headers().firstValue("Set-Cookie").get()
-        assertTrue(cookie.startsWith("mayday_session=") && "HttpOnly" in cookie && "SameSite=Lax" in cookie && "Path=/" in cookie, cookie)
-        assertFalse("Secure" in cookie, "plain-HTTP base URLs do not get Secure cookies")
-        val me = AuthServiceGrpcKt.AuthServiceCoroutineStub(channel)
-            .getMe(Empty.getDefaultInstance(), io.grpc.Metadata().apply { put(Grpc.COOKIE, cookie.substringBefore(';')) })
-        assertEquals("member@example.com", me.user.email)
-    }
+    // ---- agents acting for a person ----
 
     @Test
-    fun `dev login links redirect only to local paths`() {
-        val ok = send("GET", "/auth/dev-login?email=viewer@example.com&redirect=/incidents/INC-1")
-        assertEquals(302, ok.statusCode())
-        assertEquals("/incidents/INC-1", ok.headers().firstValue("Location").get())
-        assertTrue(ok.headers().firstValue("Set-Cookie").get().startsWith("mayday_session="))
-        assertEquals("/", send("GET", "/auth/dev-login?email=viewer@example.com&redirect=//evil.example.com").headers().firstValue("Location").get())
-        assertEquals("/", send("GET", "/auth/dev-login?email=viewer@example.com&redirect=https://evil.example.com").headers().firstValue("Location").get())
-        assertError(send("GET", "/auth/dev-login"), 400, "invalid")
-    }
-
-    @Test
-    fun `logout clears the session cookie`() {
-        val r = send("POST", "/auth/logout", headers = mapOf("Cookie" to login("member@example.com")))
-        assertEquals(200, r.statusCode())
-        assertEquals("/", json(r).jsonObject["logoutUrl"]!!.jsonPrimitive.content)
-        val cookie = r.headers().firstValue("Set-Cookie").get()
-        assertTrue(cookie.startsWith("mayday_session=;") && "Max-Age=0" in cookie, cookie)
-    }
-
-    // ---- token exchange ----
-
-    @Test
-    fun `token exchange returns a delegated token`() = suspendTest {
-        val creds = agentService.create(principal("admin"), AgentInput("Exchanger ${unique()}", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE)))
-        val user = scoped("member", TokenScope.READ, TokenScope.WRITE)
-        val form = "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange&subject_token=$user&actor_token=${creds.token!!.secret}"
-        val r = send("POST", "/oauth/token", form, contentType = "application/x-www-form-urlencoded")
-        assertEquals(200, r.statusCode(), r.body())
-        val body = json(r).jsonObject
-        assertEquals("Bearer", body["token_type"]!!.jsonPrimitive.content)
-        assertEquals("urn:ietf:params:oauth:token-type:access_token", body["issued_token_type"]!!.jsonPrimitive.content)
-        assertEquals(3600, body["expires_in"]!!.jsonPrimitive.int)
-        val who = AuthServiceGrpcKt.AuthServiceCoroutineStub(channel).whoAmI(Empty.getDefaultInstance(), bearer(body["access_token"]!!.jsonPrimitive.content))
+    fun `a person who signs in through an agent client acts through the agent`() = suspendTest {
+        val creds = agentService.create(principal("admin"), AgentInput("Exchanger ${unique()}", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE), clientId = AGENT_CLIENT))
+        val who = AuthServiceGrpcKt.AuthServiceCoroutineStub(channel).whoAmI(Empty.getDefaultInstance(), bearer(Keycloak.tokenThrough(AGENT_CLIENT, "member")))
         assertEquals(creds.agent.name, who.actor)
         assertEquals("member@example.com", who.onBehalfOf)
-        assertEquals("READ WRITE", who.scopes)
-
-        assertError(send("POST", "/oauth/token", "grant_type=password", contentType = "application/x-www-form-urlencoded"), 400, "invalid")
-        assertError(send("POST", "/oauth/token", form.replace("actor_token=", "actor_token=x").replace(creds.token!!.secret, user),
-            contentType = "application/x-www-form-urlencoded"), 401, "unauthenticated")
-        val swapped = "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange&subject_token=$user&actor_token=$user"
-        assertError(send("POST", "/oauth/token", swapped, contentType = "application/x-www-form-urlencoded"), 403, "forbidden")
-        assertError(send("POST", "/oauth/token", "{}"), 415, "invalid")
+        assertEquals(setOf("READ", "WRITE"), who.scopes.split(' ').toSet())
     }
 
     @Test
     fun `token exchange keeps the admin scope only with the organization and the user setting`() = suspendTest {
-        val creds = agentService.create(principal("admin"), AgentInput("Admin exchanger ${unique()}", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE)))
+        agentService.create(principal("admin"), AgentInput("Admin exchanger ${unique()}", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE), clientId = AGENT_CLIENT))
         val adminToken = token("admin")
-        fun exchange(): String {
-            val form = "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange&subject_token=$adminToken&actor_token=${creds.token!!.secret}"
-            val r = send("POST", "/oauth/token", form, contentType = "application/x-www-form-urlencoded")
-            assertEquals(200, r.statusCode(), r.body())
-            return json(r).jsonObject["access_token"]!!.jsonPrimitive.content
-        }
+        fun exchange(): String = Keycloak.tokenThrough(AGENT_CLIENT, "admin")
         val authStub = AuthServiceGrpcKt.AuthServiceCoroutineStub(channel)
         val userStub = UserServiceGrpcKt.UserServiceCoroutineStub(channel)
         val optIn = SetAgentAdminRequest.newBuilder().setAllow(true).build()
@@ -210,8 +156,8 @@ class HttpEdgesContractTest : ServerContract() {
     @Test
     fun `MCP runbook tools let agents draft, only a person who owns the team approves, and an agent resolve with no run waits for a person`() = suspendTest {
         val agent = agentService.create(principal("admin"), AgentInput("Runbook writer ${unique()}", role = OrgRole.MEMBER,
-            delivery = Delivery.PULL))
-        val agentH = bearerHeader(agent.token!!.secret)
+            delivery = Delivery.PULL, clientId = AGENT_CLIENT))
+        val agentH = bearerHeader(agentToken())
         fun call(id: Int, tool: String, args: String, h: Map<String, String>) =
             json(mcp(rpc(id, "tools/call", """{"name":"$tool","arguments":$args}"""), h)).jsonObject["result"]!!.jsonObject
         fun text(r: JsonObject) = r["content"]!!.jsonArray.single().jsonObject["text"]!!.jsonPrimitive.content
@@ -244,16 +190,6 @@ class HttpEdgesContractTest : ServerContract() {
             policyService.clear(principal("admin"), Scope.ORG, "org", Keys.MCP_WRITE)
             agentService.delete(principal("admin"), agent.agent.id)
         }
-    }
-
-    @Test
-    fun `cookie sessions need X-Requested-With for changes`() {
-        val cookie = mapOf("Cookie" to login("member@example.com"))
-        val body = """{"title":"CSRF ${unique()}","severity":"SEV4","team":"checkout"}"""
-        assertError(send("POST", "/api/v1/alerts", body, cookie), 403, "forbidden")
-        assertError(mcp(rpc(1, "ping"), cookie), 403, "forbidden")
-        assertEquals(201, send("POST", "/api/v1/alerts", body, cookie + ("X-Requested-With" to "mayday")).statusCode())
-        assertEquals(200, mcp(rpc(1, "ping"), cookie + ("X-Requested-With" to "mayday")).statusCode())
     }
 
     // ---- alert intake ----
@@ -363,7 +299,7 @@ class HttpEdgesContractTest : ServerContract() {
 
     @Test
     fun `browser tracing is off by default`() {
-        val headers = mapOf("Cookie" to login("member@example.com"), "X-Requested-With" to "mayday")
+        val headers = bearerHeader(token("member"))
         assertError(send("POST", BrowserTraces.PATH, """{"resourceSpans":[]}""", headers), 404, "not_found")
     }
 

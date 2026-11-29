@@ -26,9 +26,6 @@ import mayday.directory.domain.model.Project
 import mayday.directory.ports.secondary.ProjectRepository
 import mayday.directory.domain.model.Team
 import mayday.directory.ports.secondary.TeamRepository
-import mayday.identity.domain.model.ApiToken
-import mayday.identity.domain.model.OwnerKind
-import mayday.identity.ports.secondary.TokenRepository
 import mayday.identity.domain.model.User
 import mayday.identity.ports.secondary.UserRepository
 import mayday.incidents.domain.model.Incident
@@ -138,7 +135,6 @@ class MemoryStore(dataDir: Path?) : AutoCloseable {
     private val projectsC = Coll("projects", Documents.project, journal)
     private val teamsC = Coll("teams", Documents.team, journal)
     private val usersC = Coll("users", Documents.user, journal)
-    private val tokensC = Coll("tokens", Documents.apiToken, journal)
     private val settingsC = Coll("settings", Documents.settingValue, journal)
     private val requestsC = Coll("change_requests", Documents.changeRequest, journal)
     private val incidentsC = Coll("incidents", Documents.incident, journal)
@@ -154,7 +150,7 @@ class MemoryStore(dataDir: Path?) : AutoCloseable {
     private val escalationPoliciesC = Coll("escalation_policies", Documents.escalationPolicy, journal)
     private val escalationsC = Coll("escalations", Documents.escalation, journal)
     private val runbooksC = Coll("runbooks", Documents.runbook, journal)
-    private val all = listOf(projectsC, teamsC, usersC, tokensC, settingsC, requestsC, incidentsC, timelineC, alertsC, agentsC, runsC, mcpC, configC,
+    private val all = listOf(projectsC, teamsC, usersC, settingsC, requestsC, incidentsC, timelineC, alertsC, agentsC, runsC, mcpC, configC,
         schedulesC, overridesC, groupsC, escalationPoliciesC, escalationsC, runbooksC)
 
     private val incidentOrder = ConcurrentSkipListMap<Long, String>(reverseOrder())
@@ -164,7 +160,6 @@ class MemoryStore(dataDir: Path?) : AutoCloseable {
     private val alertByFingerprint = ConcurrentHashMap<String, String>()
     private val usersByEmail = ConcurrentHashMap<String, String>()
     private val usersByExternal = ConcurrentHashMap<String, String>()
-    private val tokensByHash = ConcurrentHashMap<String, String>()
 
     init {
         val byName = all.associateBy { it.name }
@@ -173,7 +168,6 @@ class MemoryStore(dataDir: Path?) : AutoCloseable {
         timelineC.map.values.sortedBy { it.at }.forEach { timelineByIncident.computeIfAbsent(it.incidentId) { CopyOnWriteArrayList() } += it }
         alertsC.map.values.sortedBy { it.firstSeenAt }.forEach { indexAlert(it) }
         usersC.map.values.forEach { indexUser(it) }
-        tokensC.map.values.forEach { tokensByHash[it.hash] = it.id }
         journal.open(all.asSequence().flatMap { it.dump() } + sequenceOf(Journal.line("counter", "incident", JsonPrimitive(counter.get().toString()))))
     }
 
@@ -235,17 +229,6 @@ class MemoryStore(dataDir: Path?) : AutoCloseable {
             usersC.put(user.id, user)
             indexUser(user)
         }
-    }
-
-    val tokens: TokenRepository = Tokens()
-
-    /** Open, so the Spring cache can proxy it. */
-    open inner class Tokens : TokenRepository {
-        override suspend fun byHash(hash: String) = tokensByHash[hash]?.let { tokensC.map[it] }
-        override suspend fun byOwner(kind: OwnerKind, ownerId: String) = tokensC.map.values.filter { it.ownerKind == kind && it.ownerId == ownerId }
-        override suspend fun get(id: String) = tokensC.map[id]
-        override suspend fun save(token: ApiToken) { tokensC.put(token.id, token); tokensByHash[token.hash] = token.id }
-        override suspend fun delete(id: String) { tokensC.map[id]?.let { tokensByHash.remove(it.hash) }; tokensC.remove(id) }
     }
 
     val settings = object : SettingRepository {
@@ -362,9 +345,13 @@ class MemoryStore(dataDir: Path?) : AutoCloseable {
         override suspend fun alertCounts(filter: AlertFilter) = alertRows.counts(filter)
     }
 
-    val agents = object : AgentRepository {
+    val agents: AgentRepository = Agents()
+
+    /** Open, so the Spring cache can proxy it. */
+    open inner class Agents : AgentRepository {
         override suspend fun get(id: String) = agentsC.map[id]
         override suspend fun list() = agentsC.map.values.toList()
+        override suspend fun byClientId(clientId: String) = agentsC.map.values.firstOrNull { it.clientId == clientId }
         override suspend fun save(agent: AgentConfig) = agentsC.put(agent.id, agent)
         override suspend fun delete(id: String) = agentsC.remove(id)
     }
@@ -382,6 +369,7 @@ class MemoryStore(dataDir: Path?) : AutoCloseable {
         override suspend fun bySubject(subjectId: String) = runsC.map.values.filter { it.subjectId == subjectId }
         override suspend fun recent(limit: Int) = runsC.map.values.sortedByDescending { it.createdAt }.take(limit)
         override suspend fun active() = runsC.map.values.filter { it.status.active }
+        override suspend fun byDelegation(delegationId: String) = runsC.map.values.firstOrNull { it.delegationId == delegationId }
 
         override suspend fun claim(agentId: String, limit: Int, at: Instant): List<AgentRun> = synchronized(this) {
             runsC.map.values.filter { it.agentId == agentId && it.status == RunStatus.QUEUED }

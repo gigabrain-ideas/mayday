@@ -29,7 +29,6 @@ import mayday.directory.domain.model.Team
 import mayday.identity.domain.model.OrgRole
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.model.TeamRole
-import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.model.User
 import mayday.shared.domain.model.Ids
 import mayday.infrastructure.json.JSON
@@ -57,17 +56,20 @@ import mayday.runbooks.ports.primary.Runbooks
 import mayday.shared.ports.secondary.EventBus
 import mayday.shared.ports.secondary.Telemetry
 import mayday.adapters.mcp.MaydayTools
+import mayday.infrastructure.testcontainers.Keycloak
+import mayday.infrastructure.keycloak.KeycloakScopes
+import mayday.identity.domain.model.TokenScope
+import mayday.infrastructure.testcontainers.KeycloakTest
 
 /**
  * Starts the real Spring Boot application on random HTTP and gRPC ports with in-memory storage, a fake LLM and a recording dispatcher.
+ * Callers sign in with access tokens of the [Keycloak] realm: its users admin, lead, member and viewer are the seeded accounts.
  * Each subclass sets its own spring.grpc.server.inprocess.name with @TestPropertySource, so cached contexts do not collide.
  */
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = [
         "mayday.data-dir=none",
-        "mayday.dev-login=true",
-        "mayday.auth-rate-per-minute=1000000",
         "mayday.secret-key=contract-test-secret",
         "mayday.admin-emails=admin@example.com",
         "mayday.audit.sinks=none",
@@ -77,6 +79,7 @@ import mayday.adapters.mcp.MaydayTools
     ],
 )
 @Import(TestServerConfig::class, ScriptedLlm::class, RecordingDispatcher::class, RecordingPager::class, RecordingSink::class)
+@KeycloakTest
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 abstract class ServerContract {
     @LocalServerPort protected var httpPort = 0
@@ -108,7 +111,6 @@ abstract class ServerContract {
     protected lateinit var team: Team
     protected lateinit var other: Team
     private val seeded = ConcurrentHashMap<String, User>()
-    private val tokens = ConcurrentHashMap<String, String>()
 
     protected val channel: ManagedChannel by lazy { ManagedChannelBuilder.forAddress("127.0.0.1", grpcPort.port).usePlaintext().build() }
 
@@ -134,6 +136,15 @@ abstract class ServerContract {
         user("viewer@example.com", OrgRole.VIEWER)
     }
 
+    /** One agent at a time may use the Keycloak client [AGENT_CLIENT]. */
+    @BeforeEach
+    fun freeAgentClient() = runBlocking {
+        agentService.list(principal("admin")).filter { it.clientId == AGENT_CLIENT }.forEach { agentService.delete(principal("admin"), it.id) }
+    }
+
+    /** The service account of the agent client: the agent signs in with its client credentials. */
+    protected fun agentToken(): String = Keycloak.clientToken(AGENT_CLIENT)
+
     @AfterAll
     fun closeChannel() {
         channel.shutdownNow()
@@ -148,10 +159,11 @@ abstract class ServerContract {
     protected fun userOf(name: String): User = seeded.getValue(name)
     protected fun principal(name: String): Principal = identityService.principalForUser(userOf(name))
 
-    /** A personal API token with every scope the user may hold. */
-    protected fun token(name: String): String = tokens.computeIfAbsent(name) {
-        runBlocking { identityService.issueToken(principal(name), "contract", TokenScope.entries.toSet(), null).secret }
-    }
+    /** The access token of a realm user, with every Mayday scope. Mayday decides what the account may do. */
+    protected fun token(name: String): String = Keycloak.token(name)
+
+    /** The access token of a realm user with only [scopes]. */
+    protected fun scoped(name: String, vararg scopes: TokenScope): String = Keycloak.token(name, KeycloakScopes.names(scopes.toSet()).sorted())
 
     protected fun bearer(secret: String) = Metadata().apply { put(Grpc.AUTHORIZATION, "Bearer $secret") }
     protected fun auth(name: String) = bearer(token(name))
@@ -172,10 +184,6 @@ abstract class ServerContract {
 
     protected fun json(r: HttpResponse<String>): JsonElement = JSON.parseToJsonElement(r.body())
 
-    /** Dev login; returns the session cookie pair (name=value). */
-    protected fun login(email: String): String {
-        val r = send("POST", "/auth/dev-login", """{"email":"$email"}""")
-        assertEquals(200, r.statusCode(), r.body())
-        return r.headers().firstValue("Set-Cookie").get().substringBefore(';')
-    }
 }
+
+const val AGENT_CLIENT = "agent-bot"

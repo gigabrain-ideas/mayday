@@ -78,6 +78,6 @@ class AuditFilter(private val audit: AuditTrail, private val telemetry: Telemetr
 
     companion object {
         const val REASON = "mayday.audit.reason"
-        private val AUDITED = listOf("/api/", "/auth/", "/oauth/", "/mcp", "/scim/")
+        private val AUDITED = listOf("/api/", "/mcp", "/scim/")
     }
 }

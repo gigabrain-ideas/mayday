@@ -14,7 +14,6 @@ import mayday.agents.ports.secondary.AgentDispatcher
 import mayday.agents.ports.secondary.RunRepository
 import mayday.agents.ports.secondary.SubjectRenderer
 import mayday.agents.ports.secondary.ToolCatalog
-import mayday.identity.domain.model.AgentIdentity
 import mayday.identity.domain.model.Principal
 import mayday.identity.ports.primary.Identity
 import mayday.shared.domain.logic.SecretBox
@@ -28,7 +27,6 @@ import org.springframework.context.annotation.Lazy
 import org.springframework.core.task.TaskExecutor
 import org.springframework.stereotype.Component
 import java.time.Clock
-import java.time.Duration
 import kotlin.coroutines.EmptyCoroutineContext
 
 /** Executor of the built-in agent runs. Its pool size limits the concurrent LLM conversations. */
@@ -38,7 +36,6 @@ const val AGENT_RUN_EXECUTOR = "agentRunExecutor"
 const val AGENT_TASK_EXECUTOR = "agentTaskExecutor"
 
 private const val LINK = Telemetry.LINK
-private val DELEGATION_TTL: Duration = Duration.ofHours(1)
 
 /** Works on runs after the caller returns: the built-in agent runs the conversation, a push agent gets the run delivered. */
 @Component
@@ -76,11 +73,7 @@ class RunExecutor(
     }
 
     /** The token that lets the agent act for the person who started the run. */
-    suspend fun delegatedToken(agent: AgentConfig, run: AgentRun): String? {
-        val userId = run.onBehalfOf ?: return null
-        val user = runCatching { identity.user(userId) }.getOrNull() ?: return null
-        return identity.delegate(user, AgentIdentity(agent.id, agent.name, agent.role, agent.enabled), run.id, DELEGATION_TTL, Principal.DELEGATED)
-    }
+    fun delegatedToken(run: AgentRun): String? = run.delegatedTokenSealed.ifEmpty { null }?.let(box::open)
 
     /**
      * A run continues the current span when it is sampled. Otherwise the run starts its own trace (agent runs are always sampled)
@@ -104,7 +97,7 @@ class RunExecutor(
                 run = run,
                 maydayUrl = publicUrl,
                 mcpUrl = "$publicUrl/mcp",
-                delegatedToken = delegatedToken(agent, run),
+                delegatedToken = delegatedToken(run),
                 subject = subjects.snapshot(run),
             )
             dispatcher.dispatch(agent, box.open(agent.secretSealed), dispatch)

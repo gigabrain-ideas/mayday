@@ -35,6 +35,8 @@ data class AgentRunDocument(
     val runbookId: String? = null,
     val runbookTitle: String = "",
     val raisedAt: Ts? = null,
+    val delegationId: String? = null,
+    val delegatedTokenSealed: String = "",
     val version: Long = 1,
 )
 
@@ -43,7 +45,7 @@ fun AgentRun.toDocument() = AgentRunDocument(
     subjectLabel = subjectLabel, status = status, trigger = trigger, requestedBy = requestedBy.toDocument(), onBehalfOf = onBehalfOf,
     prompt = prompt, output = output, error = error, createdAt = createdAt, startedAt = startedAt, finishedAt = finishedAt,
     traceId = traceId, requiresApproval = requiresApproval, approvedBy = approvedBy?.toDocument(), approvedAt = approvedAt,
-    alertId = alertId, runbookId = runbookId, runbookTitle = runbookTitle, raisedAt = raisedAt, version = version,
+    alertId = alertId, runbookId = runbookId, runbookTitle = runbookTitle, raisedAt = raisedAt, delegationId = delegationId, delegatedTokenSealed = delegatedTokenSealed, version = version,
 )
 
 fun AgentRunDocument.toDomain() = AgentRun(
@@ -51,5 +53,5 @@ fun AgentRunDocument.toDomain() = AgentRun(
     subjectLabel = subjectLabel, status = status, trigger = trigger, requestedBy = requestedBy.toDomain(), onBehalfOf = onBehalfOf,
     prompt = prompt, output = output, error = error, createdAt = createdAt, startedAt = startedAt, finishedAt = finishedAt,
     traceId = traceId, requiresApproval = requiresApproval, approvedBy = approvedBy?.toDomain(), approvedAt = approvedAt,
-    alertId = alertId, runbookId = runbookId, runbookTitle = runbookTitle, raisedAt = raisedAt, version = version,
+    alertId = alertId, runbookId = runbookId, runbookTitle = runbookTitle, raisedAt = raisedAt, delegationId = delegationId, delegatedTokenSealed = delegatedTokenSealed, version = version,
 )

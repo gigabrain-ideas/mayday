@@ -16,7 +16,6 @@ import mayday.directory.ports.secondary.TeamRepository
 import mayday.escalation.ports.secondary.EscalationPolicyRepository
 import mayday.escalation.ports.secondary.EscalationRepository
 import mayday.identity.ports.secondary.GroupRepository
-import mayday.identity.ports.secondary.TokenRepository
 import mayday.identity.ports.secondary.UserRepository
 import mayday.incidents.ports.secondary.IncidentRepository
 import mayday.incidents.ports.secondary.TimelineRepository
@@ -46,8 +45,6 @@ class MemoryConfiguration {
     @Bean
     fun userRepository(store: MemoryStore): UserRepository = store.users
 
-    @Bean
-    fun tokenRepository(store: MemoryStore): TokenRepository = store.tokens
 
     @Bean
     fun settingRepository(store: MemoryStore): SettingRepository = store.settings
