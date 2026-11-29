@@ -295,10 +295,10 @@ class Wiring {
         )
     }
 
-    @Bean(destroyMethod = "stop")
-    fun app(props: MaydayProperties, ports: Ports, directory: mayday.directory.ports.primary.Directory): App {
+    @Bean
+    fun appSettings(props: MaydayProperties): AppSettings {
         if (props.secretKey.isEmpty()) log.warning("MAYDAY_SECRET_KEY is not set. Sessions and stored secrets use a development key. Only for a single machine.")
-        return App(props.appSettings(), ports, directory).also { runBlocking { it.start() } }
+        return props.appSettings()
     }
 
     @Bean
