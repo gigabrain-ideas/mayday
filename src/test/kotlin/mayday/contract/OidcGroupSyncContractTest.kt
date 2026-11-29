@@ -6,7 +6,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mayday.api.v1.AuthServiceGrpcKt
 import mayday.identity.TeamRole
-import mayday.shared.JSON
+import mayday.shared.domain.model.JSON
 import mayday.suspendTest
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource

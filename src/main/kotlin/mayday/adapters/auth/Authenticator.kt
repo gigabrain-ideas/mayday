@@ -13,8 +13,8 @@ import kotlinx.coroutines.withContext
 import mayday.identity.IdentityService
 import mayday.identity.Principal
 import mayday.identity.User
-import mayday.shared.Forbidden
-import mayday.shared.Unauthenticated
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Unauthenticated
 
 /**
  * Resolves the credentials of a request to a principal. Every driving adapter (gRPC, gRPC-Web, HTTP, MCP) uses it.
@@ -35,7 +35,7 @@ class Authenticator(
         if (raw != null) ctx?.caller = AuditActor.anonymous.copy(credential = "session")
         val userId = sessions.verify(raw) ?: throw Unauthenticated()
         // Only a missing user signs the session out. A store outage stays an error (unavailable), so browsers retry instead of signing out.
-        val user = try { identity.user(userId) } catch (e: mayday.shared.NotFound) { throw Unauthenticated() }
+        val user = try { identity.user(userId) } catch (e: mayday.shared.domain.model.NotFound) { throw Unauthenticated() }
         return identity.principalForUser(user).also { ctx?.caller = it.audit("session") }
     }
 

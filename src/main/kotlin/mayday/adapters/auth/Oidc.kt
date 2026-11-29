@@ -6,9 +6,9 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
-import mayday.shared.Crypto
-import mayday.shared.JSON
-import mayday.shared.Unauthenticated
+import mayday.shared.domain.logic.Crypto
+import mayday.shared.domain.model.JSON
+import mayday.shared.domain.model.Unauthenticated
 import java.math.BigInteger
 import java.net.URI
 import java.net.URLEncoder

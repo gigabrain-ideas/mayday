@@ -1,12 +1,12 @@
 package mayday.directory
 
 import kotlinx.serialization.Serializable
-import mayday.shared.Clock
-import mayday.shared.Conflict
-import mayday.shared.Ids
-import mayday.shared.Invalid
-import mayday.shared.NotFound
-import mayday.shared.Ts
+import java.time.Clock
+import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.Invalid
+import mayday.shared.domain.model.NotFound
+import mayday.shared.domain.model.Ts
 
 @Serializable
 data class Project(
@@ -71,7 +71,7 @@ class DirectoryService(
         val s = validSlug(slug ?: slugify(name))
         if (projects.bySlug(s) != null) throw Conflict("A project with slug '$s' exists")
         if (name.isBlank()) throw Invalid("Name is required")
-        return Project(Ids.new(), s, name.trim(), description, clock.now()).also { projects.save(it) }
+        return Project(Ids.new(), s, name.trim(), description, clock.instant()).also { projects.save(it) }
     }
 
     suspend fun updateProject(id: String, name: String?, description: String?): Project {
@@ -94,7 +94,7 @@ class DirectoryService(
         if (teams.bySlug(s) != null) throw Conflict("A team with slug '$s' exists")
         if (name.isBlank()) throw Invalid("Name is required")
         val pid = projectId?.let { project(it).id }
-        return Team(Ids.new(), s, name.trim(), pid, description, clock.now(), clean(memberGroups), clean(ownerGroups)).also { teams.save(it) }
+        return Team(Ids.new(), s, name.trim(), pid, description, clock.instant(), clean(memberGroups), clean(ownerGroups)).also { teams.save(it) }
     }
 
     /** A free slug made from [name]: "payments", then "payments-2", "payments-3" and so on. */

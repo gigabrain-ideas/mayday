@@ -1,9 +1,9 @@
 package mayday.audit
 
-import mayday.shared.Clock
-import mayday.shared.Crypto
-import mayday.shared.Ids
-import mayday.shared.JSON
+import java.time.Clock
+import mayday.shared.domain.logic.Crypto
+import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.JSON
 import java.util.concurrent.ArrayBlockingQueue
 import java.util.concurrent.LinkedBlockingDeque
 import java.util.concurrent.TimeUnit
@@ -97,7 +97,7 @@ class AuditLog(
     sinks: List<AuditSink>,
     private val settings: AuditSettings,
     private val key: ByteArray,
-    private val clock: Clock = Clock.system,
+    private val clock: Clock = Clock.systemUTC(),
     private val traceId: () -> String? = { null },
     details: Map<String, String> = emptyMap(),
 ) : AuditTrail, AutoCloseable {
@@ -136,7 +136,7 @@ class AuditLog(
     override fun emit(entry: AuditEntry) {
         if (!running) return
         if (entry.read && entry.outcome == AuditOutcome.SUCCESS && !settings.reads) return
-        val pending = Pending(entry, clock.now(), entry.traceId ?: runCatching { traceId() }.getOrNull()?.takeIf { it.isNotEmpty() })
+        val pending = Pending(entry, clock.instant(), entry.traceId ?: runCatching { traceId() }.getOrNull()?.takeIf { it.isNotEmpty() })
         val read = entry.read && entry.outcome == AuditOutcome.SUCCESS
         unhanded.incrementAndGet()
         if ((if (read) readLane else security).offer(pending)) { accepted.incrementAndGet(); wake.release() }
@@ -182,7 +182,7 @@ class AuditLog(
                     readsReported.addAndGet(lostReads)
                     out += stamp(Pending(AuditEntry(AuditCategory.SYSTEM, "audit.dropped", AuditActor.system, AuditOutcome.FAILURE,
                         reason = "queue_full", details = mapOf("count" to (lostSecurity + lostReads).toString(), "security" to lostSecurity.toString(),
-                            "reads" to lostReads.toString())), clock.now(), null))
+                            "reads" to lostReads.toString())), clock.instant(), null))
                 }
                 batch.forEach { out += stamp(it) }
                 val lines = out.map { JSON.encodeToString(AuditRecord.serializer(), it) }

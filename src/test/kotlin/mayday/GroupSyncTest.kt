@@ -10,9 +10,9 @@ import mayday.oncall.ScheduleInput
 import mayday.oncall.ShiftUnit
 import mayday.provisioning.GroupSyncSettings
 import mayday.provisioning.ProvisionedUser
-import mayday.shared.Conflict
-import mayday.shared.Forbidden
-import mayday.shared.JSON
+import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.JSON
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals

@@ -5,8 +5,8 @@ import mayday.suspendTest
 import mayday.adapters.memory.MemoryStore
 import mayday.adapters.postgres.Pool
 import mayday.adapters.postgres.PostgresStore
-import mayday.shared.Ids
-import mayday.shared.InProcessEventBus
+import mayday.shared.domain.model.Ids
+import mayday.adapters.memory.InProcessEventBus
 import org.testcontainers.postgresql.PostgreSQLContainer
 import java.nio.file.Files
 import kotlin.test.Test

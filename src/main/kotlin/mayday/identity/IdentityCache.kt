@@ -1,6 +1,6 @@
 package mayday.identity
 
-import mayday.shared.Clock
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
@@ -20,7 +20,7 @@ private class TtlCache<T>(private val clock: Clock) {
     private val map = ConcurrentHashMap<String, Entry<T>>()
 
     suspend fun get(key: String, load: suspend () -> T?): T? {
-        val now = clock.now()
+        val now = clock.instant()
         map[key]?.takeIf { it.readAt.plus(CACHE_TTL).isAfter(now) }?.let { return it.value }
         val v = load()
         if (map.size >= MAX_ENTRIES) map.clear()

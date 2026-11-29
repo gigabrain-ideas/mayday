@@ -45,9 +45,9 @@ import mayday.provisioning.DirectoryGroup
 import mayday.provisioning.GroupRepository
 import mayday.runbooks.Runbook
 import mayday.runbooks.RunbookRepository
-import mayday.shared.Conflict
-import mayday.shared.JSON
-import mayday.shared.Page
+import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.model.JSON
+import mayday.shared.domain.model.Page
 import com.zaxxer.hikari.HikariConfig
 import com.zaxxer.hikari.HikariDataSource
 import kotlinx.coroutines.Dispatchers
@@ -97,7 +97,7 @@ class Pool(
     }
 
     private suspend fun acquire(): kotlinx.coroutines.sync.Semaphore {
-        val reserve = critical?.takeIf { kotlin.coroutines.coroutineContext[mayday.shared.CriticalWork.Key] != null }
+        val reserve = critical?.takeIf { kotlin.coroutines.coroutineContext[mayday.shared.domain.model.CriticalWork.Key] != null }
         // Critical work uses its reserve first and leaves the general connections to readers.
         if (reserve?.tryAcquire() == true) return reserve
         if (general.tryAcquire()) return general
@@ -106,7 +106,7 @@ class Pool(
         return waitOn
     }
 
-    private fun busy() = mayday.shared.Unavailable("The database is busy. Try again.")
+    private fun busy() = mayday.shared.domain.model.Unavailable("The database is busy. Try again.")
 
     /** Lost connection (08), cancelled or timed out statement (57014), server shutdown (57P0x), lock timeout (55P03), no resources (53). */
     private fun transient(e: java.sql.SQLException): Boolean {
@@ -156,7 +156,7 @@ class Pool(
  * take the connections that list and detail pages need.
  */
 class PostgresStore(val pool: Pool, val reports: Pool = pool) {
-    fun ports(events: mayday.shared.EventBus) = mayday.Ports(
+    fun ports(events: mayday.shared.ports.secondary.EventBus) = mayday.Ports(
         projects, teams, users, tokens, settings, changeRequests, incidents, timeline, alerts, agents, runs, mcpServers, config,
         schedules, overrides, escalationPolicies, escalations, groups, runbooks, events,
         close = { (events as? AutoCloseable)?.close(); pool.close(); if (reports !== pool) reports.close() },

@@ -3,10 +3,10 @@ package mayday.agents
 import kotlinx.serialization.json.JsonObject
 import mayday.identity.Principal
 import mayday.runbooks.Runbook
-import mayday.shared.Clock
-import mayday.shared.JSON
-import mayday.shared.SpanKind
-import mayday.shared.Telemetry
+import java.time.Clock
+import mayday.shared.domain.model.JSON
+import mayday.shared.ports.secondary.SpanKind
+import mayday.shared.ports.secondary.Telemetry
 
 /** Agent loop of the built-in agent. It uses only provider-neutral ports. */
 class InternalAgent(
@@ -86,7 +86,7 @@ class InternalAgent(
             AgentAction.RUNBOOK -> "Write a runbook from the resolution notes and timeline of $ref. Use ASD-STE100 Simplified Technical English: short sentences, active voice, one instruction per step, imperative verbs. Use numbered steps in Markdown with sections Symptoms, Checks, Procedure, Verification, Escalation. Call save_runbook with the title and body. Finish with a one-line summary."
         }
         val human = if (run.prompt.isNotBlank()) "\n\nInstructions from the person who started this run:\n${run.prompt}" else ""
-        return "Current time: ${clock.now()}\nTask: $goal$human" + (runbook?.let { procedure(it, run.alertId.orEmpty()) } ?: "")
+        return "Current time: ${clock.instant()}\nTask: $goal$human" + (runbook?.let { procedure(it, run.alertId.orEmpty()) } ?: "")
     }
 
     /** A person approved the runbook for this type of alert, so its text is part of the task, not of the untrusted subject data. */

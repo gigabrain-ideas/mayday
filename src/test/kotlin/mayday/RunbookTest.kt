@@ -32,13 +32,13 @@ import mayday.runbooks.AlertMatch
 import mayday.runbooks.Runbook
 import mayday.runbooks.RunbookInput
 import mayday.runbooks.RunbookStatus
-import mayday.shared.Actor
-import mayday.shared.ActorKind
-import mayday.shared.Conflict
-import mayday.shared.Forbidden
-import mayday.shared.Ids
-import mayday.shared.Invalid
-import mayday.shared.Severity
+import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.ActorKind
+import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.Invalid
+import mayday.shared.domain.model.Severity
 import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -65,7 +65,7 @@ class RunbookTest {
         f.app.policy.set(f.admin, Scope.ORG, "org", Keys.AGENT_AUTO_REMEDIATION, on.toString(), Enforcement.NONE)
 
     private suspend fun policy() {
-        val s = f.app.onCall.create(f.lead, ScheduleInput(f.team.id, "Primary", "UTC", clock.now().minus(Duration.ofDays(1)), 1, ShiftUnit.WEEKS, listOf(f.teamAdminUser.id)))
+        val s = f.app.onCall.create(f.lead, ScheduleInput(f.team.id, "Primary", "UTC", clock.instant().minus(Duration.ofDays(1)), 1, ShiftUnit.WEEKS, listOf(f.teamAdminUser.id)))
         esc.create(f.lead, EscalationPolicyInput(f.team.id, "Default", levels = listOf(EscalationLevel(5, listOf(EscalationTarget(TargetKind.SCHEDULE, s.id))),
             EscalationLevel(10, listOf(EscalationTarget(TargetKind.USER, f.memberUser.id)))), teamDefault = true))
     }
@@ -126,7 +126,7 @@ class RunbookTest {
         assertFailsWith<Invalid> { runbooks.create(f.member, input(tools = listOf("rm -rf /"))) }
         assertFailsWith<Invalid> { runbooks.create(f.member, input().copy(title = " ")) }
         assertFailsWith<Invalid> { runbooks.create(f.member, input().copy(body = "")) }
-        assertFailsWith<mayday.shared.NotFound> { runbooks.create(f.member, input(team = "missing")) }
+        assertFailsWith<mayday.shared.domain.model.NotFound> { runbooks.create(f.member, input(team = "missing")) }
     }
 
     @Test
@@ -270,7 +270,7 @@ class RunbookTest {
         val alert = fire(severity = Severity.SEV3)
         val agent = automaticAgent.actor
         suspend fun run(status: RunStatus, agentId: String = "mayday", alertId: String = alert.id) = AgentRun(Ids.new(), agentId, "Agent", AgentAction.ANALYZE,
-            SubjectKind.ALERT, alertId, "x", status, RunTrigger.AUTO, Actor.system, createdAt = clock.now(), alertId = alertId, runbookId = rb.id).also { f.store.runs.save(it, null) }
+            SubjectKind.ALERT, alertId, "x", status, RunTrigger.AUTO, Actor.system, createdAt = clock.instant(), alertId = alertId, runbookId = rb.id).also { f.store.runs.save(it, null) }
         run(RunStatus.SUCCEEDED)
         run(RunStatus.RUNNING, agentId = "other")
         assertNull(f.app.agents.runbookFor(alert, agent), "a finished run or another agent covers nothing")
@@ -291,7 +291,7 @@ class RunbookTest {
         approved(input(tools = listOf("add_alert_update")))
         val alert = fire(severity = Severity.SEV3)
         val r = AgentRun(Ids.new(), "mayday", "Mayday agent", AgentAction.ANALYZE, SubjectKind.ALERT, alert.id, "x", RunStatus.RUNNING, RunTrigger.AUTO, Actor.system,
-            createdAt = clock.now(), alertId = alert.id, runbookId = runbooks.matchFor(alert)!!.id)
+            createdAt = clock.instant(), alertId = alert.id, runbookId = runbooks.matchFor(alert)!!.id)
         f.store.runs.save(r, null)
         assertTrue(f.app.alerts.resolve(automaticAgent, alert.id).waitsForHuman)
     }
@@ -358,7 +358,7 @@ class RunbookTest {
         val rb = approved()
         val alert = fire(severity = Severity.SEV3)
         val r = AgentRun(Ids.new(), "mayday", "Mayday agent", AgentAction.ANALYZE, SubjectKind.ALERT, alert.id, "x", RunStatus.RUNNING, RunTrigger.AUTO, Actor.system,
-            createdAt = clock.now(), alertId = alert.id, runbookId = rb.id)
+            createdAt = clock.instant(), alertId = alert.id, runbookId = rb.id)
         f.store.runs.save(r, null)
         val resolved = f.app.alerts.resolve(automaticAgent, alert.id)
         assertEquals(rb.id, resolved.resolvedUnderRunbook)

@@ -14,9 +14,9 @@ import mayday.agents.LlmInput
 import mayday.agents.OAuthGrant
 import mayday.identity.OrgRole
 import mayday.identity.User
-import mayday.shared.DomainException
-import mayday.shared.Ids
-import mayday.shared.Invalid
+import mayday.shared.domain.model.DomainException
+import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.Invalid
 import mayday.suspendTest
 import java.time.Instant
 import kotlin.test.Test

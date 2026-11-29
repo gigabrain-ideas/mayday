@@ -10,11 +10,11 @@ import mayday.incidents.Incident
 import mayday.incidents.IncidentStatus
 import mayday.incidents.Postmortem
 import mayday.incidents.Runbook
-import mayday.shared.Actor
-import mayday.shared.ActorKind
-import mayday.shared.DomainEvent
-import mayday.shared.Page
-import mayday.shared.Severity
+import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.ActorKind
+import mayday.shared.domain.model.DomainEvent
+import mayday.shared.domain.model.Page
+import mayday.shared.domain.model.Severity
 import java.time.Instant
 import kotlin.random.Random
 import kotlin.test.Test

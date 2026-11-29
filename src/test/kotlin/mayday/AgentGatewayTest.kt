@@ -28,9 +28,9 @@ import mayday.alerting.AlertSignal
 import mayday.identity.Principal
 import mayday.incidents.IncidentStatus
 import mayday.incidents.NewIncident
-import mayday.shared.Invalid
-import mayday.shared.Severity
-import mayday.shared.Unavailable
+import mayday.shared.domain.model.Invalid
+import mayday.shared.domain.model.Severity
+import mayday.shared.domain.model.Unavailable
 import java.time.Duration
 import java.time.Instant
 import kotlin.test.Test
@@ -191,7 +191,7 @@ class GatewaySettingsTest {
         assertFailsWith<Invalid> { f.app.agents.updateLlm(f.admin, LlmInput(provider = "gemini")) }
         assertFailsWith<Invalid> { f.app.agents.updateLlm(f.admin, LlmInput(baseUrl = "ftp://gateway")) }
         assertFailsWith<Invalid> { f.app.agents.updateLlm(f.admin, LlmInput(headers = mapOf("x:y" to "1"))) }
-        assertFailsWith<mayday.shared.Forbidden> { f.app.agents.updateLlm(f.member, LlmInput(enabled = true)) }
+        assertFailsWith<mayday.shared.domain.model.Forbidden> { f.app.agents.updateLlm(f.member, LlmInput(enabled = true)) }
     }
 
     @Test
@@ -218,8 +218,8 @@ class GatewaySettingsTest {
         val f = Fixture()
         val v = f.app.agents.updateLlm(f.admin, LlmInput(apiKey = "sk-secret", clientSecret = "cs-secret"))
         assertTrue(v.hasApiKey && v.hasClientSecret)
-        assertFalse(mayday.shared.JSON.encodeToString(mayday.agents.LlmView.serializer(), v).contains("secret\""))
-        assertFalse(mayday.shared.JSON.encodeToString(mayday.agents.LlmView.serializer(), v).let { it.contains("sk-secret") || it.contains("cs-secret") })
+        assertFalse(mayday.shared.domain.model.JSON.encodeToString(mayday.agents.LlmView.serializer(), v).contains("secret\""))
+        assertFalse(mayday.shared.domain.model.JSON.encodeToString(mayday.agents.LlmView.serializer(), v).let { it.contains("sk-secret") || it.contains("cs-secret") })
     }
 
     @Test

@@ -12,9 +12,9 @@ import mayday.agents.AgentRun
 import mayday.agents.DispatchPayload
 import mayday.agents.RunTrigger
 import mayday.agents.SubjectKind
-import mayday.shared.Actor
-import mayday.shared.Crypto
-import mayday.shared.JSON
+import mayday.shared.domain.model.Actor
+import mayday.shared.domain.logic.Crypto
+import mayday.shared.domain.model.JSON
 import mayday.suspendTest
 import java.net.InetSocketAddress
 import java.time.Instant

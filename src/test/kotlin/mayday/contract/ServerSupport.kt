@@ -19,8 +19,8 @@ import mayday.identity.Principal
 import mayday.identity.TeamRole
 import mayday.identity.TokenScope
 import mayday.identity.User
-import mayday.shared.Ids
-import mayday.shared.JSON
+import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.JSON
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.TestInstance

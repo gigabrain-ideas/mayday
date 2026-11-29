@@ -38,13 +38,13 @@ import mayday.provisioning.ProvisioningService
 import mayday.reporting.ReportService
 import mayday.runbooks.RunbookRepository
 import mayday.runbooks.RunbookService
-import mayday.shared.Clock
-import mayday.shared.EventBus
-import mayday.shared.InProcessEventBus
-import mayday.shared.SecretBox
-import mayday.shared.Telemetry
-import mayday.shared.TracedEventBus
-import mayday.shared.TokenSigner
+import java.time.Clock
+import mayday.shared.ports.secondary.EventBus
+import mayday.adapters.memory.InProcessEventBus
+import mayday.shared.domain.logic.SecretBox
+import mayday.shared.ports.secondary.Telemetry
+import mayday.shared.domain.logic.TracedEventBus
+import mayday.shared.domain.logic.TokenSigner
 import mayday.agents.ToolCatalog
 import mayday.audit.AuditChain
 import mayday.audit.AuditLog
@@ -96,7 +96,7 @@ class Ports(
     val events: EventBus,
     val llm: LlmProviderFactory = LlmProviderFactory.none,
     val dispatcher: AgentDispatcher = AgentDispatcher.none,
-    val clock: Clock = Clock.system,
+    val clock: Clock = Clock.systemUTC(),
     val close: () -> Unit = {},
     val credentials: CredentialProviderFactory = CredentialProviderFactory.none,
     val telemetry: Telemetry = Telemetry.noop,

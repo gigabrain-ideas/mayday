@@ -24,7 +24,7 @@ import mayday.agents.LlmEnvironment
 import mayday.agents.OAuthGrant
 import mayday.agents.RESERVED_TOKEN_PARAMS
 import mayday.agents.RemoteToolsFactory
-import mayday.shared.Telemetry
+import mayday.shared.ports.secondary.Telemetry
 import io.opentelemetry.api.OpenTelemetry
 import org.springframework.beans.factory.DisposableBean
 import org.springframework.boot.ApplicationRunner

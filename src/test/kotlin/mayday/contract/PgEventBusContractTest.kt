@@ -3,8 +3,8 @@ package mayday.contract
 import mayday.adapters.postgres.PgEventBus
 import mayday.adapters.postgres.Pool
 import mayday.eventually
-import mayday.shared.DomainEvent
-import mayday.shared.EventBus
+import mayday.shared.domain.model.DomainEvent
+import mayday.shared.ports.secondary.EventBus
 import mayday.suspendTest
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList

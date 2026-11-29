@@ -18,11 +18,11 @@ import mayday.agents.ToolSpec
 import mayday.agents.DEFAULT_COOLDOWN
 import mayday.directory.slugify
 import mayday.identity.Principal
-import mayday.shared.Clock
-import mayday.shared.SecretBox
-import mayday.shared.SpanKind
-import mayday.shared.SpanScope
-import mayday.shared.Telemetry
+import java.time.Clock
+import mayday.shared.domain.logic.SecretBox
+import mayday.shared.ports.secondary.SpanKind
+import mayday.shared.ports.secondary.SpanScope
+import mayday.shared.ports.secondary.Telemetry
 import java.net.URI
 import java.net.http.HttpClient
 import java.time.Duration
@@ -41,7 +41,7 @@ class McpGateway(
     private val box: SecretBox,
     private val identity: suspend () -> GatewayAuth = { GatewayAuth.none },
     private val telemetry: Telemetry = Telemetry.noop,
-    private val clock: Clock = Clock.system,
+    private val clock: Clock = Clock.systemUTC(),
     private val http: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
 ) : ToolCatalog {
     /** What changes the headers apart from the token value. A change drops the cached tools and the session. */
@@ -76,7 +76,7 @@ class McpGateway(
 
     private fun pausedUntil(s: McpServerConfig): Instant? {
         val until = paused[s.id] ?: return null
-        if (clock.now().isBefore(until)) return until
+        if (clock.instant().isBefore(until)) return until
         paused.remove(s.id, until)
         return null
     }
@@ -84,10 +84,10 @@ class McpGateway(
     private suspend fun load(s: McpServerConfig): Cached? {
         val (key, auth) = auth(s)
         val c = cache[s.id]?.takeIf { it.server == s && it.key == key }
-        if (c != null && (pausedUntil(s) != null || c.at.isAfter(clock.now().minusSeconds(CACHE_SECONDS)))) return c
+        if (c != null && (pausedUntil(s) != null || c.at.isAfter(clock.instant().minusSeconds(CACHE_SECONDS)))) return c
         if (pausedUntil(s) != null) return null
         return locks.computeIfAbsent(s.id) { Mutex() }.withLock {
-            cache[s.id]?.takeIf { it.server == s && it.key == key && it.at.isAfter(clock.now().minusSeconds(CACHE_SECONDS)) }?.let { return@withLock it }
+            cache[s.id]?.takeIf { it.server == s && it.key == key && it.at.isAfter(clock.instant().minusSeconds(CACHE_SECONDS)) }?.let { return@withLock it }
             refresh(s, key, c?.client ?: client(s, auth))
         }
     }
@@ -106,7 +106,7 @@ class McpGateway(
                         (t["inputSchema"] as? JsonObject) ?: buildJsonObject { put("type", "object") })
                 }
                 failing.remove(s.id)
-                Cached(clock.now(), s, key, client, tools, names).also { cache[s.id] = it }
+                Cached(clock.instant(), s, key, client, tools, names).also { cache[s.id] = it }
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -157,7 +157,7 @@ class McpGateway(
         }
 
     private fun pause(s: McpServerConfig, e: McpHttpException): Instant {
-        val now = clock.now()
+        val now = clock.instant()
         val wait = (e.cooldown ?: DEFAULT_COOLDOWN).coerceIn(Duration.ofSeconds(1), MAX_PAUSE)
         return now.plus(wait).also { paused[s.id] = it }
     }

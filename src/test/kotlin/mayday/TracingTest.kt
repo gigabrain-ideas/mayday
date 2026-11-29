@@ -44,8 +44,8 @@ import mayday.identity.User
 import mayday.incidents.IncidentPatch
 import mayday.incidents.IncidentStatus
 import mayday.incidents.NewIncident
-import mayday.shared.Ids
-import mayday.shared.Severity
+import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.Severity
 import io.grpc.ManagedChannelBuilder
 import io.grpc.Metadata
 import mayday.adapters.grpc.Grpc
@@ -53,8 +53,8 @@ import mayday.api.v1.DeclareIncidentRequest
 import mayday.api.v1.IncidentServiceGrpcKt
 import mayday.contract.GrpcPort
 import mayday.identity.TokenScope
-import mayday.shared.InProcessEventBus
-import mayday.shared.Telemetry
+import mayday.adapters.memory.InProcessEventBus
+import mayday.shared.ports.secondary.Telemetry
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.Disabled
 import org.junit.jupiter.api.TestInstance
@@ -150,7 +150,7 @@ class TracingTest {
 
     @Test
     fun `domain events carry the span that published them`() = suspendTest {
-        val got = java.util.concurrent.CopyOnWriteArrayList<mayday.shared.DomainEvent>()
+        val got = java.util.concurrent.CopyOnWriteArrayList<mayday.shared.domain.model.DomainEvent>()
         app.ports.events.subscribe { got += it }
         val inc = app.incidents.declare(member, NewIncident("Traced event", severity = Severity.SEV3, teamIds = listOf(team.id)))
         val declare = named("incident.declare")
@@ -165,7 +165,7 @@ class TracingTest {
         val inc = app.incidents.declare(member, NewIncident("Request run", severity = Severity.SEV3, teamIds = listOf(team.id)))
         llm.answer("Nothing to change.")
         exporter.reset()
-        val run = telemetry.span("POST /mayday.v1.AgentRunService/TriggerRun", kind = mayday.shared.SpanKind.SERVER) {
+        val run = telemetry.span("POST /mayday.v1.AgentRunService/TriggerRun", kind = mayday.shared.ports.secondary.SpanKind.SERVER) {
             app.agents.trigger(member, AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "")
         }
         eventually { store.runs.get(run.id)!!.status.terminal }

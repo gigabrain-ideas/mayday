@@ -3,8 +3,8 @@ package mayday.adapters.paging
 import kotlinx.coroutines.future.await
 import mayday.escalation.PageNotice
 import mayday.escalation.Pager
-import mayday.shared.Crypto
-import mayday.shared.JSON
+import mayday.shared.domain.logic.Crypto
+import mayday.shared.domain.model.JSON
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest

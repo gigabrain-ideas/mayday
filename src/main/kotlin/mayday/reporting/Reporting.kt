@@ -9,9 +9,9 @@ import mayday.identity.Principal
 import mayday.incidents.IncidentFilter
 import mayday.incidents.IncidentRepository
 import mayday.incidents.PostmortemStatus
-import mayday.shared.Invalid
-import mayday.shared.Severity
-import mayday.shared.Ts
+import mayday.shared.domain.model.Invalid
+import mayday.shared.domain.model.Severity
+import mayday.shared.domain.model.Ts
 import java.time.Duration
 import java.time.Instant
 import java.time.ZoneOffset

@@ -3,9 +3,9 @@ package mayday.adapters.telemetry
 import kotlinx.coroutines.future.await
 import mayday.MaydayProperties
 import mayday.adapters.auth.Authenticator
-import mayday.shared.Invalid
-import mayday.shared.NotFound
-import mayday.shared.Unavailable
+import mayday.shared.domain.model.Invalid
+import mayday.shared.domain.model.NotFound
+import mayday.shared.domain.model.Unavailable
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity

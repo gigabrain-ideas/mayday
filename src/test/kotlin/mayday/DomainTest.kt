@@ -24,12 +24,12 @@ import mayday.policy.Enforcement
 import mayday.policy.Keys
 import mayday.policy.Scope
 import mayday.policy.SettingLocked
-import mayday.shared.ActorKind
-import mayday.shared.Forbidden
-import mayday.shared.Invalid
-import mayday.shared.Severity
-import mayday.shared.Unauthenticated
-import mayday.shared.Unavailable
+import mayday.shared.domain.model.ActorKind
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Invalid
+import mayday.shared.domain.model.Severity
+import mayday.shared.domain.model.Unauthenticated
+import mayday.shared.domain.model.Unavailable
 import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -144,13 +144,13 @@ class IncidentTest {
         assertFailsWith<Forbidden> { svc.declare(f.viewer, NewIncident("X", severity = Severity.SEV3, teamIds = listOf(f.team.id))) }
         assertFailsWith<Forbidden> { svc.addEntry(f.viewer, i.key, "hi") }
         svc.update(f.member, i.key, IncidentPatch(title = "new"))
-        assertFailsWith<mayday.shared.Conflict> { svc.update(f.member, i.key, IncidentPatch(title = "stale", version = 1)) }
+        assertFailsWith<mayday.shared.domain.model.Conflict> { svc.update(f.member, i.key, IncidentPatch(title = "stale", version = 1)) }
     }
 
     @Test
     fun `incidents need a title and a known team`() = suspendTest {
         assertFailsWith<Invalid> { svc.declare(f.member, NewIncident(" ", severity = Severity.SEV3, teamIds = listOf(f.team.id))) }
-        assertFailsWith<mayday.shared.NotFound> { svc.declare(f.member, NewIncident("X", severity = Severity.SEV3, teamIds = listOf("nope"))) }
+        assertFailsWith<mayday.shared.domain.model.NotFound> { svc.declare(f.member, NewIncident("X", severity = Severity.SEV3, teamIds = listOf("nope"))) }
         assertFailsWith<Invalid> { svc.declare(f.member, NewIncident("X", severity = Severity.SEV3, teamIds = emptyList())) }
     }
 }
@@ -172,7 +172,7 @@ class AlertTest {
 
     @Test
     fun `every alert change announces the number of firing alerts`() = suspendTest {
-        val events = java.util.concurrent.CopyOnWriteArrayList<mayday.shared.DomainEvent>()
+        val events = java.util.concurrent.CopyOnWriteArrayList<mayday.shared.domain.model.DomainEvent>()
         f.events.subscribe { events += it }
         val a = svc.ingest(f.member, AlertSignal("Disk 80%", Severity.SEV4, "checkout")).alert
         svc.ingest(f.member, AlertSignal("Disk 90%", Severity.SEV4, "checkout"))
@@ -184,7 +184,7 @@ class AlertTest {
     fun `repeats that change only the count announce at most one event in 10 seconds`() = suspendTest {
         val clock = TestClock()
         val f = Fixture(clock = clock)
-        val events = java.util.concurrent.CopyOnWriteArrayList<mayday.shared.DomainEvent>()
+        val events = java.util.concurrent.CopyOnWriteArrayList<mayday.shared.domain.model.DomainEvent>()
         f.events.subscribe { if (it.type == "alert.updated") events += it }
         val signal = AlertSignal("Noisy probe", Severity.SEV4, "checkout")
         f.app.alerts.ingest(f.member, signal)
@@ -199,15 +199,15 @@ class AlertTest {
 
     @Test
     fun `alert events carry the list row and nothing beyond the allow-list`() = suspendTest {
-        val events = java.util.concurrent.CopyOnWriteArrayList<mayday.shared.DomainEvent>()
+        val events = java.util.concurrent.CopyOnWriteArrayList<mayday.shared.domain.model.DomainEvent>()
         f.events.subscribe { events += it }
         val secret = "s3cret-" + "x".repeat(5_000)
         svc.ingest(f.member, AlertSignal("Disk ${"é".repeat(400)}", Severity.SEV4, "checkout", description = secret, labels = mapOf("token" to secret)))
         val item = events.single { it.type == "alert.created" }.item
         assertEquals(setOf("id", "title", "severity", "status", "teamId", "source", "count", "firstSeenAt", "lastSeenAt"), item.keys)
         assertTrue(item.values.none { "s3cret" in it }, "no description or labels in the item")
-        assertEquals(mayday.shared.ITEM_TITLE_CHARS, item.getValue("title").length)
-        assertTrue(item.entries.sumOf { it.key.length + it.value.toByteArray().size } <= mayday.shared.ITEM_MAX_BYTES)
+        assertEquals(mayday.shared.domain.model.ITEM_TITLE_CHARS, item.getValue("title").length)
+        assertTrue(item.entries.sumOf { it.key.length + it.value.toByteArray().size } <= mayday.shared.domain.model.ITEM_MAX_BYTES)
     }
 
     @Test
@@ -298,7 +298,7 @@ class AlertTest {
     fun `a team added with a stale version gets a conflict and no alert`() = suspendTest {
         val inc = f.app.incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
         f.app.incidents.update(f.member, inc.key, IncidentPatch(title = "Checkout returns 500"))
-        assertFailsWith<mayday.shared.Conflict> { f.app.incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id), version = inc.version)) }
+        assertFailsWith<mayday.shared.domain.model.Conflict> { f.app.incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id), version = inc.version)) }
         assertTrue(svc.list(f.admin, AlertFilter(), null, 100).items.none { it.teamId == f.other.id })
     }
 
@@ -307,10 +307,10 @@ class AlertTest {
         val inc = f.app.incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
         val real = f.app.incidents.alerts
         f.app.incidents.alerts = object : mayday.incidents.IncidentAlerts by real {
-            override suspend fun raiseForAddedTeams(incident: mayday.incidents.Incident, teamIds: List<String>, actor: mayday.shared.Actor) =
+            override suspend fun raiseForAddedTeams(incident: mayday.incidents.Incident, teamIds: List<String>, actor: mayday.shared.domain.model.Actor) =
                 real.raiseForAddedTeams(incident, teamIds, actor).also { f.app.incidents.update(f.lead, inc.key, IncidentPatch(title = "Concurrent change")) }
         }
-        assertFailsWith<mayday.shared.Conflict> { f.app.incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) }
+        assertFailsWith<mayday.shared.domain.model.Conflict> { f.app.incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) }
         val orphan = svc.list(f.admin, AlertFilter(), null, 100).items.single { it.teamId == f.other.id }
         assertEquals(AlertStatus.RESOLVED, orphan.status, "no alert stays firing without a link")
         assertEquals(inc.alertIds, f.app.incidents.get(f.admin, inc.key).alertIds)
@@ -437,13 +437,13 @@ class AgentTest {
     @Test
     fun `the built-in agent declares incidents only on behalf of a person`() = suspendTest {
         val teams = buildJsonObject { put("title", "Another problem"); put("severity", "SEV2"); put("teams", kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive("checkout")))) }
-        val alone = mayday.identity.Principal(mayday.shared.Actor(ActorKind.AGENT, "mayday", "Mayday agent"), null, OrgRole.MEMBER, setOf(TokenScope.READ, TokenScope.WRITE), "run-1")
+        val alone = mayday.identity.Principal(mayday.shared.domain.model.Actor(ActorKind.AGENT, "mayday", "Mayday agent"), null, OrgRole.MEMBER, setOf(TokenScope.READ, TokenScope.WRITE), "run-1")
         assertTrue(f.app.tools.tools(alone, true).none { it.name == "create_incident" })
         val refused = f.app.tools.call(alone, "create_incident", teams, true)
         assertTrue(refused.isError)
         assertEquals("not_found", refused.code, "a hidden tool cannot be called")
         assertTrue(f.app.incidents.list(f.admin, mayday.incidents.IncidentFilter(), null, 100).items.isEmpty())
-        val forPerson = mayday.identity.Principal(mayday.shared.Actor(ActorKind.AGENT, "mayday", "Mayday agent", onBehalfOf = f.memberUser.id), f.memberUser, OrgRole.MEMBER, mayday.identity.Principal.DELEGATED, "run-2")
+        val forPerson = mayday.identity.Principal(mayday.shared.domain.model.Actor(ActorKind.AGENT, "mayday", "Mayday agent", onBehalfOf = f.memberUser.id), f.memberUser, OrgRole.MEMBER, mayday.identity.Principal.DELEGATED, "run-2")
         assertTrue(f.app.tools.tools(forPerson, true).any { it.name == "create_incident" })
         assertFalse(f.app.tools.call(forPerson, "create_incident", teams, true).isError)
         assertEquals("forbidden", f.app.maydayTools.call(alone, "create_incident", teams, true).code, "the tool refuses even when called directly")
@@ -505,7 +505,7 @@ class AgentTest {
         assertNotNull(claimed.delegatedToken)
         assertFailsWith<Forbidden> { f.app.agents.complete(pb, run.id, true, "x", "") }
         f.app.agents.complete(pa, run.id, true, "Runbook saved", "")
-        assertFailsWith<mayday.shared.Conflict> { f.app.agents.complete(pa, run.id, true, "again", "") }
+        assertFailsWith<mayday.shared.domain.model.Conflict> { f.app.agents.complete(pa, run.id, true, "again", "") }
     }
 
     @Test
@@ -573,7 +573,7 @@ class IntakePriorityTest {
         val seen = java.util.concurrent.CopyOnWriteArrayList<Boolean>()
         val alerts = object : mayday.alerting.AlertRepository by store.alerts {
             override suspend fun save(alert: mayday.alerting.Alert, expectedVersion: Long?) {
-                seen += kotlin.coroutines.coroutineContext[mayday.shared.CriticalWork.Key] != null
+                seen += kotlin.coroutines.coroutineContext[mayday.shared.domain.model.CriticalWork.Key] != null
                 store.alerts.save(alert, expectedVersion)
             }
         }
@@ -584,7 +584,7 @@ class IntakePriorityTest {
         ))
         app.start()
         app.directory.createTeam("Checkout", "checkout", null)
-        val admin = mayday.identity.User(mayday.shared.Ids.new(), "admin@example.com", "admin", mayday.identity.OrgRole.ADMIN, emptyMap(), createdAt = java.time.Instant.now())
+        val admin = mayday.identity.User(mayday.shared.domain.model.Ids.new(), "admin@example.com", "admin", mayday.identity.OrgRole.ADMIN, emptyMap(), createdAt = java.time.Instant.now())
         store.users.save(admin)
         app.alerts.ingest(app.identity.principalForUser(admin), AlertSignal("Disk full", Severity.SEV4, "checkout"))
         assertTrue(seen.isNotEmpty() && seen.all { it }, "saves outside critical work: $seen")
@@ -595,7 +595,7 @@ class IntakePriorityTest {
 class ListCacheTest {
     @Test
     fun `concurrent callers share one load`() = suspendTest {
-        val cache = mayday.shared.ListCache<String, Int>(mayday.shared.Clock.system)
+        val cache = mayday.shared.domain.logic.ListCache<String, Int>(java.time.Clock.systemUTC())
         val loads = java.util.concurrent.atomic.AtomicInteger()
         val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
         val callers = List(100) { kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).async { cache.get("k") { loads.incrementAndGet(); gate.await(); 42 } } }
@@ -607,7 +607,7 @@ class ListCacheTest {
 
     @Test
     fun `an invalidation during a load is not served from that load`() = suspendTest {
-        val cache = mayday.shared.ListCache<String, Int>(mayday.shared.Clock.system, coalesce = java.time.Duration.ZERO)
+        val cache = mayday.shared.domain.logic.ListCache<String, Int>(java.time.Clock.systemUTC(), coalesce = java.time.Duration.ZERO)
         val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
         val old = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).async { cache.get("k") { gate.await(); 1 } }
         kotlinx.coroutines.delay(50)
@@ -621,7 +621,7 @@ class ListCacheTest {
     @Test
     fun `during a storm of changes a key loads at most once in the coalesce time`() = suspendTest {
         val clock = TestClock()
-        val cache = mayday.shared.ListCache<String, Int>(clock)
+        val cache = mayday.shared.domain.logic.ListCache<String, Int>(clock)
         val loads = java.util.concurrent.atomic.AtomicInteger()
         val gate = kotlinx.coroutines.CompletableDeferred<Unit>()
         val first = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.Dispatchers.Default).async { cache.get("k") { loads.incrementAndGet(); gate.await(); 1 } }
@@ -639,7 +639,7 @@ class ListCacheTest {
     @Test
     fun `an entry older than the time to live is loaded again`() = suspendTest {
         val clock = TestClock()
-        val cache = mayday.shared.ListCache<String, Int>(clock)
+        val cache = mayday.shared.domain.logic.ListCache<String, Int>(clock)
         assertEquals(1, cache.get("k") { 1 })
         assertEquals(1, cache.get("k") { 2 })
         clock.at = clock.at.plusSeconds(31)

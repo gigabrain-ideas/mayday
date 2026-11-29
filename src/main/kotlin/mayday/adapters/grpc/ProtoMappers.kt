@@ -3,8 +3,8 @@ package mayday.adapters.grpc
 import mayday.api.v1.AlertPage
 import mayday.api.v1.Event
 import mayday.api.v1.IncidentPage
-import mayday.shared.DomainEvent
-import mayday.shared.Page
+import mayday.shared.domain.model.DomainEvent
+import mayday.shared.domain.model.Page
 
 /**
  * Direct domain-to-protobuf mappers for the messages on the hot paths: alert and incident lists, alert and incident detail, live events.
@@ -13,14 +13,14 @@ import mayday.shared.Page
  * here fails the build. Cold paths keep [ProtoJson].
  */
 object ProtoMappers {
-    private val severities = mayday.shared.Severity.entries.associateWith { mayday.api.v1.Severity.valueOf("SEVERITY_${it.name}") }
-    private val actorKinds = mayday.shared.ActorKind.entries.associateWith { mayday.api.v1.ActorKind.valueOf("ACTOR_KIND_${it.name}") }
+    private val severities = mayday.shared.domain.model.Severity.entries.associateWith { mayday.api.v1.Severity.valueOf("SEVERITY_${it.name}") }
+    private val actorKinds = mayday.shared.domain.model.ActorKind.entries.associateWith { mayday.api.v1.ActorKind.valueOf("ACTOR_KIND_${it.name}") }
     private val alertStatuses = mayday.alerting.AlertStatus.entries.associateWith { mayday.api.v1.AlertStatus.valueOf("ALERT_STATUS_${it.name}") }
     private val incidentStatuses = mayday.incidents.IncidentStatus.entries.associateWith { mayday.api.v1.IncidentStatus.valueOf("INCIDENT_STATUS_${it.name}") }
 
     private fun ts(i: java.time.Instant) = ProtoJson.timestamp(i)
 
-    fun actor(a: mayday.shared.Actor): mayday.api.v1.Actor = mayday.api.v1.Actor.newBuilder()
+    fun actor(a: mayday.shared.domain.model.Actor): mayday.api.v1.Actor = mayday.api.v1.Actor.newBuilder()
         .setKind(actorKinds.getValue(a.kind)).setId(a.id).setName(a.name)
         .also { b -> a.onBehalfOf?.let { b.setOnBehalfOf(it) } }
         .build()

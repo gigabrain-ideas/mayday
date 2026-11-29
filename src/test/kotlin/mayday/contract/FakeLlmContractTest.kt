@@ -35,8 +35,8 @@ import mayday.identity.OrgRole
 import mayday.identity.TeamRole
 import mayday.identity.User
 import mayday.incidents.NewIncident
-import mayday.shared.Ids
-import mayday.shared.Severity
+import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.junit.jupiter.api.AfterEach
 import java.time.Duration

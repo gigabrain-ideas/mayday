@@ -1,4 +1,4 @@
-package mayday.shared
+package mayday.shared.ports.secondary
 
 enum class SpanKind { INTERNAL, CLIENT, SERVER, PRODUCER, CONSUMER }
 

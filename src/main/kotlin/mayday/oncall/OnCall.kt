@@ -7,15 +7,15 @@ import mayday.identity.Access
 import mayday.identity.Principal
 import mayday.identity.TeamMembershipListener
 import mayday.identity.UserRepository
-import mayday.shared.Clock
-import mayday.shared.Conflict
-import mayday.shared.DomainEvent
-import mayday.shared.EventPublisher
-import mayday.shared.Forbidden
-import mayday.shared.Ids
-import mayday.shared.Invalid
-import mayday.shared.NotFound
-import mayday.shared.Ts
+import java.time.Clock
+import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.model.DomainEvent
+import mayday.shared.ports.secondary.EventPublisher
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.Invalid
+import mayday.shared.domain.model.NotFound
+import mayday.shared.domain.model.Ts
 import java.time.DateTimeException
 import java.time.Duration
 import java.time.Instant
@@ -216,7 +216,7 @@ class OnCallService(
     suspend fun create(by: Principal, input: ScheduleInput): Schedule {
         val team = directory.team(input.teamId)
         requireOwner(by, team)
-        val now = clock.now()
+        val now = clock.instant()
         val s = validated(Schedule(Ids.new(), team.id, input.name.trim(), input.timeZone, input.rotationStart, input.shiftLength, input.shiftUnit,
             input.participants, input.description, now, now))
         schedules.save(s, null)
@@ -229,7 +229,7 @@ class OnCallService(
         requireOwner(by, directory.team(cur.teamId))
         if (expectedVersion != null && expectedVersion != cur.version) throw Conflict("The schedule changed. Reload and try again.")
         val s = validated(cur.copy(name = input.name.trim(), timeZone = input.timeZone, rotationStart = input.rotationStart, shiftLength = input.shiftLength,
-            shiftUnit = input.shiftUnit, participants = input.participants, description = input.description, updatedAt = clock.now(), version = cur.version + 1))
+            shiftUnit = input.shiftUnit, participants = input.participants, description = input.description, updatedAt = clock.instant(), version = cur.version + 1))
         schedules.save(s, cur.version)
         changed(s.teamId, s.id)
         return s
@@ -256,10 +256,10 @@ class OnCallService(
         if (target.teams[team.id] == null) throw Invalid("${target.name} is not a member of ${team.name}")
         if (target.disabled) throw Invalid("${target.name} is disabled")
         if (!input.startsAt.isBefore(input.endsAt)) throw Invalid("The override must end after it starts")
-        if (!input.endsAt.isAfter(clock.now())) throw Invalid("The override must end in the future")
+        if (!input.endsAt.isAfter(clock.instant())) throw Invalid("The override must end in the future")
         if (Duration.between(input.startsAt, input.endsAt) > MAX_OVERRIDE) throw Invalid("An override can be at most 366 days long")
         val o = ScheduleOverride(Ids.new(), s.id, team.id, target.id, input.startsAt, input.endsAt, input.reason.trim().take(500),
-            by.user?.id ?: by.actor.id, clock.now())
+            by.user?.id ?: by.actor.id, clock.instant())
         overrides.save(o)
         changed(team.id, s.id)
         return o
@@ -292,7 +292,7 @@ class OnCallService(
     /** Who is on call at [at] for each schedule of the teams. No teams means all teams. */
     suspend fun onCall(by: Principal, teamIds: List<String>, at: Instant?): List<OnCall> {
         Access.requireRead(by)
-        val t = at ?: clock.now()
+        val t = at ?: clock.instant()
         val list = if (teamIds.isEmpty()) schedules.list() else teamIds.flatMap { schedules.byTeam(directory.team(it).id) }
         return list.sortedWith(compareBy({ it.teamId }, { it.name.lowercase() })).map { s ->
             val first = compute(s, t, t.plus(horizon(s))).firstOrNull()
@@ -310,7 +310,7 @@ class OnCallService(
 
     /** A person who leaves a team leaves its rotations, and their future overrides of that team end. */
     override suspend fun membershipRemoved(teamId: String, userId: String) {
-        val now = clock.now()
+        val now = clock.instant()
         for (s in schedules.byTeam(teamId)) {
             if (userId !in s.participants) continue
             val updated = s.copy(participants = s.participants - userId, updatedAt = now, version = s.version + 1)
@@ -355,5 +355,5 @@ class OnCallService(
     }
 
     private suspend fun changed(teamId: String, scheduleId: String) =
-        events.publish(DomainEvent("oncall.changed", scheduleId, clock.now(), listOf(teamId)))
+        events.publish(DomainEvent("oncall.changed", scheduleId, clock.instant(), listOf(teamId)))
 }

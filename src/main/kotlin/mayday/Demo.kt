@@ -18,10 +18,10 @@ import mayday.policy.Enforcement
 import mayday.policy.Keys
 import mayday.policy.Scope
 import mayday.policy.SettingValue
-import mayday.shared.Actor
-import mayday.shared.ActorKind
-import mayday.shared.Ids
-import mayday.shared.Severity
+import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.ActorKind
+import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.Severity
 import java.time.Duration
 import java.time.Instant
 import kotlin.random.Random
@@ -192,7 +192,7 @@ object Demo {
     suspend fun alertToken(app: App, secret: String): Boolean {
         val value = secret.trim()
         if (!value.startsWith("mdy_") || value.length < 24) return false
-        val hash = mayday.shared.Crypto.sha256Hex(value)
+        val hash = mayday.shared.domain.logic.Crypto.sha256Hex(value)
         if (app.ports.tokens.byHash(hash) != null) return true
         val admin = app.ports.users.byEmail(ADMIN_EMAIL) ?: return false
         app.ports.tokens.save(mayday.identity.ApiToken(Ids.new(), "Local monitoring stack", mayday.identity.OwnerKind.USER, admin.id,

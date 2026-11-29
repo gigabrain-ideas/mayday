@@ -31,22 +31,22 @@ import mayday.incidents.EntryKind
 import mayday.incidents.IncidentService
 import mayday.policy.Keys
 import mayday.policy.PolicyReader
-import mayday.shared.Actor
-import mayday.shared.ActorKind
-import mayday.shared.Clock
-import mayday.shared.Conflict
-import mayday.shared.DomainEvent
-import mayday.shared.EventPublisher
-import mayday.shared.Forbidden
-import mayday.shared.Ids
-import mayday.shared.Invalid
-import mayday.shared.JSON
-import mayday.shared.NotFound
-import mayday.shared.SecretBox
-import mayday.shared.SpanKind
-import mayday.shared.SpanScope
-import mayday.shared.Telemetry
-import mayday.shared.Unavailable
+import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.ActorKind
+import java.time.Clock
+import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.model.DomainEvent
+import mayday.shared.ports.secondary.EventPublisher
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.Invalid
+import mayday.shared.domain.model.JSON
+import mayday.shared.domain.model.NotFound
+import mayday.shared.domain.logic.SecretBox
+import mayday.shared.ports.secondary.SpanKind
+import mayday.shared.ports.secondary.SpanScope
+import mayday.shared.ports.secondary.Telemetry
+import mayday.shared.domain.model.Unavailable
 import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -133,7 +133,7 @@ data class LlmView(
     /** Fields that the environment sets. The UI shows them read-only. */
     val managedFields: List<String> = emptyList(),
     /** Set after the gateway answered HTTP 429. Mayday makes no LLM call before this time. */
-    val pausedUntil: mayday.shared.Ts? = null,
+    val pausedUntil: mayday.shared.domain.model.Ts? = null,
     val pauseReason: String = "",
 )
 
@@ -201,7 +201,7 @@ class AgentService(
 
     suspend fun ensureInternalAgent() {
         if (agents.get(INTERNAL_AGENT_ID) != null) return
-        val now = clock.now()
+        val now = clock.instant()
         agents.save(
             AgentConfig(
                 id = INTERNAL_AGENT_ID,
@@ -209,7 +209,7 @@ class AgentService(
                 description = "Built-in agent. It uses the configured LLM provider and the tool gateway.",
                 kind = AgentKind.INTERNAL,
                 actions = AgentAction.entries.toSet(),
-                triggers = listOf(AgentTrigger(minSeverity = mayday.shared.Severity.SEV2, action = AgentAction.ANALYZE)),
+                triggers = listOf(AgentTrigger(minSeverity = mayday.shared.domain.model.Severity.SEV2, action = AgentAction.ANALYZE)),
                 role = OrgRole.MEMBER,
                 createdAt = now,
                 updatedAt = now,
@@ -228,7 +228,7 @@ class AgentService(
         Access.requireAdmin(by)
         if (input.kind == AgentKind.INTERNAL) throw Invalid("The built-in agent exists already. Create external agents only.")
         validate(input)
-        val now = clock.now()
+        val now = clock.instant()
         val secret = Ids.secret(32)
         val agent = AgentConfig(
             id = Ids.new(),
@@ -267,7 +267,7 @@ class AgentService(
             role = input.role,
             enabled = input.enabled,
             instructions = input.instructions,
-            updatedAt = clock.now(),
+            updatedAt = clock.instant(),
         )
         agents.save(next)
         audit.record(AuditCategory.AGENT, "agent.updated", by.audit(), next.target(), next.auditDetails() + buildMap {
@@ -277,7 +277,7 @@ class AgentService(
         if (cur.role != next.role && next.kind == AgentKind.EXTERNAL) {
             identity().revokeAgentTokens(id, by.audit())
         }
-        events.publish(DomainEvent("agent.changed", id, clock.now()))
+        events.publish(DomainEvent("agent.changed", id, clock.instant()))
         return redact(next)
     }
 
@@ -287,7 +287,7 @@ class AgentService(
         if (cur.kind != AgentKind.EXTERNAL) throw Invalid("The built-in agent has no credentials")
         identity().revokeAgentTokens(id, by.audit())
         val secret = Ids.secret(32)
-        val next = cur.copy(secretSealed = box.seal(secret), updatedAt = clock.now())
+        val next = cur.copy(secretSealed = box.seal(secret), updatedAt = clock.instant())
         agents.save(next)
         audit.record(AuditCategory.AGENT, "agent.credentials_rotated", by.audit(), next.target())
         val token = identity().issueAgentToken(id, "${cur.name} identity", scopesFor(cur.role), by.audit())
@@ -301,7 +301,7 @@ class AgentService(
         identity().revokeAgentTokens(id, by.audit())
         agents.delete(id)
         audit.record(AuditCategory.AGENT, "agent.deleted", by.audit(), gone.target())
-        events.publish(DomainEvent("agent.changed", id, clock.now()))
+        events.publish(DomainEvent("agent.changed", id, clock.instant()))
     }
 
     private fun scopesFor(role: OrgRole) = when (role) {
@@ -474,12 +474,12 @@ class AgentService(
         return GatewayAuth(c.effectiveAuthStyle, provider, c.headers)
     }
 
-    private fun currentPause(): Pause? = pause?.takeIf { it.until.isAfter(clock.now()) }
+    private fun currentPause(): Pause? = pause?.takeIf { it.until.isAfter(clock.instant()) }
 
     /** After HTTP 429 the internal agent makes no LLM call until the pause ends or an admin changes the LLM settings. */
     private fun pauseFor(e: BudgetExhausted) {
         val wait = (e.retryAfter ?: budgetPause).coerceIn(Duration.ofSeconds(1), Duration.ofHours(24))
-        pause = Pause(clock.now().plus(wait), e.message ?: "HTTP 429")
+        pause = Pause(clock.instant().plus(wait), e.message ?: "HTTP 429")
     }
 
     private suspend fun llmProvider(): LlmProvider {
@@ -512,7 +512,7 @@ class AgentService(
             },
             toolAllowlist = input.toolAllowlist.map { it.trim() }.filter { it.isNotEmpty() },
             enabled = input.enabled,
-            createdAt = cur?.createdAt ?: clock.now(),
+            createdAt = cur?.createdAt ?: clock.instant(),
             useAgentIdentity = input.useAgentIdentity,
         )
         mcpServers.save(s)
@@ -521,7 +521,7 @@ class AgentService(
                 "url" to s.url, "enabled" to s.enabled.toString(), "useAgentIdentity" to s.useAgentIdentity.toString(),
                 "toolAllowlist" to s.toolAllowlist.joinToString(","), "credentialChanged" to (input.credential != null).toString(),
             ))
-        events.publish(DomainEvent("mcp_server.changed", s.id, clock.now()))
+        events.publish(DomainEvent("mcp_server.changed", s.id, clock.instant()))
         return mcpView(s)
     }
 
@@ -532,7 +532,7 @@ class AgentService(
         Access.requireAdmin(by)
         mcpServers.delete(id)
         audit.record(AuditCategory.CONFIGURATION, "mcp_server.deleted", by.audit(), AuditTarget("mcp_server", id))
-        events.publish(DomainEvent("mcp_server.changed", id, clock.now()))
+        events.publish(DomainEvent("mcp_server.changed", id, clock.instant()))
     }
 
     // ---- runs ----
@@ -581,7 +581,7 @@ class AgentService(
             onBehalfOf = user.id,
             prompt = prompt.take(8000),
             requiresApproval = approvalRequired(action, teams),
-            createdAt = clock.now(),
+            createdAt = clock.instant(),
         )
         runs.save(run, null)
         audit.record(AuditCategory.AGENT, "run.started", by.audit(), run.target(), run.auditDetails())
@@ -627,7 +627,7 @@ class AgentService(
                     trigger = RunTrigger.AUTO,
                     requestedBy = Actor.system,
                     requiresApproval = approvalRequired(t.action, teams),
-                    createdAt = clock.now(),
+                    createdAt = clock.instant(),
                     alertId = alert.id,
                     runbookId = runbook?.id,
                     runbookTitle = runbook?.title.orEmpty(),
@@ -677,7 +677,7 @@ class AgentService(
                 subject = snapshot(run),
             )
             dispatcher.dispatch(agent, box.open(agent.secretSealed), payload)
-            transition(runId) { it.copy(status = RunStatus.DISPATCHED, startedAt = clock.now(), traceId = span.traceId) }
+            transition(runId) { it.copy(status = RunStatus.DISPATCHED, startedAt = clock.instant(), traceId = span.traceId) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -689,7 +689,7 @@ class AgentService(
     suspend fun claim(by: Principal, limit: Int): List<ClaimedRun> {
         if (!by.isAgent || by.isDelegated) throw Forbidden("Only an agent identity can claim runs")
         val agent = agents.get(by.actor.id) ?: throw NotFound("Agent")
-        return runs.claim(agent.id, limit.coerceIn(1, 50), clock.now()).map {
+        return runs.claim(agent.id, limit.coerceIn(1, 50), clock.instant()).map {
             publish(it)
             audit.record(AuditCategory.AGENT, "run.claimed", by.audit(), it.target(), it.auditDetails())
             ClaimedRun(it, delegatedToken(agent, it), snapshot(it))
@@ -708,7 +708,7 @@ class AgentService(
         val run = runs.get(runId) ?: throw NotFound("Agent run")
         if (run.agentId != by.actor.id) throw Forbidden("This run belongs to another agent")
         if (!run.status.active) throw Conflict("The run is already finished")
-        val next = transition(runId) { it.copy(status = RunStatus.RUNNING, startedAt = it.startedAt ?: clock.now()) }
+        val next = transition(runId) { it.copy(status = RunStatus.RUNNING, startedAt = it.startedAt ?: clock.instant()) }
         if (text.isNotBlank()) note(run, text.trim(), Actor(ActorKind.AGENT, run.agentId, run.agentName, run.onBehalfOf))
         return next
     }
@@ -726,7 +726,7 @@ class AgentService(
      */
     suspend fun approve(by: Principal, runId: String): AgentRun {
         val run = awaitingDecision(by, runId)
-        val done = transition(runId) { decided(it).copy(status = RunStatus.SUCCEEDED, approvedBy = by.actor, approvedAt = clock.now(), finishedAt = clock.now()) }
+        val done = transition(runId) { decided(it).copy(status = RunStatus.SUCCEEDED, approvedBy = by.actor, approvedAt = clock.instant(), finishedAt = clock.instant()) }
         audit.record(AuditCategory.AGENT, "run.approved", by.audit(), done.target(), done.auditDetails())
         note(done, "${by.actor.name} approved the patch of ${run.agentName}.", by.actor)
         return done
@@ -735,7 +735,7 @@ class AgentService(
     suspend fun reject(by: Principal, runId: String, reason: String): AgentRun {
         val run = awaitingDecision(by, runId)
         val why = reason.trim().take(2000)
-        val done = transition(runId) { decided(it).copy(status = RunStatus.REJECTED, error = "Rejected by ${by.actor.name}: $why".take(4000), finishedAt = clock.now()) }
+        val done = transition(runId) { decided(it).copy(status = RunStatus.REJECTED, error = "Rejected by ${by.actor.name}: $why".take(4000), finishedAt = clock.instant()) }
         audit.record(AuditCategory.AGENT, "run.rejected", by.audit(), done.target(), done.auditDetails() + ("reason" to why))
         note(done, "${by.actor.name} rejected the patch of ${run.agentName}: $why", by.actor)
         return done
@@ -752,7 +752,7 @@ class AgentService(
 
     /** Mark runs that stopped reporting as failed so the queue does not grow without bound. */
     suspend fun reapStale(maxAge: Duration) {
-        val limit = clock.now().minus(maxAge)
+        val limit = clock.instant().minus(maxAge)
         runs.active().filter { (it.startedAt ?: it.createdAt).isBefore(limit) }.forEach {
             finish(it.id, RunStatus.FAILED, it.output, "The agent did not report a result in time", AuditActor.system)
         }
@@ -767,7 +767,7 @@ class AgentService(
             "gen_ai.request.model" to llm.model,
             LINK to link,
         )) { span ->
-            val run = transition(runId) { it.copy(status = RunStatus.RUNNING, startedAt = clock.now(), traceId = span.traceId) }
+            val run = transition(runId) { it.copy(status = RunStatus.RUNNING, startedAt = clock.instant(), traceId = span.traceId) }
             try {
                 val principal = principalFor(agent, run)
                 val runbook = run.runbookId?.let { followed(run) ?: throw IllegalStateException("The runbook \"${run.runbookTitle}\" is no longer approved for autonomous work") }
@@ -820,7 +820,7 @@ class AgentService(
     private suspend fun finish(runId: String, status: RunStatus, output: String, error: String, by: AuditActor? = null): AgentRun {
         val done = transition(runId) {
             val next = if (status == RunStatus.SUCCEEDED && it.requiresApproval) RunStatus.AWAITING_APPROVAL else status
-            it.copy(status = next, output = output.take(100_000), error = error.take(4000), finishedAt = if (next.terminal) clock.now() else null)
+            it.copy(status = next, output = output.take(100_000), error = error.take(4000), finishedAt = if (next.terminal) clock.instant() else null)
         }
         audit.record(AuditCategory.AGENT, "run.${done.status.name.lowercase()}", by ?: done.agentActor(), done.target(), done.auditDetails(),
             outcome = if (status == RunStatus.FAILED) AuditOutcome.FAILURE else AuditOutcome.SUCCESS)
@@ -913,7 +913,7 @@ class AgentService(
     /** Raises the alert of a runbook run to a person, once per run. */
     private suspend fun raiseToHuman(runId: String, reason: String) {
         var first = false
-        val run = transition(runId) { cur -> first = cur.raisedAt == null; if (first) cur.copy(raisedAt = clock.now()) else cur }
+        val run = transition(runId) { cur -> first = cur.raisedAt == null; if (first) cur.copy(raisedAt = clock.instant()) else cur }
         if (!first) return
         val actor = Actor(ActorKind.AGENT, run.agentId, run.agentName, run.onBehalfOf)
         audit.record(AuditCategory.AGENT, "run.raised_to_human", run.agentActor(), run.target(), run.auditDetails() + ("reason" to reason.take(500)))
@@ -922,7 +922,7 @@ class AgentService(
     }
 
     private suspend fun publish(run: AgentRun) =
-        events.publish(DomainEvent("agent_run.updated", run.id, clock.now(), data = mapOf("subjectId" to run.subjectId, "status" to run.status.name)))
+        events.publish(DomainEvent("agent_run.updated", run.id, clock.instant(), data = mapOf("subjectId" to run.subjectId, "status" to run.status.name)))
 
     fun shutdown() = scope.cancel()
 }

@@ -21,7 +21,7 @@ import mayday.audit.AuditEntry
 import mayday.audit.AuditOutcome
 import mayday.audit.AuditSource
 import mayday.audit.AuditTarget
-import mayday.shared.DomainException
+import mayday.shared.domain.model.DomainException
 import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order
 import org.springframework.grpc.server.GlobalServerInterceptor

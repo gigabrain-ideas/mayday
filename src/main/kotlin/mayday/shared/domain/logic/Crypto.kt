@@ -1,6 +1,7 @@
-package mayday.shared
+package mayday.shared.domain.logic
 
 import kotlinx.serialization.json.JsonObject
+import mayday.shared.domain.model.JSON
 import kotlinx.serialization.json.jsonObject
 import java.security.MessageDigest
 import java.security.SecureRandom
@@ -57,7 +58,7 @@ class TokenSigner(private val key: ByteArray) {
 
 /** AES-256-GCM box for secrets at rest (LLM keys, webhook secrets, MCP credentials). */
 class SecretBox(masterKey: ByteArray) {
-    private val key = SecretKeySpec(java.security.MessageDigest.getInstance("SHA-256").digest(masterKey), "AES")
+    private val key = SecretKeySpec(MessageDigest.getInstance("SHA-256").digest(masterKey), "AES")
     private val random = SecureRandom()
 
     fun seal(plain: String): String {

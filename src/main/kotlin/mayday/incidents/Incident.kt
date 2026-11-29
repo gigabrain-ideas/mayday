@@ -1,11 +1,11 @@
 package mayday.incidents
 
 import kotlinx.serialization.Serializable
-import mayday.shared.Actor
-import mayday.shared.Invalid
-import mayday.shared.Page
-import mayday.shared.Severity
-import mayday.shared.Ts
+import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.Invalid
+import mayday.shared.domain.model.Page
+import mayday.shared.domain.model.Severity
+import mayday.shared.domain.model.Ts
 import java.time.Instant
 
 @Serializable
@@ -159,14 +159,14 @@ interface TimelineRepository {
 }
 
 /**
- * The incident list that every open tab reloads, from one [mayday.shared.ListCache]. Only the first page is cached. A save through
+ * The incident list that every open tab reloads, from one [mayday.shared.domain.logic.ListCache]. Only the first page is cached. A save through
  * this repository clears the cache at once; an incident event from another replica clears it when it arrives.
  */
-class CachedIncidents(private val inner: IncidentRepository, events: mayday.shared.EventBus, clock: mayday.shared.Clock) : IncidentRepository by inner {
-    private val pages = mayday.shared.ListCache<Pair<IncidentFilter, Int>, mayday.shared.Page<Incident>>(clock)
+class CachedIncidents(private val inner: IncidentRepository, events: mayday.shared.ports.secondary.EventBus, clock: java.time.Clock) : IncidentRepository by inner {
+    private val pages = mayday.shared.domain.logic.ListCache<Pair<IncidentFilter, Int>, mayday.shared.domain.model.Page<Incident>>(clock)
 
     init {
-        events.subscribe { e -> if (e.type.startsWith("incident.") || e.type == mayday.shared.EventBus.RESYNC) pages.invalidate() }
+        events.subscribe { e -> if (e.type.startsWith("incident.") || e.type == mayday.shared.ports.secondary.EventBus.RESYNC) pages.invalidate() }
     }
 
     override suspend fun save(incident: Incident, expectedVersion: Long?) {

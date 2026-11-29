@@ -44,11 +44,11 @@ import mayday.policy.Scope
 import mayday.runbooks.AlertMatch
 import mayday.runbooks.RunbookInput
 import mayday.runbooks.RunbookService
-import mayday.shared.DomainException
-import mayday.shared.Forbidden
-import mayday.shared.Invalid
-import mayday.shared.JSON
-import mayday.shared.Severity
+import mayday.shared.domain.model.DomainException
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Invalid
+import mayday.shared.domain.model.JSON
+import mayday.shared.domain.model.Severity
 import java.time.Instant
 
 /** Schema helpers for tool definitions. */

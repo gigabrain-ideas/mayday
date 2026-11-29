@@ -21,7 +21,7 @@ import mayday.incidents.NewIncident
 import mayday.policy.Enforcement
 import mayday.policy.Keys
 import mayday.policy.Scope
-import mayday.shared.Severity
+import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.springframework.test.context.TestPropertySource
 import java.net.http.HttpResponse
@@ -31,7 +31,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
-import mayday.shared.JSON
+import mayday.shared.domain.model.JSON
 import kotlin.test.assertTrue
 
 /** Plain HTTP edges: browser sign-in, token exchange, MCP, alert intake, static files and operations endpoints. */

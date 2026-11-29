@@ -3,11 +3,11 @@ package mayday.adapters.dispatch
 import mayday.agents.AgentConfig
 import mayday.agents.AgentDispatcher
 import mayday.agents.DispatchPayload
-import mayday.shared.Crypto
-import mayday.shared.JSON
-import mayday.shared.SpanKind
-import mayday.shared.SpanScope
-import mayday.shared.Telemetry
+import mayday.shared.domain.logic.Crypto
+import mayday.shared.domain.model.JSON
+import mayday.shared.ports.secondary.SpanKind
+import mayday.shared.ports.secondary.SpanScope
+import mayday.shared.ports.secondary.Telemetry
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.future.await
 import java.net.URI

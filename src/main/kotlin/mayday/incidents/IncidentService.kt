@@ -7,19 +7,19 @@ import mayday.identity.Access
 import mayday.identity.Principal
 import mayday.policy.Keys
 import mayday.policy.PolicyReader
-import mayday.shared.Actor
-import mayday.shared.ActorKind
-import mayday.shared.Clock
-import mayday.shared.Conflict
-import mayday.shared.DomainEvent
-import mayday.shared.EventPublisher
-import mayday.shared.Ids
-import mayday.shared.Invalid
-import mayday.shared.NotFound
-import mayday.shared.Severity
-import mayday.shared.SpanScope
-import mayday.shared.Telemetry
-import mayday.shared.Ts
+import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.ActorKind
+import java.time.Clock
+import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.model.DomainEvent
+import mayday.shared.ports.secondary.EventPublisher
+import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.Invalid
+import mayday.shared.domain.model.NotFound
+import mayday.shared.domain.model.Severity
+import mayday.shared.ports.secondary.SpanScope
+import mayday.shared.ports.secondary.Telemetry
+import mayday.shared.domain.model.Ts
 import java.time.Duration
 import java.time.Instant
 
@@ -97,7 +97,7 @@ class IncidentService(
 
     private suspend fun create(actor: Actor, input: NewIncident, raiseAlerts: Boolean): Incident {
         val teams = input.teamIds.distinct().map { directory.team(it).id }
-        val now = clock.now()
+        val now = clock.instant()
         val number = incidents.nextNumber()
         val prefix = policy.string(Keys.INCIDENT_PREFIX)
         val draft = Incident(
@@ -139,7 +139,7 @@ class IncidentService(
         val cur = get(by, ref)
         span.set("mayday.incident.id", cur.id)
         span.set("mayday.incident.key", cur.key)
-        val now = clock.now()
+        val now = clock.instant()
         val teams = patch.teamIds?.distinct()?.map { directory.team(it).id } ?: cur.teamIds
         val severity = patch.severity ?: cur.severity
         val status = patch.status ?: cur.status
@@ -238,7 +238,7 @@ class IncidentService(
     suspend fun linkAlert(incidentId: String, alertId: String) {
         val cur = incidents.get(incidentId) ?: return
         if (alertId in cur.alertIds) return
-        val next = cur.copy(alertIds = cur.alertIds + alertId, updatedAt = clock.now(), version = cur.version + 1)
+        val next = cur.copy(alertIds = cur.alertIds + alertId, updatedAt = clock.instant(), version = cur.version + 1)
         incidents.save(next, cur.version)
         publish("incident.updated", next)
     }
@@ -247,8 +247,8 @@ class IncidentService(
         Access.requireWrite(by)
         val cur = get(by, ref)
         val next = cur.copy(
-            postmortem = pm.copy(updatedBy = by.actor, updatedAt = clock.now()),
-            updatedAt = clock.now(),
+            postmortem = pm.copy(updatedBy = by.actor, updatedAt = clock.instant()),
+            updatedAt = clock.instant(),
             version = cur.version + 1,
         )
         incidents.save(next, cur.version)
@@ -261,7 +261,7 @@ class IncidentService(
     suspend fun saveResolution(by: Principal, ref: String, notes: String): Incident {
         Access.requireWrite(by)
         val cur = get(by, ref)
-        val next = cur.copy(resolutionNotes = notes, updatedAt = clock.now(), version = cur.version + 1)
+        val next = cur.copy(resolutionNotes = notes, updatedAt = clock.instant(), version = cur.version + 1)
         incidents.save(next, cur.version)
         if (cur.resolutionNotes.isBlank() && notes.isNotBlank()) {
             record(next, EntryKind.RESOLUTION, by.actor, "Resolution notes added.")
@@ -275,8 +275,8 @@ class IncidentService(
         if (body.isBlank()) throw Invalid("Runbook body is required")
         val cur = get(by, ref)
         val next = cur.copy(
-            runbook = Runbook(title.ifBlank { "Runbook: ${cur.title}" }, body, by.actor, clock.now()),
-            updatedAt = clock.now(),
+            runbook = Runbook(title.ifBlank { "Runbook: ${cur.title}" }, body, by.actor, clock.instant()),
+            updatedAt = clock.instant(),
             version = cur.version + 1,
         )
         incidents.save(next, cur.version)
@@ -291,14 +291,14 @@ class IncidentService(
     }
 
     private suspend fun record(inc: Incident, kind: EntryKind, actor: Actor, text: String, at: Instant? = null, data: Map<String, String> = emptyMap()): TimelineEntry {
-        val e = TimelineEntry(Ids.new(), inc.id, at ?: clock.now(), kind, actor, text, data)
+        val e = TimelineEntry(Ids.new(), inc.id, at ?: clock.instant(), kind, actor, text, data)
         timeline.append(e)
         return e
     }
 
     private suspend fun publish(type: String, inc: Incident) =
-        events.publish(DomainEvent(type, inc.id, clock.now(), inc.teamIds, mapOf("key" to inc.key, "severity" to inc.severity.name),
-            if (type == "incident.timeline") emptyMap() else mayday.shared.listItem("id" to inc.id, "key" to inc.key, "number" to inc.number.toString(),
+        events.publish(DomainEvent(type, inc.id, clock.instant(), inc.teamIds, mapOf("key" to inc.key, "severity" to inc.severity.name),
+            if (type == "incident.timeline") emptyMap() else mayday.shared.domain.model.listItem("id" to inc.id, "key" to inc.key, "number" to inc.number.toString(),
                 "title" to inc.title, "severity" to inc.severity.name, "status" to inc.status.name, "teamIds" to inc.teamIds.joinToString(","),
                 "commanderId" to inc.commanderId, "reportedAt" to inc.reportedAt.toString(), "impactStartedAt" to inc.impactStartedAt?.toString(),
                 "resolvedAt" to inc.resolvedAt?.toString())))

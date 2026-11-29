@@ -1,7 +1,7 @@
 package mayday.agents
 
 import kotlinx.serialization.Serializable
-import mayday.shared.DomainException
+import mayday.shared.domain.model.DomainException
 import java.time.Duration
 
 /** Where the agent's API protocol comes from. */
@@ -11,7 +11,7 @@ enum class LlmApi(val id: String) {
 
     companion object {
         fun of(id: String): LlmApi = entries.firstOrNull { it.id.equals(id.trim(), ignoreCase = true) }
-            ?: throw mayday.shared.Invalid("Provider must be anthropic or openai")
+            ?: throw mayday.shared.domain.model.Invalid("Provider must be anthropic or openai")
     }
 }
 

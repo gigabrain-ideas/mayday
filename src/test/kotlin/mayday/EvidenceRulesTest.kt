@@ -5,7 +5,7 @@ import mayday.agents.LlmBlock
 import mayday.agents.LlmRequest
 import mayday.agents.SubjectKind
 import mayday.incidents.NewIncident
-import mayday.shared.Severity
+import mayday.shared.domain.model.Severity
 import kotlin.test.Test
 import kotlin.test.assertTrue
 

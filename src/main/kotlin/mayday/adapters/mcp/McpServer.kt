@@ -17,8 +17,8 @@ import mayday.agents.ToolCatalog
 import mayday.audit.AuditTrail
 import mayday.tools.AuditedCatalog
 import mayday.identity.Principal
-import mayday.shared.SpanScope
-import mayday.shared.Telemetry
+import mayday.shared.ports.secondary.SpanScope
+import mayday.shared.ports.secondary.Telemetry
 
 /** MCP server (JSON-RPC 2.0). Transport independent: the HTTP adapter feeds it request bodies. */
 class McpServer(

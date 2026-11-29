@@ -28,7 +28,7 @@ import mayday.eventually
 import mayday.identity.TokenScope
 import mayday.incidents.NewIncident
 import mayday.policy.Keys
-import mayday.shared.Severity
+import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking

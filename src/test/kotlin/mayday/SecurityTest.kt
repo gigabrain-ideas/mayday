@@ -10,9 +10,9 @@ import mayday.incidents.NewIncident
 import mayday.policy.Enforcement
 import mayday.policy.Keys
 import mayday.policy.Scope
-import mayday.shared.Forbidden
-import mayday.shared.Severity
-import mayday.shared.Unauthenticated
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Severity
+import mayday.shared.domain.model.Unauthenticated
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -223,7 +223,7 @@ class AuthenticationOutageTest {
     private val base = store.ports()
     @Volatile private var down = false
     private val users = object : mayday.identity.UserRepository by store.users {
-        override suspend fun get(id: String): mayday.identity.User? = if (down) throw mayday.shared.Unavailable("The database is busy. Try again.") else store.users.get(id)
+        override suspend fun get(id: String): mayday.identity.User? = if (down) throw mayday.shared.domain.model.Unavailable("The database is busy. Try again.") else store.users.get(id)
     }
     private val app = App(AppSettings(), Ports(
         base.projects, base.teams, users, base.tokens, base.settings, base.changeRequests, base.incidents, base.timeline, base.alerts,
@@ -238,7 +238,7 @@ class AuthenticationOutageTest {
         val user = app.identity.upsertSso("sub-1", "ana@example.com", "Ana", null, true)
         val cookie = "${mayday.adapters.auth.Sessions.COOKIE}=${sessions.issue(user.id)}"
         down = true
-        assertFailsWith<mayday.shared.Unavailable> { auth.principal(null, cookie) }
+        assertFailsWith<mayday.shared.domain.model.Unavailable> { auth.principal(null, cookie) }
     }
 
     @Test

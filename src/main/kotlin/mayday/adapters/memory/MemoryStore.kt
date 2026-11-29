@@ -53,9 +53,9 @@ import mayday.provisioning.DirectoryGroup
 import mayday.runbooks.Runbook
 import mayday.runbooks.RunbookRepository
 import mayday.provisioning.GroupRepository
-import mayday.shared.Conflict
-import mayday.shared.JSON
-import mayday.shared.Page
+import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.model.JSON
+import mayday.shared.domain.model.Page
 import java.io.BufferedWriter
 import java.nio.file.Files
 import java.nio.file.Path
@@ -130,7 +130,7 @@ class Coll<T>(val name: String, private val ser: KSerializer<T>, private val jou
 }
 
 class MemoryStore(dataDir: Path?) : AutoCloseable {
-    fun ports(events: mayday.shared.EventBus = mayday.shared.InProcessEventBus()) = mayday.Ports(
+    fun ports(events: mayday.shared.ports.secondary.EventBus = mayday.adapters.memory.InProcessEventBus()) = mayday.Ports(
         projects, teams, users, tokens, settings, changeRequests, incidents, timeline, alerts, agents, runs, mcpServers, config,
         schedules, overrides, escalationPolicies, escalations, groups, runbooks, events, close = { close() },
     )
