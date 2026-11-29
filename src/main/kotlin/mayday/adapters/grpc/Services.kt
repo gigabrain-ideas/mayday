@@ -1,5 +1,6 @@
 package mayday.adapters.grpc
 
+import mayday.directory.ports.primary.Directory
 import com.google.protobuf.Empty
 import com.google.protobuf.Timestamp
 import io.micrometer.core.instrument.Gauge
@@ -119,8 +120,7 @@ class UserGrpc(private val auth: Authenticator, private val app: App) : UserServ
 }
 
 @GrpcService
-class DirectoryGrpc(private val auth: Authenticator, private val app: App) : DirectoryServiceGrpcKt.DirectoryServiceCoroutineImplBase() {
-    private val directory get() = app.directory
+class DirectoryGrpc(private val auth: Authenticator, private val app: App, private val directory: Directory) : DirectoryServiceGrpcKt.DirectoryServiceCoroutineImplBase() {
     private suspend fun admin() = Access.requireAdmin(auth.caller())
 
     override suspend fun listProjects(request: Empty): Projects {
@@ -234,7 +234,7 @@ class EscalationGrpc(private val auth: Authenticator, private val app: App) : Es
 }
 
 @GrpcService
-class IncidentGrpc(private val auth: Authenticator, private val app: App) : IncidentServiceGrpcKt.IncidentServiceCoroutineImplBase() {
+class IncidentGrpc(private val auth: Authenticator, private val app: App, private val directory: Directory) : IncidentServiceGrpcKt.IncidentServiceCoroutineImplBase() {
     private val incidents get() = app.incidents
 
     override suspend fun listIncidents(request: ListIncidentsRequest): IncidentPage {
@@ -243,7 +243,7 @@ class IncidentGrpc(private val auth: Authenticator, private val app: App) : Inci
             statuses = if (request.open) DIncidentStatus.entries.filter { it.open }.toSet()
             else request.statusList.mapNotNull { it.toDomain<DIncidentStatus>() }.toSet(),
             severities = request.severityList.mapNotNull { it.toDomain<DSeverity>() }.toSet(),
-            teamIds = request.teamList.map { app.directory.team(it).id }.toSet(),
+            teamIds = request.teamList.map { directory.team(it).id }.toSet(),
             query = if (request.hasQ()) request.q else null,
             from = request.from.instant(request.hasFrom()),
             to = request.to.instant(request.hasTo()),
@@ -295,7 +295,7 @@ class IncidentGrpc(private val auth: Authenticator, private val app: App) : Inci
 }
 
 @GrpcService
-class AlertGrpc(private val auth: Authenticator, private val app: App) : AlertServiceGrpcKt.AlertServiceCoroutineImplBase() {
+class AlertGrpc(private val auth: Authenticator, private val app: App, private val directory: Directory) : AlertServiceGrpcKt.AlertServiceCoroutineImplBase() {
     private val alerts get() = app.alerts
 
     override suspend fun listAlerts(request: ListAlertsRequest): AlertPage {
@@ -312,7 +312,7 @@ class AlertGrpc(private val auth: Authenticator, private val app: App) : AlertSe
     private suspend fun filter(request: ListAlertsRequest) = mayday.alerting.AlertFilter(
         statuses = request.statusList.mapNotNull { it.toDomain<DAlertStatus>() }.toSet(),
         severities = request.severityList.mapNotNull { it.toDomain<DSeverity>() }.toSet(),
-        teamIds = request.teamList.map { app.directory.team(it).id }.toSet(),
+        teamIds = request.teamList.map { directory.team(it).id }.toSet(),
         query = if (request.hasQ()) request.q else null,
         from = request.from.instant(request.hasFrom()),
         to = request.to.instant(request.hasTo()),
@@ -345,7 +345,7 @@ class ReportGrpc(private val auth: Authenticator, private val app: App) : Report
 }
 
 @GrpcService
-class PolicyGrpc(private val auth: Authenticator, private val app: App) : PolicyServiceGrpcKt.PolicyServiceCoroutineImplBase() {
+class PolicyGrpc(private val auth: Authenticator, private val app: App, private val directory: Directory) : PolicyServiceGrpcKt.PolicyServiceCoroutineImplBase() {
     private val policy get() = app.policy
 
     override suspend fun getSettings(request: GetSettingsRequest): SettingsView {
@@ -353,8 +353,8 @@ class PolicyGrpc(private val auth: Authenticator, private val app: App) : Policy
         val scope = request.scope.toDomain<DScope>() ?: DScope.ORG
         val id = when (scope) {
             DScope.ORG -> mayday.policy.ORG_ID
-            DScope.PROJECT -> app.directory.project(request.scopeId).id
-            DScope.TEAM -> app.directory.team(request.scopeId).id
+            DScope.PROJECT -> directory.project(request.scopeId).id
+            DScope.TEAM -> directory.team(request.scopeId).id
         }
         return SettingsViewData(policy.schema(), policy.effectiveAt(scope, id), policy.raw(scope, id)).into(SettingsView.newBuilder()).build()
     }

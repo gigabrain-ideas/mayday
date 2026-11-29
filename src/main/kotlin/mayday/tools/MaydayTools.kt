@@ -22,7 +22,7 @@ import mayday.alerting.AlertFilter
 import mayday.alerting.AlertService
 import mayday.alerting.AlertSignal
 import mayday.alerting.AlertStatus
-import mayday.directory.DirectoryService
+import mayday.directory.ports.primary.Directory
 import mayday.identity.Access
 import mayday.identity.IdentityService
 import mayday.identity.OrgRole
@@ -85,7 +85,7 @@ private inline fun <reified E : Enum<E>> JsonObject.enum(k: String): E? = str(k)
 class MaydayTools(
     private val incidents: IncidentService,
     private val alerts: AlertService,
-    private val directory: DirectoryService,
+    private val directory: Directory,
     private val policy: PolicyService,
     private val identity: () -> IdentityService,
     private val agents: () -> AgentService,

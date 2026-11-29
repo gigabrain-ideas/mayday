@@ -3,7 +3,7 @@ package mayday.reporting
 import kotlinx.serialization.Serializable
 import mayday.alerting.AlertFilter
 import mayday.alerting.AlertRepository
-import mayday.directory.DirectoryService
+import mayday.directory.ports.primary.Directory
 import mayday.identity.Access
 import mayday.identity.Principal
 import mayday.incidents.IncidentFilter
@@ -57,7 +57,7 @@ data class Report(
 class ReportService(
     private val incidents: IncidentRepository,
     private val alerts: AlertRepository,
-    private val directory: DirectoryService,
+    private val directory: Directory,
 ) {
     suspend fun report(by: Principal, q: ReportQuery, now: Instant = Instant.now()): Report {
         Access.requireRead(by)

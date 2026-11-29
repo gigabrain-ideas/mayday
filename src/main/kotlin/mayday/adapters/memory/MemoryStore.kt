@@ -21,10 +21,10 @@ import mayday.alerting.Alert
 import mayday.alerting.AlertFilter
 import mayday.alerting.AlertRepository
 import mayday.alerting.AlertStatus
-import mayday.directory.Project
-import mayday.directory.ProjectRepository
-import mayday.directory.Team
-import mayday.directory.TeamRepository
+import mayday.directory.domain.model.Project
+import mayday.directory.ports.secondary.ProjectRepository
+import mayday.directory.domain.model.Team
+import mayday.directory.ports.secondary.TeamRepository
 import mayday.identity.ApiToken
 import mayday.identity.OwnerKind
 import mayday.identity.TokenRepository

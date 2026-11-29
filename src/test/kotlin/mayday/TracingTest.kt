@@ -95,15 +95,17 @@ class TracingTest {
     private val telemetry = OtelTelemetry(sdk)
     private val llm = ScriptedLlm()
     private val store = MemoryStore(null)
+    private val directory = mayday.directory.domain.logic.DirectoryService(store.projects, store.teams, java.time.Clock.systemUTC())
     private val app = App(
         AppSettings(secretKey = "test-secret", publicUrl = "http://mayday.test"),
         store.ports().with(telemetry = telemetry, llm = llm, credentials = mayday.adapters.credentials.Credentials(), dispatcher = object : AgentDispatcher {
             override suspend fun dispatch(agent: AgentConfig, secret: String, payload: DispatchPayload) = Unit
         }),
+            directory,
     )
     private val team = runBlocking {
         app.start()
-        app.directory.createTeam("Checkout", "checkout", app.directory.createProject("Payments", "payments").id)
+        directory.createTeam("Checkout", "checkout", directory.createProject("Payments", "payments").id)
     }
     private fun user(email: String, role: OrgRole, teams: Map<String, TeamRole> = emptyMap()) =
         User(Ids.new(), email, email.substringBefore('@'), role, teams, createdAt = Instant.now()).also { runBlocking { store.users.save(it) } }
@@ -319,13 +321,14 @@ class TracingServerConfig {
 class TracingServerTest {
     @LocalServerPort private var httpPort = 0
     @Autowired private lateinit var app: App
+    @Autowired private lateinit var directory: mayday.directory.ports.primary.Directory
     @Autowired private lateinit var exporter: InMemorySpanExporter
     @Autowired private lateinit var grpcPort: GrpcPort
     @Autowired private lateinit var context: ApplicationContext
 
     private val token by lazy {
         runBlocking {
-            if (app.directory.teamOrNull("checkout") == null) app.directory.createTeam("Checkout", "checkout", null)
+            if (directory.teamOrNull("checkout") == null) directory.createTeam("Checkout", "checkout", null)
             val u = User(Ids.new(), "ops@example.com", "ops", OrgRole.ADMIN, createdAt = Instant.now()).also { app.ports.users.save(it) }
             app.policy.set(app.identity.principalForUser(u), Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE)
             app.identity.issueToken(app.identity.principalForUser(u), "tracing", TokenScope.entries.toSet(), null).secret

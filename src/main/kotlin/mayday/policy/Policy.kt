@@ -1,7 +1,7 @@
 package mayday.policy
 
 import kotlinx.serialization.Serializable
-import mayday.directory.DirectoryService
+import mayday.directory.ports.primary.Directory
 import mayday.identity.Access
 import mayday.identity.Principal
 import mayday.shared.domain.model.Actor
@@ -192,7 +192,7 @@ interface PolicyReader {
 class PolicyService(
     private val settings: SettingRepository,
     private val requests: ChangeRequestRepository,
-    private val directory: DirectoryService,
+    private val directory: Directory,
     private val events: EventPublisher,
     private val clock: Clock,
     private val audit: AuditTrail = AuditTrail.none,

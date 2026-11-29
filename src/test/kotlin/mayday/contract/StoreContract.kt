@@ -16,7 +16,7 @@ import mayday.agents.SubjectKind
 import mayday.alerting.Alert
 import mayday.alerting.AlertFilter
 import mayday.alerting.AlertStatus
-import mayday.directory.Team
+import mayday.directory.domain.model.Team
 import mayday.identity.ApiToken
 import mayday.identity.OwnerKind
 import mayday.identity.TokenScope
@@ -151,8 +151,9 @@ abstract class StoreContract {
     /** Alertmanager retries and many replicas send one signal several times at once. */
     @Test
     fun `concurrent signals with one fingerprint make one alert and one incident`() = suspendTest {
-        val app = mayday.App(mayday.AppSettings(secretKey = "store-contract"), p)
-        val team = app.directory.createTeam("Ops", "ops-${Ids.new().take(6)}", null)
+        val directory = mayday.directory.domain.logic.DirectoryService(p.projects, p.teams, p.clock)
+        val app = mayday.App(mayday.AppSettings(secretKey = "store-contract"), p, directory)
+        val team = directory.createTeam("Ops", "ops-${Ids.new().take(6)}", null)
         val signal = mayday.alerting.AlertSignal("Disk full", Severity.SEV1, team.id, fingerprint = "race")
         val results = (1..8).map { async(Dispatchers.IO) { runCatching { app.alerts.ingest(mayday.identity.Principal.system, signal) } } }.awaitAll()
         results.forEach { it.getOrThrow() }

@@ -1,8 +1,8 @@
 package mayday.provisioning
 
 import kotlinx.serialization.Serializable
-import mayday.directory.DirectoryService
-import mayday.directory.Team
+import mayday.directory.ports.primary.Directory
+import mayday.directory.domain.model.Team
 import mayday.audit.AuditActor
 import mayday.audit.AuditCategory
 import mayday.audit.AuditParty
@@ -58,7 +58,7 @@ data class GroupSyncSettings(val autoCreate: Boolean = false, val filter: String
 /** Keeps team membership equal to the groups of the identity provider, from sign-in claims and from SCIM. */
 class GroupSync(
     private val users: UserRepository,
-    private val directory: DirectoryService,
+    private val directory: Directory,
     private val settings: GroupSyncSettings,
     private val audit: AuditTrail = AuditTrail.none,
     private val membership: () -> TeamMembershipListener?,
@@ -169,7 +169,7 @@ data class Listing<T>(val items: List<T>, val total: Long)
 class ProvisioningService(
     private val users: UserRepository,
     private val groups: GroupRepository,
-    private val directory: DirectoryService,
+    private val directory: Directory,
     private val sync: GroupSync,
     private val clock: Clock,
     private val bootstrapAdmins: Set<String>,

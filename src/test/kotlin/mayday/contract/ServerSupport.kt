@@ -13,7 +13,7 @@ import mayday.Ports
 import mayday.RecordingDispatcher
 import mayday.adapters.grpc.Grpc
 import mayday.adapters.memory.MemoryStore
-import mayday.directory.Team
+import mayday.directory.domain.model.Team
 import mayday.identity.OrgRole
 import mayday.identity.Principal
 import mayday.identity.TeamRole
@@ -74,8 +74,8 @@ class TestServerConfig {
 
     @Bean(destroyMethod = "")
     @Primary
-    fun testPorts(llm: FakeLlm, dispatcher: RecordingDispatcher, auditSink: mayday.RecordingSink, pager: mayday.RecordingPager, remoteTools: mayday.agents.RemoteToolsFactory): Ports =
-        MemoryStore(null).ports().with(remoteTools = remoteTools, credentials = mayday.adapters.credentials.Credentials(), llm = llm, dispatcher = dispatcher, audit = listOf(auditSink), pager = pager)
+    fun testPorts(store: MemoryStore, llm: FakeLlm, dispatcher: RecordingDispatcher, auditSink: mayday.RecordingSink, pager: mayday.RecordingPager, remoteTools: mayday.agents.RemoteToolsFactory): Ports =
+        store.ports().with(remoteTools = remoteTools, credentials = mayday.adapters.credentials.Credentials(), llm = llm, dispatcher = dispatcher, audit = listOf(auditSink), pager = pager)
 }
 
 /**
@@ -101,6 +101,7 @@ abstract class ServerContract {
     @LocalServerPort protected var httpPort = 0
     @org.springframework.boot.test.web.server.LocalManagementPort protected var managementPort = 0
     @Autowired protected lateinit var app: App
+    @Autowired protected lateinit var directoryService: mayday.directory.ports.primary.Directory
     @Autowired protected lateinit var llm: FakeLlm
     @Autowired protected lateinit var dispatcher: RecordingDispatcher
     @Autowired private lateinit var grpcPort: GrpcPort
@@ -128,9 +129,9 @@ abstract class ServerContract {
     @BeforeEach
     fun seed() = runBlocking {
         if (::team.isInitialized) return@runBlocking
-        val project = app.directory.createProject("Payments", "payments")
-        team = app.directory.createTeam("Checkout", "checkout", project.id)
-        other = app.directory.createTeam("SRE", "sre", null)
+        val project = directoryService.createProject("Payments", "payments")
+        team = directoryService.createTeam("Checkout", "checkout", project.id)
+        other = directoryService.createTeam("SRE", "sre", null)
         user("admin@example.com", OrgRole.ADMIN)
         user("lead@example.com", OrgRole.MEMBER, mapOf(team.id to TeamRole.ADMIN))
         user("member@example.com", OrgRole.MEMBER, mapOf(team.id to TeamRole.MEMBER))

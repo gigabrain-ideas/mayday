@@ -4,7 +4,6 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import mayday.adapters.memory.MemoryStore
-import mayday.directory.DirectoryService
 import mayday.policy.Keys
 import mayday.policy.ORG_ID
 import mayday.policy.PolicyService
@@ -37,7 +36,7 @@ class PolicyCacheTest {
     @Test
     fun `a change that arrives during a read is not lost`() = suspendTest {
         val repo = SlowFirstRead()
-        val policy = PolicyService(repo, store.changeRequests, DirectoryService(store.projects, store.teams, Clock.systemUTC()), InProcessEventBus(), Clock.systemUTC())
+        val policy = PolicyService(repo, store.changeRequests, mayday.directory.domain.logic.DirectoryService(store.projects, store.teams, Clock.systemUTC()), InProcessEventBus(), Clock.systemUTC())
         val read = async(Dispatchers.IO) { policy.bool(Keys.AGENT_AUTO_REMEDIATION, emptyList()) }
         repo.reading.await()
         store.settings.save(SettingValue(Scope.ORG, ORG_ID, Keys.AGENT_AUTO_REMEDIATION, "true", updatedBy = Actor.system, updatedAt = Instant.now()))
@@ -50,7 +49,7 @@ class PolicyCacheTest {
     @Test
     fun `a change whose event was lost is enforced after the cache time to live`() = suspendTest {
         val clock = TestClock()
-        val policy = PolicyService(store.settings, store.changeRequests, DirectoryService(store.projects, store.teams, clock), InProcessEventBus(), clock)
+        val policy = PolicyService(store.settings, store.changeRequests, mayday.directory.domain.logic.DirectoryService(store.projects, store.teams, clock), InProcessEventBus(), clock)
         assertEquals(false, policy.bool(Keys.AGENT_AUTO_REMEDIATION, emptyList()))
         store.settings.save(SettingValue(Scope.ORG, ORG_ID, Keys.AGENT_AUTO_REMEDIATION, "true", updatedBy = Actor.system, updatedAt = Instant.now()))
         assertEquals(false, policy.bool(Keys.AGENT_AUTO_REMEDIATION, emptyList()), "cached: the setting.changed event did not arrive")

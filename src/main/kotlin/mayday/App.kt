@@ -12,9 +12,9 @@ import mayday.agents.RemoteToolsFactory
 import mayday.agents.RunRepository
 import mayday.alerting.AlertRepository
 import mayday.alerting.AlertService
-import mayday.directory.DirectoryService
-import mayday.directory.ProjectRepository
-import mayday.directory.TeamRepository
+import mayday.directory.ports.primary.Directory
+import mayday.directory.ports.secondary.ProjectRepository
+import mayday.directory.ports.secondary.TeamRepository
 import mayday.identity.IdentityService
 import mayday.identity.TokenRepository
 import mayday.identity.UserRepository
@@ -120,7 +120,7 @@ class Ports(
 }
 
 /** Composition of the bounded contexts on top of the ports. It has no framework code. */
-class App(val settings: AppSettings, val ports: Ports) {
+class App(val settings: AppSettings, val ports: Ports, private val directory: Directory) {
     /** Every authenticated call reads its user and token: one shared cache, so a write anywhere in this replica clears it. */
     private val users = mayday.identity.CachedUsers(ports.users, ports.clock)
     private val tokens = mayday.identity.CachedTokens(ports.tokens, ports.clock)
@@ -134,7 +134,6 @@ class App(val settings: AppSettings, val ports: Ports) {
         { ports.telemetry.currentTraceId() }, mapOf("version" to VERSION),
     )
     val box = SecretBox(key)
-    val directory = DirectoryService(ports.projects, ports.teams, ports.clock)
     private val events: EventBus = TracedEventBus(ports.events, ports.telemetry)
     val policy = PolicyService(ports.settings, ports.changeRequests, directory, events, ports.clock, audit)
     val incidents = IncidentService(incidentStore, ports.timeline, directory, policy, events, ports.clock, ports.telemetry)
@@ -158,7 +157,7 @@ class App(val settings: AppSettings, val ports: Ports) {
     val maydayTools: MaydayTools
 
     init {
-        identity = IdentityService(users, tokens, ports.teams, agents, signer, ports.clock, settings.adminEmails, policy, audit)
+        identity = IdentityService(users, tokens, directory, agents, signer, ports.clock, settings.adminEmails, policy, audit)
         identity.membership = onCall
         identity.groupSync = groupSync
         maydayTools = MaydayTools(incidents, alerts, directory, policy, { identity }, { agents }, onCall, runbooks)

@@ -1,8 +1,8 @@
 package mayday.oncall
 
 import kotlinx.serialization.Serializable
-import mayday.directory.DirectoryService
-import mayday.directory.Team
+import mayday.directory.ports.primary.Directory
+import mayday.directory.domain.model.Team
 import mayday.identity.Access
 import mayday.identity.Principal
 import mayday.identity.TeamMembershipListener
@@ -198,7 +198,7 @@ class OnCallService(
     private val schedules: ScheduleRepository,
     private val overrides: OverrideRepository,
     private val users: UserRepository,
-    private val directory: DirectoryService,
+    private val directory: Directory,
     private val events: EventPublisher,
     private val clock: Clock,
 ) : TeamMembershipListener {

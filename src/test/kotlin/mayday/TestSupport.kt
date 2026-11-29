@@ -122,13 +122,15 @@ class Fixture(
     val dispatcher = RecordingDispatcher()
     val events = InProcessEventBus()
     val store = MemoryStore(null)
+    val directory = mayday.directory.domain.logic.DirectoryService(store.projects, store.teams, clock)
     val app = App(
         AppSettings(secretKey = "test-secret", publicUrl = "http://mayday.test", llm = llmEnv),
         store.ports(events).with(llm = llm, dispatcher = dispatcher, credentials = mayday.adapters.credentials.Credentials(), audit = listOf(auditSink), clock = clock, pager = pager),
+        directory,
     ).also { a -> if (extraTools.isNotEmpty()) a.tools = mayday.tools.CompositeCatalog(listOf(a.tools) + extraTools) }
-    val project = runBlocking { app.start(); app.directory.createProject("Payments", "payments") }
-    val team = runBlocking { app.directory.createTeam("Checkout", "checkout", project.id) }
-    val other = runBlocking { app.directory.createTeam("SRE", "sre", null) }
+    val project = runBlocking { app.start(); directory.createProject("Payments", "payments") }
+    val team = runBlocking { directory.createTeam("Checkout", "checkout", project.id) }
+    val other = runBlocking { directory.createTeam("SRE", "sre", null) }
 
     private fun user(email: String, role: OrgRole, teams: Map<String, TeamRole> = emptyMap(), projectAdmin: Set<String> = emptySet()) =
         User(Ids.new(), email, email.substringBefore('@'), role, teams, projectAdmin, createdAt = Instant.now()).also { runBlocking { store.users.save(it) } }

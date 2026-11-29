@@ -97,6 +97,7 @@ class FakeLlmContractTest {
     private val telemetry = OtelTelemetry(sdk)
     private val fake = FakeLlm()
     private val store = MemoryStore(null)
+    private val directory = mayday.directory.domain.logic.DirectoryService(store.projects, store.teams, java.time.Clock.systemUTC())
     private var started = false
     private val app by lazy {
         App(
@@ -104,6 +105,7 @@ class FakeLlmContractTest {
             store.ports().with(telemetry = telemetry, llm = fake, credentials = mayday.adapters.credentials.Credentials(), dispatcher = object : AgentDispatcher {
                 override suspend fun dispatch(agent: AgentConfig, secret: String, payload: DispatchPayload) = Unit
             }),
+            directory,
         ).also { runBlocking { it.start() }; started = true }
     }
 
@@ -118,7 +120,7 @@ class FakeLlmContractTest {
 
     @Test
     fun `an agent run refused with HTTP 429 keeps the request trace with the failed chat span`() = suspendTest {
-        val team = app.directory.createTeam("Checkout", "checkout", app.directory.createProject("Payments", "payments").id)
+        val team = directory.createTeam("Checkout", "checkout", directory.createProject("Payments", "payments").id)
         fun user(email: String, role: OrgRole, teams: Map<String, TeamRole> = emptyMap()) =
             User(Ids.new(), email, email.substringBefore('@'), role, teams, createdAt = Instant.now()).also { runBlocking { store.users.save(it) } }
         val admin = app.identity.principalForUser(user("admin@example.com", OrgRole.ADMIN))

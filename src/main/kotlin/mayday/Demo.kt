@@ -28,11 +28,11 @@ import kotlin.random.Random
 
 /** Sample data for local trials and screenshots. Runs only when the store has no incidents. */
 object Demo {
-    suspend fun seed(app: App) {
+    suspend fun seed(app: App, directory: mayday.directory.ports.primary.Directory) {
         val p = app.ports
         if (p.incidents.list(mayday.incidents.IncidentFilter(), null, 1).items.isNotEmpty()) return
         val now = Instant.now()
-        val d = app.directory
+        val d = directory
         val payments = d.createProject("Payments", "payments", "Checkout, billing and payment processing")
         val platform = d.createProject("Platform", "platform", "Shared infrastructure")
         val checkout = d.createTeam("Checkout", "checkout", payments.id)
@@ -59,7 +59,7 @@ object Demo {
         app.policy.invalidate()
 
         val monday = now.atZone(java.time.ZoneOffset.UTC).toLocalDate().with(java.time.DayOfWeek.MONDAY).atTime(9, 0).toInstant(java.time.ZoneOffset.UTC)
-        fun rotation(team: mayday.directory.Team, name: String, unit: mayday.oncall.ShiftUnit, people: List<User>) = mayday.oncall.Schedule(
+        fun rotation(team: mayday.directory.domain.model.Team, name: String, unit: mayday.oncall.ShiftUnit, people: List<User>) = mayday.oncall.Schedule(
             Ids.new(), team.id, name, "Europe/Berlin", monday, 1, unit, people.map { it.id }, createdAt = now, updatedAt = now)
         val checkoutPrimary = rotation(checkout, "Primary", mayday.oncall.ShiftUnit.WEEKS, listOf(ana, sam, lee))
         val checkoutSecondary = rotation(checkout, "Secondary", mayday.oncall.ShiftUnit.WEEKS, listOf(lee, ana, sam))

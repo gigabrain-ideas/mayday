@@ -1,7 +1,7 @@
 package mayday.alerting
 
 import kotlinx.serialization.Serializable
-import mayday.directory.DirectoryService
+import mayday.directory.ports.primary.Directory
 import mayday.identity.Access
 import mayday.identity.Principal
 import mayday.identity.TokenScope
@@ -152,7 +152,7 @@ data class IngestResult(val alert: Alert, val created: Boolean, val incidentKey:
 class AlertService(
     private val alerts: AlertRepository,
     private val incidents: IncidentService,
-    private val directory: DirectoryService,
+    private val directory: Directory,
     private val policy: PolicyReader,
     private val events: EventPublisher,
     private val clock: Clock,

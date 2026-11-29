@@ -12,7 +12,7 @@ import mayday.audit.AuditParty
 import mayday.audit.AuditTarget
 import mayday.audit.AuditTrail
 import mayday.audit.record
-import mayday.directory.TeamRepository
+import mayday.directory.ports.primary.Directory
 import mayday.policy.Keys
 import mayday.policy.OrgSettingListener
 import mayday.policy.PolicyReader
@@ -229,7 +229,7 @@ data class IssuedToken(val token: ApiToken, val secret: String)
 class IdentityService(
     private val users: UserRepository,
     private val tokens: TokenRepository,
-    private val teams: TeamRepository,
+    private val directory: Directory,
     private val agents: AgentIdentityLookup,
     private val signer: TokenSigner,
     private val clock: Clock,
@@ -302,11 +302,11 @@ class IdentityService(
         val u = user(id)
         if (teamsUpdate != null) {
             for ((teamId, role) in teamsUpdate) {
-                val t = teams.get(teamId) ?: throw Invalid("Unknown team $teamId")
+                val t = directory.teamOrNull(teamId)?.takeIf { it.id == teamId } ?: throw Invalid("Unknown team $teamId")
                 requireManualChange(t, u.teams[teamId], role)
             }
             for ((teamId, role) in u.teams) {
-                if (teamId !in teamsUpdate) teams.get(teamId)?.let { requireManualChange(it, role, null) }
+                if (teamId !in teamsUpdate) directory.teamOrNull(teamId)?.takeIf { it.id == teamId }?.let { requireManualChange(it, role, null) }
             }
         }
         if (by.user?.id == id && (role != null && role != OrgRole.ADMIN || disabled == true)) {
@@ -328,14 +328,14 @@ class IdentityService(
 
     suspend fun teamMembers(by: Principal, teamId: String): List<TeamMember> {
         Access.requireRead(by)
-        val t = teams.get(teamId) ?: teams.bySlug(teamId) ?: throw NotFound("Team")
+        val t = directory.team(teamId)
         return users.byTeam(t.id).map { TeamMember(it.id, it.name, it.email, it.teams.getValue(t.id), t.membershipManaged || t.ownersManaged, it.disabled) }
             .sortedBy { it.name.lowercase() }
     }
 
     /** Team owners add, remove and promote members. [role] null removes the member. Groups of the identity provider win over manual changes. */
     suspend fun setTeamMember(by: Principal, teamId: String, userId: String, role: TeamRole?): User {
-        val t = teams.get(teamId) ?: teams.bySlug(teamId) ?: throw NotFound("Team")
+        val t = directory.team(teamId)
         if (!Access.isTeamAdmin(by, t.id, t.projectId)) throw Forbidden("Only team owners change the team members")
         val u = user(userId)
         requireManualChange(t, u.teams[t.id], role)
@@ -349,7 +349,7 @@ class IdentityService(
         return updated
     }
 
-    private fun requireManualChange(t: mayday.directory.Team, from: TeamRole?, to: TeamRole?) {
+    private fun requireManualChange(t: mayday.directory.domain.model.Team, from: TeamRole?, to: TeamRole?) {
         if (from == to) return
         if (t.membershipManaged && (from == null || to == null)) throw Conflict("The identity provider manages the members of ${t.name}")
         if (t.ownersManaged && (from == TeamRole.ADMIN || to == TeamRole.ADMIN)) throw Conflict("The identity provider manages the owners of ${t.name}")

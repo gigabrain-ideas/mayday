@@ -6,7 +6,7 @@ import mayday.audit.AuditCategory
 import mayday.audit.AuditTarget
 import mayday.audit.AuditTrail
 import mayday.audit.record
-import mayday.directory.DirectoryService
+import mayday.directory.ports.primary.Directory
 import mayday.identity.Access
 import mayday.identity.Principal
 import mayday.identity.audit
@@ -99,7 +99,7 @@ private val TOOL_NAME = Regex("^[A-Za-z0-9_.:-]{1,64}$")
 
 class RunbookService(
     private val runbooks: RunbookRepository,
-    private val directory: DirectoryService,
+    private val directory: Directory,
     private val events: EventPublisher,
     private val clock: Clock,
     private val audit: AuditTrail = AuditTrail.none,

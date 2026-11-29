@@ -90,9 +90,9 @@ class OidcGroupSyncContractTest : ServerContract() {
     @Test
     fun `groups in the access token create teams, give roles and follow later changes`() = suspendTest {
         val anaMe = authn.getMe(Empty.getDefaultInstance(), bearer(accessToken("ana", "ana-password")))
-        val team = app.directory.teams().single { "oncall-payments" in it.memberGroups }
+        val team = directoryService.teams().single { "oncall-payments" in it.memberGroups }
         assertEquals(setOf("oncall-payments-owners"), team.ownerGroups)
-        assertEquals(null, app.directory.teams().firstOrNull { "staff" in it.groups }, "groups outside the filter create no team")
+        assertEquals(null, directoryService.teams().firstOrNull { "staff" in it.groups }, "groups outside the filter create no team")
         val ana = app.ports.users.byEmail("ana@example.com")!!
         assertEquals("ana@example.com", anaMe.user.email)
         assertEquals(TeamRole.ADMIN, ana.teams[team.id])

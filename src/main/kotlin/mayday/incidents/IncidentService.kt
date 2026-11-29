@@ -2,7 +2,7 @@ package mayday.incidents
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
-import mayday.directory.DirectoryService
+import mayday.directory.ports.primary.Directory
 import mayday.identity.Access
 import mayday.identity.Principal
 import mayday.policy.Keys
@@ -55,7 +55,7 @@ data class IncidentPatch(
 class IncidentService(
     private val incidents: IncidentRepository,
     private val timeline: TimelineRepository,
-    private val directory: DirectoryService,
+    private val directory: Directory,
     private val policy: PolicyReader,
     private val events: EventPublisher,
     private val clock: Clock,

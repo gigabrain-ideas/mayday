@@ -111,7 +111,7 @@ class ScimContractTest : ServerContract() {
         val g = scim("POST", "/Groups", """{"schemas":["urn:ietf:params:scim:schemas:core:2.0:Group"],"externalId":"$ext","displayName":"$name","meta":{"resourceType":"Group"}}""")
         assertEquals(201, g.statusCode(), g.body())
         val gid = obj(g)["id"]!!.jsonPrimitive.content
-        val team = app.directory.teams().single { ext in it.memberGroups }
+        val team = directoryService.teams().single { ext in it.memberGroups }
         assertEquals(name, team.name)
 
         val add = scim("PATCH", "/Groups/$gid", """{"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"],"Operations":[{"op":"Add","path":"members","value":[{"value":"$ana"},{"value":"$ben"}]}]}""")
