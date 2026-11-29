@@ -27,6 +27,7 @@ import kotlin.test.assertTrue
  */
 @TestPropertySource(properties = ["spring.grpc.server.inprocess.name=local-monitoring-contract", "mayday.telemetry.browser=true"])
 class LocalMonitoringContractTest : ServerContract() {
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var demo: mayday.Demo
     class Received(val path: String, val contentType: String?, val body: ByteArray)
 
     companion object {
@@ -110,9 +111,9 @@ class LocalMonitoringContractTest : ServerContract() {
     @Test
     fun `the demo alert token sends a Grafana alert to the Alertmanager intake`() = runBlocking {
         val secret = "mdy_local_monitoring_contract_token"
-        assertTrue(Demo.alertToken(app, secret))
-        assertTrue(Demo.alertToken(app, secret), "a second start keeps the same token")
-        val p = app.identity.authenticate(secret)
+        assertTrue(demo.alertToken(secret))
+        assertTrue(demo.alertToken(secret), "a second start keeps the same token")
+        val p = identityService.authenticate(secret)
         assertEquals(setOf(TokenScope.ALERTS_INGEST), p.scopes)
         assertEquals(Demo.ADMIN_EMAIL, p.user!!.email)
 
@@ -129,7 +130,7 @@ class LocalMonitoringContractTest : ServerContract() {
         val r = send("POST", "/api/v1/integrations/alertmanager", grafana, mapOf("Authorization" to "Bearer $secret"))
         assertEquals(200, r.statusCode(), r.body())
         assertEquals(1, json(r).jsonObject["created"]!!.jsonPrimitive.int)
-        val alert = app.alerts.list(principal("admin"), AlertFilter(), null, 100).items.single { it.fingerprint.isNotBlank() && it.title == "More than 5% of HTTP requests fail" }
+        val alert = alertService.list(principal("admin"), AlertFilter(), null, 100).items.single { it.fingerprint.isNotBlank() && it.title == "More than 5% of HTTP requests fail" }
         assertEquals(team.id, alert.teamId)
         assertEquals(Severity.SEV2, alert.severity)
         assertEquals("http://localhost:3000/alerting/grafana/abc/view", alert.externalUrl)
@@ -137,7 +138,7 @@ class LocalMonitoringContractTest : ServerContract() {
 
     @Test
     fun `the demo alert token must look like an API token`() = runBlocking {
-        assertFalse(Demo.alertToken(app, "local-monitoring-token-without-prefix"))
-        assertFalse(Demo.alertToken(app, "mdy_short"))
+        assertFalse(demo.alertToken("local-monitoring-token-without-prefix"))
+        assertFalse(demo.alertToken("mdy_short"))
     }
 }

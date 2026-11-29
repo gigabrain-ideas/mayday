@@ -1,5 +1,7 @@
 package mayday.provisioning
 
+import mayday.AppSettings
+import org.springframework.stereotype.Service
 import kotlinx.serialization.Serializable
 import mayday.directory.ports.primary.Directory
 import mayday.directory.domain.model.Team
@@ -56,12 +58,13 @@ data class GroupSyncSettings(val autoCreate: Boolean = false, val filter: String
 }
 
 /** Keeps team membership equal to the groups of the identity provider, from sign-in claims and from SCIM. */
+@Service
 class GroupSync(
     private val users: UserRepository,
     private val directory: Directory,
     private val settings: GroupSyncSettings,
-    private val audit: AuditTrail = AuditTrail.none,
-    private val membership: () -> TeamMembershipListener?,
+    private val audit: AuditTrail,
+    private val membership: TeamMembershipListener,
 ) : GroupMembershipSync {
 
     override suspend fun signedIn(user: User, groups: Set<String>): User {
@@ -106,7 +109,7 @@ class GroupSync(
         if (next == user.teams) return user
         val u = user.copy(teams = next)
         users.save(u)
-        (user.teams.keys - next.keys).forEach { membership()?.membershipRemoved(it, u.id) }
+        (user.teams.keys - next.keys).forEach { membership.membershipRemoved(it, u.id) }
         audit.record(AuditCategory.IDENTITY, "team_roles.synced", IDP, u.target(), buildMap {
             val added = next.keys - user.teams.keys
             val removed = user.teams.keys - next.keys
@@ -166,14 +169,16 @@ data class ProvisionedUser(
 data class Listing<T>(val items: List<T>, val total: Long)
 
 /** Use cases behind the SCIM 2.0 API (RFC 7644). Only an administrator's token with the SCIM scope calls them. */
+@Service
 class ProvisioningService(
     private val users: UserRepository,
     private val groups: GroupRepository,
     private val directory: Directory,
     private val sync: GroupSync,
     private val clock: Clock,
-    private val bootstrapAdmins: Set<String>,
+    app: AppSettings,
 ) {
+    private val bootstrapAdmins = app.adminEmails
     fun requireScim(by: Principal) {
         if (by.isAgent || !by.has(TokenScope.SCIM) || by.role != OrgRole.ADMIN) throw Forbidden("SCIM needs an administrator token with the SCIM scope")
     }

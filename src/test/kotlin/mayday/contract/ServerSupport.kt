@@ -7,12 +7,9 @@ import io.grpc.Status
 import io.grpc.StatusException
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
-import mayday.App
 import mayday.FakeLlm
-import mayday.Ports
 import mayday.RecordingDispatcher
 import mayday.adapters.grpc.Grpc
-import mayday.adapters.memory.MemoryStore
 import mayday.directory.domain.model.Team
 import mayday.identity.OrgRole
 import mayday.identity.Principal
@@ -66,16 +63,17 @@ class CallThreads : io.grpc.ServerInterceptor {
 @TestConfiguration(proxyBeanMethods = false)
 class TestServerConfig {
     @Bean @org.springframework.grpc.server.GlobalServerInterceptor fun callThreads() = CallThreads()
-    @Bean fun fakeLlm() = FakeLlm()
-    @Bean fun recordingDispatcher() = RecordingDispatcher()
+    @Bean @Primary fun fakeLlm() = FakeLlm()
+    @Bean @Primary fun recordingDispatcher() = RecordingDispatcher()
     @Bean fun grpcPort() = GrpcPort()
     @Bean fun auditSink() = mayday.RecordingSink()
-    @Bean fun recordingPager() = mayday.RecordingPager()
+    @Bean @Primary fun recordingPager() = mayday.RecordingPager()
 
-    @Bean(destroyMethod = "")
+    @Bean(destroyMethod = "close")
     @Primary
-    fun testPorts(store: MemoryStore, llm: FakeLlm, dispatcher: RecordingDispatcher, auditSink: mayday.RecordingSink, pager: mayday.RecordingPager, remoteTools: mayday.agents.RemoteToolsFactory): Ports =
-        store.ports().with(remoteTools = remoteTools, credentials = mayday.adapters.credentials.Credentials(), llm = llm, dispatcher = dispatcher, audit = listOf(auditSink), pager = pager)
+    fun recordingAuditLog(sink: mayday.RecordingSink, settings: mayday.AppSettings, clock: java.time.Clock, telemetry: mayday.shared.ports.secondary.Telemetry) = mayday.adapters.audit.AuditLog(
+        listOf(sink), settings.audit, mayday.audit.domain.logic.AuditChain.key(settings.signingKey(), settings.auditKey), clock, telemetry::currentTraceId,
+    )
 }
 
 /**
@@ -100,7 +98,19 @@ class TestServerConfig {
 abstract class ServerContract {
     @LocalServerPort protected var httpPort = 0
     @org.springframework.boot.test.web.server.LocalManagementPort protected var managementPort = 0
-    @Autowired protected lateinit var app: App
+    @Autowired protected lateinit var identityService: mayday.identity.IdentityService
+    @Autowired protected lateinit var agentService: mayday.agents.AgentService
+    @Autowired protected lateinit var incidentService: mayday.incidents.IncidentService
+    @Autowired protected lateinit var alertService: mayday.alerting.AlertService
+    @Autowired protected lateinit var onCallService: mayday.oncall.OnCallService
+    @Autowired protected lateinit var escalationService: mayday.escalation.EscalationService
+    @Autowired protected lateinit var runbookService: mayday.runbooks.RunbookService
+    @Autowired protected lateinit var maydayTools: mayday.tools.MaydayTools
+    @Autowired protected lateinit var userRepository: mayday.identity.UserRepository
+    @Autowired protected lateinit var runRepository: mayday.agents.RunRepository
+    @Autowired protected lateinit var incidentRepository: mayday.incidents.IncidentRepository
+    @Autowired protected lateinit var eventBus: mayday.shared.ports.secondary.EventBus
+    @Autowired protected lateinit var telemetry: mayday.shared.ports.secondary.Telemetry
     @Autowired protected lateinit var directoryService: mayday.directory.ports.primary.Directory
     @Autowired protected lateinit var policyService: mayday.policy.ports.primary.Policy
     @Autowired protected lateinit var llm: FakeLlm
@@ -112,7 +122,7 @@ abstract class ServerContract {
     protected val base get() = "http://127.0.0.1:$httpPort"
     protected lateinit var team: Team
     protected lateinit var other: Team
-    private val users = ConcurrentHashMap<String, User>()
+    private val seeded = ConcurrentHashMap<String, User>()
     private val tokens = ConcurrentHashMap<String, String>()
 
     protected val channel: ManagedChannel by lazy { ManagedChannelBuilder.forAddress("127.0.0.1", grpcPort.port).usePlaintext().build() }
@@ -146,16 +156,16 @@ abstract class ServerContract {
 
     private suspend fun user(email: String, role: OrgRole, teams: Map<String, TeamRole> = emptyMap()) {
         val u = User(Ids.new(), email, email.substringBefore('@'), role, teams, createdAt = Instant.now())
-        app.ports.users.save(u)
-        users[email.substringBefore('@')] = u
+        userRepository.save(u)
+        seeded[email.substringBefore('@')] = u
     }
 
-    protected fun userOf(name: String): User = users.getValue(name)
-    protected fun principal(name: String): Principal = app.identity.principalForUser(userOf(name))
+    protected fun userOf(name: String): User = seeded.getValue(name)
+    protected fun principal(name: String): Principal = identityService.principalForUser(userOf(name))
 
     /** A personal API token with every scope the user may hold. */
     protected fun token(name: String): String = tokens.computeIfAbsent(name) {
-        runBlocking { app.identity.issueToken(principal(name), "contract", TokenScope.entries.toSet(), null).secret }
+        runBlocking { identityService.issueToken(principal(name), "contract", TokenScope.entries.toSet(), null).secret }
     }
 
     protected fun bearer(secret: String) = Metadata().apply { put(Grpc.AUTHORIZATION, "Bearer $secret") }

@@ -26,22 +26,28 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** LLM settings that the environment sets: they win over stored values, show as managed and cannot change through UpdateLlm. */
+@org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods = false)
+class LlmSettingsEnvironmentConfig {
+    @org.springframework.context.annotation.Bean @org.springframework.context.annotation.Primary
+    fun settingsEnvironment() = LlmEnvironment(
+    provider = "openai",
+    model = "gateway-model",
+    apiKey = "env-secret",
+    credential = CredentialMode.STATIC,
+    headers = mapOf("x-env" to "1"),
+)
+}
+
+@mayday.ComponentTest
+@org.springframework.context.annotation.Import(LlmSettingsEnvironmentConfig::class)
 class LlmSettingsContractTest {
-    private val env = LlmEnvironment(
-        provider = "openai",
-        model = "gateway-model",
-        apiKey = "env-secret",
-        credential = CredentialMode.STATIC,
-        headers = mapOf("x-env" to "1"),
-    )
-    private val app = MemoryStore(null).ports().let { mayday.directory.domain.logic.DirectoryService(it.projects, it.teams, it.clock).let { d -> App(AppSettings(secretKey = "test-secret", llm = env), it, d, mayday.audit.ports.primary.AuditTrail.none, mayday.policyOf(it, d)) } }.also { runBlocking { it.start() } }
-    private val admin = User(Ids.new(), "admin@example.com", "admin", OrgRole.ADMIN, emptyMap(), createdAt = Instant.now())
-        .also { runBlocking { app.ports.users.save(it) } }
-        .let { app.identity.principalForUser(it) }
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: mayday.Fixture
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var agents: mayday.agents.AgentService
+    private val admin get() = f.admin
 
     @Test
     fun `environment values win and are listed as managed`() = suspendTest {
-        val v = app.agents.llm(admin)
+        val v = agents.llm(admin)
         assertEquals("openai", v.provider)
         assertEquals("gateway-model", v.model)
         assertEquals(AuthStyle.BEARER, v.authStyle, "the auth style follows the provider")
@@ -55,7 +61,7 @@ class LlmSettingsContractTest {
     fun `changing a managed field is invalid`() = suspendTest {
         for (input in listOf(LlmInput(model = "other"), LlmInput(apiKey = "x"), LlmInput(provider = "anthropic"), LlmInput(headers = emptyMap()),
             LlmInput(credential = CredentialMode.NONE))) {
-            val e = assertFailsWith<DomainException> { app.agents.updateLlm(admin, input) }
+            val e = assertFailsWith<DomainException> { agents.updateLlm(admin, input) }
             assertEquals("invalid", e.code)
             assertTrue(e.message!!.contains("set by the environment"), e.message)
         }
@@ -63,7 +69,7 @@ class LlmSettingsContractTest {
 
     @Test
     fun `fields that the environment does not set stay editable`() = suspendTest {
-        val v = app.agents.updateLlm(admin, LlmInput(effort = "low", tokenParams = mapOf("audience" to "gw"), enabled = true))
+        val v = agents.updateLlm(admin, LlmInput(effort = "low", tokenParams = mapOf("audience" to "gw"), enabled = true))
         assertEquals("low", v.effort)
         assertEquals(mapOf("audience" to "gw"), v.tokenParams)
         assertEquals("gateway-model", v.model)
@@ -97,9 +103,9 @@ class LlmSettingsContractTest {
 
     @Test
     fun `token parameters and issuer are validated and stored`() = suspendTest {
-        assertFailsWith<Invalid> { app.agents.updateLlm(admin, LlmInput(tokenParams = mapOf("scope" to "x"))) }
-        assertFailsWith<Invalid> { app.agents.updateLlm(admin, LlmInput(issuer = "not a url")) }
-        val v = app.agents.updateLlm(admin, LlmInput(tokenParams = mapOf("audience" to "gw"), clientAuth = ClientAuth.POST))
+        assertFailsWith<Invalid> { agents.updateLlm(admin, LlmInput(tokenParams = mapOf("scope" to "x"))) }
+        assertFailsWith<Invalid> { agents.updateLlm(admin, LlmInput(issuer = "not a url")) }
+        val v = agents.updateLlm(admin, LlmInput(tokenParams = mapOf("audience" to "gw"), clientAuth = ClientAuth.POST))
         assertEquals(mapOf("audience" to "gw"), v.tokenParams)
         assertEquals(ClientAuth.POST, v.clientAuth)
     }

@@ -10,15 +10,18 @@ import kotlin.test.Test
 import kotlin.test.assertTrue
 
 /** The built-in agent names a cause only with evidence. Without evidence it tells which instrumentation is necessary to find the cause. */
+@ComponentTest
 class EvidenceRulesTest {
-    private val f = Fixture()
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: Fixture
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var agents: mayday.agents.AgentService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var incidents: mayday.incidents.IncidentService
 
     private suspend fun requestFor(action: AgentAction): LlmRequest {
         f.enableLlm()
-        val i = f.app.incidents.declare(f.member, NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
+        val i = incidents.declare(f.member, NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
         val before = f.llm.requests.size
         f.llm.answer("done")
-        f.app.agents.trigger(f.member, action, SubjectKind.INCIDENT, i.key, null, "")
+        agents.trigger(f.member, action, SubjectKind.INCIDENT, i.key, null, "")
         eventually { f.llm.requests.size > before }
         return f.llm.requests.last()
     }

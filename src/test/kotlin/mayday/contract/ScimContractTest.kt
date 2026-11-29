@@ -21,7 +21,7 @@ import kotlin.test.assertTrue
 /** SCIM 2.0 contract with the request shapes that Microsoft Entra ID and Okta send. */
 @TestPropertySource(properties = ["spring.grpc.server.inprocess.name=scim-contract", "mayday.groups.auto-create=true"])
 class ScimContractTest : ServerContract() {
-    private val scimToken by lazy { runBlocking { app.identity.issueToken(principal("admin"), "scim", setOf(TokenScope.SCIM), null).secret } }
+    private val scimToken by lazy { runBlocking { identityService.issueToken(principal("admin"), "scim", setOf(TokenScope.SCIM), null).secret } }
     private fun headers(token: String = scimToken) = mapOf("Authorization" to "Bearer $token")
     private fun scim(method: String, path: String, body: String? = null, token: String = scimToken) =
         send(method, "/scim/v2$path", body, headers(token), "application/scim+json")
@@ -57,7 +57,7 @@ class ScimContractTest : ServerContract() {
     fun `only an administrator token with the SCIM scope has access`() {
         assertEquals(401, send("GET", "/scim/v2/Users").statusCode())
         assertEquals(401, send("GET", "/scim/v2/Users", headers = mapOf("Cookie" to login("admin@example.com"))).statusCode())
-        val lead = runBlocking { app.identity.issueToken(principal("lead"), "scim", setOf(TokenScope.SCIM), null).secret }
+        val lead = runBlocking { identityService.issueToken(principal("lead"), "scim", setOf(TokenScope.SCIM), null).secret }
         val r = scim("GET", "/Users", token = lead)
         assertEquals(403, r.statusCode())
         assertEquals("urn:ietf:params:scim:api:messages:2.0:Error", obj(r)["schemas"]!!.jsonArray[0].jsonPrimitive.content)
@@ -89,7 +89,7 @@ class ScimContractTest : ServerContract() {
         val off = scim("PATCH", "/Users/$id", """{"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"],"Operations":[{"op":"Replace","path":"active","value":"False"}]}""")
         assertEquals(200, off.statusCode(), off.body())
         assertEquals("false", obj(off)["active"]!!.jsonPrimitive.content)
-        assertTrue(runBlocking { app.ports.users.get(id)!!.disabled })
+        assertTrue(runBlocking { userRepository.get(id)!!.disabled })
         val on = scim("PATCH", "/Users/$id", """{"Operations":[{"op":"replace","value":{"active":true,"displayName":"Ana R."}}]}""")
         assertEquals("true", obj(on)["active"]!!.jsonPrimitive.content)
         assertEquals("Ana R.", obj(on)["displayName"]!!.jsonPrimitive.content)
@@ -116,7 +116,7 @@ class ScimContractTest : ServerContract() {
 
         val add = scim("PATCH", "/Groups/$gid", """{"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"],"Operations":[{"op":"Add","path":"members","value":[{"value":"$ana"},{"value":"$ben"}]}]}""")
         assertEquals(200, add.statusCode(), add.body())
-        assertEquals(TeamRole.MEMBER, app.ports.users.get(ana)!!.teams[team.id])
+        assertEquals(TeamRole.MEMBER, userRepository.get(ana)!!.teams[team.id])
         assertEquals(2, (obj(add)["members"] as JsonArray).size)
 
         val lean = obj(scim("GET", "/Groups?filter=" + q("displayName eq \"$name\"") + "&excludedAttributes=members"))
@@ -125,14 +125,14 @@ class ScimContractTest : ServerContract() {
         assertFalse(res.containsKey("members"))
 
         scim("PATCH", "/Groups/$gid", """{"Operations":[{"op":"Remove","path":"members[value eq \"$ana\"]"}]}""")
-        assertNull(app.ports.users.get(ana)!!.teams[team.id])
-        assertEquals(TeamRole.MEMBER, app.ports.users.get(ben)!!.teams[team.id])
+        assertNull(userRepository.get(ana)!!.teams[team.id])
+        assertEquals(TeamRole.MEMBER, userRepository.get(ben)!!.teams[team.id])
 
         val renamed = scim("PATCH", "/Groups/$gid", """{"Operations":[{"op":"Replace","path":"displayName","value":"$name renamed"}]}""")
         assertEquals("$name renamed", obj(renamed)["displayName"]!!.jsonPrimitive.content)
 
         assertEquals(204, scim("DELETE", "/Groups/$gid").statusCode())
-        assertNull(app.ports.users.get(ben)!!.teams[team.id])
+        assertNull(userRepository.get(ben)!!.teams[team.id])
         assertEquals(404, scim("GET", "/Groups/$gid").statusCode())
     }
 
@@ -150,7 +150,7 @@ class ScimContractTest : ServerContract() {
     fun `deleting a user disables them and unsupported filters are rejected`() = suspendTest {
         val id = createUser()
         assertEquals(204, scim("DELETE", "/Users/$id").statusCode())
-        assertTrue(app.ports.users.get(id)!!.disabled)
+        assertTrue(userRepository.get(id)!!.disabled)
         val bad = scim("GET", "/Users?filter=" + q("name.familyName co \"x\""))
         assertEquals(400, bad.statusCode())
         assertEquals("invalidFilter", obj(bad)["scimType"]!!.jsonPrimitive.content)

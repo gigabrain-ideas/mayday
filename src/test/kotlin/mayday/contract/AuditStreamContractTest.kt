@@ -63,7 +63,7 @@ class AuditStreamContractTest : ServerContract() {
         return found!!
     }
 
-    private fun scoped(user: String, vararg scopes: TokenScope) = runBlocking { app.identity.issueToken(principal(user), "t", scopes.toSet(), null).secret }
+    private fun scoped(user: String, vararg scopes: TokenScope) = runBlocking { identityService.issueToken(principal(user), "t", scopes.toSet(), null).secret }
 
     @Test
     fun `a denied gRPC call is recorded with the caller, credential, source and reason`() = suspendTest {
@@ -140,7 +140,7 @@ class AuditStreamContractTest : ServerContract() {
 
     @Test
     fun `an agent acting on behalf of a person is recorded with both identities on every tool call`() = suspendTest {
-        val creds = app.agents.create(principal("admin"), AgentInput("Auditor ${unique()}", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE)))
+        val creds = agentService.create(principal("admin"), AgentInput("Auditor ${unique()}", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE)))
         await("agent.created") { it.action == "agent.created" && it.target?.id == creds.agent.id }
         await("agent token issued") { it.action == "token.issued" && it.details["owner"] == "agent:${creds.agent.id}" }
         val user = scoped("member", TokenScope.READ, TokenScope.WRITE)
@@ -172,11 +172,11 @@ class AuditStreamContractTest : ServerContract() {
 
     @Test
     fun `a person starts the built-in agent and its tool calls name the person and the run`() = suspendTest {
-        app.agents.updateLlm(principal("admin"), LlmInput(apiKey = "sk-test", enabled = true))
-        val inc = app.incidents.declare(principal("member"), NewIncident("Audit ${unique()}", severity = Severity.SEV3, teamIds = listOf(team.id)))
+        agentService.updateLlm(principal("admin"), LlmInput(apiKey = "sk-test", enabled = true))
+        val inc = incidentService.declare(principal("member"), NewIncident("Audit ${unique()}", severity = Severity.SEV3, teamIds = listOf(team.id)))
         llm.toolCall("get_incident", kotlinx.serialization.json.buildJsonObject { put("ref", kotlinx.serialization.json.JsonPrimitive(inc.key)) })
         llm.answer("Looked at it.")
-        val run = app.agents.trigger(principal("member"), AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "")
+        val run = agentService.trigger(principal("member"), AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "")
         val started = await("run.started") { it.action == "run.started" && it.target?.id == run.id }
         assertEquals("member@example.com", started.actor.email)
         val tool = await("internal tool call") { it.action == "tool:get_incident" && it.runId == run.id }

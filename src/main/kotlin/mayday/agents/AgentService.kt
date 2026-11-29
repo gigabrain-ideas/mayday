@@ -1,5 +1,8 @@
 package mayday.agents
 
+import mayday.AppSettings
+import org.springframework.stereotype.Service
+import org.springframework.context.annotation.Lazy
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
@@ -163,6 +166,7 @@ data class McpServerView(
 /** The stored LLM settings with the environment applied, and the plain secrets. */
 data class EffectiveLlm(val config: LlmConfig, val apiKey: String, val clientSecret: String, val managed: List<String>)
 
+@Service
 class AgentService(
     private val agents: AgentRepository,
     private val runs: RunRepository,
@@ -170,25 +174,25 @@ class AgentService(
     private val config: ConfigRepository,
     private val incidents: IncidentService,
     private val alerts: AlertService,
-    private val identity: () -> IdentityService,
+    @Lazy private val identity: IdentityService,
     private val policy: PolicyReader,
     private val box: SecretBox,
     private val llmFactory: LlmProviderFactory,
     private val dispatcher: AgentDispatcher,
-    private val tools: () -> ToolCatalog,
+    @Lazy private val tools: ToolCatalog,
     private val events: EventPublisher,
     private val clock: Clock,
-    private val publicUrl: String,
-    private val env: LlmEnvironment = LlmEnvironment(),
-    concurrency: Int = 16,
-    private val credentials: CredentialProviderFactory = CredentialProviderFactory { StaticCredential(it.staticSecret) },
-    private val telemetry: Telemetry = Telemetry.noop,
-    private val budgetPause: Duration = DEFAULT_COOLDOWN,
-    private val audit: AuditTrail = AuditTrail.none,
-    private val runbooks: RunbookService? = null,
-) : AgentIdentityLookup, AlertAutomation, RunbookCoverage {
+    app: AppSettings,
+    private val credentials: CredentialProviderFactory,
+    private val telemetry: Telemetry,
+    private val audit: AuditTrail,
+    private val runbooks: RunbookService,
+) : AgentIdentityLookup, AlertAutomation, RunbookCoverage, AutoCloseable {
+    private val publicUrl = app.publicUrl
+    private val env = app.llm
+    private val budgetPause = DEFAULT_COOLDOWN
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default + CoroutineName("agent-runs"))
-    private val permits = Semaphore(concurrency)
+    private val permits = Semaphore(app.agentConcurrency)
     private val delegationTtl = Duration.ofHours(1)
 
     private data class Pause(val until: Instant, val reason: String)
@@ -248,7 +252,7 @@ class AgentService(
         )
         agents.save(agent)
         audit.record(AuditCategory.AGENT, "agent.created", by.audit(), agent.target(), agent.auditDetails())
-        val token = identity().issueAgentToken(agent.id, "${agent.name} identity", scopesFor(agent.role), by.audit())
+        val token = identity.issueAgentToken(agent.id, "${agent.name} identity", scopesFor(agent.role), by.audit())
         events.publish(DomainEvent("agent.changed", agent.id, now))
         return AgentCredentials(redact(agent), token, secret)
     }
@@ -275,7 +279,7 @@ class AgentService(
             if (cur.enabled != next.enabled) put("enabled.from", cur.enabled.toString())
         })
         if (cur.role != next.role && next.kind == AgentKind.EXTERNAL) {
-            identity().revokeAgentTokens(id, by.audit())
+            identity.revokeAgentTokens(id, by.audit())
         }
         events.publish(DomainEvent("agent.changed", id, clock.instant()))
         return redact(next)
@@ -285,12 +289,12 @@ class AgentService(
         Access.requireAdmin(by)
         val cur = agents.get(id) ?: throw NotFound("Agent")
         if (cur.kind != AgentKind.EXTERNAL) throw Invalid("The built-in agent has no credentials")
-        identity().revokeAgentTokens(id, by.audit())
+        identity.revokeAgentTokens(id, by.audit())
         val secret = Ids.secret(32)
         val next = cur.copy(secretSealed = box.seal(secret), updatedAt = clock.instant())
         agents.save(next)
         audit.record(AuditCategory.AGENT, "agent.credentials_rotated", by.audit(), next.target())
-        val token = identity().issueAgentToken(id, "${cur.name} identity", scopesFor(cur.role), by.audit())
+        val token = identity.issueAgentToken(id, "${cur.name} identity", scopesFor(cur.role), by.audit())
         return AgentCredentials(redact(next), token, secret)
     }
 
@@ -298,7 +302,7 @@ class AgentService(
         Access.requireAdmin(by)
         if (id == INTERNAL_AGENT_ID) throw Invalid("Disable the built-in agent instead of deleting it")
         val gone = agents.get(id) ?: throw NotFound("Agent")
-        identity().revokeAgentTokens(id, by.audit())
+        identity.revokeAgentTokens(id, by.audit())
         agents.delete(id)
         audit.record(AuditCategory.AGENT, "agent.deleted", by.audit(), gone.target())
         events.publish(DomainEvent("agent.changed", id, clock.instant()))
@@ -600,7 +604,7 @@ class AgentService(
 
     private suspend fun startTriggered(alert: Alert) {
         val alertTeams = listOf(alert.teamId)
-        val runbook = if (policy.bool(Keys.AGENT_AUTO_REMEDIATION, alertTeams)) runCatching { runbooks?.matchFor(alert) }.getOrNull() else null
+        val runbook = if (policy.bool(Keys.AGENT_AUTO_REMEDIATION, alertTeams)) runCatching { runbooks.matchFor(alert) }.getOrNull() else null
         for (agent in agents.list()) {
             if (!agent.enabled) continue
             if (agent.kind == AgentKind.INTERNAL && !internalReady()) continue
@@ -771,7 +775,7 @@ class AgentService(
             try {
                 val principal = principalFor(agent, run)
                 val runbook = run.runbookId?.let { followed(run) ?: throw IllegalStateException("The runbook \"${run.runbookTitle}\" is no longer approved for autonomous work") }
-                val catalog = runbook?.let { rb -> RunbookScope(tools(), rb, { followed(run) != null }, { reason -> raiseToHuman(run.id, reason) }) } ?: tools()
+                val catalog = runbook?.let { rb -> RunbookScope(tools, rb, { followed(run) != null }, { reason -> raiseToHuman(run.id, reason) }) } ?: tools
                 val result = InternalAgent(llmProvider(), catalog, clock, telemetry, llm.model).run(agent, run, principal, snapshot(run), runbook)
                 finish(runId, RunStatus.SUCCEEDED, result, "")
                 span.set("mayday.run.status", RunStatus.SUCCEEDED.name)
@@ -805,7 +809,7 @@ class AgentService(
     )
 
     private suspend fun principalFor(agent: AgentConfig, run: AgentRun): Principal {
-        val user = run.onBehalfOf?.let { runCatching { identity().user(it) }.getOrNull() }
+        val user = run.onBehalfOf?.let { runCatching { identity.user(it) }.getOrNull() }
         val actor = Actor(ActorKind.AGENT, agent.id, agent.name, onBehalfOf = user?.id)
         val scopes = if (user != null) Principal.DELEGATED else scopesFor(agent.role)
         return Principal(actor, user, agent.role, scopes, run.id)
@@ -813,8 +817,8 @@ class AgentService(
 
     private suspend fun delegatedToken(agent: AgentConfig, run: AgentRun): String? {
         val userId = run.onBehalfOf ?: return null
-        val user = runCatching { identity().user(userId) }.getOrNull() ?: return null
-        return identity().delegate(user, AgentIdentity(agent.id, agent.name, agent.role, agent.enabled), run.id, delegationTtl, Principal.DELEGATED)
+        val user = runCatching { identity.user(userId) }.getOrNull() ?: return null
+        return identity.delegate(user, AgentIdentity(agent.id, agent.name, agent.role, agent.enabled), run.id, delegationTtl, Principal.DELEGATED)
     }
 
     private suspend fun finish(runId: String, status: RunStatus, output: String, error: String, by: AuditActor? = null): AgentRun {
@@ -892,7 +896,7 @@ class AgentService(
 
     /** The runbook of the run, when it is still approved, still covers the alert of the run, and the alert team allows autonomous work. */
     private suspend fun followed(run: AgentRun): Runbook? {
-        val rb = run.runbookId?.let { runbooks?.approved(it) } ?: return null
+        val rb = run.runbookId?.let { runbooks.approved(it) } ?: return null
         val alert = run.alertId?.let { runCatching { alerts.get(Principal.system, it) }.getOrNull() } ?: return null
         if (!policy.bool(Keys.AGENT_AUTO_REMEDIATION, listOf(alert.teamId))) return null
         return rb.takeIf { it.covers(alert) }
@@ -924,7 +928,7 @@ class AgentService(
     private suspend fun publish(run: AgentRun) =
         events.publish(DomainEvent("agent_run.updated", run.id, clock.instant(), data = mapOf("subjectId" to run.subjectId, "status" to run.status.name)))
 
-    fun shutdown() = scope.cancel()
+    override fun close() = scope.cancel()
 }
 
 private fun AgentConfig.target() = AuditTarget("agent", id, name)

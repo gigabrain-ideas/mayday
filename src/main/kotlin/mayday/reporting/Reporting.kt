@@ -1,5 +1,6 @@
 package mayday.reporting
 
+import org.springframework.stereotype.Service
 import kotlinx.serialization.Serializable
 import mayday.alerting.AlertFilter
 import mayday.alerting.AlertRepository
@@ -54,6 +55,7 @@ data class Report(
     val longest: List<IncidentRow>,
 )
 
+@Service
 class ReportService(
     private val incidents: IncidentRepository,
     private val alerts: AlertRepository,

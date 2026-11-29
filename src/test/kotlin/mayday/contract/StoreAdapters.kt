@@ -1,5 +1,6 @@
 package mayday.contract
 
+import mayday.ports
 import mayday.Ports
 import mayday.suspendTest
 import mayday.adapters.memory.MemoryStore

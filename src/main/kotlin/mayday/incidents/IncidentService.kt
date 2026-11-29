@@ -1,5 +1,7 @@
 package mayday.incidents
 
+import org.springframework.stereotype.Service
+import org.springframework.context.annotation.Lazy
 import kotlinx.coroutines.CancellationException
 import kotlinx.serialization.Serializable
 import mayday.directory.ports.primary.Directory
@@ -52,6 +54,7 @@ data class IncidentPatch(
     val version: Long? = null,
 )
 
+@Service
 class IncidentService(
     private val incidents: IncidentRepository,
     private val timeline: TimelineRepository,
@@ -59,9 +62,9 @@ class IncidentService(
     private val policy: PolicyReader,
     private val events: EventPublisher,
     private val clock: Clock,
-    private val telemetry: Telemetry = Telemetry.noop,
+    private val telemetry: Telemetry,
+    @Lazy private val alerts: IncidentAlerts,
 ) {
-    @Volatile var alerts: IncidentAlerts = IncidentAlerts.none
 
     private val keyPattern = Regex("^([A-Za-z0-9]+)-(\\d+)$")
 

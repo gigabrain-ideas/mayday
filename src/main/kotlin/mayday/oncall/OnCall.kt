@@ -1,5 +1,6 @@
 package mayday.oncall
 
+import org.springframework.stereotype.Service
 import kotlinx.serialization.Serializable
 import mayday.directory.ports.primary.Directory
 import mayday.directory.domain.model.Team
@@ -194,6 +195,7 @@ object Rotation {
 private val MAX_WINDOW: Duration = Duration.ofDays(93)
 private val MAX_OVERRIDE: Duration = Duration.ofDays(366)
 
+@Service
 class OnCallService(
     private val schedules: ScheduleRepository,
     private val overrides: OverrideRepository,

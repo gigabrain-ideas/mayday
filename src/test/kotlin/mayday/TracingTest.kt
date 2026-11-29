@@ -99,8 +99,8 @@ class TracingTest {
     private val ports = store.ports().with(telemetry = telemetry, llm = llm, credentials = mayday.adapters.credentials.Credentials(), dispatcher = object : AgentDispatcher {
             override suspend fun dispatch(agent: AgentConfig, secret: String, payload: DispatchPayload) = Unit
         })
-    private val policy = policyOf(ports, directory)
-    private val app = App(AppSettings(secretKey = "test-secret", publicUrl = "http://mayday.test"), ports, directory, mayday.audit.ports.primary.AuditTrail.none, policy)
+    private val app = TestApp(AppSettings(secretKey = "test-secret", publicUrl = "http://mayday.test"), ports)
+    private val policy = app.policy
     private val team = runBlocking {
         app.start()
         directory.createTeam("Checkout", "checkout", directory.createProject("Payments", "payments").id)
@@ -295,10 +295,6 @@ class TracingServerConfig {
     @Bean fun spanExporter(): InMemorySpanExporter = InMemorySpanExporter.create()
     @Bean fun tracingGrpcPort() = GrpcPort()
 
-    /** PostgreSQL, as in production: its calls resume on IO threads, so the span must live in the coroutine context. */
-    @Bean(destroyMethod = "")
-    @org.springframework.context.annotation.Primary
-    fun tracingPorts(telemetry: Telemetry): Ports = mayday.adapters.postgres.PostgresStore(mayday.contract.TestDatabase.instance.freshSchema()).ports(InProcessEventBus()).with(telemetry = telemetry)
 }
 
 /** The real Spring application: server spans for HTTP and gRPC, domain spans below them, no OTLP export without an endpoint. */
@@ -317,8 +313,22 @@ class TracingServerConfig {
 @Import(TracingServerConfig::class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class TracingServerTest {
+    companion object {
+        /** PostgreSQL, as in production: its calls resume on IO threads, so the span must live in the coroutine context. */
+        @JvmStatic
+        @org.springframework.test.context.DynamicPropertySource
+        fun database(registry: org.springframework.test.context.DynamicPropertyRegistry) {
+            val db = mayday.contract.TestDatabase.instance
+            registry.add("mayday.database.url") { db.migratedSchema() }
+            registry.add("mayday.database.user") { db.user ?: "" }
+            registry.add("mayday.database.password") { db.password ?: "" }
+        }
+    }
+
     @LocalServerPort private var httpPort = 0
-    @Autowired private lateinit var app: App
+    @Autowired private lateinit var identity: mayday.identity.IdentityService
+    @Autowired private lateinit var users: mayday.identity.UserRepository
+    @Autowired private lateinit var telemetry: Telemetry
     @Autowired private lateinit var directory: mayday.directory.ports.primary.Directory
     @Autowired private lateinit var policy: mayday.policy.ports.primary.Policy
     @Autowired private lateinit var exporter: InMemorySpanExporter
@@ -328,9 +338,9 @@ class TracingServerTest {
     private val token by lazy {
         runBlocking {
             if (directory.teamOrNull("checkout") == null) directory.createTeam("Checkout", "checkout", null)
-            val u = User(Ids.new(), "ops@example.com", "ops", OrgRole.ADMIN, createdAt = Instant.now()).also { app.ports.users.save(it) }
-            policy.set(app.identity.principalForUser(u), Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE)
-            app.identity.issueToken(app.identity.principalForUser(u), "tracing", TokenScope.entries.toSet(), null).secret
+            val u = User(Ids.new(), "ops@example.com", "ops", OrgRole.ADMIN, createdAt = Instant.now()).also { users.save(it) }
+            policy.set(identity.principalForUser(u), Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE)
+            identity.issueToken(identity.principalForUser(u), "tracing", TokenScope.entries.toSet(), null).secret
         }
     }
 
@@ -342,7 +352,7 @@ class TracingServerTest {
         val otlp = context.beanDefinitionNames.mapNotNull { context.getType(it)?.name }.filter { Regex("Otlp\\w*(Exporter|MeterRegistry)$").containsMatchIn(it) }
         assertEquals(emptyList(), otlp)
         assertTrue(context.getBean(Telemetry::class.java) is OtelTelemetry)
-        assertTrue(app.ports.telemetry is OtelTelemetry)
+        assertTrue(telemetry is OtelTelemetry)
     }
 
     @Test

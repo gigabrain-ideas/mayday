@@ -1,5 +1,6 @@
 package mayday.runbooks
 
+import org.springframework.stereotype.Service
 import kotlinx.serialization.Serializable
 import mayday.alerting.Alert
 import mayday.audit.domain.model.AuditCategory
@@ -97,12 +98,13 @@ interface RunbookRepository {
 private const val MAX_TOOLS = 50
 private val TOOL_NAME = Regex("^[A-Za-z0-9_.:-]{1,64}$")
 
+@Service
 class RunbookService(
     private val runbooks: RunbookRepository,
     private val directory: Directory,
     private val events: EventPublisher,
     private val clock: Clock,
-    private val audit: AuditTrail = AuditTrail.none,
+    private val audit: AuditTrail,
 ) {
     suspend fun list(by: Principal, teamRef: String): List<Runbook> {
         Access.requireRead(by)

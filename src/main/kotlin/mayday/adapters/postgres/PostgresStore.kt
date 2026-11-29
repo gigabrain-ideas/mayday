@@ -155,12 +155,9 @@ class Pool(
  * [reports] is a small separate pool for report queries. A report scans many rows; with its own pool, many open report pages cannot
  * take the connections that list and detail pages need.
  */
-class PostgresStore(val pool: Pool, val reports: Pool = pool) {
-    fun ports(events: mayday.shared.ports.secondary.EventBus) = mayday.Ports(
-        projects, teams, users, tokens, settings, changeRequests, incidents, timeline, alerts, agents, runs, mcpServers, config,
-        schedules, overrides, escalationPolicies, escalations, groups, runbooks, events,
-        close = { (events as? AutoCloseable)?.close(); pool.close(); if (reports !== pool) reports.close() },
-    )
+class PostgresStore(val pool: Pool, val reports: Pool = pool) : AutoCloseable {
+    override fun close() { pool.close(); if (reports !== pool) reports.close() }
+
     companion object {
         /** Reports scan many rows; they get more time than the default statement timeout. */
         const val REPORT_STATEMENT_TIMEOUT = "15s"

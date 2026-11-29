@@ -1,5 +1,7 @@
 package mayday.identity
 
+import mayday.AppSettings
+import org.springframework.stereotype.Service
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -226,6 +228,7 @@ fun Principal.audit(credential: String? = null) = AuditActor(
 @Serializable
 data class IssuedToken(val token: ApiToken, val secret: String)
 
+@Service
 class IdentityService(
     private val users: UserRepository,
     private val tokens: TokenRepository,
@@ -233,12 +236,13 @@ class IdentityService(
     private val agents: AgentIdentityLookup,
     private val signer: TokenSigner,
     private val clock: Clock,
-    private val bootstrapAdmins: Set<String>,
+    app: AppSettings,
     private val policy: PolicyReader,
-    private val audit: AuditTrail = AuditTrail.none,
+    private val audit: AuditTrail,
+    private val membership: TeamMembershipListener,
+    private val groupSync: GroupMembershipSync,
 ) : OrgSettingListener {
-    var membership: TeamMembershipListener? = null
-    var groupSync: GroupMembershipSync? = null
+    private val bootstrapAdmins = app.adminEmails
 
     suspend fun user(id: String) = users.get(id) ?: throw NotFound("User")
     /** Administrators browse the directory. Everyone else finds a person with [query] of at least 2 characters. */
@@ -273,8 +277,7 @@ class IdentityService(
             audit.record(AuditCategory.IDENTITY, "user.provisioned", user.principalActor("sso_token"), user.target(),
                 mapOf("role" to user.orgRole.name, "via" to "sso"))
         }
-        val sync = groupSync
-        return if (groups != null && sync != null) sync.signedIn(user, groups) else user
+        return if (groups != null) groupSync.signedIn(user, groups) else user
     }
 
     suspend fun createUser(by: Principal, email: String, name: String, role: OrgRole): User {
@@ -320,7 +323,7 @@ class IdentityService(
             disabled = disabled ?: u.disabled,
         ).also { saved ->
             users.save(saved)
-            (u.teams.keys - saved.teams.keys).forEach { membership?.membershipRemoved(it, saved.id) }
+            (u.teams.keys - saved.teams.keys).forEach { membership.membershipRemoved(it, saved.id) }
             val changes = changes(u, saved)
             if (changes.isNotEmpty()) audit.record(AuditCategory.IDENTITY, "user.updated", by.audit(), saved.target(), changes, saved.teams.keys.toList())
         }
@@ -342,7 +345,7 @@ class IdentityService(
         val updated = u.copy(teams = if (role == null) u.teams - t.id else u.teams + (t.id to role))
         if (updated == u) return u
         users.save(updated)
-        if (role == null && t.id in u.teams) membership?.membershipRemoved(t.id, u.id)
+        if (role == null && t.id in u.teams) membership.membershipRemoved(t.id, u.id)
         val action = when { role == null -> "team_member.removed"; t.id !in u.teams -> "team_member.added"; else -> "team_member.role_changed" }
         audit.record(AuditCategory.IDENTITY, action, by.audit(), updated.target(),
             buildMap { put("team", t.id); u.teams[t.id]?.let { put("from", it.name) }; role?.let { put("to", it.name) } }, listOf(t.id))

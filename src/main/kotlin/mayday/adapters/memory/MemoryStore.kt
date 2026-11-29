@@ -130,11 +130,6 @@ class Coll<T>(val name: String, private val ser: KSerializer<T>, private val jou
 }
 
 class MemoryStore(dataDir: Path?) : AutoCloseable {
-    fun ports(events: mayday.shared.ports.secondary.EventBus = mayday.adapters.memory.InProcessEventBus()) = mayday.Ports(
-        projects, teams, users, tokens, settings, changeRequests, incidents, timeline, alerts, agents, runs, mcpServers, config,
-        schedules, overrides, escalationPolicies, escalations, groups, runbooks, events, close = { close() },
-    )
-
     private val journal = Journal(dataDir?.resolve("mayday.journal"))
 
     private val projectsC = Coll("projects", Project.serializer(), journal)

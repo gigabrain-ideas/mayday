@@ -87,9 +87,12 @@ class RotationTest {
     }
 }
 
+@ComponentTest
 class OnCallTest {
-    private val f = Fixture()
-    private val oncall = f.app.onCall
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: Fixture
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var onCall: mayday.oncall.OnCallService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var identity: mayday.identity.IdentityService
+    private val oncall get() = onCall
     private val now = Instant.now().truncatedTo(ChronoUnit.HOURS)
 
     private suspend fun schedule() = oncall.create(f.lead, ScheduleInput(f.team.id, "Primary", "UTC", now.minus(Duration.ofDays(1)), 1, ShiftUnit.WEEKS,
@@ -158,7 +161,7 @@ class OnCallTest {
     fun `a person who leaves the team leaves the rotation and their future overrides end`() = suspendTest {
         val s = schedule()
         oncall.createOverride(f.member, OverrideInput(s.id, f.memberUser.id, now.plus(Duration.ofDays(1)), now.plus(Duration.ofDays(2))))
-        f.app.identity.setTeamMember(f.lead, f.team.id, f.memberUser.id, null)
+        identity.setTeamMember(f.lead, f.team.id, f.memberUser.id, null)
         assertEquals(listOf(f.teamAdminUser.id), oncall.schedule(f.viewer, s.id).participants)
         assertTrue(oncall.overrides(f.viewer, s.id, now, now.plus(Duration.ofDays(30))).isEmpty())
     }
@@ -172,9 +175,10 @@ class OnCallTest {
     }
 }
 
+@ComponentTest
 class TeamMembersTest {
-    private val f = Fixture()
-    private val identity = f.app.identity
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: Fixture
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var identity: mayday.identity.IdentityService
 
     @Test
     fun `team owners add, promote and remove members of their team only`() = suspendTest {

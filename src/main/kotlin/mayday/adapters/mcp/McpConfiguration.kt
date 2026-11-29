@@ -1,6 +1,5 @@
 package mayday.adapters.mcp
 
-import mayday.App
 import mayday.VERSION
 import mayday.agents.RemoteToolsFactory
 import mayday.shared.ports.secondary.Telemetry
@@ -15,5 +14,5 @@ class McpConfiguration {
     fun remoteTools(telemetry: Telemetry) = RemoteToolsFactory { servers, box, identity -> McpGateway(servers, box, identity, telemetry) }
 
     @Bean
-    fun mcpServer(app: App, audit: mayday.audit.ports.primary.AuditTrail) = McpServer(AuditedCatalog(app.maydayTools, audit), VERSION, app.ports.telemetry, audit)
+    fun mcpServer(tools: mayday.tools.MaydayTools, telemetry: Telemetry, audit: mayday.audit.ports.primary.AuditTrail) = McpServer(AuditedCatalog(tools, audit), VERSION, telemetry, audit)
 }

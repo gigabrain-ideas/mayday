@@ -12,7 +12,6 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.serializer
-import mayday.App
 import mayday.adapters.auth.Authenticator
 import mayday.adapters.auth.Sessions
 import mayday.adapters.mcp.McpServer
@@ -142,7 +141,7 @@ class AuthEndpoints(private val auth: Authenticator) {
 
 /** MCP server (Streamable HTTP, JSON responses) and alert intake for monitoring systems. */
 @RestController
-class IntegrationEndpoints(private val app: App, private val auth: Authenticator, private val mcpServer: McpServer) {
+class IntegrationEndpoints(private val alerts: mayday.alerting.AlertService, private val auth: Authenticator, private val mcpServer: McpServer) {
     private suspend fun principal(authorization: String?, cookie: String?, requestedWith: String?): Principal =
         auth.principalForHttp(authorization, cookie, mutating = true, requestedWith = requestedWith)
 
@@ -170,7 +169,7 @@ class IntegrationEndpoints(private val app: App, private val auth: Authenticator
         @RequestHeader(HttpHeaders.COOKIE, required = false) cookie: String?,
         @RequestHeader("X-Requested-With", required = false) requestedWith: String?,
     ): ResponseEntity<String> {
-        val res = app.alerts.ingest(principal(authorization, cookie, requestedWith), decode<AlertSignal>(body))
+        val res = alerts.ingest(principal(authorization, cookie, requestedWith), decode<AlertSignal>(body))
         return json(res, if (res.created) HttpStatus.CREATED else HttpStatus.OK)
     }
 
@@ -185,14 +184,14 @@ class IntegrationEndpoints(private val app: App, private val auth: Authenticator
     ): ResponseEntity<String> {
         val p = principal(authorization, cookie, requestedWith)
         val root = runCatching { JSON.parseToJsonElement(body.orEmpty()).jsonObject }.getOrElse { throw Invalid("Invalid JSON") }
-        val alerts = (root["alerts"] as? JsonArray).orEmpty()
-        if (alerts.size > MAX_BATCH) throw org.springframework.web.server.ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "At most $MAX_BATCH alerts in one request")
+        val batch = (root["alerts"] as? JsonArray).orEmpty()
+        if (batch.size > MAX_BATCH) throw org.springframework.web.server.ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "At most $MAX_BATCH alerts in one request")
         var created = 0; var updated = 0
         val errors = ArrayList<BatchError>()
         var first: DomainException? = null
-        alerts.forEachIndexed { i, el ->
+        batch.forEachIndexed { i, el ->
             try {
-                val res = app.alerts.ingest(p, alertmanagerSignal(el, team))
+                val res = alerts.ingest(p, alertmanagerSignal(el, team))
                 if (res.created) created++ else updated++
             } catch (e: DomainException) {
                 if (e.code !in REJECTED) throw e
@@ -200,7 +199,7 @@ class IntegrationEndpoints(private val app: App, private val auth: Authenticator
                 if (first == null) first = e
             }
         }
-        if (errors.size == alerts.size) first?.let { throw it }
+        if (errors.size == batch.size) first?.let { throw it }
         return json(BatchResult(created, updated, errors.size, errors))
     }
 

@@ -69,7 +69,7 @@ protobuf {
     }
 }
 
-springBoot { mainClass.set("mayday.MaydayApplicationKt") }
+springBoot { mainClass.set("mayday.AppKt") }
 
 tasks.processResources {
     from("web/dist") { into("static") }

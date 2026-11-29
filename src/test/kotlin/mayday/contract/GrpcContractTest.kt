@@ -876,8 +876,8 @@ class GrpcContractTest : ServerContract() {
         val run = runs.startRun(StartRunRequest.newBuilder().setSubjectKind(SubjectKind.SUBJECT_KIND_INCIDENT).setSubjectRef(i.key)
             .setAction(AgentAction.AGENT_ACTION_ANALYZE).setAgentId(creds.agent.id).build(), auth("member"))
         val trace = "4bf92f3577b34da6a3ce929d0e0e4736"
-        val stored = app.ports.runs.get(run.id)!!
-        app.ports.runs.save(stored.copy(traceId = trace, version = stored.version + 1), stored.version)
+        val stored = runRepository.get(run.id)!!
+        runRepository.save(stored.copy(traceId = trace, version = stored.version + 1), stored.version)
         val bySubject = runs.listRuns(ListRunsRequest.newBuilder().setSubjectKind(SubjectKind.SUBJECT_KIND_INCIDENT).setSubjectRef(i.key).build(), auth("viewer"))
         assertEquals(trace, bySubject.itemsList.single().traceId)
         assertEquals(trace, runs.listRuns(ListRunsRequest.newBuilder().setLimit(100).build(), auth("viewer")).itemsList.single { it.id == run.id }.traceId)
@@ -949,8 +949,8 @@ class GrpcContractTest : ServerContract() {
     @Test
     fun `one user can hold at most ten live streams and others are not affected`() = suspendTest {
         val u = mayday.identity.User(mayday.shared.domain.model.Ids.new(), "tabs-${unique()}@example.com", "Tabs", mayday.identity.OrgRole.VIEWER, emptyMap(), createdAt = java.time.Instant.now())
-        app.ports.users.save(u)
-        val secret = app.identity.issueToken(app.identity.principalForUser(u), "tabs", mayday.identity.TokenScope.entries.toSet(), null).secret
+        userRepository.save(u)
+        val secret = identityService.issueToken(identityService.principalForUser(u), "tabs", mayday.identity.TokenScope.entries.toSet(), null).secret
         val opened = List(10) { CompletableDeferred<Unit>() }
         val streams = opened.map { ready ->
             async { runCatching { withTimeout(15_000) { events.subscribe(SubscribeRequest.getDefaultInstance(), bearer(secret)).collect { ready.complete(Unit) } } } }
@@ -964,14 +964,14 @@ class GrpcContractTest : ServerContract() {
     @Test
     fun `the stream of a user who is disabled ends at the next ping`() = suspendTest {
         val u = mayday.identity.User(mayday.shared.domain.model.Ids.new(), "leaver-${unique()}@example.com", "Leaver", mayday.identity.OrgRole.VIEWER, emptyMap(), createdAt = java.time.Instant.now())
-        app.ports.users.save(u)
-        val secret = app.identity.issueToken(app.identity.principalForUser(u), "stream", mayday.identity.TokenScope.entries.toSet(), null).secret
+        userRepository.save(u)
+        val secret = identityService.issueToken(identityService.principalForUser(u), "stream", mayday.identity.TokenScope.entries.toSet(), null).secret
         val first = CompletableDeferred<Unit>()
         val ended = async {
             runCatching { withTimeout(10_000) { events.subscribe(SubscribeRequest.getDefaultInstance(), bearer(secret)).collect { first.complete(Unit) } } }
         }
         withTimeout(5_000) { first.await() }
-        app.identity.updateUser(principal("admin"), u.id, disabled = true)
+        identityService.updateUser(principal("admin"), u.id, disabled = true)
         val start = System.nanoTime()
         val e = ended.await().exceptionOrNull()
         assertTrue(e is io.grpc.StatusException && e.status.code == Status.Code.PERMISSION_DENIED, "stream ended with $e")
@@ -991,11 +991,11 @@ class GrpcContractTest : ServerContract() {
 
     @Test
     fun `scopes on the token limit what the user may do`() = suspendTest {
-        val readOnly = app.identity.issueToken(principal("member"), "ro", setOf(mayday.identity.TokenScope.READ), null).secret
+        val readOnly = identityService.issueToken(principal("member"), "ro", setOf(mayday.identity.TokenScope.READ), null).secret
         assertStatus(Status.Code.PERMISSION_DENIED, "forbidden") {
             alerts.ingestAlert(AlertSignal.newBuilder().setTitle("x").setSeverity(Severity.SEVERITY_SEV4).setTeam("checkout").build(), bearer(readOnly))
         }
-        val ingest = app.identity.issueToken(principal("member"), "am", setOf(mayday.identity.TokenScope.ALERTS_INGEST), null).secret
+        val ingest = identityService.issueToken(principal("member"), "am", setOf(mayday.identity.TokenScope.ALERTS_INGEST), null).secret
         assertTrue(alerts.ingestAlert(AlertSignal.newBuilder().setTitle("Ingest ${unique()}").setSeverity(Severity.SEVERITY_SEV4).setTeam("checkout").build(), bearer(ingest)).created)
     }
 }

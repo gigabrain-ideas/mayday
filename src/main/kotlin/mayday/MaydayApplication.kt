@@ -23,15 +23,19 @@ import mayday.agents.LlmApi
 import mayday.agents.LlmEnvironment
 import mayday.agents.OAuthGrant
 import mayday.agents.RESERVED_TOKEN_PARAMS
-import mayday.agents.RemoteToolsFactory
+import mayday.agents.AgentDispatcher
+import mayday.agents.AgentService
+import mayday.agents.CredentialProviderFactory
+import mayday.agents.LlmProviderFactory
+import mayday.audit.ports.primary.AuditTrail
+import mayday.escalation.EscalationService
+import mayday.escalation.Pager
+import mayday.identity.IdentityService
+import mayday.shared.domain.logic.TokenSigner
 import mayday.shared.ports.secondary.Telemetry
 import io.opentelemetry.api.OpenTelemetry
-import org.springframework.beans.factory.DisposableBean
 import org.springframework.boot.ApplicationRunner
-import org.springframework.boot.autoconfigure.SpringBootApplication
 import org.springframework.boot.context.properties.ConfigurationProperties
-import org.springframework.boot.context.properties.ConfigurationPropertiesScan
-import org.springframework.boot.runApplication
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import java.nio.file.Path
@@ -262,17 +266,7 @@ data class MaydayProperties(
     }
 }
 
-@SpringBootApplication
-@ConfigurationPropertiesScan
-class MaydayApplication
-
-fun main(args: Array<String>) {
-    if (args.firstOrNull() == "token-proxy") return mayday.sidecar.TokenProxy.main(args.drop(1).toTypedArray())
-    if (args.firstOrNull() == "audit-verify") kotlin.system.exitProcess(mayday.adapters.cli.AuditVerify.main(args.drop(1).toTypedArray()))
-    runApplication<MaydayApplication>(*args)
-}
-
-/** Composition root: builds the ports from configuration and the application on top of them. */
+/** The outbound adapters that configuration selects, and the jobs that run beside the requests. */
 @Configuration(proxyBeanMethods = false)
 class Wiring {
     private val log = Logger.getLogger("mayday")
@@ -283,20 +277,19 @@ class Wiring {
     @Bean
     fun telemetry(openTelemetry: OpenTelemetry, props: MaydayProperties): Telemetry = OtelTelemetry(openTelemetry, props.telemetry.captureContent, keepUnrecordedTraceIds = props.telemetry.endpoint.isBlank())
 
-    @Bean(destroyMethod = "")
-    fun ports(props: MaydayProperties, storage: Storage, telemetry: Telemetry, remoteTools: RemoteToolsFactory): Ports {
-        val credentials = Credentials(telemetry = telemetry)
-        return storage.ports.with(
-            telemetry = telemetry,
-            credentials = credentials,
-            llm = props.llm.fakeLlm()?.also { log.warning("MAYDAY_LLM_FAKE=${props.llm.fake}: agents use a fake LLM. Only for local runs and tests.") }
-                ?: LlmProviders.withTelemetry(telemetry),
-            dispatcher = WebhookDispatcher(telemetry = telemetry),
-            audit = props.audit.sinkConfig().build(credentials),
-            pager = props.paging.pager(),
-            remoteTools = remoteTools,
-        )
-    }
+    @Bean
+    fun credentials(telemetry: Telemetry): CredentialProviderFactory = Credentials(telemetry = telemetry)
+
+    @Bean
+    fun llmProviders(props: MaydayProperties, telemetry: Telemetry): LlmProviderFactory =
+        props.llm.fakeLlm()?.also { log.warning("MAYDAY_LLM_FAKE=${props.llm.fake}: agents use a fake LLM. Only for local runs and tests.") }
+            ?: LlmProviders.withTelemetry(telemetry)
+
+    @Bean
+    fun agentDispatcher(telemetry: Telemetry): AgentDispatcher = WebhookDispatcher(telemetry = telemetry)
+
+    @Bean
+    fun pager(props: MaydayProperties): Pager = props.paging.pager()
 
     @Bean
     fun appSettings(props: MaydayProperties): AppSettings {
@@ -311,21 +304,25 @@ class Wiring {
     }
 
     @Bean
-    fun sessions(props: MaydayProperties, app: App) =
-        Sessions(app.signer, Duration.ofHours(props.sessionHours), props.baseUrl.startsWith("https"))
+    fun sessions(props: MaydayProperties, signer: TokenSigner) =
+        Sessions(signer, Duration.ofHours(props.sessionHours), props.baseUrl.startsWith("https"))
 
     @Bean
-    fun authenticator(props: MaydayProperties, app: App, audit: mayday.audit.ports.primary.AuditTrail, oidc: OidcClient?, sessions: Sessions) =
-        Authenticator(app.identity, oidc, sessions, props.devLogin.also { if (it && !isLoopback(props.baseUrl)) throw DevLoginOnSharedHost(props.baseUrl) },
+    fun authenticator(props: MaydayProperties, identity: IdentityService, audit: AuditTrail, oidc: OidcClient?, sessions: Sessions) =
+        Authenticator(identity, oidc, sessions, props.devLogin.also { if (it && !isLoopback(props.baseUrl)) throw DevLoginOnSharedHost(props.baseUrl) },
             props.baseUrl, audit)
 
     @Bean
-    fun startup(props: MaydayProperties, app: App, directory: mayday.directory.ports.primary.Directory, oidc: OidcClient?) = ApplicationRunner {
-        if (props.demo) runBlocking {
-            Demo.seed(app, directory)
-            if (props.demoAlertToken.isNotBlank() && !Demo.alertToken(app, props.demoAlertToken))
-                log.warning("MAYDAY_DEMO_ALERT_TOKEN is not used: it must start with mdy_ and have 24+ characters, and the demo administrator must exist.")
-        } else if (props.demoAlertToken.isNotBlank()) log.warning("MAYDAY_DEMO_ALERT_TOKEN is not used: it works only with MAYDAY_DEMO=true.")
+    fun startup(props: MaydayProperties, agents: AgentService, demo: Demo, oidc: OidcClient?) = ApplicationRunner {
+        runBlocking {
+            agents.ensureInternalAgent()
+            if (props.demo) {
+                demo.seed()
+                if (props.demoAlertToken.isNotBlank() && !demo.alertToken(props.demoAlertToken))
+                    log.warning("MAYDAY_DEMO_ALERT_TOKEN is not used: it must start with mdy_ and have 24+ characters, and the demo administrator must exist.")
+            }
+        }
+        if (!props.demo && props.demoAlertToken.isNotBlank()) log.warning("MAYDAY_DEMO_ALERT_TOKEN is not used: it works only with MAYDAY_DEMO=true.")
         val storage = when {
             props.database.jdbcUrl != null -> "PostgreSQL"
             props.journalDir != null -> "journal in ${props.journalDir}"
@@ -337,35 +334,25 @@ class Wiring {
 
     /** Marks agent runs that stopped reporting as failed. */
     @Bean
-    fun reaper(app: App, props: MaydayProperties) = object : DisposableBean {
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-
-        init {
-            scope.launch {
-                while (isActive) {
-                    delay(props.agents.reapInterval.toMillis())
-                    runCatching { app.agents.reapStale(props.agents.staleAfter) }
-                }
-            }
-        }
-
-        override fun destroy() = scope.cancel()
-    }
+    fun reaper(agents: AgentService, props: MaydayProperties) = Ticker(props.agents.reapInterval) { agents.reapStale(props.agents.staleAfter) }
 
     /** Pages the next level of escalations that nobody acknowledged in time. */
     @Bean
-    fun escalationTicker(app: App, props: MaydayProperties) = object : DisposableBean {
-        private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    fun escalationTicker(escalation: EscalationService, props: MaydayProperties) = Ticker(props.escalation.tickInterval) { while (escalation.tick() >= 500) Unit }
+}
 
-        init {
-            scope.launch {
-                while (isActive) {
-                    delay(props.escalation.tickInterval.toMillis())
-                    runCatching { while (app.escalation.tick() >= 500) Unit }
-                }
+/** Runs [work] every [interval] until the context closes. A failed round waits for the next one. */
+class Ticker(interval: Duration, work: suspend () -> Unit) : AutoCloseable {
+    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+
+    init {
+        scope.launch {
+            while (isActive) {
+                delay(interval.toMillis())
+                runCatching { work() }
             }
         }
-
-        override fun destroy() = scope.cancel()
     }
+
+    override fun close() = scope.cancel()
 }

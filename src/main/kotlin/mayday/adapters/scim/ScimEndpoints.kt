@@ -13,7 +13,6 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import mayday.App
 import mayday.MaydayProperties
 import mayday.adapters.auth.Authenticator
 import mayday.identity.Principal
@@ -60,9 +59,8 @@ private val GROUP_FILTERS = setOf("displayname", "externalid", "id")
  */
 @RestController
 @RequestMapping("/scim/v2")
-class ScimEndpoints(private val app: App, private val auth: Authenticator, props: MaydayProperties) {
+class ScimEndpoints(private val svc: mayday.provisioning.ProvisioningService, private val auth: Authenticator, props: MaydayProperties) {
     private val base = props.baseUrl + "/scim/v2"
-    private val svc get() = app.provisioning
 
     // ---- discovery ----
 

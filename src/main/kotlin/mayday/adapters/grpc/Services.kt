@@ -20,7 +20,15 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.serialization.Serializable
-import mayday.App
+import mayday.agents.AgentService
+import mayday.alerting.AlertService
+import mayday.escalation.EscalationService
+import mayday.identity.IdentityService
+import mayday.incidents.IncidentService
+import mayday.oncall.OnCallService
+import mayday.provisioning.ProvisioningService
+import mayday.reporting.ReportService
+import mayday.runbooks.RunbookService
 import mayday.adapters.auth.Authenticator
 import mayday.api.v1.*
 import mayday.identity.Access
@@ -60,14 +68,14 @@ private fun String.orNull() = takeIf { it.isNotBlank() }
 )
 
 @GrpcService
-class AuthGrpc(private val auth: Authenticator, private val app: App, private val props: GrpcApiProperties) : AuthServiceGrpcKt.AuthServiceCoroutineImplBase() {
+class AuthGrpc(private val auth: Authenticator, private val agents: AgentService, private val identity: IdentityService, private val props: GrpcApiProperties) : AuthServiceGrpcKt.AuthServiceCoroutineImplBase() {
     override suspend fun getAuthConfig(request: Empty): AuthConfig =
         AuthConfig.newBuilder().setSso(auth.oidc != null).setDevLogin(auth.devLogin).setSsoName("Single sign-on").build()
 
     override suspend fun getMe(request: Empty): Me {
         val p = auth.caller()
         val u = p.user ?: throw Forbidden("Agent identities have no profile; use WhoAmI")
-        return MeView(u, p.actor.kind.name, p.scopes, app.agents.internalReady(), props.traceUrlTemplate.trim(), app.identity.agentAdminOrgAllowed()).into(Me.newBuilder()).build()
+        return MeView(u, p.actor.kind.name, p.scopes, agents.internalReady(), props.traceUrlTemplate.trim(), identity.agentAdminOrgAllowed()).into(Me.newBuilder()).build()
     }
 
     override suspend fun whoAmI(request: Empty): WhoAmIResponse {
@@ -78,8 +86,7 @@ class AuthGrpc(private val auth: Authenticator, private val app: App, private va
 }
 
 @GrpcService
-class UserGrpc(private val auth: Authenticator, private val app: App) : UserServiceGrpcKt.UserServiceCoroutineImplBase() {
-    private val identity get() = app.identity
+class UserGrpc(private val auth: Authenticator, private val identity: IdentityService) : UserServiceGrpcKt.UserServiceCoroutineImplBase() {
 
     override suspend fun listUsers(request: ListUsersRequest): UserPage {
         val caller = auth.caller()
@@ -120,7 +127,7 @@ class UserGrpc(private val auth: Authenticator, private val app: App) : UserServ
 }
 
 @GrpcService
-class DirectoryGrpc(private val auth: Authenticator, private val app: App, private val directory: Directory) : DirectoryServiceGrpcKt.DirectoryServiceCoroutineImplBase() {
+class DirectoryGrpc(private val auth: Authenticator, private val identity: IdentityService, private val provisioning: ProvisioningService, private val directory: Directory) : DirectoryServiceGrpcKt.DirectoryServiceCoroutineImplBase() {
     private suspend fun admin() = Access.requireAdmin(auth.caller())
 
     override suspend fun listProjects(request: Empty): Projects {
@@ -162,21 +169,20 @@ class DirectoryGrpc(private val auth: Authenticator, private val app: App, priva
     }
 
     private suspend fun linkGroups(id: String, request: SaveTeamRequest) =
-        app.provisioning.linkTeam(auth.caller(), id, request.memberGroupsList.toSet(), request.ownerGroupsList.toSet())
+        provisioning.linkTeam(auth.caller(), id, request.memberGroupsList.toSet(), request.ownerGroupsList.toSet())
 
     override suspend fun deleteTeam(request: IdRequest): Empty = EMPTY.also { admin(); directory.deleteTeam(request.id) }
 
     override suspend fun listTeamMembers(request: IdRequest): TeamMembers =
-        app.identity.teamMembers(auth.caller(), request.id).itemsInto(TeamMembers.newBuilder()).build()
+        identity.teamMembers(auth.caller(), request.id).itemsInto(TeamMembers.newBuilder()).build()
 
     override suspend fun setTeamMember(request: SetTeamMemberRequest): Empty = EMPTY.also {
-        app.identity.setTeamMember(auth.caller(), request.teamId, request.userId, request.role.toDomain<TeamRole>())
+        identity.setTeamMember(auth.caller(), request.teamId, request.userId, request.role.toDomain<TeamRole>())
     }
 }
 
 @GrpcService
-class OnCallGrpc(private val auth: Authenticator, private val app: App) : OnCallServiceGrpcKt.OnCallServiceCoroutineImplBase() {
-    private val onCall get() = app.onCall
+class OnCallGrpc(private val auth: Authenticator, private val onCall: OnCallService) : OnCallServiceGrpcKt.OnCallServiceCoroutineImplBase() {
 
     override suspend fun listSchedules(request: ListSchedulesRequest): Schedules =
         onCall.schedules(auth.caller(), if (request.hasTeamId()) request.teamId.orNull() else null).itemsInto(Schedules.newBuilder()).build()
@@ -211,8 +217,7 @@ class OnCallGrpc(private val auth: Authenticator, private val app: App) : OnCall
 }
 
 @GrpcService
-class EscalationGrpc(private val auth: Authenticator, private val app: App) : EscalationServiceGrpcKt.EscalationServiceCoroutineImplBase() {
-    private val escalation get() = app.escalation
+class EscalationGrpc(private val auth: Authenticator, private val escalation: EscalationService) : EscalationServiceGrpcKt.EscalationServiceCoroutineImplBase() {
 
     override suspend fun listPolicies(request: ListEscalationPoliciesRequest): EscalationPolicies =
         escalation.policies(auth.caller(), request.teamId).itemsInto(EscalationPolicies.newBuilder()).build()
@@ -234,8 +239,7 @@ class EscalationGrpc(private val auth: Authenticator, private val app: App) : Es
 }
 
 @GrpcService
-class IncidentGrpc(private val auth: Authenticator, private val app: App, private val directory: Directory) : IncidentServiceGrpcKt.IncidentServiceCoroutineImplBase() {
-    private val incidents get() = app.incidents
+class IncidentGrpc(private val auth: Authenticator, private val incidents: IncidentService, private val directory: Directory) : IncidentServiceGrpcKt.IncidentServiceCoroutineImplBase() {
 
     override suspend fun listIncidents(request: ListIncidentsRequest): IncidentPage {
         val p = auth.caller()
@@ -295,8 +299,7 @@ class IncidentGrpc(private val auth: Authenticator, private val app: App, privat
 }
 
 @GrpcService
-class AlertGrpc(private val auth: Authenticator, private val app: App, private val directory: Directory) : AlertServiceGrpcKt.AlertServiceCoroutineImplBase() {
-    private val alerts get() = app.alerts
+class AlertGrpc(private val auth: Authenticator, private val alerts: AlertService, private val directory: Directory) : AlertServiceGrpcKt.AlertServiceCoroutineImplBase() {
 
     override suspend fun listAlerts(request: ListAlertsRequest): AlertPage {
         val p = auth.caller()
@@ -335,12 +338,12 @@ class AlertGrpc(private val auth: Authenticator, private val app: App, private v
 }
 
 @GrpcService
-class ReportGrpc(private val auth: Authenticator, private val app: App) : ReportServiceGrpcKt.ReportServiceCoroutineImplBase() {
+class ReportGrpc(private val auth: Authenticator, private val reports: ReportService) : ReportServiceGrpcKt.ReportServiceCoroutineImplBase() {
     override suspend fun getReport(request: ReportRequest): Report {
         val to = request.to.instant(request.hasTo()) ?: Instant.now()
         val from = request.from.instant(request.hasFrom()) ?: to.minus(30, ChronoUnit.DAYS)
         val query = mayday.reporting.ReportQuery(request.teamList, from, to, request.severityList.mapNotNull { it.toDomain<Severity>() })
-        return app.reports.report(auth.caller(), query).into(Report.newBuilder()).build()
+        return reports.report(auth.caller(), query).into(Report.newBuilder()).build()
     }
 }
 
@@ -388,8 +391,7 @@ class PolicyGrpc(private val auth: Authenticator, private val policy: mayday.pol
 }
 
 @GrpcService
-class AgentGrpc(private val auth: Authenticator, private val app: App) : AgentServiceGrpcKt.AgentServiceCoroutineImplBase() {
-    private val agents get() = app.agents
+class AgentGrpc(private val auth: Authenticator, private val agents: AgentService) : AgentServiceGrpcKt.AgentServiceCoroutineImplBase() {
 
     override suspend fun listAgents(request: Empty): AgentConfigs = agents.list(auth.caller()).itemsInto(AgentConfigs.newBuilder()).build()
 
@@ -431,13 +433,12 @@ class AgentGrpc(private val auth: Authenticator, private val app: App) : AgentSe
 }
 
 @GrpcService
-class AgentRunGrpc(private val auth: Authenticator, private val app: App) : AgentRunServiceGrpcKt.AgentRunServiceCoroutineImplBase() {
-    private val agents get() = app.agents
+class AgentRunGrpc(private val auth: Authenticator, private val agents: AgentService, private val incidents: IncidentService) : AgentRunServiceGrpcKt.AgentRunServiceCoroutineImplBase() {
 
     override suspend fun listRuns(request: ListRunsRequest): AgentRuns {
         val p = auth.caller()
         val runs = when (request.subjectKind.toDomain<SubjectKind>()) {
-            SubjectKind.INCIDENT -> agents.runsFor(p, app.incidents.get(p, request.subjectRef).id)
+            SubjectKind.INCIDENT -> agents.runsFor(p, incidents.get(p, request.subjectRef).id)
             SubjectKind.ALERT -> agents.runsFor(p, request.subjectRef)
             null -> agents.recentRuns(p, request.limit.orDefault(50))
         }
@@ -507,7 +508,7 @@ class AuditGrpc(private val auth: Authenticator, private val auditLog: mayday.ad
 @GrpcService
 class EventGrpc(
     private val auth: Authenticator,
-    private val app: App,
+    events: EventBus,
     props: GrpcApiProperties,
     registry: MeterRegistry,
 ) : EventServiceGrpcKt.EventServiceCoroutineImplBase(), DisposableBean {
@@ -536,7 +537,7 @@ class EventGrpc(
 
     init {
         Gauge.builder("mayday.live.connections", sinks) { it.size.toDouble() }.register(registry)
-        busSubscription = app.ports.events.subscribe { e ->
+        busSubscription = events.subscribe { e ->
             // The fan-out queue is full: drop the event and make every stream resync.
             if (!queue.trySend(e).isSuccess) sinks.forEach { it.overflow.set(true) }
         }
@@ -597,8 +598,7 @@ class EventGrpc(
 }
 
 @GrpcService
-class RunbookGrpc(private val auth: Authenticator, private val app: App) : RunbookServiceGrpcKt.RunbookServiceCoroutineImplBase() {
-    private val runbooks get() = app.runbooks
+class RunbookGrpc(private val auth: Authenticator, private val runbooks: RunbookService) : RunbookServiceGrpcKt.RunbookServiceCoroutineImplBase() {
 
     override suspend fun listRunbooks(request: ListRunbooksRequest): AgentRunbooks =
         runbooks.list(auth.caller(), request.teamId).itemsInto(AgentRunbooks.newBuilder()).build()

@@ -1,6 +1,6 @@
 package mayday.contract
 
-import mayday.MaydayApplication
+import mayday.App
 import mayday.DevLoginOnSharedHost
 import mayday.MissingSecretKey
 import org.flywaydb.core.Flyway
@@ -15,7 +15,7 @@ import kotlin.test.assertTrue
  * A laptop with no database and no single sign-on starts.
  */
 class StartupContractTest {
-    private fun start(vararg props: String) = SpringApplicationBuilder(MaydayApplication::class.java).run(
+    private fun start(vararg props: String) = SpringApplicationBuilder(App::class.java).run(
         *(listOf("server.port=0", "server.address=127.0.0.1", "spring.grpc.server.port=0", "spring.grpc.server.address=127.0.0.1",
             "management.server.port=0", "mayday.data-dir=none", "mayday.audit.sinks=none") + props).map { "--$it" }.toTypedArray(),
     )

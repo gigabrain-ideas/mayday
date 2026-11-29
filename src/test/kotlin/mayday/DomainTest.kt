@@ -39,9 +39,16 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
+@ComponentTest
 class PolicyTest {
-    private val f = Fixture()
-    private val policy = f.policy
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: Fixture
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var agents: mayday.agents.AgentService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var alerts: mayday.alerting.AlertService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var identity: mayday.identity.IdentityService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var incidents: mayday.incidents.IncidentService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var maydayTools: mayday.tools.MaydayTools
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var tools: mayday.agents.ToolCatalog
+    private val policy get() = f.policy
 
     @Test
     fun `defaults apply when nothing is set`() = suspendTest {
@@ -92,9 +99,16 @@ class PolicyTest {
     }
 }
 
+@ComponentTest
 class IncidentTest {
-    private val f = Fixture()
-    private val svc = f.app.incidents
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: Fixture
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var agents: mayday.agents.AgentService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var alerts: mayday.alerting.AlertService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var identity: mayday.identity.IdentityService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var incidents: mayday.incidents.IncidentService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var maydayTools: mayday.tools.MaydayTools
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var tools: mayday.agents.ToolCatalog
+    private val svc get() = incidents
 
     @Test
     fun `incidents get monotonic keys with the configured prefix`() = suspendTest {
@@ -155,9 +169,72 @@ class IncidentTest {
     }
 }
 
+@ComponentTest
+@org.springframework.context.annotation.Import(TestClockConfig::class)
+class AlertAnnounceWindowTest {
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var clock: TestClock
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: Fixture
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var alerts: mayday.alerting.AlertService
+
+    @Test
+    fun `repeats that change only the count announce at most one event in 10 seconds`() = suspendTest {
+        val events = java.util.concurrent.CopyOnWriteArrayList<mayday.shared.domain.model.DomainEvent>()
+        f.events.subscribe { if (it.type == "alert.updated") events += it }
+        val signal = AlertSignal("Noisy probe", Severity.SEV4, "checkout")
+        alerts.ingest(f.member, signal)
+        repeat(100) { alerts.ingest(f.member, signal) }
+        assertEquals(1, events.size)
+        clock.at = clock.at.plusSeconds(11)
+        alerts.ingest(f.member, signal)
+        assertEquals(2, events.size)
+        alerts.ingest(f.member, signal.copy(severity = Severity.SEV2))
+        assertEquals(3, events.size, "a severity change is announced at once")
+    }
+}
+
+/** Runs a hook after the alerts for added teams are raised, like a concurrent writer. */
+class HookedIncidentAlerts(private val real: mayday.alerting.AlertService) : mayday.incidents.IncidentAlerts by real {
+    var afterAddedTeams: suspend () -> Unit = {}
+
+    override suspend fun raiseForAddedTeams(incident: mayday.incidents.Incident, teamIds: List<String>, actor: mayday.shared.domain.model.Actor) =
+        real.raiseForAddedTeams(incident, teamIds, actor).also { afterAddedTeams() }
+}
+
+@org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods = false)
+class HookedIncidentAlertsConfig {
+    @org.springframework.context.annotation.Bean @org.springframework.context.annotation.Primary
+    fun hookedIncidentAlerts(@org.springframework.context.annotation.Lazy real: mayday.alerting.AlertService) = HookedIncidentAlerts(real)
+}
+
+@ComponentTest
+@org.springframework.context.annotation.Import(HookedIncidentAlertsConfig::class)
+class AlertRaceTest {
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: Fixture
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var alerts: mayday.alerting.AlertService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var incidents: mayday.incidents.IncidentService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var hook: HookedIncidentAlerts
+
+    @Test
+    fun `alerts raised by an update that loses a race are withdrawn`() = suspendTest {
+        val inc = incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
+        hook.afterAddedTeams = { incidents.update(f.lead, inc.key, IncidentPatch(title = "Concurrent change")) }
+        assertFailsWith<mayday.shared.domain.model.Conflict> { incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) }
+        val orphan = alerts.list(f.admin, AlertFilter(), null, 100).items.single { it.teamId == f.other.id }
+        assertEquals(AlertStatus.RESOLVED, orphan.status, "no alert stays firing without a link")
+        assertEquals(inc.alertIds, incidents.get(f.admin, inc.key).alertIds)
+    }
+}
+
+@ComponentTest
 class AlertTest {
-    private val f = Fixture()
-    private val svc = f.app.alerts
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: Fixture
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var agents: mayday.agents.AgentService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var alerts: mayday.alerting.AlertService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var identity: mayday.identity.IdentityService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var incidents: mayday.incidents.IncidentService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var maydayTools: mayday.tools.MaydayTools
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var tools: mayday.agents.ToolCatalog
+    private val svc get() = alerts
 
     @Test
     fun `severe alerts open an incident and duplicates only count`() = suspendTest {
@@ -178,23 +255,6 @@ class AlertTest {
         svc.ingest(f.member, AlertSignal("Disk 90%", Severity.SEV4, "checkout"))
         svc.acknowledge(f.member, a.id)
         assertEquals(listOf("1", "2", "1"), events.filter { it.type == "alert.created" || it.type == "alert.updated" }.map { it.data["firing"] })
-    }
-
-    @Test
-    fun `repeats that change only the count announce at most one event in 10 seconds`() = suspendTest {
-        val clock = TestClock()
-        val f = Fixture(clock = clock)
-        val events = java.util.concurrent.CopyOnWriteArrayList<mayday.shared.domain.model.DomainEvent>()
-        f.events.subscribe { if (it.type == "alert.updated") events += it }
-        val signal = AlertSignal("Noisy probe", Severity.SEV4, "checkout")
-        f.app.alerts.ingest(f.member, signal)
-        repeat(100) { f.app.alerts.ingest(f.member, signal) }
-        assertEquals(1, events.size)
-        clock.at = clock.at.plusSeconds(11)
-        f.app.alerts.ingest(f.member, signal)
-        assertEquals(2, events.size)
-        f.app.alerts.ingest(f.member, signal.copy(severity = Severity.SEV2))
-        assertEquals(3, events.size, "a severity change is announced at once")
     }
 
     @Test
@@ -227,7 +287,7 @@ class AlertTest {
 
     @Test
     fun `a declared incident raises one linked alert for each responder team`() = suspendTest {
-        val inc = f.app.incidents.declare(f.member, NewIncident("Checkout returns errors", "5xx on pay", Severity.SEV2, listOf(f.team.id, f.other.id)))
+        val inc = incidents.declare(f.member, NewIncident("Checkout returns errors", "5xx on pay", Severity.SEV2, listOf(f.team.id, f.other.id)))
         val raised = svc.list(f.admin, AlertFilter(), null, 100).items
         assertEquals(setOf(f.team.id, f.other.id), raised.map { it.teamId }.toSet())
         assertEquals(raised.map { it.id }.toSet(), inc.alertIds.toSet())
@@ -238,88 +298,74 @@ class AlertTest {
             assertEquals("mayday", it.source)
             assertEquals("${inc.key}: Checkout returns errors", it.title)
         }
-        assertEquals(2, f.app.incidents.timeline(f.admin, inc.key).count { it.kind == EntryKind.ALERT })
+        assertEquals(2, incidents.timeline(f.admin, inc.key).count { it.kind == EntryKind.ALERT })
     }
 
     @Test
     fun `a team added before anybody acknowledges gets a linked alert`() = suspendTest {
-        val inc = f.app.incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
-        val next = f.app.incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id)))
+        val inc = incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
+        val next = incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id)))
         assertEquals(2, next.version, "the incident is written once with the new link")
         val added = svc.list(f.admin, AlertFilter(), null, 100).items.single { it.teamId == f.other.id }
         assertEquals(inc.alertIds + added.id, next.alertIds)
         assertEquals(AlertStatus.FIRING, added.status)
         assertEquals(inc.id, added.incidentId)
-        assertEquals(2, f.app.incidents.timeline(f.admin, inc.key).count { it.kind == EntryKind.ALERT })
+        assertEquals(2, incidents.timeline(f.admin, inc.key).count { it.kind == EntryKind.ALERT })
     }
 
     @Test
     fun `a team added after the incident is acknowledged gets no alert`() = suspendTest {
-        val inc = f.app.incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
-        f.app.incidents.update(f.member, inc.key, IncidentPatch(status = IncidentStatus.IDENTIFIED))
-        val next = f.app.incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id)))
+        val inc = incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
+        incidents.update(f.member, inc.key, IncidentPatch(status = IncidentStatus.IDENTIFIED))
+        val next = incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id)))
         assertEquals(inc.alertIds, next.alertIds)
         assertTrue(svc.list(f.admin, AlertFilter(), null, 100).items.none { it.teamId == f.other.id })
     }
 
     @Test
     fun `a team added after one of the incident alerts is acknowledged gets no alert`() = suspendTest {
-        val inc = f.app.incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
+        val inc = incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
         svc.acknowledge(f.member, inc.alertIds.single())
-        val next = f.app.incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id)))
+        val next = incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id)))
         assertEquals(inc.alertIds, next.alertIds)
     }
 
     @Test
     fun `a team removed and added again gets no second alert`() = suspendTest {
-        val inc = f.app.incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id, f.other.id)))
-        f.app.incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id)))
-        val next = f.app.incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id)))
+        val inc = incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id, f.other.id)))
+        incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id)))
+        val next = incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id)))
         assertEquals(inc.alertIds, next.alertIds)
         assertEquals(2, svc.list(f.admin, AlertFilter(), null, 100).items.size)
     }
 
     @Test
     fun `a team added in the same change that acknowledges the incident gets no alert`() = suspendTest {
-        val inc = f.app.incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
-        val next = f.app.incidents.update(f.member, inc.key, IncidentPatch(status = IncidentStatus.IDENTIFIED, teamIds = listOf(f.team.id, f.other.id)))
+        val inc = incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
+        val next = incidents.update(f.member, inc.key, IncidentPatch(status = IncidentStatus.IDENTIFIED, teamIds = listOf(f.team.id, f.other.id)))
         assertEquals(inc.alertIds, next.alertIds)
     }
 
     @Test
     fun `a team added to a closed incident gets no alert`() = suspendTest {
-        val inc = f.app.incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
-        f.app.incidents.update(f.member, inc.key, IncidentPatch(status = IncidentStatus.RESOLVED))
-        val next = f.app.incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id)))
+        val inc = incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
+        incidents.update(f.member, inc.key, IncidentPatch(status = IncidentStatus.RESOLVED))
+        val next = incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id)))
         assertEquals(inc.alertIds, next.alertIds)
     }
 
     @Test
     fun `a team added with a stale version gets a conflict and no alert`() = suspendTest {
-        val inc = f.app.incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
-        f.app.incidents.update(f.member, inc.key, IncidentPatch(title = "Checkout returns 500"))
-        assertFailsWith<mayday.shared.domain.model.Conflict> { f.app.incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id), version = inc.version)) }
+        val inc = incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
+        incidents.update(f.member, inc.key, IncidentPatch(title = "Checkout returns 500"))
+        assertFailsWith<mayday.shared.domain.model.Conflict> { incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id), version = inc.version)) }
         assertTrue(svc.list(f.admin, AlertFilter(), null, 100).items.none { it.teamId == f.other.id })
-    }
-
-    @Test
-    fun `alerts raised by an update that loses a race are withdrawn`() = suspendTest {
-        val inc = f.app.incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
-        val real = f.app.incidents.alerts
-        f.app.incidents.alerts = object : mayday.incidents.IncidentAlerts by real {
-            override suspend fun raiseForAddedTeams(incident: mayday.incidents.Incident, teamIds: List<String>, actor: mayday.shared.domain.model.Actor) =
-                real.raiseForAddedTeams(incident, teamIds, actor).also { f.app.incidents.update(f.lead, inc.key, IncidentPatch(title = "Concurrent change")) }
-        }
-        assertFailsWith<mayday.shared.domain.model.Conflict> { f.app.incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) }
-        val orphan = svc.list(f.admin, AlertFilter(), null, 100).items.single { it.teamId == f.other.id }
-        assertEquals(AlertStatus.RESOLVED, orphan.status, "no alert stays firing without a link")
-        assertEquals(inc.alertIds, f.app.incidents.get(f.admin, inc.key).alertIds)
     }
 
     @Test
     fun `a team added to an incident that an alert opened gets a linked alert`() = suspendTest {
         val r = svc.ingest(f.member, AlertSignal("DB down", Severity.SEV1, "checkout"))
-        val next = f.app.incidents.update(f.member, r.incidentKey!!, IncidentPatch(teamIds = listOf(f.team.id, f.other.id)))
+        val next = incidents.update(f.member, r.incidentKey!!, IncidentPatch(teamIds = listOf(f.team.id, f.other.id)))
         assertEquals(2, next.alertIds.size)
         assertEquals(f.other.id, svc.get(f.admin, next.alertIds.last()).teamId)
     }
@@ -328,67 +374,81 @@ class AlertTest {
     fun `an incident that an alert opens raises no second alert`() = suspendTest {
         val r = svc.ingest(f.member, AlertSignal("DB down", Severity.SEV1, "checkout"))
         assertEquals(listOf(r.alert.id), svc.list(f.admin, AlertFilter(), null, 100).items.map { it.id })
-        assertEquals(listOf(r.alert.id), f.app.incidents.get(f.admin, r.incidentKey!!).alertIds)
+        assertEquals(listOf(r.alert.id), incidents.get(f.admin, r.incidentKey!!).alertIds)
     }
 
     @Test
     fun `a refused declaration raises no alert`() = suspendTest {
-        assertFailsWith<Forbidden> { f.app.incidents.declare(f.viewer, NewIncident("x", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
+        assertFailsWith<Forbidden> { incidents.declare(f.viewer, NewIncident("x", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
         assertTrue(svc.list(f.admin, AlertFilter(), null, 100).items.isEmpty())
     }
 
     @Test
     fun `ingest needs an ingest or write scope`() = suspendTest {
-        val tok = f.app.identity.issueToken(f.member, "ro", setOf(TokenScope.READ), null)
-        val p = f.app.identity.authenticate(tok.secret)
+        val tok = identity.issueToken(f.member, "ro", setOf(TokenScope.READ), null)
+        val p = identity.authenticate(tok.secret)
         assertFailsWith<Forbidden> { svc.ingest(p, AlertSignal("x", Severity.SEV3, "checkout")) }
     }
 }
 
+@ComponentTest
 class IdentityTest {
-    private val f = Fixture()
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: Fixture
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var agents: mayday.agents.AgentService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var alerts: mayday.alerting.AlertService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var identity: mayday.identity.IdentityService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var incidents: mayday.incidents.IncidentService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var maydayTools: mayday.tools.MaydayTools
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var tools: mayday.agents.ToolCatalog
 
     @Test
     fun `api tokens authenticate with their scopes and can be revoked`() = suspendTest {
-        val t = f.app.identity.issueToken(f.member, "cli", setOf(TokenScope.READ, TokenScope.ADMIN), null)
-        val p = f.app.identity.authenticate(t.secret)
+        val t = identity.issueToken(f.member, "cli", setOf(TokenScope.READ, TokenScope.ADMIN), null)
+        val p = identity.authenticate(t.secret)
         assertEquals(f.memberUser.id, p.user!!.id)
         assertEquals(setOf(TokenScope.READ), p.scopes, "non-admins cannot get the admin scope")
-        f.app.identity.revokeToken(f.member, t.token.id)
-        assertFailsWith<Unauthenticated> { f.app.identity.authenticate(t.secret) }
+        identity.revokeToken(f.member, t.token.id)
+        assertFailsWith<Unauthenticated> { identity.authenticate(t.secret) }
     }
 
     @Test
     fun `delegated tokens carry the user identity and the agent as actor`() = suspendTest {
-        val creds = f.app.agents.create(f.admin, AgentInput("Bot", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE), role = OrgRole.VIEWER))
-        val agentPrincipal = f.app.identity.authenticate(creds.token!!.secret)
+        val creds = agents.create(f.admin, AgentInput("Bot", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE), role = OrgRole.VIEWER))
+        val agentPrincipal = identity.authenticate(creds.token!!.secret)
         assertTrue(agentPrincipal.isAgent)
-        val subject = f.app.identity.principalForUser(f.memberUser)
-        val obo = f.app.identity.exchange(subject, agentPrincipal, Duration.ofMinutes(5))
-        val p = f.app.identity.authenticate(obo)
+        val subject = identity.principalForUser(f.memberUser)
+        val obo = identity.exchange(subject, agentPrincipal, Duration.ofMinutes(5))
+        val p = identity.authenticate(obo)
         assertTrue(p.isDelegated)
         assertEquals(f.memberUser.id, p.user!!.id)
         assertEquals(ActorKind.AGENT, p.actor.kind)
         assertEquals(OrgRole.MEMBER, p.role, "the user's RBAC applies, not the agent's")
-        assertFailsWith<Forbidden> { f.app.identity.exchange(agentPrincipal, agentPrincipal, Duration.ofMinutes(5)) }
+        assertFailsWith<Forbidden> { identity.exchange(agentPrincipal, agentPrincipal, Duration.ofMinutes(5)) }
     }
 
     @Test
     fun `tampered or foreign tokens are rejected`() = suspendTest {
-        assertFailsWith<Unauthenticated> { f.app.identity.authenticate("mdy_nope") }
-        assertFailsWith<Unauthenticated> { f.app.identity.authenticate("a.b.c") }
+        assertFailsWith<Unauthenticated> { identity.authenticate("mdy_nope") }
+        assertFailsWith<Unauthenticated> { identity.authenticate("a.b.c") }
     }
 }
 
+@ComponentTest
 class AgentTest {
-    private val f = Fixture()
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: Fixture
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var agents: mayday.agents.AgentService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var alerts: mayday.alerting.AlertService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var identity: mayday.identity.IdentityService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var incidents: mayday.incidents.IncidentService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var maydayTools: mayday.tools.MaydayTools
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var tools: mayday.agents.ToolCatalog
 
-    private suspend fun incident() = f.app.incidents.declare(f.member, NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
+    private suspend fun incident() = incidents.declare(f.member, NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
 
     @Test
     fun `without an LLM provider the built-in agent is not available`() = suspendTest {
         val i = incident()
-        assertFailsWith<Unavailable> { f.app.agents.trigger(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "") }
+        assertFailsWith<Unavailable> { agents.trigger(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "") }
     }
 
     @Test
@@ -397,11 +457,11 @@ class AgentTest {
         val i = incident()
         f.llm.toolCall("add_timeline_entry", buildJsonObject { put("ref", i.key); put("text", "Found errors in logs") })
         f.llm.answer("Summary: the pool is exhausted.")
-        val run = f.app.agents.trigger(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "Focus on the database")
+        val run = agents.trigger(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "Focus on the database")
         val done = f.awaitRun(run.id)
         assertEquals(RunStatus.SUCCEEDED, done.status, done.error)
         assertEquals(f.memberUser.id, done.onBehalfOf)
-        val entries = f.app.incidents.timeline(f.viewer, i.key)
+        val entries = incidents.timeline(f.viewer, i.key)
         val toolEntry = entries.first { it.text == "Found errors in logs" }
         assertEquals(ActorKind.AGENT, toolEntry.actor.kind)
         assertEquals(f.memberUser.id, toolEntry.actor.onBehalfOf)
@@ -415,7 +475,7 @@ class AgentTest {
         val i = incident()
         f.llm.toolCall("set_setting", buildJsonObject { put("scope", "ORG"); put("key", Keys.MCP_WRITE); put("value", "true") })
         f.llm.answer("tried")
-        val done = f.awaitRun(f.app.agents.trigger(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "").id)
+        val done = f.awaitRun(agents.trigger(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "").id)
         assertEquals("false", f.policy.effective(emptyList())[Keys.MCP_WRITE])
         assertTrue(f.llm.requests.first().tools.none { it.name == "set_setting" })
         assertEquals(RunStatus.SUCCEEDED, done.status)
@@ -426,36 +486,36 @@ class AgentTest {
         f.enableLlm()
         f.llm.toolCall("create_incident", buildJsonObject { put("title", "Another problem"); put("severity", "SEV2"); put("teams", kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive("checkout")))) })
         f.llm.answer("tried")
-        f.app.alerts.ingest(f.member, AlertSignal("Errors", Severity.SEV2, "checkout"))
-        eventually { f.app.agents.recentRuns(f.viewer, 10).any { it.agentId == "mayday" && it.status.terminal } }
-        val run = f.app.agents.recentRuns(f.viewer, 10).single { it.agentId == "mayday" }
+        alerts.ingest(f.member, AlertSignal("Errors", Severity.SEV2, "checkout"))
+        eventually { agents.recentRuns(f.viewer, 10).any { it.agentId == "mayday" && it.status.terminal } }
+        val run = agents.recentRuns(f.viewer, 10).single { it.agentId == "mayday" }
         assertNull(run.onBehalfOf)
         assertTrue(f.llm.requests.first().tools.none { it.name == "create_incident" }, "the tool is not offered")
-        assertTrue(f.app.incidents.list(f.admin, mayday.incidents.IncidentFilter(), null, 100).items.none { it.title == "Another problem" })
+        assertTrue(incidents.list(f.admin, mayday.incidents.IncidentFilter(), null, 100).items.none { it.title == "Another problem" })
     }
 
     @Test
     fun `the built-in agent declares incidents only on behalf of a person`() = suspendTest {
         val teams = buildJsonObject { put("title", "Another problem"); put("severity", "SEV2"); put("teams", kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive("checkout")))) }
         val alone = mayday.identity.Principal(mayday.shared.domain.model.Actor(ActorKind.AGENT, "mayday", "Mayday agent"), null, OrgRole.MEMBER, setOf(TokenScope.READ, TokenScope.WRITE), "run-1")
-        assertTrue(f.app.tools.tools(alone, true).none { it.name == "create_incident" })
-        val refused = f.app.tools.call(alone, "create_incident", teams, true)
+        assertTrue(tools.tools(alone, true).none { it.name == "create_incident" })
+        val refused = tools.call(alone, "create_incident", teams, true)
         assertTrue(refused.isError)
         assertEquals("not_found", refused.code, "a hidden tool cannot be called")
-        assertTrue(f.app.incidents.list(f.admin, mayday.incidents.IncidentFilter(), null, 100).items.isEmpty())
+        assertTrue(incidents.list(f.admin, mayday.incidents.IncidentFilter(), null, 100).items.isEmpty())
         val forPerson = mayday.identity.Principal(mayday.shared.domain.model.Actor(ActorKind.AGENT, "mayday", "Mayday agent", onBehalfOf = f.memberUser.id), f.memberUser, OrgRole.MEMBER, mayday.identity.Principal.DELEGATED, "run-2")
-        assertTrue(f.app.tools.tools(forPerson, true).any { it.name == "create_incident" })
-        assertFalse(f.app.tools.call(forPerson, "create_incident", teams, true).isError)
-        assertEquals("forbidden", f.app.maydayTools.call(alone, "create_incident", teams, true).code, "the tool refuses even when called directly")
+        assertTrue(tools.tools(forPerson, true).any { it.name == "create_incident" })
+        assertFalse(tools.call(forPerson, "create_incident", teams, true).isError)
+        assertEquals("forbidden", maydayTools.call(alone, "create_incident", teams, true).code, "the tool refuses even when called directly")
     }
 
     @Test
     fun `external agents keep the tool to declare incidents`() = suspendTest {
-        val creds = f.app.agents.create(f.admin, AgentInput("Watcher", delivery = Delivery.PULL, role = OrgRole.MEMBER))
-        val external = f.app.identity.authenticate(creds.token!!.secret)
+        val creds = agents.create(f.admin, AgentInput("Watcher", delivery = Delivery.PULL, role = OrgRole.MEMBER))
+        val external = identity.authenticate(creds.token!!.secret)
         f.policy.set(f.admin, Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE)
-        assertTrue(f.app.tools.tools(external, false).any { it.name == "create_incident" })
-        val out = f.app.tools.call(external, "create_incident",
+        assertTrue(tools.tools(external, false).any { it.name == "create_incident" })
+        val out = tools.call(external, "create_incident",
             buildJsonObject { put("title", "Disk is full"); put("severity", "SEV3"); put("teams", kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive("checkout")))) }, false)
         assertFalse(out.isError, out.content)
     }
@@ -464,64 +524,64 @@ class AgentTest {
     fun `viewers cannot start agents`() = suspendTest {
         f.enableLlm()
         val i = incident()
-        assertFailsWith<Forbidden> { f.app.agents.trigger(f.viewer, AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "") }
+        assertFailsWith<Forbidden> { agents.trigger(f.viewer, AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "") }
     }
 
     @Test
     fun `push agents receive a delegated token that acts as the user`() = suspendTest {
-        val creds = f.app.agents.create(f.admin, AgentInput("Fixer", endpointUrl = "https://agent.example.com/hook", actions = setOf(AgentAction.PATCH)))
+        val creds = agents.create(f.admin, AgentInput("Fixer", endpointUrl = "https://agent.example.com/hook", actions = setOf(AgentAction.PATCH)))
         val i = incident()
-        val run = f.app.agents.trigger(f.member, AgentAction.PATCH, SubjectKind.INCIDENT, i.key, creds.agent.id, "")
+        val run = agents.trigger(f.member, AgentAction.PATCH, SubjectKind.INCIDENT, i.key, creds.agent.id, "")
         eventually { f.dispatcher.sent.isNotEmpty() }
         val payload = f.dispatcher.sent.single().second
         assertEquals(run.id, payload.run.id)
         assertEquals("http://mayday.test/mcp", payload.mcpUrl)
-        val p = f.app.identity.authenticate(payload.delegatedToken!!)
+        val p = identity.authenticate(payload.delegatedToken!!)
         assertEquals(f.memberUser.id, p.user!!.id)
         assertEquals(run.id, p.runId)
-        f.app.agents.complete(f.app.identity.authenticate(creds.token!!.secret), run.id, true, "PR #12 opened", "")
-        assertEquals(RunStatus.AWAITING_APPROVAL, f.app.agents.run(f.viewer, run.id).status)
-        assertEquals(RunStatus.SUCCEEDED, f.app.agents.approve(f.member, run.id).status)
+        agents.complete(identity.authenticate(creds.token!!.secret), run.id, true, "PR #12 opened", "")
+        assertEquals(RunStatus.AWAITING_APPROVAL, agents.run(f.viewer, run.id).status)
+        assertEquals(RunStatus.SUCCEEDED, agents.approve(f.member, run.id).status)
     }
 
     @Test
     fun `failed deliveries mark the run as failed`() = suspendTest {
         f.dispatcher.fail = true
-        val creds = f.app.agents.create(f.admin, AgentInput("Down", endpointUrl = "https://agent.example.com/hook", actions = setOf(AgentAction.ANALYZE)))
-        val run = f.app.agents.trigger(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, incident().key, creds.agent.id, "")
+        val creds = agents.create(f.admin, AgentInput("Down", endpointUrl = "https://agent.example.com/hook", actions = setOf(AgentAction.ANALYZE)))
+        val run = agents.trigger(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, incident().key, creds.agent.id, "")
         assertEquals(RunStatus.FAILED, f.awaitRun(run.id).status)
     }
 
     @Test
     fun `pull agents claim queued runs and only the owner completes them`() = suspendTest {
-        val a = f.app.agents.create(f.admin, AgentInput("Puller", delivery = Delivery.PULL, actions = setOf(AgentAction.RUNBOOK)))
-        val b = f.app.agents.create(f.admin, AgentInput("Other", delivery = Delivery.PULL, actions = setOf(AgentAction.RUNBOOK)))
-        val run = f.app.agents.trigger(f.member, AgentAction.RUNBOOK, SubjectKind.INCIDENT, incident().key, a.agent.id, "")
-        val pa = f.app.identity.authenticate(a.token!!.secret)
-        val pb = f.app.identity.authenticate(b.token!!.secret)
-        assertTrue(f.app.agents.claim(pb, 5).isEmpty())
-        val claimed = f.app.agents.claim(pa, 5).single()
+        val a = agents.create(f.admin, AgentInput("Puller", delivery = Delivery.PULL, actions = setOf(AgentAction.RUNBOOK)))
+        val b = agents.create(f.admin, AgentInput("Other", delivery = Delivery.PULL, actions = setOf(AgentAction.RUNBOOK)))
+        val run = agents.trigger(f.member, AgentAction.RUNBOOK, SubjectKind.INCIDENT, incident().key, a.agent.id, "")
+        val pa = identity.authenticate(a.token!!.secret)
+        val pb = identity.authenticate(b.token!!.secret)
+        assertTrue(agents.claim(pb, 5).isEmpty())
+        val claimed = agents.claim(pa, 5).single()
         assertEquals(run.id, claimed.run.id)
         assertNotNull(claimed.delegatedToken)
-        assertFailsWith<Forbidden> { f.app.agents.complete(pb, run.id, true, "x", "") }
-        f.app.agents.complete(pa, run.id, true, "Runbook saved", "")
-        assertFailsWith<mayday.shared.domain.model.Conflict> { f.app.agents.complete(pa, run.id, true, "again", "") }
+        assertFailsWith<Forbidden> { agents.complete(pb, run.id, true, "x", "") }
+        agents.complete(pa, run.id, true, "Runbook saved", "")
+        assertFailsWith<mayday.shared.domain.model.Conflict> { agents.complete(pa, run.id, true, "again", "") }
     }
 
     @Test
     fun `alerts trigger automatic analysis only when policy allows`() = suspendTest {
-        val creds = f.app.agents.create(f.admin, AgentInput("Auto", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE, AgentAction.REMEDIATE),
+        val creds = agents.create(f.admin, AgentInput("Auto", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE, AgentAction.REMEDIATE),
             triggers = listOf(AgentTrigger(minSeverity = Severity.SEV3, action = AgentAction.ANALYZE), AgentTrigger(minSeverity = Severity.SEV3, action = AgentAction.REMEDIATE))))
-        f.app.alerts.ingest(f.member, AlertSignal("Errors", Severity.SEV2, "checkout"))
-        eventually { f.app.agents.recentRuns(f.viewer, 10).any { it.agentId == creds.agent.id } }
+        alerts.ingest(f.member, AlertSignal("Errors", Severity.SEV2, "checkout"))
+        eventually { agents.recentRuns(f.viewer, 10).any { it.agentId == creds.agent.id } }
         delay(100)
-        val runs = f.app.agents.recentRuns(f.viewer, 10).filter { it.agentId == creds.agent.id }
+        val runs = agents.recentRuns(f.viewer, 10).filter { it.agentId == creds.agent.id }
         assertEquals(listOf(AgentAction.ANALYZE), runs.map { it.action }, "remediation is off by default")
         assertNull(runs.single().onBehalfOf)
         f.policy.set(f.admin, Scope.ORG, "org", Keys.AGENT_AUTO_ANALYSIS, "false", Enforcement.NONE)
-        f.app.alerts.ingest(f.member, AlertSignal("Other errors", Severity.SEV2, "checkout"))
+        alerts.ingest(f.member, AlertSignal("Other errors", Severity.SEV2, "checkout"))
         delay(200)
-        assertEquals(1, f.app.agents.recentRuns(f.viewer, 10).count { it.agentId == creds.agent.id })
+        assertEquals(1, agents.recentRuns(f.viewer, 10).count { it.agentId == creds.agent.id })
     }
 
     @Test
@@ -530,19 +590,26 @@ class AgentTest {
         val i = incident()
         f.llm.toolCall("set_postmortem", buildJsonObject { put("ref", i.key); put("summary", "Pool exhausted"); put("rootCause", "Config change") })
         f.llm.answer("Postmortem drafted.")
-        f.awaitRun(f.app.agents.trigger(f.member, AgentAction.POSTMORTEM, SubjectKind.INCIDENT, i.key, null, "").id)
-        assertEquals("Pool exhausted", f.app.incidents.get(f.viewer, i.key).postmortem!!.summary)
+        f.awaitRun(agents.trigger(f.member, AgentAction.POSTMORTEM, SubjectKind.INCIDENT, i.key, null, "").id)
+        assertEquals("Pool exhausted", incidents.get(f.viewer, i.key).postmortem!!.summary)
         f.llm.toolCall("save_runbook", buildJsonObject { put("ref", i.key); put("title", "Restore pool"); put("body", "1. Open the dashboard.") })
         f.llm.answer("Runbook saved.")
-        f.awaitRun(f.app.agents.trigger(f.member, AgentAction.RUNBOOK, SubjectKind.INCIDENT, i.key, null, "").id)
-        assertEquals("Restore pool", f.app.incidents.get(f.viewer, i.key).runbook!!.title)
+        f.awaitRun(agents.trigger(f.member, AgentAction.RUNBOOK, SubjectKind.INCIDENT, i.key, null, "").id)
+        assertEquals("Restore pool", incidents.get(f.viewer, i.key).runbook!!.title)
         assertTrue(f.llm.requests.last().messages.first().blocks.first().toString().contains("ASD-STE100"))
     }
 }
 
 /** Two instances share storage and events, as replicas share PostgreSQL and LISTEN/NOTIFY. */
+@ComponentTest
 class PolicyReplicaTest {
-    private val f = Fixture()
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: Fixture
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var agents: mayday.agents.AgentService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var alerts: mayday.alerting.AlertService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var identity: mayday.identity.IdentityService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var incidents: mayday.incidents.IncidentService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var maydayTools: mayday.tools.MaydayTools
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var tools: mayday.agents.ToolCatalog
     private val replica = policyOf(f.store.ports(f.events), mayday.directory.domain.logic.DirectoryService(f.store.projects, f.store.teams, f.clock))
 
     @Test
@@ -579,7 +646,7 @@ class IntakePriorityTest {
         val app = Ports(
             b.projects, b.teams, b.users, b.tokens, b.settings, b.changeRequests, b.incidents, b.timeline, alerts,
             b.agents, b.runs, b.mcpServers, b.config, b.schedules, b.overrides, b.escalationPolicies, b.escalations, b.groups, b.runbooks, b.events,
-        ).let { App(AppSettings(secretKey = "test-secret"), it, directory, mayday.audit.ports.primary.AuditTrail.none, policyOf(it, directory)) }
+        ).let { TestApp(AppSettings(secretKey = "test-secret"), it) }
         app.start()
         directory.createTeam("Checkout", "checkout", null)
         val admin = mayday.identity.User(mayday.shared.domain.model.Ids.new(), "admin@example.com", "admin", mayday.identity.OrgRole.ADMIN, emptyMap(), createdAt = java.time.Instant.now())

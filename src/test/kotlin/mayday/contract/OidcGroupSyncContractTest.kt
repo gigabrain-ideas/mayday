@@ -93,26 +93,26 @@ class OidcGroupSyncContractTest : ServerContract() {
         val team = directoryService.teams().single { "oncall-payments" in it.memberGroups }
         assertEquals(setOf("oncall-payments-owners"), team.ownerGroups)
         assertEquals(null, directoryService.teams().firstOrNull { "staff" in it.groups }, "groups outside the filter create no team")
-        val ana = app.ports.users.byEmail("ana@example.com")!!
+        val ana = userRepository.byEmail("ana@example.com")!!
         assertEquals("ana@example.com", anaMe.user.email)
         assertEquals(TeamRole.ADMIN, ana.teams[team.id])
 
         authn.getMe(Empty.getDefaultInstance(), bearer(accessToken("ben", "ben-password")))
-        assertEquals(TeamRole.MEMBER, app.ports.users.byEmail("ben@example.com")!!.teams[team.id])
+        assertEquals(TeamRole.MEMBER, userRepository.byEmail("ben@example.com")!!.teams[team.id])
 
         leaveGroup("ana", "oncall-payments-owners")
         authn.getMe(Empty.getDefaultInstance(), bearer(accessToken("ana", "ana-password")))
-        assertEquals(TeamRole.MEMBER, app.ports.users.byEmail("ana@example.com")!!.teams[team.id])
+        assertEquals(TeamRole.MEMBER, userRepository.byEmail("ana@example.com")!!.teams[team.id])
 
         leaveGroup("ben", "oncall-payments")
         authn.getMe(Empty.getDefaultInstance(), bearer(accessToken("ben", "ben-password")))
-        assertNull(app.ports.users.byEmail("ben@example.com")!!.teams[team.id])
+        assertNull(userRepository.byEmail("ben@example.com")!!.teams[team.id])
     }
 
     @Test
     fun `an unverified email cannot take over an account that Mayday already has`() = suspendTest {
         assertStatus(io.grpc.Status.Code.PERMISSION_DENIED, "forbidden") { authn.getMe(Empty.getDefaultInstance(), bearer(accessToken("eve", "eve-password"))) }
-        assertNull(app.ports.users.byEmail("member@example.com")!!.externalId, "the account stays unlinked")
+        assertNull(userRepository.byEmail("member@example.com")!!.externalId, "the account stays unlinked")
     }
 
     @Test
@@ -120,6 +120,6 @@ class OidcGroupSyncContractTest : ServerContract() {
         assertNull(userOf("lead").externalId)
         val me = authn.getMe(Empty.getDefaultInstance(), bearer(accessToken("lead", "lead-password")))
         assertEquals(userOf("lead").id, me.user.id)
-        assertEquals(TeamRole.ADMIN, app.ports.users.byEmail("lead@example.com")!!.teams[team.id], "the linked account keeps its teams")
+        assertEquals(TeamRole.ADMIN, userRepository.byEmail("lead@example.com")!!.teams[team.id], "the linked account keeps its teams")
     }
 }

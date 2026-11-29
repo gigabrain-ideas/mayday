@@ -39,7 +39,7 @@ import kotlin.test.assertTrue
 class HttpEdgesContractTest : ServerContract() {
     private fun unique() = UUID.randomUUID().toString().take(8)
     private fun bearerHeader(secret: String) = mapOf("Authorization" to "Bearer $secret")
-    private fun scoped(user: String, vararg scopes: TokenScope) = runBlocking { app.identity.issueToken(principal(user), "t", scopes.toSet(), null).secret }
+    private fun scoped(user: String, vararg scopes: TokenScope) = runBlocking { identityService.issueToken(principal(user), "t", scopes.toSet(), null).secret }
 
     private fun assertError(r: HttpResponse<String>, status: Int, code: String) {
         assertEquals(status, r.statusCode(), r.body())
@@ -105,7 +105,7 @@ class HttpEdgesContractTest : ServerContract() {
 
     @Test
     fun `token exchange returns a delegated token`() = suspendTest {
-        val creds = app.agents.create(principal("admin"), AgentInput("Exchanger ${unique()}", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE)))
+        val creds = agentService.create(principal("admin"), AgentInput("Exchanger ${unique()}", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE)))
         val user = scoped("member", TokenScope.READ, TokenScope.WRITE)
         val form = "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange&subject_token=$user&actor_token=${creds.token!!.secret}"
         val r = send("POST", "/oauth/token", form, contentType = "application/x-www-form-urlencoded")
@@ -129,7 +129,7 @@ class HttpEdgesContractTest : ServerContract() {
 
     @Test
     fun `token exchange keeps the admin scope only with the organization and the user setting`() = suspendTest {
-        val creds = app.agents.create(principal("admin"), AgentInput("Admin exchanger ${unique()}", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE)))
+        val creds = agentService.create(principal("admin"), AgentInput("Admin exchanger ${unique()}", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE)))
         val adminToken = token("admin")
         fun exchange(): String {
             val form = "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange&subject_token=$adminToken&actor_token=${creds.token!!.secret}"
@@ -177,7 +177,7 @@ class HttpEdgesContractTest : ServerContract() {
         assertTrue("get_incident" in viewerTools && "add_timeline_entry" !in viewerTools, viewerTools.toString())
         assertTrue("set_setting" in toolNames(bearerHeader(token("admin"))))
 
-        val i = app.incidents.declare(principal("member"), NewIncident("MCP ${unique()}", severity = Severity.SEV4, teamIds = listOf("checkout")))
+        val i = incidentService.declare(principal("member"), NewIncident("MCP ${unique()}", severity = Severity.SEV4, teamIds = listOf("checkout")))
         val call = rpc(3, "tools/call", """{"name":"add_timeline_entry","arguments":{"ref":"${i.key}","text":"via mcp"}}""")
         val denied = json(mcp(call, member)).jsonObject["result"]!!.jsonObject
         assertEquals("true", denied["isError"]!!.jsonPrimitive.content, "write access is off by default")
@@ -185,7 +185,7 @@ class HttpEdgesContractTest : ServerContract() {
         try {
             val ok = json(mcp(call, member)).jsonObject["result"]!!.jsonObject
             assertEquals("false", ok["isError"]!!.jsonPrimitive.content, ok.toString())
-            assertTrue(app.incidents.timeline(principal("viewer"), i.key).any { it.text == "via mcp" })
+            assertTrue(incidentService.timeline(principal("viewer"), i.key).any { it.text == "via mcp" })
             val viewerCall = json(mcp(call, bearerHeader(token("viewer")))).jsonObject
             assertEquals(-32602, viewerCall["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
         } finally {
@@ -204,7 +204,7 @@ class HttpEdgesContractTest : ServerContract() {
 
     @Test
     fun `MCP runbook tools let agents draft, only a person who owns the team approves, and an agent resolve with no run waits for a person`() = suspendTest {
-        val agent = app.agents.create(principal("admin"), mayday.agents.AgentInput("Runbook writer ${unique()}", role = mayday.identity.OrgRole.MEMBER,
+        val agent = agentService.create(principal("admin"), mayday.agents.AgentInput("Runbook writer ${unique()}", role = mayday.identity.OrgRole.MEMBER,
             delivery = mayday.agents.Delivery.PULL))
         val agentH = bearerHeader(agent.token!!.secret)
         fun call(id: Int, tool: String, args: String, h: Map<String, String>) =
@@ -229,7 +229,7 @@ class HttpEdgesContractTest : ServerContract() {
             val listed = call(4, "list_runbooks", """{"team":"checkout"}""", bearerHeader(token("viewer")))
             assertTrue(rbId in text(listed))
 
-            val alert = app.alerts.ingest(principal("member"), mayday.alerting.AlertSignal("Disk ${unique()}", Severity.SEV4, "checkout", source = source,
+            val alert = alertService.ingest(principal("member"), mayday.alerting.AlertSignal("Disk ${unique()}", Severity.SEV4, "checkout", source = source,
                 labels = mapOf("service" to "db"))).alert
             val resolved = JSON.parseToJsonElement(text(call(5, "resolve_alert", """{"id":"${alert.id}"}""", agentH))).jsonObject
             assertEquals("RESOLVED", resolved["status"]!!.jsonPrimitive.content)
@@ -237,7 +237,7 @@ class HttpEdgesContractTest : ServerContract() {
             assertNull(resolved["resolvedUnderRunbook"], "an agent with no run on the alert does not follow the runbook")
         } finally {
             policyService.clear(principal("admin"), Scope.ORG, "org", Keys.MCP_WRITE)
-            app.agents.delete(principal("admin"), agent.agent.id)
+            agentService.delete(principal("admin"), agent.agent.id)
         }
     }
 
@@ -286,7 +286,7 @@ class HttpEdgesContractTest : ServerContract() {
         val r = send("POST", "/api/v1/integrations/alertmanager?team=sre", firing, h)
         assertEquals(200, r.statusCode(), r.body())
         assertEquals(mapOf("created" to 2, "updated" to 0, "rejected" to 0), json(r).jsonObject.filterKeys { it != "errors" }.mapValues { it.value.jsonPrimitive.int })
-        val alerts = app.alerts.list(principal("viewer"), AlertFilter(), null, 200).items
+        val alerts = alertService.list(principal("viewer"), AlertFilter(), null, 200).items
         val high = alerts.single { it.fingerprint == fp }
         assertEquals(Severity.SEV1, high.severity)
         assertEquals("5xx above 5%", high.title)
@@ -300,7 +300,7 @@ class HttpEdgesContractTest : ServerContract() {
 
         val resolved = send("POST", "/api/v1/integrations/alertmanager?team=sre", firing.replace("\"firing\"", "\"resolved\"").substringBefore(",\n") + "]}", h)
         assertEquals(mapOf("created" to 0, "updated" to 1, "rejected" to 0), json(resolved).jsonObject.filterKeys { it != "errors" }.mapValues { it.value.jsonPrimitive.int })
-        assertEquals(AlertStatus.RESOLVED, app.alerts.get(principal("viewer"), high.id).status)
+        assertEquals(AlertStatus.RESOLVED, alertService.get(principal("viewer"), high.id).status)
 
         assertError(send("POST", "/api/v1/integrations/alertmanager", """{"alerts":[{"labels":{"alertname":"NoTeam"}}]}""", h), 400, "invalid")
         assertError(send("POST", "/api/v1/integrations/alertmanager", "[]", h), 400, "invalid")
@@ -320,7 +320,7 @@ class HttpEdgesContractTest : ServerContract() {
         assertEquals(2, res["rejected"]!!.jsonPrimitive.int)
         assertEquals(listOf(0, 2), res["errors"]!!.jsonArray.map { it.jsonObject["index"]!!.jsonPrimitive.int })
         assertEquals(listOf("invalid", "not_found"), res["errors"]!!.jsonArray.map { it.jsonObject["error"]!!.jsonPrimitive.content })
-        assertEquals(1, app.alerts.list(principal("viewer"), AlertFilter(), null, 200).items.count { it.fingerprint.startsWith(fp) })
+        assertEquals(1, alertService.list(principal("viewer"), AlertFilter(), null, 200).items.count { it.fingerprint.startsWith(fp) })
     }
 
     @Test
@@ -331,7 +331,7 @@ class HttpEdgesContractTest : ServerContract() {
         assertEquals(200, send("POST", "/api/v1/integrations/alertmanager?team=checkout", body, h).statusCode())
         val r = send("POST", "/api/v1/integrations/alertmanager?team=sre", body, h)
         assertEquals(mapOf("created" to 1, "updated" to 0), json(r).jsonObject.filterKeys { it in setOf("created", "updated") }.mapValues { it.value.jsonPrimitive.int })
-        val alerts = app.alerts.list(principal("viewer"), AlertFilter(), null, 200).items.filter { it.fingerprint == fp }
+        val alerts = alertService.list(principal("viewer"), AlertFilter(), null, 200).items.filter { it.fingerprint == fp }
         assertEquals(setOf(team.id, other.id), alerts.map { it.teamId }.toSet())
     }
 
@@ -343,7 +343,7 @@ class HttpEdgesContractTest : ServerContract() {
         val id = json(sre).jsonObject["alert"]!!.jsonObject["id"]!!.jsonPrimitive.content
         val ingest = bearerHeader(scoped("member", TokenScope.ALERTS_INGEST))
         send("POST", "/api/v1/alerts", """{"title":"Disk full","team":"checkout","fingerprint":"$fp","status":"RESOLVED"}""", ingest)
-        assertEquals(AlertStatus.FIRING, app.alerts.get(principal("viewer"), id).status)
+        assertEquals(AlertStatus.FIRING, alertService.get(principal("viewer"), id).status)
     }
 
     @Test

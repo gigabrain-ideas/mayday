@@ -8,10 +8,8 @@ import io.opentelemetry.sdk.trace.SdkTracerProvider
 import io.opentelemetry.sdk.trace.data.SpanData
 import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor
 import kotlinx.coroutines.runBlocking
-import mayday.App
 import mayday.AppSettings
 import mayday.MaydayProperties
-import mayday.Ports
 import mayday.adapters.llm.FakeLlm
 import mayday.adapters.memory.MemoryStore
 import mayday.adapters.telemetry.OtelTelemetry
@@ -48,6 +46,23 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** The fake LLM answers one fixed reply or refuses as HTTP 429, and a refused agent run keeps its full trace. */
+@org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods = false)
+class FakeLlmTracingConfig {
+    @org.springframework.context.annotation.Bean fun spanExporter(): InMemorySpanExporter = InMemorySpanExporter.create()
+
+    @org.springframework.context.annotation.Bean(destroyMethod = "close")
+    fun openTelemetrySdk(exporter: InMemorySpanExporter): OpenTelemetrySdk =
+        OpenTelemetrySdk.builder().setTracerProvider(SdkTracerProvider.builder().addSpanProcessor(SimpleSpanProcessor.create(exporter)).build()).build()
+
+    @org.springframework.context.annotation.Bean @org.springframework.context.annotation.Primary
+    fun otelTelemetry(sdk: OpenTelemetrySdk): mayday.shared.ports.secondary.Telemetry = OtelTelemetry(sdk)
+
+    @org.springframework.context.annotation.Bean @org.springframework.context.annotation.Primary
+    fun productionFakeLlm() = FakeLlm()
+}
+
+@mayday.ComponentTest
+@org.springframework.context.annotation.Import(FakeLlmTracingConfig::class)
 class FakeLlmContractTest {
     private val request = LlmRequest("system", listOf(LlmMessage(LlmRole.USER, listOf(LlmBlock.Text("hi")))), emptyList())
 
@@ -92,54 +107,36 @@ class FakeLlmContractTest {
         assertEquals(false, MaydayProperties.Llm(fake = "reply", enabled = "false").environment().enabled)
     }
 
-    private val exporter = InMemorySpanExporter.create()
-    private val sdk = OpenTelemetrySdk.builder().setTracerProvider(SdkTracerProvider.builder().addSpanProcessor(SimpleSpanProcessor.create(exporter)).build()).build()
-    private val telemetry = OtelTelemetry(sdk)
-    private val fake = FakeLlm()
-    private val store = MemoryStore(null)
-    private val directory = mayday.directory.domain.logic.DirectoryService(store.projects, store.teams, java.time.Clock.systemUTC())
-    private var started = false
-    private val app by lazy {
-        App(
-            AppSettings(secretKey = "test-secret", publicUrl = "http://mayday.test"),
-            store.ports().with(telemetry = telemetry, llm = fake, credentials = mayday.adapters.credentials.Credentials(), dispatcher = object : AgentDispatcher {
-                override suspend fun dispatch(agent: AgentConfig, secret: String, payload: DispatchPayload) = Unit
-            }),
-            directory,
-            mayday.audit.ports.primary.AuditTrail.none,
-            mayday.policyOf(store.ports(), directory),
-        ).also { runBlocking { it.start() }; started = true }
-    }
-
-    @AfterEach
-    fun close() {
-        if (started) app.stop()
-        sdk.close()
-    }
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: mayday.Fixture
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var exporter: InMemorySpanExporter
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var telemetry: mayday.shared.ports.secondary.Telemetry
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var fake: FakeLlm
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var runs: mayday.agents.RunRepository
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var identity: mayday.identity.IdentityService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var agents: mayday.agents.AgentService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var incidents: mayday.incidents.IncidentService
 
     private fun spans(): List<SpanData> = exporter.finishedSpanItems
     private fun SpanData.str(key: String) = attributes.get(AttributeKey.stringKey(key))
 
     @Test
     fun `an agent run refused with HTTP 429 keeps the request trace with the failed chat span`() = suspendTest {
-        val team = directory.createTeam("Checkout", "checkout", directory.createProject("Payments", "payments").id)
-        fun user(email: String, role: OrgRole, teams: Map<String, TeamRole> = emptyMap()) =
-            User(Ids.new(), email, email.substringBefore('@'), role, teams, createdAt = Instant.now()).also { runBlocking { store.users.save(it) } }
-        val admin = app.identity.principalForUser(user("admin@example.com", OrgRole.ADMIN))
-        val member = app.identity.principalForUser(user("member@example.com", OrgRole.MEMBER, mapOf(team.id to TeamRole.MEMBER)))
-        app.agents.updateLlm(admin, LlmInput(apiKey = "placeholder", enabled = true))
-        val inc = app.incidents.declare(member, NewIncident("Budget test", severity = Severity.SEV3, teamIds = listOf(team.id)))
+        val team = f.team
+        val admin = f.admin
+        val member = f.member
+        agents.updateLlm(admin, LlmInput(apiKey = "placeholder", enabled = true))
+        val inc = incidents.declare(member, NewIncident("Budget test", severity = Severity.SEV3, teamIds = listOf(team.id)))
 
-        val ok = telemetry.span("POST /analyze") { app.agents.trigger(member, AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
-        eventually { store.runs.get(ok.id)!!.status.terminal }
-        assertEquals(RunStatus.SUCCEEDED, store.runs.get(ok.id)!!.status)
+        val ok = telemetry.span("POST /analyze") { agents.trigger(member, AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
+        eventually { runs.get(ok.id)!!.status.terminal }
+        assertEquals(RunStatus.SUCCEEDED, runs.get(ok.id)!!.status)
 
         fake.mode = FakeLlm.Mode.BUDGET_EXHAUSTED
         exporter.reset()
-        val refused = telemetry.span("POST /analyze") { app.agents.trigger(member, AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
-        eventually { store.runs.get(refused.id)!!.status.terminal }
+        val refused = telemetry.span("POST /analyze") { agents.trigger(member, AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
+        eventually { runs.get(refused.id)!!.status.terminal }
         eventually { spans().any { it.name.startsWith("invoke_agent") } }
-        val done = store.runs.get(refused.id)!!
+        val done = runs.get(refused.id)!!
         assertEquals(RunStatus.FAILED, done.status)
 
         val request = spans().single { it.name == "POST /analyze" }

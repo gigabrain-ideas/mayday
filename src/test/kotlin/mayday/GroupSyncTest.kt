@@ -21,9 +21,9 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-private fun app(groups: GroupSyncSettings): Pair<App, mayday.directory.ports.primary.Directory> = MemoryStore(null).ports().let {
+private fun app(groups: GroupSyncSettings): Pair<TestApp, mayday.directory.ports.primary.Directory> = MemoryStore(null).ports().let {
     val directory = mayday.directory.domain.logic.DirectoryService(it.projects, it.teams, it.clock)
-    App(AppSettings(secretKey = "test-secret", adminEmails = setOf("admin@example.com"), groups = groups), it, directory, mayday.audit.ports.primary.AuditTrail.none, policyOf(it, directory)).also { a -> runBlocking { a.start() } } to directory
+    TestApp.started(AppSettings(secretKey = "test-secret", adminEmails = setOf("admin@example.com"), groups = groups), it) to directory
 }
 
 class GroupClaimTest {

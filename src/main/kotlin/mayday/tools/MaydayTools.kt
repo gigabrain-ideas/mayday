@@ -1,5 +1,6 @@
 package mayday.tools
 
+import org.springframework.stereotype.Service
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -82,13 +83,14 @@ private inline fun <reified E : Enum<E>> JsonObject.enum(k: String): E? = str(k)
  * The application's use cases exposed as tools. The MCP server exposes them to external agents and the built-in agent
  * calls them directly. Every call runs with the caller's principal, so RBAC is the same as in the web interface.
  */
+@Service
 class MaydayTools(
     private val incidents: IncidentService,
     private val alerts: AlertService,
     private val directory: Directory,
     private val policy: Policy,
-    private val identity: () -> IdentityService,
-    private val agents: () -> AgentService,
+    private val identity: IdentityService,
+    private val agents: AgentService,
     private val onCall: OnCallService,
     private val runbooks: RunbookService,
 ) : ToolCatalog {
@@ -315,7 +317,7 @@ class MaydayTools(
         },
         Tool(ToolSpec("claim_agent_runs", "For pull agents: claim queued runs for the calling agent identity.",
             S.obj(emptyList(), "limit" to S.int("Maximum runs, 1-50")))) { p, a, _ ->
-            JSON.encodeToJsonElement(agents().claim(p, a.int("limit") ?: 5))
+            JSON.encodeToJsonElement(agents.claim(p, a.int("limit") ?: 5))
         },
         Tool(ToolSpec("report_agent_run", "For agents: report progress or the result of a run.",
             S.obj(listOf("run_id", "state"),
@@ -326,9 +328,9 @@ class MaydayTools(
             val id = a.req("run_id")
             val text = a.str("text").orEmpty()
             val r = when (a.req("state")) {
-                "progress" -> agents().progress(p, id, text)
-                "succeeded" -> agents().complete(p, id, true, text, "")
-                "failed" -> agents().complete(p, id, false, "", text)
+                "progress" -> agents.progress(p, id, text)
+                "succeeded" -> agents.complete(p, id, true, text, "")
+                "failed" -> agents.complete(p, id, false, "", text)
                 else -> throw Invalid("Unknown state")
             }
             JSON.encodeToJsonElement(r)
@@ -348,13 +350,13 @@ class MaydayTools(
         Tool(ToolSpec("list_users", "Administrators: list users and their roles.",
             S.obj(emptyList(), "query" to S.str("Name or email"), "limit" to S.int("1-200")), admin = true)) { p, a, _ ->
             Access.requireAdmin(p)
-            JSON.encodeToJsonElement(identity().list(p, a.str("query"), null, a.int("limit") ?: 50).items)
+            JSON.encodeToJsonElement(identity.list(p, a.str("query"), null, a.int("limit") ?: 50).items)
         },
         Tool(ToolSpec("set_user_role", "Administrators: change the organization role of a user.",
             S.obj(listOf("user_id", "role"), "user_id" to S.str("User id"), "role" to S.str("Role", OrgRole.entries.map { it.name })),
             write = true, admin = true)) { p, a, g ->
             g.write(emptyList())
-            JSON.encodeToJsonElement(identity().updateUser(p, a.req("user_id"), role = a.enum<OrgRole>("role")))
+            JSON.encodeToJsonElement(identity.updateUser(p, a.req("user_id"), role = a.enum<OrgRole>("role")))
         },
     )
 

@@ -4,12 +4,6 @@ import com.zaxxer.hikari.metrics.micrometer.MicrometerMetricsTrackerFactory
 import io.micrometer.core.instrument.MeterRegistry
 import io.micrometer.core.instrument.Timer
 import mayday.MaydayProperties
-import mayday.Ports
-import mayday.Storage
-import mayday.directory.ports.secondary.ProjectRepository
-import mayday.directory.ports.secondary.TeamRepository
-import mayday.policy.ports.secondary.ChangeRequestRepository
-import mayday.policy.ports.secondary.SettingRepository
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression
 import org.springframework.boot.flyway.autoconfigure.FlywayConnectionDetails
 import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails
@@ -49,17 +43,63 @@ class PostgresConfiguration {
     }
 
     @Bean
-    fun postgresStorage(store: PostgresStore) = Storage(store.ports(PgEventBus(store.pool)))
+    fun projectRepository(store: PostgresStore): mayday.directory.ports.secondary.ProjectRepository = store.projects
 
     @Bean
-    fun projectRepository(store: PostgresStore): ProjectRepository = store.projects
+    fun teamRepository(store: PostgresStore): mayday.directory.ports.secondary.TeamRepository = store.teams
 
     @Bean
-    fun teamRepository(store: PostgresStore): TeamRepository = store.teams
+    fun userRepository(store: PostgresStore): mayday.identity.UserRepository = store.users
 
     @Bean
-    fun settingRepository(store: PostgresStore): SettingRepository = store.settings
+    fun tokenRepository(store: PostgresStore): mayday.identity.TokenRepository = store.tokens
 
     @Bean
-    fun changeRequestRepository(store: PostgresStore): ChangeRequestRepository = store.changeRequests
+    fun settingRepository(store: PostgresStore): mayday.policy.ports.secondary.SettingRepository = store.settings
+
+    @Bean
+    fun changeRequestRepository(store: PostgresStore): mayday.policy.ports.secondary.ChangeRequestRepository = store.changeRequests
+
+    @Bean
+    fun incidentRepository(store: PostgresStore): mayday.incidents.IncidentRepository = store.incidents
+
+    @Bean
+    fun timelineRepository(store: PostgresStore): mayday.incidents.TimelineRepository = store.timeline
+
+    @Bean
+    fun alertRepository(store: PostgresStore): mayday.alerting.AlertRepository = store.alerts
+
+    @Bean
+    fun agentRepository(store: PostgresStore): mayday.agents.AgentRepository = store.agents
+
+    @Bean
+    fun runRepository(store: PostgresStore): mayday.agents.RunRepository = store.runs
+
+    @Bean
+    fun mcpServerRepository(store: PostgresStore): mayday.agents.McpServerRepository = store.mcpServers
+
+    @Bean
+    fun configRepository(store: PostgresStore): mayday.agents.ConfigRepository = store.config
+
+    @Bean
+    fun scheduleRepository(store: PostgresStore): mayday.oncall.ScheduleRepository = store.schedules
+
+    @Bean
+    fun overrideRepository(store: PostgresStore): mayday.oncall.OverrideRepository = store.overrides
+
+    @Bean
+    fun escalationPolicyRepository(store: PostgresStore): mayday.escalation.EscalationPolicyRepository = store.escalationPolicies
+
+    @Bean
+    fun escalationRepository(store: PostgresStore): mayday.escalation.EscalationRepository = store.escalations
+
+    @Bean
+    fun groupRepository(store: PostgresStore): mayday.provisioning.GroupRepository = store.groups
+
+    @Bean
+    fun runbookRepository(store: PostgresStore): mayday.runbooks.RunbookRepository = store.runbooks
+
+    @Bean
+    fun eventBus(store: PostgresStore, telemetry: mayday.shared.ports.secondary.Telemetry): mayday.shared.ports.secondary.EventBus =
+        mayday.shared.domain.logic.TracedEventBus(PgEventBus(store.pool), telemetry)
 }

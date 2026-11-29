@@ -1,5 +1,7 @@
 package mayday.escalation
 
+import mayday.AppSettings
+import org.springframework.stereotype.Service
 import kotlinx.serialization.Serializable
 import mayday.alerting.Alert
 import mayday.alerting.AlertLifecycle
@@ -140,6 +142,7 @@ private const val TICK_BATCH = 500
 private val CLAIM_LEASE: Duration = Duration.ofSeconds(30)
 private val log = Logger.getLogger("mayday.escalation")
 
+@Service
 class EscalationService(
     private val policies: EscalationPolicyRepository,
     private val escalations: EscalationRepository,
@@ -150,9 +153,10 @@ class EscalationService(
     private val settings: PolicyReader,
     private val events: EventPublisher,
     private val clock: Clock,
-    private val publicUrl: String,
-    @Volatile var pager: Pager = Pager.none,
+    app: AppSettings,
+    private val pager: Pager,
 ) : AlertLifecycle {
+    private val publicUrl = app.publicUrl
 
     suspend fun policies(by: Principal, teamId: String): List<EscalationPolicy> {
         Access.requireRead(by)
