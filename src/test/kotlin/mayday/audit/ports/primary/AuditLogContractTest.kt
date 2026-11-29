@@ -6,7 +6,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import mayday.adapters.audit.AuditLog
+import mayday.infrastructure.audit.AuditLog
 import mayday.audit.domain.logic.AuditChain
 import mayday.audit.domain.model.AuditActor
 import mayday.audit.domain.model.AuditCategory

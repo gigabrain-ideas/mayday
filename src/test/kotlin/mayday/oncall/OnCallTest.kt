@@ -14,13 +14,17 @@ import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Invalid
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.identity.IdentityService
+import mayday.identity.ports.primary.Identity
+import mayday.oncall.ports.primary.OnCallSchedules
+import mayday.oncall.domain.model.OverrideInput
+import mayday.oncall.domain.model.ScheduleInput
+import mayday.oncall.domain.model.ShiftUnit
 
 @ComponentTest
 class OnCallTest {
     @Autowired private lateinit var f: Fixture
-    @Autowired private lateinit var onCall: OnCallService
-    @Autowired private lateinit var identity: IdentityService
+    @Autowired private lateinit var onCall: OnCallSchedules
+    @Autowired private lateinit var identity: Identity
     private val oncall get() = onCall
     private val now = Instant.now().truncatedTo(ChronoUnit.HOURS)
 

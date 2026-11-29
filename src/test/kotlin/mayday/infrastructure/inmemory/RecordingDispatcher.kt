@@ -2,9 +2,9 @@ package mayday.infrastructure.inmemory
 
 import org.springframework.boot.test.context.TestComponent
 import org.springframework.context.annotation.Primary
-import mayday.agents.AgentConfig
-import mayday.agents.AgentDispatcher
-import mayday.agents.DispatchPayload
+import mayday.agents.domain.model.AgentConfig
+import mayday.agents.ports.secondary.AgentDispatcher
+import mayday.agents.domain.model.DispatchPayload
 import java.util.concurrent.CopyOnWriteArrayList
 
 @TestComponent

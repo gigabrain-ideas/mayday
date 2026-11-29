@@ -19,6 +19,7 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
+import mayday.infrastructure.telemetry.TelemetryConfiguration
 
 /**
  * Relays OTLP/HTTP traces of the web interface to the collector (MAYDAY_OTEL_BROWSER=true). The page may call only its

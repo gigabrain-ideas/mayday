@@ -1,6 +1,6 @@
 # Directory
 
-Package: `mayday.directory`. File: `Directory.kt`.
+Package: `mayday.directory` (`domain/model`, `domain/logic`, `ports/primary`, `ports/secondary`). Primary port: `Directory`. Service: `DirectoryService`.
 
 ## Purpose
 

@@ -14,11 +14,11 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mayday.ServerContract
-import mayday.agents.AgentAction
-import mayday.agents.AgentInput
-import mayday.agents.Delivery
-import mayday.agents.LlmInput
-import mayday.agents.SubjectKind
+import mayday.agents.domain.model.AgentAction
+import mayday.agents.domain.model.AgentInput
+import mayday.agents.domain.model.Delivery
+import mayday.agents.domain.model.LlmInput
+import mayday.agents.domain.model.SubjectKind
 import mayday.api.v1.AuditServiceGrpcKt
 import mayday.api.v1.AuthServiceGrpcKt
 import mayday.api.v1.Enforcement
@@ -35,14 +35,14 @@ import mayday.audit.domain.model.AuditOutcome
 import mayday.audit.domain.model.AuditRecord
 import mayday.infrastructure.inmemory.RecordingSink
 import mayday.eventually
-import mayday.identity.TokenScope
-import mayday.incidents.NewIncident
+import mayday.identity.domain.model.TokenScope
+import mayday.incidents.domain.model.NewIncident
 import mayday.policy.domain.model.Keys
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource
-import mayday.adapters.audit.AuditLog
+import mayday.infrastructure.audit.AuditLog
 
 /**
  * The audit stream as an org admin's SIEM sees it: every API, MCP and tool call with actor and on-behalf-of,
@@ -174,11 +174,11 @@ class AuditStreamContractTest : ServerContract() {
 
     @Test
     fun `a person starts the built-in agent and its tool calls name the person and the run`() = suspendTest {
-        agentService.updateLlm(principal("admin"), LlmInput(apiKey = "sk-test", enabled = true))
+        llmSettings.updateLlm(principal("admin"), LlmInput(apiKey = "sk-test", enabled = true))
         val inc = incidentService.declare(principal("member"), NewIncident("Audit ${unique()}", severity = Severity.SEV3, teamIds = listOf(team.id)))
         llm.toolCall("get_incident", kotlinx.serialization.json.buildJsonObject { put("ref", kotlinx.serialization.json.JsonPrimitive(inc.key)) })
         llm.answer("Looked at it.")
-        val run = agentService.trigger(principal("member"), AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "")
+        val run = agentRuns.trigger(principal("member"), AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "")
         val started = await("run.started") { it.action == "run.started" && it.target?.id == run.id }
         assertEquals("member@example.com", started.actor.email)
         val tool = await("internal tool call") { it.action == "tool:get_incident" && it.runId == run.id }

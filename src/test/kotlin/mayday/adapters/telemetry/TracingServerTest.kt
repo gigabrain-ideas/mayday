@@ -22,9 +22,9 @@ import mayday.adapters.grpc.GrpcPort
 import mayday.api.v1.DeclareIncidentRequest
 import mayday.api.v1.IncidentServiceGrpcKt
 import mayday.eventually
-import mayday.identity.OrgRole
-import mayday.identity.TokenScope
-import mayday.identity.User
+import mayday.identity.domain.model.OrgRole
+import mayday.identity.domain.model.TokenScope
+import mayday.identity.domain.model.User
 import mayday.infrastructure.inmemory.InMemorySpans
 import mayday.infrastructure.testcontainers.PostgresTest
 import mayday.policy.domain.model.Enforcement
@@ -42,9 +42,10 @@ import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.context.ApplicationContext
 import org.springframework.context.annotation.Import
 import mayday.directory.ports.primary.Directory
-import mayday.identity.IdentityService
-import mayday.identity.UserRepository
+import mayday.identity.ports.primary.Identity
+import mayday.identity.ports.secondary.UserRepository
 import mayday.policy.ports.primary.Policy
+import mayday.infrastructure.telemetry.OtelTelemetry
 
 /**
  * The real Spring application: server spans for HTTP and gRPC, domain spans below them, no OTLP export without an endpoint.
@@ -67,7 +68,7 @@ import mayday.policy.ports.primary.Policy
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class TracingServerTest {
     @LocalServerPort private var httpPort = 0
-    @Autowired private lateinit var identity: IdentityService
+    @Autowired private lateinit var identity: Identity
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var telemetry: Telemetry
     @Autowired private lateinit var directory: Directory

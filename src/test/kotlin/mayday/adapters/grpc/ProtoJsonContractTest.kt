@@ -19,20 +19,20 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.serializer
-import mayday.agents.AgentAction
-import mayday.agents.AgentConfig
-import mayday.agents.AgentKind
-import mayday.agents.AgentRun
-import mayday.agents.AgentTrigger
-import mayday.agents.ClaimedRun
-import mayday.agents.Delivery
-import mayday.agents.RunStatus
-import mayday.agents.RunTrigger
-import mayday.agents.SubjectKind
-import mayday.agents.TriggerEvent
-import mayday.alerting.Alert
-import mayday.alerting.AlertStatus
-import mayday.alerting.AlertUpdate
+import mayday.agents.domain.model.AgentAction
+import mayday.agents.domain.model.AgentConfig
+import mayday.agents.domain.model.AgentKind
+import mayday.agents.domain.model.AgentRun
+import mayday.agents.domain.model.AgentTrigger
+import mayday.agents.domain.model.ClaimedRun
+import mayday.agents.domain.model.Delivery
+import mayday.agents.domain.model.RunStatus
+import mayday.agents.domain.model.RunTrigger
+import mayday.agents.domain.model.SubjectKind
+import mayday.agents.domain.model.TriggerEvent
+import mayday.alerting.domain.model.Alert
+import mayday.alerting.domain.model.AlertStatus
+import mayday.alerting.domain.model.AlertUpdate
 import mayday.api.v1.AgentConfig as PAgentConfig
 import mayday.api.v1.AgentRun as PAgentRun
 import mayday.api.v1.Alert as PAlert
@@ -47,20 +47,20 @@ import mayday.api.v1.SettingDef as PSettingDef
 import mayday.api.v1.SettingValue as PSettingValue
 import mayday.api.v1.TimelineEntry as PTimelineEntry
 import mayday.api.v1.User as PUser
-import mayday.identity.ApiToken
-import mayday.identity.OrgRole
-import mayday.identity.OwnerKind
-import mayday.identity.TeamRole
-import mayday.identity.TokenScope
-import mayday.identity.User
-import mayday.incidents.ActionItem
-import mayday.incidents.EntryKind
-import mayday.incidents.Incident
-import mayday.incidents.IncidentStatus
-import mayday.incidents.Postmortem
-import mayday.incidents.PostmortemStatus
-import mayday.incidents.Runbook
-import mayday.incidents.TimelineEntry
+import mayday.identity.domain.model.ApiToken
+import mayday.identity.domain.model.OrgRole
+import mayday.identity.domain.model.OwnerKind
+import mayday.identity.domain.model.TeamRole
+import mayday.identity.domain.model.TokenScope
+import mayday.identity.domain.model.User
+import mayday.incidents.domain.model.ActionItem
+import mayday.incidents.domain.model.EntryKind
+import mayday.incidents.domain.model.Incident
+import mayday.incidents.domain.model.IncidentStatus
+import mayday.incidents.domain.model.Postmortem
+import mayday.incidents.domain.model.PostmortemStatus
+import mayday.incidents.domain.model.Runbook
+import mayday.incidents.domain.model.TimelineEntry
 import mayday.policy.domain.model.ChangeRequest
 import mayday.policy.domain.model.ChangeRequestStatus
 import mayday.policy.domain.model.EffectiveSetting
@@ -71,11 +71,11 @@ import mayday.policy.domain.model.SettingDef
 import mayday.policy.domain.model.SettingType
 import mayday.policy.domain.model.SettingValue
 import mayday.policy.domain.model.Strictness
-import mayday.reporting.DayRow
-import mayday.reporting.IncidentRow
-import mayday.reporting.Report
-import mayday.reporting.ReportQuery
-import mayday.reporting.TeamRow
+import mayday.reporting.domain.model.DayRow
+import mayday.reporting.domain.model.IncidentRow
+import mayday.reporting.domain.model.Report
+import mayday.reporting.domain.model.ReportQuery
+import mayday.reporting.domain.model.TeamRow
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.DomainEvent
@@ -124,31 +124,31 @@ class ProtoJsonContractTest {
 
     @Test
     fun `escalation policy and escalation`() {
-        val target = { k: mayday.escalation.TargetKind, id: String -> mayday.escalation.EscalationTarget(k, id) }
-        val p = mayday.escalation.EscalationPolicy("p1", "t1", "Default", "d", listOf(
-            mayday.escalation.EscalationLevel(5, listOf(target(mayday.escalation.TargetKind.SCHEDULE, "s1"))),
-            mayday.escalation.EscalationLevel(10, listOf(target(mayday.escalation.TargetKind.USER, "u1"), target(mayday.escalation.TargetKind.USER, "u2"))),
+        val target = { k: mayday.escalation.domain.model.TargetKind, id: String -> mayday.escalation.domain.model.EscalationTarget(k, id) }
+        val p = mayday.escalation.domain.model.EscalationPolicy("p1", "t1", "Default", "d", listOf(
+            mayday.escalation.domain.model.EscalationLevel(5, listOf(target(mayday.escalation.domain.model.TargetKind.SCHEDULE, "s1"))),
+            mayday.escalation.domain.model.EscalationLevel(10, listOf(target(mayday.escalation.domain.model.TargetKind.USER, "u1"), target(mayday.escalation.domain.model.TargetKind.USER, "u2"))),
         ), 2, true, t0, t1, 4)
         assertEquals(p, roundTrip(p, mayday.api.v1.EscalationPolicy.newBuilder()))
-        val e = mayday.escalation.Escalation("a1", "t1", "p1", mayday.escalation.EscalationStatus.ACTIVE, 1, 2, t1,
-            listOf(mayday.escalation.EscalationPage(t0, 1, 0, listOf("u1")), mayday.escalation.EscalationPage(t1, 2, 0, emptyList(), true)), t0, t1, 3)
+        val e = mayday.escalation.domain.model.Escalation("a1", "t1", "p1", mayday.escalation.domain.model.EscalationStatus.ACTIVE, 1, 2, t1,
+            listOf(mayday.escalation.domain.model.EscalationPage(t0, 1, 0, listOf("u1")), mayday.escalation.domain.model.EscalationPage(t1, 2, 0, emptyList(), true)), t0, t1, 3)
         assertEquals(e, roundTrip(e, mayday.api.v1.Escalation.newBuilder()))
-        val done = e.copy(status = mayday.escalation.EscalationStatus.EXHAUSTED, nextAt = null)
+        val done = e.copy(status = mayday.escalation.domain.model.EscalationStatus.EXHAUSTED, nextAt = null)
         assertEquals(done, roundTrip(done, mayday.api.v1.Escalation.newBuilder()))
     }
 
     @Test
     fun `on-call schedule, override, shift and on-call entry`() {
-        val s = mayday.oncall.Schedule("s1", "t1", "Primary", "Europe/Berlin", t0, 2, mayday.oncall.ShiftUnit.DAYS, listOf("u1", "u2"), "d", t0, t1, 3)
+        val s = mayday.oncall.domain.model.Schedule("s1", "t1", "Primary", "Europe/Berlin", t0, 2, mayday.oncall.domain.model.ShiftUnit.DAYS, listOf("u1", "u2"), "d", t0, t1, 3)
         assertEquals(s, roundTrip(s, mayday.api.v1.Schedule.newBuilder()))
-        val o = mayday.oncall.ScheduleOverride("o1", "s1", "t1", "u2", t0, t1, "sick", "u1", t0)
+        val o = mayday.oncall.domain.model.ScheduleOverride("o1", "s1", "t1", "u2", t0, t1, "sick", "u1", t0)
         assertEquals(o, roundTrip(o, mayday.api.v1.ScheduleOverride.newBuilder()))
-        listOf(mayday.oncall.Shift("s1", "u1", t0, t1, "o1"), mayday.oncall.Shift("s1", null, t0, t1)).forEach {
+        listOf(mayday.oncall.domain.model.Shift("s1", "u1", t0, t1, "o1"), mayday.oncall.domain.model.Shift("s1", null, t0, t1)).forEach {
             assertEquals(it, roundTrip(it, mayday.api.v1.Shift.newBuilder()))
         }
-        val c = mayday.oncall.OnCall("s1", "Primary", "t1", "u1", t1, "o1")
+        val c = mayday.oncall.domain.model.OnCall("s1", "Primary", "t1", "u1", t1, "o1")
         assertEquals(c, roundTrip(c, mayday.api.v1.OnCall.newBuilder()))
-        val empty = mayday.oncall.OnCall("s1", "Primary", "t1")
+        val empty = mayday.oncall.domain.model.OnCall("s1", "Primary", "t1")
         assertEquals(empty, roundTrip(empty, mayday.api.v1.OnCall.newBuilder()))
     }
 
@@ -156,7 +156,7 @@ class ProtoJsonContractTest {
     fun `team keeps its group links and team members carry the managed flag`() {
         val t = mayday.directory.domain.model.Team("t1", "sre", "SRE", "p1", "d", t0, setOf("g1"), setOf("g1-owners"))
         assertEquals(t, roundTrip(t, mayday.api.v1.Team.newBuilder()))
-        val m = mayday.identity.TeamMember("u1", "Ann", "ann@example.com", TeamRole.ADMIN, true, false)
+        val m = mayday.identity.domain.model.TeamMember("u1", "Ann", "ann@example.com", TeamRole.ADMIN, true, false)
         assertEquals(m, roundTrip(m, mayday.api.v1.TeamMember.newBuilder()))
     }
 
@@ -281,7 +281,7 @@ class ProtoJsonContractTest {
 
     @Test
     fun `missing required input and unknown enum values are invalid`() {
-        assertFailsWith<Invalid> { mayday.api.v1.DeclareIncidentRequest.getDefaultInstance().decode<mayday.incidents.NewIncident>() }
+        assertFailsWith<Invalid> { mayday.api.v1.DeclareIncidentRequest.getDefaultInstance().decode<mayday.incidents.domain.model.NewIncident>() }
         assertFailsWith<Invalid> { mayday.api.v1.Severity.SEVERITY_SEV1.toDomain<IncidentStatus>() }
         assertNull(mayday.api.v1.Severity.SEVERITY_UNSPECIFIED.toDomain<Severity>())
         assertEquals(Severity.SEV2, mayday.api.v1.Severity.SEVERITY_SEV2.toDomain<Severity>())
@@ -310,9 +310,9 @@ class ProtoJsonContractTest {
         SettingType.entries.toTypedArray() to mayday.api.v1.SettingType.getDescriptor(),
         Strictness.entries.toTypedArray() to mayday.api.v1.Strictness.getDescriptor(),
         ChangeRequestStatus.entries.toTypedArray() to mayday.api.v1.ChangeRequestStatus.getDescriptor(),
-        mayday.oncall.ShiftUnit.entries.toTypedArray() to mayday.api.v1.ShiftUnit.getDescriptor(),
-        mayday.escalation.TargetKind.entries.toTypedArray() to mayday.api.v1.TargetKind.getDescriptor(),
-        mayday.escalation.EscalationStatus.entries.toTypedArray() to mayday.api.v1.EscalationStatus.getDescriptor(),
+        mayday.oncall.domain.model.ShiftUnit.entries.toTypedArray() to mayday.api.v1.ShiftUnit.getDescriptor(),
+        mayday.escalation.domain.model.TargetKind.entries.toTypedArray() to mayday.api.v1.TargetKind.getDescriptor(),
+        mayday.escalation.domain.model.EscalationStatus.entries.toTypedArray() to mayday.api.v1.EscalationStatus.getDescriptor(),
     )
 
     @Test
@@ -344,21 +344,21 @@ class ProtoJsonContractTest {
         serializer<ClaimedRun>() to PClaimedRun.getDescriptor(),
         serializer<DomainEvent>() to Event.getDescriptor(),
         serializer<Actor>() to mayday.api.v1.Actor.getDescriptor(),
-        serializer<mayday.incidents.NewIncident>() to mayday.api.v1.DeclareIncidentRequest.getDescriptor(),
-        serializer<mayday.alerting.AlertSignal>() to mayday.api.v1.AlertSignal.getDescriptor(),
-        serializer<mayday.agents.AgentInput>() to mayday.api.v1.AgentInput.getDescriptor(),
-        serializer<mayday.oncall.Schedule>() to mayday.api.v1.Schedule.getDescriptor(),
-        serializer<mayday.oncall.ScheduleOverride>() to mayday.api.v1.ScheduleOverride.getDescriptor(),
-        serializer<mayday.oncall.Shift>() to mayday.api.v1.Shift.getDescriptor(),
-        serializer<mayday.oncall.OnCall>() to mayday.api.v1.OnCall.getDescriptor(),
-        serializer<mayday.oncall.OverrideInput>() to mayday.api.v1.CreateOverrideRequest.getDescriptor(),
-        serializer<mayday.escalation.EscalationPolicy>() to mayday.api.v1.EscalationPolicy.getDescriptor(),
-        serializer<mayday.escalation.EscalationLevel>() to mayday.api.v1.EscalationLevel.getDescriptor(),
-        serializer<mayday.escalation.EscalationTarget>() to mayday.api.v1.EscalationTarget.getDescriptor(),
-        serializer<mayday.escalation.Escalation>() to mayday.api.v1.Escalation.getDescriptor(),
-        serializer<mayday.escalation.EscalationPage>() to mayday.api.v1.EscalationPage.getDescriptor(),
+        serializer<mayday.incidents.domain.model.NewIncident>() to mayday.api.v1.DeclareIncidentRequest.getDescriptor(),
+        serializer<mayday.alerting.domain.model.AlertSignal>() to mayday.api.v1.AlertSignal.getDescriptor(),
+        serializer<mayday.agents.domain.model.AgentInput>() to mayday.api.v1.AgentInput.getDescriptor(),
+        serializer<mayday.oncall.domain.model.Schedule>() to mayday.api.v1.Schedule.getDescriptor(),
+        serializer<mayday.oncall.domain.model.ScheduleOverride>() to mayday.api.v1.ScheduleOverride.getDescriptor(),
+        serializer<mayday.oncall.domain.model.Shift>() to mayday.api.v1.Shift.getDescriptor(),
+        serializer<mayday.oncall.domain.model.OnCall>() to mayday.api.v1.OnCall.getDescriptor(),
+        serializer<mayday.oncall.domain.model.OverrideInput>() to mayday.api.v1.CreateOverrideRequest.getDescriptor(),
+        serializer<mayday.escalation.domain.model.EscalationPolicy>() to mayday.api.v1.EscalationPolicy.getDescriptor(),
+        serializer<mayday.escalation.domain.model.EscalationLevel>() to mayday.api.v1.EscalationLevel.getDescriptor(),
+        serializer<mayday.escalation.domain.model.EscalationTarget>() to mayday.api.v1.EscalationTarget.getDescriptor(),
+        serializer<mayday.escalation.domain.model.Escalation>() to mayday.api.v1.Escalation.getDescriptor(),
+        serializer<mayday.escalation.domain.model.EscalationPage>() to mayday.api.v1.EscalationPage.getDescriptor(),
         serializer<mayday.directory.domain.model.Team>() to mayday.api.v1.Team.getDescriptor(),
-        serializer<mayday.identity.TeamMember>() to mayday.api.v1.TeamMember.getDescriptor(),
+        serializer<mayday.identity.domain.model.TeamMember>() to mayday.api.v1.TeamMember.getDescriptor(),
     )
 
     @Test

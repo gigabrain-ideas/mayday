@@ -1,41 +1,44 @@
 package mayday.identity
 
+import mayday.agents.ports.primary.Agents
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import mayday.ComponentTest
 import mayday.Fixture
-import mayday.agents.AgentAction
-import mayday.agents.AgentInput
+import mayday.agents.domain.model.AgentAction
+import mayday.agents.domain.model.AgentInput
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
 import mayday.shared.domain.model.Forbidden
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.agents.AgentService
-import mayday.alerting.AlertService
-import mayday.incidents.IncidentService
+import mayday.alerting.ports.primary.Alerts
+import mayday.incidents.ports.primary.Incidents
+import mayday.identity.ports.primary.Identity
+import mayday.identity.domain.model.TokenScope
+import mayday.identity.domain.model.User
 
 /** Token exchange keeps the admin scope only when the organization allows it and the administrator turned it on for themselves. */
 @ComponentTest
 class AgentAdminExchangeTest {
+    @Autowired private lateinit var agents: Agents
     @Autowired private lateinit var f: Fixture
-    @Autowired private lateinit var agents: AgentService
-    @Autowired private lateinit var alerts: AlertService
-    @Autowired private lateinit var identity: IdentityService
-    @Autowired private lateinit var incidents: IncidentService
+    @Autowired private lateinit var alerts: Alerts
+    @Autowired private lateinit var identity: Identity
+    @Autowired private lateinit var incidents: Incidents
 
     private suspend fun agent() = identity.authenticate(
-        agents.create(f.admin, AgentInput("Bot", delivery = mayday.agents.Delivery.PULL, actions = setOf(AgentAction.ANALYZE))).token!!.secret)
+        agents.create(f.admin, AgentInput("Bot", delivery = mayday.agents.domain.model.Delivery.PULL, actions = setOf(AgentAction.ANALYZE))).token!!.secret)
 
-    private suspend fun exchangedScopes(user: mayday.identity.User) =
+    private suspend fun exchangedScopes(user: mayday.identity.domain.model.User) =
         identity.authenticate(identity.exchange(identity.principalForUser(user), agent(), java.time.Duration.ofMinutes(5))).scopes
 
     private suspend fun orgAllows(allow: Boolean) = f.policy.set(f.admin, Scope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, allow.toString(), Enforcement.NONE)
 
-    private suspend fun fresh(u: mayday.identity.User) = identity.user(u.id)
+    private suspend fun fresh(u: mayday.identity.domain.model.User) = identity.user(u.id)
 
     @Test
     fun `by default the exchanged token of an administrator has no admin scope`() = suspendTest {

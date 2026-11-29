@@ -13,14 +13,14 @@ import kotlinx.coroutines.awaitAll
 import mayday.ComponentTest
 import mayday.Fixture
 import mayday.infrastructure.inmemory.TestClock
-import mayday.alerting.AlertSignal
-import mayday.alerting.AlertStatus
-import mayday.incidents.IncidentPatch
-import mayday.incidents.IncidentStatus
-import mayday.incidents.NewIncident
-import mayday.oncall.OverrideInput
-import mayday.oncall.ScheduleInput
-import mayday.oncall.ShiftUnit
+import mayday.alerting.domain.model.AlertSignal
+import mayday.alerting.domain.model.AlertStatus
+import mayday.incidents.domain.model.IncidentPatch
+import mayday.incidents.domain.model.IncidentStatus
+import mayday.incidents.domain.model.NewIncident
+import mayday.oncall.domain.model.OverrideInput
+import mayday.oncall.domain.model.ScheduleInput
+import mayday.oncall.domain.model.ShiftUnit
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
@@ -31,18 +31,24 @@ import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.alerting.AlertService
-import mayday.incidents.IncidentService
-import mayday.oncall.OnCallService
+import mayday.alerting.ports.primary.Alerts
+import mayday.incidents.ports.primary.Incidents
+import mayday.oncall.ports.primary.OnCallSchedules
+import mayday.escalation.domain.model.EscalationLevel
+import mayday.escalation.domain.model.EscalationPolicyInput
+import mayday.escalation.ports.primary.Escalations
+import mayday.escalation.domain.model.EscalationStatus
+import mayday.escalation.domain.model.EscalationTarget
+import mayday.escalation.domain.model.TargetKind
 
 @ComponentTest
 class EscalationTest {
     @Autowired private lateinit var clock: TestClock
     @Autowired private lateinit var f: Fixture
-    @Autowired private lateinit var escalation: EscalationService
-    @Autowired private lateinit var alerts: AlertService
-    @Autowired private lateinit var incidents: IncidentService
-    @Autowired private lateinit var onCall: OnCallService
+    @Autowired private lateinit var escalation: Escalations
+    @Autowired private lateinit var alerts: Alerts
+    @Autowired private lateinit var incidents: Incidents
+    @Autowired private lateinit var onCall: OnCallSchedules
     private val esc get() = escalation
     private val now get() = clock.instant()
 
@@ -109,8 +115,8 @@ class EscalationTest {
         assertEquals(b.id, esc.policies(f.viewer, f.team.id).first().id)
     }
 
-    private val automaticAgent = mayday.identity.Principal(mayday.shared.domain.model.Actor(mayday.shared.domain.model.ActorKind.AGENT, "mayday", "Mayday agent"), null,
-        mayday.identity.OrgRole.MEMBER, setOf(mayday.identity.TokenScope.READ, mayday.identity.TokenScope.WRITE), "run-1")
+    private val automaticAgent = mayday.identity.domain.model.Principal(mayday.shared.domain.model.Actor(mayday.shared.domain.model.ActorKind.AGENT, "mayday", "Mayday agent"), null,
+        mayday.identity.domain.model.OrgRole.MEMBER, setOf(mayday.identity.domain.model.TokenScope.READ, mayday.identity.domain.model.TokenScope.WRITE), "run-1")
 
     @Test
     fun `an automatic agent acknowledges an alert and the on-call person is still paged`() = suspendTest {
@@ -131,8 +137,8 @@ class EscalationTest {
     fun `an agent that acts for a person acknowledges for that person`() = suspendTest {
         twoLevels()
         val alert = fire()
-        val forPerson = mayday.identity.Principal(mayday.shared.domain.model.Actor(mayday.shared.domain.model.ActorKind.AGENT, "mayday", "Mayday agent", onBehalfOf = f.memberUser.id),
-            f.memberUser, mayday.identity.OrgRole.MEMBER, mayday.identity.Principal.DELEGATED, "run-2")
+        val forPerson = mayday.identity.domain.model.Principal(mayday.shared.domain.model.Actor(mayday.shared.domain.model.ActorKind.AGENT, "mayday", "Mayday agent", onBehalfOf = f.memberUser.id),
+            f.memberUser, mayday.identity.domain.model.OrgRole.MEMBER, mayday.identity.domain.model.Principal.DELEGATED, "run-2")
         alerts.acknowledge(forPerson, alert.id)
         assertEquals(EscalationStatus.ACKNOWLEDGED, esc.escalation(f.viewer, alert.id).status)
     }

@@ -16,16 +16,16 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mayday.ServerContract
-import mayday.agents.AgentAction
-import mayday.agents.AgentInput
-import mayday.agents.Delivery
-import mayday.alerting.AlertFilter
-import mayday.alerting.AlertStatus
+import mayday.agents.domain.model.AgentAction
+import mayday.agents.domain.model.AgentInput
+import mayday.agents.domain.model.Delivery
+import mayday.alerting.domain.model.AlertFilter
+import mayday.alerting.domain.model.AlertStatus
 import mayday.api.v1.AuthServiceGrpcKt
 import mayday.api.v1.SetAgentAdminRequest
 import mayday.api.v1.UserServiceGrpcKt
-import mayday.identity.TokenScope
-import mayday.incidents.NewIncident
+import mayday.identity.domain.model.TokenScope
+import mayday.incidents.domain.model.NewIncident
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
@@ -204,8 +204,8 @@ class HttpEdgesContractTest : ServerContract() {
 
     @Test
     fun `MCP runbook tools let agents draft, only a person who owns the team approves, and an agent resolve with no run waits for a person`() = suspendTest {
-        val agent = agentService.create(principal("admin"), mayday.agents.AgentInput("Runbook writer ${unique()}", role = mayday.identity.OrgRole.MEMBER,
-            delivery = mayday.agents.Delivery.PULL))
+        val agent = agentService.create(principal("admin"), mayday.agents.domain.model.AgentInput("Runbook writer ${unique()}", role = mayday.identity.domain.model.OrgRole.MEMBER,
+            delivery = mayday.agents.domain.model.Delivery.PULL))
         val agentH = bearerHeader(agent.token!!.secret)
         fun call(id: Int, tool: String, args: String, h: Map<String, String>) =
             json(mcp(rpc(id, "tools/call", """{"name":"$tool","arguments":$args}"""), h)).jsonObject["result"]!!.jsonObject
@@ -229,7 +229,7 @@ class HttpEdgesContractTest : ServerContract() {
             val listed = call(4, "list_runbooks", """{"team":"checkout"}""", bearerHeader(token("viewer")))
             assertTrue(rbId in text(listed))
 
-            val alert = alertService.ingest(principal("member"), mayday.alerting.AlertSignal("Disk ${unique()}", Severity.SEV4, "checkout", source = source,
+            val alert = alertService.ingest(principal("member"), mayday.alerting.domain.model.AlertSignal("Disk ${unique()}", Severity.SEV4, "checkout", source = source,
                 labels = mapOf("service" to "db"))).alert
             val resolved = JSON.parseToJsonElement(text(call(5, "resolve_alert", """{"id":"${alert.id}"}""", agentH))).jsonObject
             assertEquals("RESOLVED", resolved["status"]!!.jsonPrimitive.content)

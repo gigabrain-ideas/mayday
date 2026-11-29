@@ -1,13 +1,14 @@
 package mayday.agents
 
+import mayday.agents.ports.primary.Agents
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import mayday.ComponentTest
 import mayday.Fixture
 import mayday.eventually
-import mayday.identity.TokenScope
-import mayday.incidents.NewIncident
+import mayday.identity.domain.model.TokenScope
+import mayday.incidents.domain.model.NewIncident
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
@@ -16,23 +17,28 @@ import mayday.shared.domain.model.Severity
 import mayday.shared.domain.model.Unauthenticated
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.alerting.AlertService
-import mayday.identity.IdentityService
-import mayday.incidents.IncidentService
+import mayday.alerting.ports.primary.Alerts
+import mayday.identity.ports.primary.Identity
+import mayday.incidents.ports.primary.Incidents
+import mayday.agents.domain.model.AgentAction
+import mayday.agents.domain.model.AgentInput
+import mayday.agents.ports.primary.AgentRuns
+import mayday.agents.domain.model.SubjectKind
 
 /** Delegated tokens give the agent only what the run needs, and only while the run is active. */
 @ComponentTest
 class DelegationLimitsTest {
+    @Autowired private lateinit var agents: Agents
     @Autowired private lateinit var f: Fixture
-    @Autowired private lateinit var agents: AgentService
-    @Autowired private lateinit var alerts: AlertService
-    @Autowired private lateinit var identity: IdentityService
-    @Autowired private lateinit var incidents: IncidentService
+    @Autowired private lateinit var agentRuns: AgentRuns
+    @Autowired private lateinit var alerts: Alerts
+    @Autowired private lateinit var identity: Identity
+    @Autowired private lateinit var incidents: Incidents
 
-    private suspend fun patchRunBy(person: mayday.identity.Principal): Triple<String, String, String> {
+    private suspend fun patchRunBy(person: mayday.identity.domain.model.Principal): Triple<String, String, String> {
         val creds = agents.create(f.admin, AgentInput("Fixer", endpointUrl = "https://agent.example.com/hook", actions = setOf(AgentAction.PATCH)))
         val i = incidents.declare(f.member, NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
-        val run = agents.trigger(person, AgentAction.PATCH, SubjectKind.INCIDENT, i.key, creds.agent.id, "")
+        val run = agentRuns.trigger(person, AgentAction.PATCH, SubjectKind.INCIDENT, i.key, creds.agent.id, "")
         eventually { f.dispatcher.sent.isNotEmpty() }
         return Triple(run.id, f.dispatcher.sent.single().second.delegatedToken!!, creds.token!!.secret)
     }
@@ -49,7 +55,7 @@ class DelegationLimitsTest {
     fun `the delegated token stops working when its run is finished`() = suspendTest {
         val (runId, delegated, agentSecret) = patchRunBy(f.member)
         identity.authenticate(delegated)
-        agents.complete(identity.authenticate(agentSecret), runId, true, "PR opened", "")
+        agentRuns.complete(identity.authenticate(agentSecret), runId, true, "PR opened", "")
         assertFailsWith<Unauthenticated> { identity.authenticate(delegated) }
     }
 }

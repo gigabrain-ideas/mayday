@@ -1,6 +1,6 @@
 # Alerting
 
-Package: `mayday.alerting`. File: `Alerting.kt`.
+Package: `mayday.alerting` (`domain/model`, `domain/logic`, `ports/primary`, `ports/secondary`). Primary port: `Alerts`. Service: `AlertService`.
 
 ## Purpose
 

@@ -5,25 +5,30 @@ import kotlin.test.assertTrue
 import mayday.ComponentTest
 import mayday.Fixture
 import mayday.eventually
-import mayday.incidents.NewIncident
+import mayday.incidents.domain.model.NewIncident
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.incidents.IncidentService
+import mayday.incidents.ports.primary.Incidents
+import mayday.agents.domain.model.AgentAction
+import mayday.agents.ports.primary.AgentRuns
+import mayday.agents.domain.model.LlmBlock
+import mayday.agents.domain.model.LlmRequest
+import mayday.agents.domain.model.SubjectKind
 
 /** The built-in agent names a cause only with evidence. Without evidence it tells which instrumentation is necessary to find the cause. */
 @ComponentTest
 class EvidenceRulesTest {
     @Autowired private lateinit var f: Fixture
-    @Autowired private lateinit var agents: AgentService
-    @Autowired private lateinit var incidents: IncidentService
+    @Autowired private lateinit var agentRuns: AgentRuns
+    @Autowired private lateinit var incidents: Incidents
 
     private suspend fun requestFor(action: AgentAction): LlmRequest {
         f.enableLlm()
         val i = incidents.declare(f.member, NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
         val before = f.llm.requests.size
         f.llm.answer("done")
-        agents.trigger(f.member, action, SubjectKind.INCIDENT, i.key, null, "")
+        agentRuns.trigger(f.member, action, SubjectKind.INCIDENT, i.key, null, "")
         eventually { f.llm.requests.size > before }
         return f.llm.requests.last()
     }

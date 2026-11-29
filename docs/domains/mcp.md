@@ -1,6 +1,6 @@
 # Tools and MCP
 
-Packages: `mayday.tools` (`MaydayTools`), `mayday.adapters.mcp` (`McpServer`, `McpGateway`).
+Packages: `mayday.infrastructure.tools` (`MaydayTools`), `mayday.adapters.mcp` (`McpServer`), `mayday.infrastructure.mcp` (`McpGateway`, `McpClient`). The agents context joins all tool catalogs in `AgentTools`.
 
 ## Purpose
 
@@ -86,7 +86,7 @@ Behaviour (`McpGateway`, `McpClient`):
 
 ## Audit
 
-`AuditedCatalog` records every tool call (MCP and built-in agent) as `tool:<name>` with the actor, the person an agent acts for, the run, the outcome and the identifiers in the arguments, never free text. The MCP server records a call to a tool the caller cannot see as `denied` with reason `not_allowed`. See [audit.md](audit.md).
+`AuditedTools` records every tool call (MCP and built-in agent) as `tool:<name>` with the actor, the person an agent acts for, the run, the outcome and the identifiers in the arguments, never free text. The MCP server records a call to a tool the caller cannot see as `denied` with reason `not_allowed`. See [audit.md](audit.md).
 
 ## Rebuild checklist
 

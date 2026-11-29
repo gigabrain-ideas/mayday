@@ -1,7 +1,7 @@
 package mayday.adapters.auth
 
-import mayday.identity.User
-import mayday.identity.UserRepository
+import mayday.identity.domain.model.User
+import mayday.identity.ports.secondary.UserRepository
 import mayday.shared.domain.model.Unavailable
 import org.springframework.beans.factory.config.BeanPostProcessor
 import org.springframework.boot.test.context.TestComponent

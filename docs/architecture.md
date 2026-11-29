@@ -6,12 +6,19 @@ The C4 diagrams (system context, containers, components, code) are in [c4.md](c4
 
 ## Principles
 
-- The domain has no framework code. It uses the Kotlin standard library, the JDK, `kotlinx-coroutines` and `kotlinx-serialization` only. Spring and gRPC types stay in the adapters.
+- Each bounded context is a hexagon with the same layout:
+  - `domain/model`: entities, value objects, inputs and views.
+  - `domain/logic`: the services. Each `@Service` implements the primary port of its context. Small `@Component` helpers keep each service short.
+  - `ports/primary`: the interfaces that drive the context (use cases). Adapters and other contexts call only these.
+  - `ports/secondary`: the interfaces that the context drives (repositories, providers, callbacks to other contexts).
+- Shared code is in `mayday.shared` with the same layout. For example `DomainException`, `Ids` and `Page` are in `shared/domain/model`, `SecretBox` and `TokenSigner` are in `shared/domain/logic`, and `EventPublisher` and `Telemetry` are in `shared/ports/secondary`.
+- `mayday.adapters` holds the driving (primary) adapters: gRPC, gRPC-Web, HTTP edges, MCP server, SCIM, sign-in, CLI, the scheduled jobs and the demo data.
+- `mayday.infrastructure` holds the driven (secondary) adapters: storage, LLM providers, credentials, webhooks, paging, audit sinks, MCP client, telemetry and the Mayday tools.
+- A context calls another context only through its primary port, never through its repositories.
+- The domain uses Spring stereotypes (`@Service`, `@Component`) and constructor injection only. `@Lazy` on a callback port breaks a cycle between two contexts. A port with more than one adapter has one main bean; the other beans are `@Fallback`.
+- Each infrastructure package has its own `@Configuration`. Spring Boot is the composition root. `MaydayApplication.kt` binds the settings and runs the start-up task only.
+- Background work uses Spring executors and `@Scheduled` jobs. Built-in agent runs use a thread pool of `MAYDAY_AGENT_CONCURRENCY` threads. Push deliveries and alert triggers use virtual threads.
 - Ports and services are `suspend` functions. Blocking work (JDBC, LLM and identity-provider calls) runs on the IO dispatcher.
-- Each bounded context owns its model, its use cases (services) and its ports (interfaces).
-- Adapters implement ports: storage, gRPC, HTTP edges, MCP, LLM, webhooks, identity provider.
-- `App.kt` builds the application from `Ports` without a framework. Tests use it directly. It imports no adapter: ports that no adapter fills are domain null objects (`none`). Each test passes the adapters it uses.
-- Spring Boot is the runtime and the composition root only (`MaydayApplication.kt`): configuration, the Netty servers, gRPC, metrics. It is the only place that knows all adapters.
 - The API contract is in `proto/mayday/v1/*.proto`. The front end and other clients use it through gRPC or gRPC-Web.
 - Each port has a contract test suite. Each adapter must pass it (see [testing.md](testing.md)).
 - The service is stateless when it uses PostgreSQL. Sessions are signed cookies. Live events use PostgreSQL `LISTEN/NOTIFY`. You can run many replicas.
@@ -31,7 +38,6 @@ flowchart LR
     DIR[Directory]
     ONC[On-call]
     ESC[Escalation]
-    PRV[Provisioning]
     REP[Reporting]
   end
   TOOLS[Tools: use cases as tools]
@@ -49,12 +55,11 @@ flowchart LR
   IDN -- AgentIdentityLookup --> AGT
   POL --> DIR
   INC --> DIR
-  REP -- reads --> INC
-  REP -- reads --> ALR
+  REP -- ReportSource --> INC
+  REP -- ReportSource --> ALR
   ONC --> DIR
   IDN -- TeamMembershipListener --> ONC
-  IDN -- GroupMembershipSync --> PRV
-  PRV -- team links, team roles --> DIR
+  IDN -- team links, team roles --> DIR
   TOOLS --> ONC
   ALR -- AlertLifecycle port --> ESC
   ESC -- who is on call --> ONC
@@ -62,24 +67,22 @@ flowchart LR
   IDN -- AuditTrail --> AUD
   POL -- AuditTrail --> AUD
   AGT -- AuditTrail --> AUD
-  PRV -- AuditTrail --> AUD
-  TOOLS -- AuditedCatalog --> AUD
+  TOOLS -- AuditedTools --> AUD
 ```
 
 | Context | Package | Responsibility | Brief |
 |---|---|---|---|
 | Incidents | `mayday.incidents` | Incident aggregate, timeline, postmortem, resolution, runbook | [incidents.md](domains/incidents.md) |
 | Alerting | `mayday.alerting` | Alert intake, deduplication, automatic incidents | [alerting.md](domains/alerting.md) |
-| Agents | `mayday.agents` | Agent configuration, runs, delegation, built-in agent, tool gateway, LLM port | [agents.md](domains/agents.md) |
+| Agents | `mayday.agents` | Agent configuration, LLM settings, MCP servers, runs, delegation, built-in agent, agent tools | [agents.md](domains/agents.md), [gateway-identity.md](domains/gateway-identity.md) |
 | Policy | `mayday.policy` | Scoped settings, enforcement, change requests | [policy.md](domains/policy.md) |
-| Identity and access | `mayday.identity` | Users, roles, tokens, principals, on-behalf-of | [identity.md](domains/identity.md) |
+| Identity and access | `mayday.identity` | Users, roles, tokens, principals, on-behalf-of, teams from identity provider groups (groups claim and SCIM 2.0) | [identity.md](domains/identity.md), [provisioning.md](domains/provisioning.md) |
 | Directory | `mayday.directory` | Projects, teams, identity provider group links | [directory.md](domains/directory.md) |
 | On-call | `mayday.oncall` | Schedules, rotations, overrides, who is on call | [oncall.md](domains/oncall.md) |
 | Escalation | `mayday.escalation` | Escalation policies, paging, acknowledgement timeouts | [escalation.md](domains/escalation.md) |
 | Runbooks | `mayday.runbooks` | Runbooks that team owners approve for agentic use on a type of alert | [runbooks.md](domains/runbooks.md) |
-| Provisioning | `mayday.provisioning` | Teams from identity provider groups: groups claim and SCIM 2.0 | [provisioning.md](domains/provisioning.md) |
 | Reporting | `mayday.reporting` | Metrics over incidents and alerts | [reporting.md](domains/reporting.md) |
-| Tools | `mayday.tools` | Use cases as tools for MCP and the built-in agent | [mcp.md](domains/mcp.md) |
+| Tools | `mayday.infrastructure.tools` | Use cases as tools for MCP and the built-in agent | [mcp.md](domains/mcp.md) |
 | Audit | `mayday.audit` | Audit stream: every decision, token, policy and agent action, hash chain, sinks | [audit.md](domains/audit.md) |
 | Web interface | `web/` | React and shadcn-style interface | [web.md](domains/web.md) |
 
@@ -100,13 +103,13 @@ flowchart TB
     SVC[Services of each context]
   end
   subgraph Driven adapters
-    MEM[Memory + journal<br/>adapters/memory]
-    PG[PostgreSQL<br/>adapters/postgres]
-    LLM[Anthropic or OpenAI-compatible<br/>adapters/llm]
-    WH[Webhook dispatcher<br/>adapters/dispatch]
-    GW[MCP client gateway<br/>adapters/mcp/McpGateway]
+    MEM[Memory + journal<br/>infrastructure/memory]
+    PG[PostgreSQL<br/>infrastructure/postgres]
+    LLM[Anthropic or OpenAI-compatible<br/>infrastructure/llm]
+    WH[Webhook dispatcher<br/>infrastructure/dispatch]
+    GW[MCP client gateway<br/>infrastructure/mcp/McpGateway]
     BUS[Event bus<br/>in-process or PgEventBus]
-    AUDS[Audit sinks<br/>stdout, file, Loki, Sentinel, HTTP<br/>adapters/audit]
+    AUDS[Audit sinks<br/>stdout, file, Loki, Sentinel, HTTP<br/>infrastructure/audit]
   end
   GRPC --> SVC
   EDGE --> SVC
@@ -120,30 +123,29 @@ flowchart TB
   SVC -- ToolCatalog --> GW
   SVC -- EventBus --> BUS
   SVC -- AuditSink --> AUDS
-  GRPC & EDGE & MCPS -. "call records<br/>(AuditInterceptor, AuditFilter, AuditedCatalog)" .-> AUDS
+  GRPC & EDGE & MCPS -. "call records<br/>(AuditInterceptor, AuditFilter, AuditedTools)" .-> AUDS
 ```
 
 | Port | Defined in | Adapters |
 |---|---|---|
 | `*Repository` (18 ports) | each context | `MemoryStore`, `PostgresStore` |
-| `EventBus` | `shared` | `InProcessEventBus`, `PgEventBus` |
-| `LlmProvider`, `LlmProviderFactory` | `agents` | `LlmProviders` → `AnthropicProvider` (Messages API) or `OpenAiProvider` (Chat Completions), both on `java.net.http`; default `LlmProviderFactory.none`; tests use `FakeLlm` |
-| `CredentialProvider`, `CredentialProviderFactory` | `agents` | `Credentials` (static key, OAuth 2.0 / workload identity, token file); default `CredentialProviderFactory.none`; see [gateway-identity.md](domains/gateway-identity.md) |
-| `Telemetry` | `shared` | `OtelTelemetry` (OpenTelemetry); default `Telemetry.noop`; see [observability.md](observability.md) |
-| `AgentDispatcher` | `agents` | `WebhookDispatcher`; default `AgentDispatcher.none`; tests use `RecordingDispatcher` |
-| `ToolCatalog` | `agents` | `MaydayTools`, `McpGateway`, `CompositeCatalog` |
-| `RemoteToolsFactory` | `agents` | `McpGateway` (built in `McpConfiguration`); default `RemoteToolsFactory.none` (no remote tools) |
-| `AgentIdentityLookup` | `identity` | `AgentService` |
-| `AlertAutomation` | `alerting` | `AgentService` |
-| `AlertLifecycle` | `alerting` | `EscalationService` (an alert opened, acknowledged or resolved, or raised to a person) |
-| `RunbookCoverage` | `alerting` | `AgentService` (the approved runbook that an automated agent follows on an alert) |
-| `RunbookRepository` | `runbooks` | `MemoryStore`, `PostgresStore` (table `runbooks`) |
-| `Pager` | `escalation` | `WebhookPager` (`MAYDAY_PAGING_WEBHOOK_URL`); default `Pager.none`; tests use `RecordingPager` |
-| `PolicyReader` | `policy` | `PolicyService` |
+| `ReportSource` | `reporting` | `MemoryStore`, `PostgresStore` (streamed incident rows and alert counts) |
+| `EventPublisher`, `EventBus` | `shared` | `InProcessEventBus`, `PgEventBus` |
+| `LlmProvider`, `LlmProviderFactory` | `agents` | `LlmProviders` → `AnthropicProvider` (Messages API) or `OpenAiProvider` (Chat Completions), both on `java.net.http`; `FakeLlm` with `MAYDAY_LLM_FAKE`; tests use `ScriptedLlm` |
+| `CredentialProvider`, `CredentialProviderFactory` | `agents` | `Credentials` (static key, OAuth 2.0 / workload identity, token file); see [gateway-identity.md](domains/gateway-identity.md) |
+| `Telemetry` | `shared` | `OtelTelemetry` (OpenTelemetry); see [observability.md](observability.md) |
+| `AgentDispatcher` | `agents` | `WebhookDispatcher`; tests use `RecordingDispatcher` |
+| `ToolCatalog` | `agents` | `AgentTools` (main bean: all other catalogs, audited) over `MaydayTools` and `McpGateway`; tests add `ExtraTools` |
+| `AgentIdentityLookup` | `identity` | `AgentRunService` |
 | `TeamMembershipListener` | `identity` | `OnCallService` (a person who leaves a team leaves its rotations) |
-| `GroupMembershipSync` | `identity` | `GroupSync` (groups of a sign-in become team roles) |
-| `AuditTrail` | `audit` | `AuditLog` (queue, hash chain, one thread per sink); `AuditTrail.none` |
+| `AlertAutomation` | `alerting` | `AgentRunService` |
+| `AlertLifecycle` | `alerting` | `EscalationService` (an alert opened, acknowledged or resolved, or raised to a person) |
+| `RunbookCoverage` | `alerting` | `AgentRunService` (the approved runbook that an automated agent follows on an alert) |
+| `IncidentAlerts` | `incidents` | `AlertService` (the alerts that a declared incident raises for its teams) |
+| `Pager` | `escalation` | `WebhookPager` when `MAYDAY_PAGING_WEBHOOK_URL` is set; with no pager the pages are recorded and not sent; tests use `RecordingPager` |
 | `AuditSink` | `audit` | `StdoutSink`, `FileSink`, `LokiSink`, `SentinelSink`, `HttpSink`; tests use `RecordingSink` |
+
+Contexts also use the primary ports of other contexts: `Directory`, `Identity`, `PolicyReader`, `Incidents`, `Alerts`, `OnCallSchedules`, `Runbooks` and `AuditTrail`.
 
 | Driving adapter | Port | Clients |
 |---|---|---|
@@ -167,7 +169,7 @@ sequenceDiagram
   participant AL as AlertService
   participant POL as PolicyService
   participant INC as IncidentService
-  participant AG as AgentService
+  participant AG as AgentRunService
   participant LLM as LLM provider
   participant T as MaydayTools
   Src->>API: POST /api/v1/alerts (token with alerts_ingest)
@@ -176,7 +178,7 @@ sequenceDiagram
   AL->>POL: alerts.auto_incident_min_severity
   AL->>INC: declareFromAlert()
   AL->>AG: onAlertCreated(alert)
-  Note over AL,AG: Returns at once. The agent works in its own scope.
+  Note over AL,AG: Returns at once. The run continues on an agent executor.
   AG->>POL: agents.auto_analysis
   AG->>AG: create run (identity of the agent)
   AG->>LLM: task + tools
@@ -193,7 +195,7 @@ sequenceDiagram
 sequenceDiagram
   participant U as Person (browser)
   participant API as gRPC-Web
-  participant AG as AgentService
+  participant AG as AgentRunService
   participant ID as IdentityService
   participant WH as Webhook dispatcher
   participant X as External agent
@@ -217,7 +219,7 @@ sequenceDiagram
   participant A as Agent (delegated token)
   participant F as AuditFilter / AuditInterceptor
   participant Au as Authenticator
-  participant T as AuditedCatalog
+  participant T as AuditedTools
   participant S as Service
   participant L as AuditLog
   participant K as Sinks (Loki, Sentinel, ...)

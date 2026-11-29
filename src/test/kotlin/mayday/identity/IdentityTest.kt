@@ -1,5 +1,6 @@
 package mayday.identity
 
+import mayday.agents.ports.primary.Agents
 import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -7,27 +8,29 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 import mayday.ComponentTest
 import mayday.Fixture
-import mayday.agents.AgentAction
-import mayday.agents.AgentInput
-import mayday.agents.Delivery
+import mayday.agents.domain.model.AgentAction
+import mayday.agents.domain.model.AgentInput
+import mayday.agents.domain.model.Delivery
 import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Unauthenticated
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.agents.AgentService
-import mayday.agents.ToolCatalog
-import mayday.alerting.AlertService
-import mayday.incidents.IncidentService
-import mayday.tools.MaydayTools
+import mayday.agents.ports.secondary.ToolCatalog
+import mayday.alerting.ports.primary.Alerts
+import mayday.incidents.ports.primary.Incidents
+import mayday.infrastructure.tools.MaydayTools
+import mayday.identity.ports.primary.Identity
+import mayday.identity.domain.model.OrgRole
+import mayday.identity.domain.model.TokenScope
 
 @ComponentTest
 class IdentityTest {
+    @Autowired private lateinit var agents: Agents
     @Autowired private lateinit var f: Fixture
-    @Autowired private lateinit var agents: AgentService
-    @Autowired private lateinit var alerts: AlertService
-    @Autowired private lateinit var identity: IdentityService
-    @Autowired private lateinit var incidents: IncidentService
+    @Autowired private lateinit var alerts: Alerts
+    @Autowired private lateinit var identity: Identity
+    @Autowired private lateinit var incidents: Incidents
     @Autowired private lateinit var maydayTools: MaydayTools
     @Autowired private lateinit var tools: ToolCatalog
 

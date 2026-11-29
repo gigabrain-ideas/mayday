@@ -13,31 +13,30 @@ import kotlinx.serialization.json.put
 import mayday.ComponentTest
 import mayday.Fixture
 import mayday.infrastructure.inmemory.TestClock
-import mayday.agents.AgentAction
-import mayday.agents.AgentRun
-import mayday.agents.LlmBlock
-import mayday.agents.LlmMessage
-import mayday.agents.LlmResponse
-import mayday.agents.LlmRole
-import mayday.agents.RunStatus
-import mayday.agents.RunTrigger
+import mayday.agents.domain.model.AgentAction
+import mayday.agents.domain.model.AgentRun
+import mayday.agents.domain.model.LlmBlock
+import mayday.agents.domain.model.LlmMessage
+import mayday.agents.domain.model.LlmResponse
+import mayday.agents.domain.model.LlmRole
+import mayday.agents.domain.model.RunStatus
+import mayday.agents.domain.model.RunTrigger
 import mayday.infrastructure.inmemory.ScriptedLlm
-import mayday.agents.StopReason
-import mayday.agents.SubjectKind
-import mayday.alerting.AlertSignal
-import mayday.alerting.AlertStatus
-import mayday.alerting.waitsForHuman
-import mayday.escalation.EscalationLevel
-import mayday.escalation.EscalationPolicyInput
-import mayday.escalation.EscalationStatus
-import mayday.escalation.EscalationTarget
-import mayday.escalation.TargetKind
+import mayday.agents.domain.model.StopReason
+import mayday.agents.domain.model.SubjectKind
+import mayday.alerting.domain.model.AlertSignal
+import mayday.alerting.domain.model.AlertStatus
+import mayday.escalation.domain.model.EscalationLevel
+import mayday.escalation.domain.model.EscalationPolicyInput
+import mayday.escalation.domain.model.EscalationStatus
+import mayday.escalation.domain.model.EscalationTarget
+import mayday.escalation.domain.model.TargetKind
 import mayday.eventually
-import mayday.identity.OrgRole
-import mayday.identity.Principal
-import mayday.identity.TokenScope
-import mayday.oncall.ScheduleInput
-import mayday.oncall.ShiftUnit
+import mayday.identity.domain.model.OrgRole
+import mayday.identity.domain.model.Principal
+import mayday.identity.domain.model.TokenScope
+import mayday.oncall.domain.model.ScheduleInput
+import mayday.oncall.domain.model.ShiftUnit
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
@@ -50,24 +49,31 @@ import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.agents.AgentService
-import mayday.alerting.AlertService
-import mayday.escalation.EscalationService
-import mayday.identity.IdentityService
-import mayday.incidents.IncidentService
-import mayday.oncall.OnCallService
+import mayday.agents.ports.primary.AgentRuns
+import mayday.alerting.ports.secondary.RunbookCoverage
+import mayday.alerting.ports.primary.Alerts
+import mayday.escalation.ports.primary.Escalations
+import mayday.identity.ports.primary.Identity
+import mayday.incidents.ports.primary.Incidents
+import mayday.oncall.ports.primary.OnCallSchedules
+import mayday.runbooks.domain.model.AlertMatch
+import mayday.runbooks.domain.model.Runbook
+import mayday.runbooks.domain.model.RunbookInput
+import mayday.runbooks.ports.primary.Runbooks
+import mayday.runbooks.domain.model.RunbookStatus
 
 @ComponentTest
 class RunbookTest {
     @Autowired private lateinit var clock: TestClock
     @Autowired private lateinit var f: Fixture
-    @Autowired private lateinit var runbooks: RunbookService
-    @Autowired private lateinit var agents: AgentService
-    @Autowired private lateinit var alerts: AlertService
-    @Autowired private lateinit var escalation: EscalationService
-    @Autowired private lateinit var identity: IdentityService
-    @Autowired private lateinit var incidents: IncidentService
-    @Autowired private lateinit var onCall: OnCallService
+    @Autowired private lateinit var runbooks: Runbooks
+    @Autowired private lateinit var agentRuns: AgentRuns
+    @Autowired private lateinit var runbookCoverage: RunbookCoverage
+    @Autowired private lateinit var alerts: Alerts
+    @Autowired private lateinit var escalation: Escalations
+    @Autowired private lateinit var identity: Identity
+    @Autowired private lateinit var incidents: Incidents
+    @Autowired private lateinit var onCall: OnCallSchedules
 
     private val automaticAgent = Principal(Actor(ActorKind.AGENT, "mayday", "Mayday agent"), null, OrgRole.MEMBER, setOf(TokenScope.READ, TokenScope.WRITE), "run-x")
 
@@ -98,8 +104,8 @@ class RunbookTest {
     }
 
     private suspend fun autoRun(): AgentRun {
-        eventually { agents.recentRuns(f.viewer, 10).any { it.agentId == "mayday" && it.status.terminal } }
-        return agents.recentRuns(f.viewer, 10).single { it.agentId == "mayday" }
+        eventually { agentRuns.recentRuns(f.viewer, 10).any { it.agentId == "mayday" && it.status.terminal } }
+        return agentRuns.recentRuns(f.viewer, 10).single { it.agentId == "mayday" }
     }
 
     // ---- approval ----
@@ -110,7 +116,7 @@ class RunbookTest {
         val d = runbooks.create(f.member, input())
         assertEquals(RunbookStatus.DRAFT, d.status)
         assertFailsWith<Forbidden> { runbooks.approve(f.member, d.id, d.version) }
-        val otherOwner = identity.principalForUser(f.teamAdminUser.copy(teams = mapOf(f.other.id to mayday.identity.TeamRole.ADMIN)))
+        val otherOwner = identity.principalForUser(f.teamAdminUser.copy(teams = mapOf(f.other.id to mayday.identity.domain.model.TeamRole.ADMIN)))
         assertFailsWith<Forbidden> { runbooks.approve(otherOwner, d.id, d.version) }
         val delegated = Principal(Actor(ActorKind.AGENT, "mayday", "Mayday agent", onBehalfOf = f.adminUser.id), f.adminUser, OrgRole.ADMIN, Principal.ALL, "run-1")
         assertFailsWith<Forbidden> { runbooks.approve(delegated, d.id, d.version) }
@@ -270,8 +276,8 @@ class RunbookTest {
     fun `an automated agent closes a declared incident and its alerts keep paging`() = suspendTest {
         policy()
         autonomy()
-        val inc = incidents.declare(f.member, mayday.incidents.NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
-        incidents.update(automaticAgent, inc.key, mayday.incidents.IncidentPatch(status = mayday.incidents.IncidentStatus.RESOLVED))
+        val inc = incidents.declare(f.member, mayday.incidents.domain.model.NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
+        incidents.update(automaticAgent, inc.key, mayday.incidents.domain.model.IncidentPatch(status = mayday.incidents.domain.model.IncidentStatus.RESOLVED))
         val alert = alerts.get(f.viewer, inc.alertIds.single())
         assertEquals(AlertStatus.RESOLVED, alert.status)
         assertTrue(alert.waitsForHuman)
@@ -288,15 +294,15 @@ class RunbookTest {
             SubjectKind.ALERT, alertId, "x", status, RunTrigger.AUTO, Actor.system, createdAt = clock.instant(), alertId = alertId, runbookId = rb.id).also { f.store.runs.save(it, null) }
         run(RunStatus.SUCCEEDED)
         run(RunStatus.RUNNING, agentId = "other")
-        assertNull(agents.runbookFor(alert, agent), "a finished run or another agent covers nothing")
+        assertNull(runbookCoverage.runbookFor(alert, agent), "a finished run or another agent covers nothing")
         run(RunStatus.RUNNING)
-        assertEquals(rb.id, agents.runbookFor(alert, agent))
-        assertNull(agents.runbookFor(alert, agent.copy(onBehalfOf = f.memberUser.id)), "an agent for a person needs no runbook")
+        assertEquals(rb.id, runbookCoverage.runbookFor(alert, agent))
+        assertNull(runbookCoverage.runbookFor(alert, agent.copy(onBehalfOf = f.memberUser.id)), "an agent for a person needs no runbook")
         autonomy(false)
-        assertNull(agents.runbookFor(alert, agent), "with no permission for autonomous work a runbook covers nothing")
+        assertNull(runbookCoverage.runbookFor(alert, agent), "with no permission for autonomous work a runbook covers nothing")
         autonomy()
         runbooks.revoke(f.lead, rb.id)
-        assertNull(agents.runbookFor(alert, agent), "a revoked runbook covers nothing")
+        assertNull(runbookCoverage.runbookFor(alert, agent), "a revoked runbook covers nothing")
     }
 
     @Test

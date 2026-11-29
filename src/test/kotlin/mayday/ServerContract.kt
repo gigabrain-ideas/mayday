@@ -1,5 +1,6 @@
 package mayday
 
+import mayday.agents.ports.primary.Agents
 import io.grpc.ManagedChannel
 import io.grpc.ManagedChannelBuilder
 import io.grpc.Metadata
@@ -25,11 +26,11 @@ import mayday.infrastructure.inmemory.RecordingPager
 import mayday.infrastructure.inmemory.RecordingSink
 import mayday.infrastructure.inmemory.ScriptedLlm
 import mayday.directory.domain.model.Team
-import mayday.identity.OrgRole
-import mayday.identity.Principal
-import mayday.identity.TeamRole
-import mayday.identity.TokenScope
-import mayday.identity.User
+import mayday.identity.domain.model.OrgRole
+import mayday.identity.domain.model.Principal
+import mayday.identity.domain.model.TeamRole
+import mayday.identity.domain.model.TokenScope
+import mayday.identity.domain.model.User
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.JSON
 import org.junit.jupiter.api.AfterAll
@@ -40,21 +41,22 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.context.annotation.Import
 import org.springframework.boot.test.web.server.LocalManagementPort
-import mayday.agents.AgentService
-import mayday.agents.RunRepository
-import mayday.alerting.AlertService
+import mayday.agents.ports.primary.AgentRuns
+import mayday.agents.ports.primary.LlmSettings
+import mayday.agents.ports.secondary.RunRepository
+import mayday.alerting.ports.primary.Alerts
 import mayday.directory.ports.primary.Directory
-import mayday.escalation.EscalationService
-import mayday.identity.IdentityService
-import mayday.identity.UserRepository
-import mayday.incidents.IncidentRepository
-import mayday.incidents.IncidentService
-import mayday.oncall.OnCallService
+import mayday.escalation.ports.primary.Escalations
+import mayday.identity.ports.primary.Identity
+import mayday.identity.ports.secondary.UserRepository
+import mayday.incidents.ports.secondary.IncidentRepository
+import mayday.incidents.ports.primary.Incidents
+import mayday.oncall.ports.primary.OnCallSchedules
 import mayday.policy.ports.primary.Policy
-import mayday.runbooks.RunbookService
+import mayday.runbooks.ports.primary.Runbooks
 import mayday.shared.ports.secondary.EventBus
 import mayday.shared.ports.secondary.Telemetry
-import mayday.tools.MaydayTools
+import mayday.infrastructure.tools.MaydayTools
 
 /**
  * Starts the real Spring Boot application on random HTTP and gRPC ports with in-memory storage, a fake LLM and a recording dispatcher.
@@ -79,13 +81,15 @@ import mayday.tools.MaydayTools
 abstract class ServerContract {
     @LocalServerPort protected var httpPort = 0
     @LocalManagementPort protected var managementPort = 0
-    @Autowired protected lateinit var identityService: IdentityService
-    @Autowired protected lateinit var agentService: AgentService
-    @Autowired protected lateinit var incidentService: IncidentService
-    @Autowired protected lateinit var alertService: AlertService
-    @Autowired protected lateinit var onCallService: OnCallService
-    @Autowired protected lateinit var escalationService: EscalationService
-    @Autowired protected lateinit var runbookService: RunbookService
+    @Autowired protected lateinit var agentService: Agents
+    @Autowired protected lateinit var identityService: Identity
+    @Autowired protected lateinit var agentRuns: AgentRuns
+    @Autowired protected lateinit var llmSettings: LlmSettings
+    @Autowired protected lateinit var incidentService: Incidents
+    @Autowired protected lateinit var alertService: Alerts
+    @Autowired protected lateinit var onCallService: OnCallSchedules
+    @Autowired protected lateinit var escalationService: Escalations
+    @Autowired protected lateinit var runbookService: Runbooks
     @Autowired protected lateinit var maydayTools: MaydayTools
     @Autowired protected lateinit var userRepository: UserRepository
     @Autowired protected lateinit var runRepository: RunRepository

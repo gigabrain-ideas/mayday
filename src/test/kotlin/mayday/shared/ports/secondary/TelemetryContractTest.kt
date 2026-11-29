@@ -22,9 +22,9 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import mayday.adapters.telemetry.MaydaySampler
-import mayday.adapters.telemetry.OtelTelemetry
-import mayday.adapters.telemetry.TelemetryConfiguration
+import mayday.infrastructure.telemetry.MaydaySampler
+import mayday.infrastructure.telemetry.OtelTelemetry
+import mayday.infrastructure.telemetry.TelemetryConfiguration
 import mayday.shared.domain.model.Forbidden
 import mayday.suspendTest
 import org.junit.jupiter.api.AfterEach
@@ -216,7 +216,7 @@ class TelemetryContractTest {
     @Test
     fun `published events carry the traceparent of the current span`() = suspendTest {
         val got = java.util.concurrent.CopyOnWriteArrayList<mayday.shared.domain.model.DomainEvent>()
-        val bus = mayday.shared.domain.logic.TracedEventBus(mayday.adapters.memory.InProcessEventBus().also { b -> b.subscribe { got += it } }, telemetry)
+        val bus = mayday.shared.domain.logic.TracedEventBus(mayday.infrastructure.memory.InProcessEventBus().also { b -> b.subscribe { got += it } }, telemetry)
         bus.publish(mayday.shared.domain.model.DomainEvent("outside", "s", java.time.Instant.now()))
         telemetry.span("publisher") { bus.publish(mayday.shared.domain.model.DomainEvent("inside", "s", java.time.Instant.now())) }
         bus.publish(mayday.shared.domain.model.DomainEvent("kept", "s", java.time.Instant.now(), traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"))

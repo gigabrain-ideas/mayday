@@ -8,13 +8,16 @@ import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Import
+import mayday.alerting.domain.model.Alert
+import mayday.alerting.ports.primary.Alerts
+import mayday.alerting.domain.model.AlertSignal
 
 /** Alert intake runs as critical work, so storage keeps connections for it when reads saturate the pool. */
 @ComponentTest
 @Import(CriticalWorkProbe::class)
 class IntakePriorityTest {
     @Autowired private lateinit var f: Fixture
-    @Autowired private lateinit var alerts: AlertService
+    @Autowired private lateinit var alerts: Alerts
     @Autowired private lateinit var probe: CriticalWorkProbe
 
     @Test

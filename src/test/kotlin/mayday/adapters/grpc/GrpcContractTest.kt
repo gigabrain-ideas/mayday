@@ -20,7 +20,7 @@ import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.withTimeout
 import mayday.ServerContract
-import mayday.agents.BudgetExhausted
+import mayday.agents.domain.model.BudgetExhausted
 import mayday.api.v1.*
 import mayday.eventually
 import mayday.policy.domain.model.Keys
@@ -948,9 +948,9 @@ class GrpcContractTest : ServerContract() {
 
     @Test
     fun `one user can hold at most ten live streams and others are not affected`() = suspendTest {
-        val u = mayday.identity.User(mayday.shared.domain.model.Ids.new(), "tabs-${unique()}@example.com", "Tabs", mayday.identity.OrgRole.VIEWER, emptyMap(), createdAt = java.time.Instant.now())
+        val u = mayday.identity.domain.model.User(mayday.shared.domain.model.Ids.new(), "tabs-${unique()}@example.com", "Tabs", mayday.identity.domain.model.OrgRole.VIEWER, emptyMap(), createdAt = java.time.Instant.now())
         userRepository.save(u)
-        val secret = identityService.issueToken(identityService.principalForUser(u), "tabs", mayday.identity.TokenScope.entries.toSet(), null).secret
+        val secret = identityService.issueToken(identityService.principalForUser(u), "tabs", mayday.identity.domain.model.TokenScope.entries.toSet(), null).secret
         val opened = List(10) { CompletableDeferred<Unit>() }
         val streams = opened.map { ready ->
             async { runCatching { withTimeout(15_000) { events.subscribe(SubscribeRequest.getDefaultInstance(), bearer(secret)).collect { ready.complete(Unit) } } } }
@@ -963,9 +963,9 @@ class GrpcContractTest : ServerContract() {
 
     @Test
     fun `the stream of a user who is disabled ends at the next ping`() = suspendTest {
-        val u = mayday.identity.User(mayday.shared.domain.model.Ids.new(), "leaver-${unique()}@example.com", "Leaver", mayday.identity.OrgRole.VIEWER, emptyMap(), createdAt = java.time.Instant.now())
+        val u = mayday.identity.domain.model.User(mayday.shared.domain.model.Ids.new(), "leaver-${unique()}@example.com", "Leaver", mayday.identity.domain.model.OrgRole.VIEWER, emptyMap(), createdAt = java.time.Instant.now())
         userRepository.save(u)
-        val secret = identityService.issueToken(identityService.principalForUser(u), "stream", mayday.identity.TokenScope.entries.toSet(), null).secret
+        val secret = identityService.issueToken(identityService.principalForUser(u), "stream", mayday.identity.domain.model.TokenScope.entries.toSet(), null).secret
         val first = CompletableDeferred<Unit>()
         val ended = async {
             runCatching { withTimeout(10_000) { events.subscribe(SubscribeRequest.getDefaultInstance(), bearer(secret)).collect { first.complete(Unit) } } }
@@ -991,11 +991,11 @@ class GrpcContractTest : ServerContract() {
 
     @Test
     fun `scopes on the token limit what the user may do`() = suspendTest {
-        val readOnly = identityService.issueToken(principal("member"), "ro", setOf(mayday.identity.TokenScope.READ), null).secret
+        val readOnly = identityService.issueToken(principal("member"), "ro", setOf(mayday.identity.domain.model.TokenScope.READ), null).secret
         assertStatus(Status.Code.PERMISSION_DENIED, "forbidden") {
             alerts.ingestAlert(AlertSignal.newBuilder().setTitle("x").setSeverity(Severity.SEVERITY_SEV4).setTeam("checkout").build(), bearer(readOnly))
         }
-        val ingest = identityService.issueToken(principal("member"), "am", setOf(mayday.identity.TokenScope.ALERTS_INGEST), null).secret
+        val ingest = identityService.issueToken(principal("member"), "am", setOf(mayday.identity.domain.model.TokenScope.ALERTS_INGEST), null).secret
         assertTrue(alerts.ingestAlert(AlertSignal.newBuilder().setTitle("Ingest ${unique()}").setSeverity(Severity.SEVERITY_SEV4).setTeam("checkout").build(), bearer(ingest)).created)
     }
 }

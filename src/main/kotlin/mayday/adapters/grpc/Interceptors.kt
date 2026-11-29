@@ -10,7 +10,7 @@ import io.grpc.ServerInterceptor
 import io.grpc.Status
 import kotlinx.serialization.SerializationException
 import mayday.adapters.auth.Authenticator
-import mayday.identity.Principal
+import mayday.identity.domain.model.Principal
 import mayday.shared.domain.model.DomainException
 import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order

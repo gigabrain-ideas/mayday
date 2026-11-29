@@ -7,12 +7,12 @@ import mayday.audit.domain.model.AuditContext
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.ports.primary.AuditTrail
 import mayday.audit.domain.logic.record
-import mayday.identity.audit
-import mayday.identity.target
+import mayday.identity.domain.logic.audit
+import mayday.identity.domain.logic.target
 import kotlinx.coroutines.withContext
-import mayday.identity.IdentityService
-import mayday.identity.Principal
-import mayday.identity.User
+import mayday.identity.ports.primary.Identity
+import mayday.identity.domain.model.Principal
+import mayday.identity.domain.model.User
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Unauthenticated
 
@@ -21,7 +21,7 @@ import mayday.shared.domain.model.Unauthenticated
  * Order: bearer token (API token, delegated token or SSO access token), then the session cookie.
  */
 class Authenticator(
-    private val identity: IdentityService,
+    private val identity: Identity,
     val oidc: OidcClient?,
     val sessions: Sessions,
     val devLogin: Boolean,

@@ -5,20 +5,23 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import mayday.ComponentTest
 import mayday.Fixture
-import mayday.incidents.IncidentPatch
-import mayday.incidents.NewIncident
+import mayday.incidents.domain.model.IncidentPatch
+import mayday.incidents.domain.model.NewIncident
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Import
-import mayday.incidents.IncidentService
+import mayday.incidents.ports.primary.Incidents
+import mayday.alerting.domain.model.AlertFilter
+import mayday.alerting.ports.primary.Alerts
+import mayday.alerting.domain.model.AlertStatus
 
 @ComponentTest
 @Import(HookedIncidentAlerts::class)
 class AlertRaceTest {
     @Autowired private lateinit var f: Fixture
-    @Autowired private lateinit var alerts: AlertService
-    @Autowired private lateinit var incidents: IncidentService
+    @Autowired private lateinit var alerts: Alerts
+    @Autowired private lateinit var incidents: Incidents
     @Autowired private lateinit var hook: HookedIncidentAlerts
 
     @Test

@@ -1,5 +1,6 @@
 package mayday.agents
 
+import mayday.agents.ports.primary.Agents
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -11,32 +12,37 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import mayday.ComponentTest
 import mayday.Fixture
-import mayday.alerting.AlertSignal
+import mayday.alerting.domain.model.AlertSignal
 import mayday.eventually
-import mayday.incidents.IncidentStatus
+import mayday.incidents.domain.model.IncidentStatus
 import mayday.shared.domain.model.Severity
 import mayday.shared.domain.model.Unavailable
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.alerting.AlertService
-import mayday.incidents.IncidentService
+import mayday.alerting.ports.primary.Alerts
+import mayday.incidents.ports.primary.Incidents
+import mayday.agents.domain.model.AgentAction
+import mayday.agents.ports.primary.AgentRuns
+import mayday.agents.domain.model.RunStatus
+import mayday.agents.domain.model.SubjectKind
 
 /** The agent is an add-on: a missing, slow or out-of-budget agent never blocks alerting or incidents. */
 @ComponentTest
 class AgentIndependenceTest {
+    @Autowired private lateinit var agents: Agents
     @Autowired private lateinit var f: Fixture
-    @Autowired private lateinit var agents: AgentService
-    @Autowired private lateinit var incidents: IncidentService
-    @Autowired private lateinit var alerts: AlertService
+    @Autowired private lateinit var agentRuns: AgentRuns
+    @Autowired private lateinit var incidents: Incidents
+    @Autowired private lateinit var alerts: Alerts
     @Test
     fun `alerting and incidents work with no agent configured`() = suspendTest {
         assertFalse(agents.internalReady())
         val r = alerts.ingest(f.member, AlertSignal("Checkout errors", Severity.SEV1, "checkout"))
         assertNotNull(r.incidentKey, "a SEV1 alert opens an incident without an agent")
         val inc = incidents.get(f.viewer, r.incidentKey!!)
-        incidents.update(f.member, inc.key, mayday.incidents.IncidentPatch(status = IncidentStatus.RESOLVED))
+        incidents.update(f.member, inc.key, mayday.incidents.domain.model.IncidentPatch(status = IncidentStatus.RESOLVED))
         assertEquals(IncidentStatus.RESOLVED, incidents.get(f.viewer, inc.key).status)
-        val e = assertFailsWith<Unavailable> { agents.trigger(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
+        val e = assertFailsWith<Unavailable> { agentRuns.trigger(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
         assertTrue(e.message!!.contains("Configure"))
         delay(100)
         assertTrue(f.store.runs.recent(10).isEmpty(), "no agent run starts when no agent is configured")

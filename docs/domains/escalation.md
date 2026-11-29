@@ -1,6 +1,6 @@
 # Escalation
 
-Package: `mayday.escalation`. File: `Escalation.kt`. API: `EscalationService` in `proto/mayday/v1/escalation.proto`. Web: `web/src/pages/Escalation.tsx` (on the On-call page and the alert page).
+Package: `mayday.escalation` (`domain/model`, `domain/logic`, `ports/primary`, `ports/secondary`). Primary port: `Escalations`. Service: `EscalationService`. Adapters: `infrastructure/paging` (`WebhookPager`), `adapters/scheduling/EscalationTicker.kt`. API: `EscalationService` in `proto/mayday/v1/escalation.proto`. Web: `web/src/pages/Escalation.tsx` (on the On-call page and the alert page).
 
 ## Purpose
 
@@ -69,9 +69,9 @@ An administrator who sets `escalation.max_ack_minutes` to 15 as MINIMUM makes su
 |---|---|
 | `EscalationPolicyRepository` | `MemoryStore`, `PostgresStore` (table `escalation_policies`, index on `team_id`) |
 | `EscalationRepository` | `MemoryStore`, `PostgresStore` (table `escalations`, partial index on `next_at` for ACTIVE, index on `policy_id`) |
-| `Pager` | `Pager.none` (default), `WebhookPager` (`MAYDAY_PAGING_WEBHOOK_URL`, signed like agent webhooks with `MAYDAY_PAGING_WEBHOOK_SECRET`) |
+| `Pager` | None (default: Mayday records the page and sends nothing), `WebhookPager` (`MAYDAY_PAGING_WEBHOOK_URL`, signed like agent webhooks with `MAYDAY_PAGING_WEBHOOK_SECRET`) |
 
-Alerting calls the `AlertLifecycle` port (`opened`, `closed`); escalation implements it. On-call gives the person on call of a schedule (`OnCallService.onCallFor`). The server calls `tick()` every 15 seconds on every instance. Each tick claims up to 500 due escalations (`EscalationRepository.claimDue`, PostgreSQL `for update skip locked`): a claim moves `nextAt` 30 seconds on, so each due escalation is handled by one instance. A claim that fails is logged and is due again after those 30 seconds.
+Alerting calls the `AlertLifecycle` port (`opened`, `closed`); escalation implements it. On-call gives the person on call of a schedule (`OnCallService.onCallFor`). `EscalationTicker` (Spring `@Scheduled`) calls `tick()` on every instance at the interval `mayday.escalation.tick-interval` (default 15 seconds). Each tick claims up to 500 due escalations (`EscalationRepository.claimDue`, PostgreSQL `for update skip locked`): a claim moves `nextAt` 30 seconds on, so each due escalation is handled by one instance. A claim that fails is logged and is due again after those 30 seconds.
 
 ## Positive use cases
 

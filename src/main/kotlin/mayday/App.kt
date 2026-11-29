@@ -1,8 +1,8 @@
 package mayday
 
-import mayday.agents.LlmEnvironment
+import mayday.agents.domain.model.LlmEnvironment
 import mayday.audit.domain.model.AuditSettings
-import mayday.provisioning.GroupSyncSettings
+import mayday.identity.domain.model.GroupSyncSettings
 import org.springframework.boot.SpringBootConfiguration
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan
@@ -21,7 +21,6 @@ data class AppSettings(
     val secretKey: String = "",
     val adminEmails: Set<String> = emptySet(),
     val llm: LlmEnvironment = LlmEnvironment(),
-    val agentConcurrency: Int = 16,
     val groups: GroupSyncSettings = GroupSyncSettings(),
     val audit: AuditSettings = AuditSettings(),
     /** MAYDAY_AUDIT_KEY. Empty: derived from [secretKey]. */

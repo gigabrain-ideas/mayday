@@ -1,6 +1,6 @@
 # Provisioning (teams from identity provider groups)
 
-Package: `mayday.provisioning`. File: `Provisioning.kt`. Adapters: `adapters/auth/Oidc.kt` (groups claim), `adapters/scim/ScimEndpoints.kt` (SCIM 2.0).
+Package: `mayday.identity` (provisioning is part of the identity context). Primary port: `Provisioning`. Service: `identity/domain/logic/ProvisioningService.kt`. Adapters: `adapters/auth/Oidc.kt` (groups claim), `adapters/scim/ScimEndpoints.kt` (SCIM 2.0).
 
 ## Purpose
 

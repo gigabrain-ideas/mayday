@@ -1,6 +1,6 @@
 # Policy
 
-Package: `mayday.policy`. File: `Policy.kt`.
+Package: `mayday.policy` (`domain/model`, `domain/logic`, `ports/primary`, `ports/secondary`). Primary port: `Policy`. Service: `PolicyService`.
 
 ## Purpose
 

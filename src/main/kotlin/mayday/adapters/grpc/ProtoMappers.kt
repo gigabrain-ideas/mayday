@@ -15,8 +15,8 @@ import mayday.shared.domain.model.Page
 object ProtoMappers {
     private val severities = mayday.shared.domain.model.Severity.entries.associateWith { mayday.api.v1.Severity.valueOf("SEVERITY_${it.name}") }
     private val actorKinds = mayday.shared.domain.model.ActorKind.entries.associateWith { mayday.api.v1.ActorKind.valueOf("ACTOR_KIND_${it.name}") }
-    private val alertStatuses = mayday.alerting.AlertStatus.entries.associateWith { mayday.api.v1.AlertStatus.valueOf("ALERT_STATUS_${it.name}") }
-    private val incidentStatuses = mayday.incidents.IncidentStatus.entries.associateWith { mayday.api.v1.IncidentStatus.valueOf("INCIDENT_STATUS_${it.name}") }
+    private val alertStatuses = mayday.alerting.domain.model.AlertStatus.entries.associateWith { mayday.api.v1.AlertStatus.valueOf("ALERT_STATUS_${it.name}") }
+    private val incidentStatuses = mayday.incidents.domain.model.IncidentStatus.entries.associateWith { mayday.api.v1.IncidentStatus.valueOf("INCIDENT_STATUS_${it.name}") }
 
     private fun ts(i: java.time.Instant) = ProtoJson.timestamp(i)
 
@@ -25,7 +25,7 @@ object ProtoMappers {
         .also { b -> a.onBehalfOf?.let { b.setOnBehalfOf(it) } }
         .build()
 
-    fun alert(a: mayday.alerting.Alert): mayday.api.v1.Alert {
+    fun alert(a: mayday.alerting.domain.model.Alert): mayday.api.v1.Alert {
         val b = mayday.api.v1.Alert.newBuilder()
             .setId(a.id).setFingerprint(a.fingerprint).setSource(a.source).setTitle(a.title).setDescription(a.description)
             .setSeverity(severities.getValue(a.severity)).setStatus(alertStatuses.getValue(a.status)).setTeamId(a.teamId)
@@ -41,11 +41,11 @@ object ProtoMappers {
         return b.build()
     }
 
-    fun alertPage(p: Page<mayday.alerting.Alert>): AlertPage = AlertPage.newBuilder()
+    fun alertPage(p: Page<mayday.alerting.domain.model.Alert>): AlertPage = AlertPage.newBuilder()
         .also { b -> p.items.forEach { b.addItems(alert(it)) }; p.nextCursor?.let { b.setNextCursor(it) } }
         .build()
 
-    fun incident(i: mayday.incidents.Incident): mayday.api.v1.Incident {
+    fun incident(i: mayday.incidents.domain.model.Incident): mayday.api.v1.Incident {
         val b = mayday.api.v1.Incident.newBuilder()
             .setId(i.id).setNumber(i.number).setKey(i.key).setTitle(i.title).setDescription(i.description)
             .setSeverity(severities.getValue(i.severity)).setStatus(incidentStatuses.getValue(i.status)).addAllTeamIds(i.teamIds)
@@ -65,7 +65,7 @@ object ProtoMappers {
         return b.build()
     }
 
-    fun incidentPage(p: Page<mayday.incidents.Incident>): IncidentPage = IncidentPage.newBuilder()
+    fun incidentPage(p: Page<mayday.incidents.domain.model.Incident>): IncidentPage = IncidentPage.newBuilder()
         .also { b -> p.items.forEach { b.addItems(incident(it)) }; p.nextCursor?.let { b.setNextCursor(it) } }
         .build()
 

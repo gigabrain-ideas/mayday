@@ -13,10 +13,10 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import mayday.agents.ToolCatalog
+import mayday.agents.ports.secondary.ToolCatalog
 import mayday.audit.ports.primary.AuditTrail
-import mayday.tools.AuditedCatalog
-import mayday.identity.Principal
+import mayday.agents.domain.logic.AuditedTools
+import mayday.identity.domain.model.Principal
 import mayday.shared.ports.secondary.SpanScope
 import mayday.shared.ports.secondary.Telemetry
 
@@ -110,7 +110,7 @@ class McpServer(
     private suspend fun callTool(principal: Principal, id: JsonElement, name: String, args: JsonObject, span: SpanScope): JsonObject {
         if (telemetry.captureContent) span.set("gen_ai.tool.call.arguments", args.toString().take(8000))
         if (catalog.tools(principal, internal = false).none { it.name == name }) {
-            AuditedCatalog.refused(audit, principal, name, args)
+            AuditedTools.refused(audit, principal, name, args)
             return error(id, -32602, "Unknown tool or not allowed: $name")
         }
         val out = catalog.call(principal, name, args, internal = false)

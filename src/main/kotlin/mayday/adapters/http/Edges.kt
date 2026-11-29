@@ -15,9 +15,9 @@ import kotlinx.serialization.serializer
 import mayday.adapters.auth.Authenticator
 import mayday.adapters.auth.Sessions
 import mayday.adapters.mcp.McpServer
-import mayday.alerting.AlertSignal
-import mayday.alerting.AlertStatus
-import mayday.identity.Principal
+import mayday.alerting.domain.model.AlertSignal
+import mayday.alerting.domain.model.AlertStatus
+import mayday.identity.domain.model.Principal
 import mayday.shared.domain.model.DomainException
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
@@ -141,7 +141,7 @@ class AuthEndpoints(private val auth: Authenticator) {
 
 /** MCP server (Streamable HTTP, JSON responses) and alert intake for monitoring systems. */
 @RestController
-class IntegrationEndpoints(private val alerts: mayday.alerting.AlertService, private val auth: Authenticator, private val mcpServer: McpServer) {
+class IntegrationEndpoints(private val alerts: mayday.alerting.ports.primary.Alerts, private val auth: Authenticator, private val mcpServer: McpServer) {
     private suspend fun principal(authorization: String?, cookie: String?, requestedWith: String?): Principal =
         auth.principalForHttp(authorization, cookie, mutating = true, requestedWith = requestedWith)
 

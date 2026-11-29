@@ -1,6 +1,6 @@
 # Gateway identity
 
-Packages: `mayday.adapters.credentials` (`Credentials.kt`) and `mayday.sidecar` (`TokenProxy.kt`). Contracts: `mayday.agents.Gateway.kt` (`CredentialSpec`, `OAuthGrant`, `ClientAuth`, `CredentialProvider`, `CredentialProviderFactory`, `GatewayAuth`, `GatewayError`, `statedCooldown`).
+Packages: `mayday.infrastructure.credentials` (`Credentials.kt`, `StaticCredential.kt`) and `mayday.sidecar` (`TokenProxy.kt`). Contracts: `mayday.agents.domain.model` (`CredentialSpec`, `OAuthGrant`, `ClientAuth`, `GatewayAuth`, `GatewayError`), `mayday.agents.ports.secondary` (`CredentialProvider`, `CredentialProviderFactory`), `mayday.agents.ports.primary.GatewayIdentity`. Cooldown parsing: `infrastructure/ratelimit/Cooldown.kt` (`statedCooldown`).
 
 ## Purpose
 

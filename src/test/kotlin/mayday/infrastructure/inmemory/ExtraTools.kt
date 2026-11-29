@@ -1,18 +1,28 @@
 package mayday.infrastructure.inmemory
 
 import java.util.concurrent.CopyOnWriteArrayList
-import mayday.agents.GatewayAuth
-import mayday.agents.McpServerRepository
-import mayday.agents.RemoteToolsFactory
-import mayday.agents.ToolCatalog
-import mayday.shared.domain.logic.SecretBox
-import mayday.tools.CompositeCatalog
+import kotlinx.serialization.json.JsonObject
+import mayday.agents.domain.model.ToolOutcome
+import mayday.agents.domain.model.ToolSpec
+import mayday.agents.ports.secondary.ToolCatalog
+import mayday.identity.domain.model.Principal
 import org.springframework.boot.test.context.TestComponent
-import org.springframework.context.annotation.Primary
+import org.springframework.context.annotation.Fallback
+import org.springframework.core.Ordered
+import org.springframework.core.annotation.Order
 
-/** Tools that a test adds to the agent catalog, in place of the remote MCP servers. */
+/** Tools that a test adds to the agent tools, after the Mayday tools and the remote MCP servers. */
 @TestComponent
-@Primary
-class ExtraTools : CopyOnWriteArrayList<ToolCatalog>(), RemoteToolsFactory {
-    override fun create(servers: McpServerRepository, box: SecretBox, identity: suspend () -> GatewayAuth): ToolCatalog = CompositeCatalog(this)
+@Fallback
+@Order(Ordered.LOWEST_PRECEDENCE)
+class ExtraTools : ToolCatalog {
+    private val catalogs = CopyOnWriteArrayList<ToolCatalog>()
+
+    fun add(catalog: ToolCatalog) = catalogs.add(catalog)
+
+    override suspend fun tools(principal: Principal, internal: Boolean): List<ToolSpec> = catalogs.flatMap { it.tools(principal, internal) }
+
+    override suspend fun call(principal: Principal, name: String, args: JsonObject, internal: Boolean): ToolOutcome =
+        catalogs.firstOrNull { c -> c.tools(principal, internal).any { it.name == name } }?.call(principal, name, args, internal)
+            ?: ToolOutcome("Unknown tool '$name'", true, "not_found")
 }

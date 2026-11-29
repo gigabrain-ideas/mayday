@@ -8,8 +8,8 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import mayday.infrastructure.inmemory.TestClock
-import mayday.adapters.memory.InProcessEventBus
-import mayday.adapters.memory.MemoryStore
+import mayday.infrastructure.memory.InProcessEventBus
+import mayday.infrastructure.memory.MemoryStore
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.ORG_ID
 import mayday.policy.domain.model.Scope

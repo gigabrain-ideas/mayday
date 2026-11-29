@@ -8,12 +8,14 @@ import mayday.infrastructure.inmemory.TestClock
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
+import mayday.alerting.ports.primary.Alerts
+import mayday.alerting.domain.model.AlertSignal
 
 @ComponentTest
 class AlertAnnounceWindowTest {
     @Autowired private lateinit var clock: TestClock
     @Autowired private lateinit var f: Fixture
-    @Autowired private lateinit var alerts: AlertService
+    @Autowired private lateinit var alerts: Alerts
 
     @Test
     fun `repeats that change only the count announce at most one event in 10 seconds`() = suspendTest {
