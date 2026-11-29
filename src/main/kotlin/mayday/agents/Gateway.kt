@@ -92,6 +92,10 @@ interface CredentialProvider {
 fun interface CredentialProviderFactory {
     /** Returns a shared provider per spec, so concurrent runs reuse one token. */
     fun create(spec: CredentialSpec): CredentialProvider
+
+    companion object {
+        val none = CredentialProviderFactory { error("No credential adapter is configured") }
+    }
 }
 
 /**

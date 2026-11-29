@@ -10,7 +10,7 @@ The C4 diagrams (system context, containers, components, code) are in [c4.md](c4
 - Ports and services are `suspend` functions. Blocking work (JDBC, LLM and identity-provider calls) runs on the IO dispatcher.
 - Each bounded context owns its model, its use cases (services) and its ports (interfaces).
 - Adapters implement ports: storage, gRPC, HTTP edges, MCP, LLM, webhooks, identity provider.
-- `App.kt` builds the application from `Ports` without a framework. Tests use it directly.
+- `App.kt` builds the application from `Ports` without a framework. Tests use it directly. It imports no adapter: ports that no adapter fills are domain null objects (`none`). Each test passes the adapters it uses.
 - Spring Boot is the runtime and the composition root only (`MaydayApplication.kt`): configuration, the Netty servers, gRPC, metrics. It is the only place that knows all adapters.
 - The API contract is in `proto/mayday/v1/*.proto`. The front end and other clients use it through gRPC or gRPC-Web.
 - Each port has a contract test suite. Each adapter must pass it (see [testing.md](testing.md)).
@@ -127,11 +127,12 @@ flowchart TB
 |---|---|---|
 | `*Repository` (18 ports) | each context | `MemoryStore`, `PostgresStore` |
 | `EventBus` | `shared` | `InProcessEventBus`, `PgEventBus` |
-| `LlmProvider`, `LlmProviderFactory` | `agents` | `LlmProviders` → `AnthropicProvider` (Messages API) or `OpenAiProvider` (Chat Completions), both on `java.net.http`; tests use `FakeLlm` |
-| `CredentialProvider`, `CredentialProviderFactory` | `agents` | `Credentials` (static key, OAuth 2.0 / workload identity, token file); see [gateway-identity.md](domains/gateway-identity.md) |
+| `LlmProvider`, `LlmProviderFactory` | `agents` | `LlmProviders` → `AnthropicProvider` (Messages API) or `OpenAiProvider` (Chat Completions), both on `java.net.http`; default `LlmProviderFactory.none`; tests use `FakeLlm` |
+| `CredentialProvider`, `CredentialProviderFactory` | `agents` | `Credentials` (static key, OAuth 2.0 / workload identity, token file); default `CredentialProviderFactory.none`; see [gateway-identity.md](domains/gateway-identity.md) |
 | `Telemetry` | `shared` | `OtelTelemetry` (OpenTelemetry); default `Telemetry.noop`; see [observability.md](observability.md) |
-| `AgentDispatcher` | `agents` | `WebhookDispatcher`; tests use `RecordingDispatcher` |
+| `AgentDispatcher` | `agents` | `WebhookDispatcher`; default `AgentDispatcher.none`; tests use `RecordingDispatcher` |
 | `ToolCatalog` | `agents` | `MaydayTools`, `McpGateway`, `CompositeCatalog` |
+| `RemoteToolsFactory` | `agents` | `McpGateway` (built in `McpConfiguration`); default `RemoteToolsFactory.none` (no remote tools) |
 | `AgentIdentityLookup` | `identity` | `AgentService` |
 | `AlertAutomation` | `alerting` | `AgentService` |
 | `AlertLifecycle` | `alerting` | `EscalationService` (an alert opened, acknowledged or resolved, or raised to a person) |

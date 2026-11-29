@@ -1,10 +1,5 @@
 package mayday
 
-import mayday.adapters.dispatch.WebhookDispatcher
-import mayday.adapters.credentials.Credentials
-import mayday.adapters.llm.LlmProviders
-import mayday.adapters.mcp.McpGateway
-import mayday.adapters.mcp.McpServer
 import mayday.agents.AgentDispatcher
 import mayday.agents.AgentRepository
 import mayday.agents.AgentService
@@ -13,6 +8,7 @@ import mayday.agents.CredentialProviderFactory
 import mayday.agents.LlmEnvironment
 import mayday.agents.LlmProviderFactory
 import mayday.agents.McpServerRepository
+import mayday.agents.RemoteToolsFactory
 import mayday.agents.RunRepository
 import mayday.alerting.AlertRepository
 import mayday.alerting.AlertService
@@ -98,14 +94,15 @@ class Ports(
     val groups: GroupRepository,
     val runbooks: RunbookRepository,
     val events: EventBus,
-    val llm: LlmProviderFactory = LlmProviders,
-    val dispatcher: AgentDispatcher = WebhookDispatcher(),
+    val llm: LlmProviderFactory = LlmProviderFactory.none,
+    val dispatcher: AgentDispatcher = AgentDispatcher.none,
     val clock: Clock = Clock.system,
     val close: () -> Unit = {},
-    val credentials: CredentialProviderFactory = Credentials(),
+    val credentials: CredentialProviderFactory = CredentialProviderFactory.none,
     val telemetry: Telemetry = Telemetry.noop,
     val audit: List<AuditSink> = emptyList(),
     val pager: Pager = Pager.none,
+    val remoteTools: RemoteToolsFactory = RemoteToolsFactory.none,
 ) {
     fun with(
         telemetry: Telemetry = this.telemetry,
@@ -115,9 +112,10 @@ class Ports(
         audit: List<AuditSink> = this.audit,
         clock: Clock = this.clock,
         pager: Pager = this.pager,
+        remoteTools: RemoteToolsFactory = this.remoteTools,
     ) = Ports(
         projects, teams, users, tokens, settings, changeRequests, incidents, timeline, alerts, agents, runs, mcpServers, config,
-        schedules, overrides, escalationPolicies, escalations, groups, runbooks, events, llm, dispatcher, clock, close, credentials, telemetry, audit, pager,
+        schedules, overrides, escalationPolicies, escalations, groups, runbooks, events, llm, dispatcher, clock, close, credentials, telemetry, audit, pager, remoteTools,
     )
 }
 
@@ -158,15 +156,13 @@ class App(val settings: AppSettings, val ports: Ports) {
     val groupSync = GroupSync(users, directory, settings.groups, audit) { onCall }
     val provisioning = ProvisioningService(users, ports.groups, directory, groupSync, ports.clock, settings.adminEmails)
     val maydayTools: MaydayTools
-    val mcp: McpServer
 
     init {
         identity = IdentityService(users, tokens, ports.teams, agents, signer, ports.clock, settings.adminEmails, policy, audit)
         identity.membership = onCall
         identity.groupSync = groupSync
         maydayTools = MaydayTools(incidents, alerts, directory, policy, { identity }, { agents }, onCall, runbooks)
-        tools = AuditedCatalog(CompositeCatalog(listOf(maydayTools, McpGateway(ports.mcpServers, box, { agents.gatewayAuth() }, ports.telemetry))), audit)
-        mcp = McpServer(AuditedCatalog(maydayTools, audit), VERSION, ports.telemetry, audit)
+        tools = AuditedCatalog(CompositeCatalog(listOf(maydayTools, ports.remoteTools.create(ports.mcpServers, box) { agents.gatewayAuth() })), audit)
         alerts.automation = agents
         alerts.lifecycle = escalation
         alerts.coverage = agents

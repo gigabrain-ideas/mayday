@@ -74,8 +74,8 @@ class TestServerConfig {
 
     @Bean(destroyMethod = "")
     @Primary
-    fun testPorts(llm: FakeLlm, dispatcher: RecordingDispatcher, auditSink: mayday.RecordingSink, pager: mayday.RecordingPager): Ports =
-        MemoryStore(null).ports().with(llm = llm, dispatcher = dispatcher, audit = listOf(auditSink), pager = pager)
+    fun testPorts(llm: FakeLlm, dispatcher: RecordingDispatcher, auditSink: mayday.RecordingSink, pager: mayday.RecordingPager, remoteTools: mayday.agents.RemoteToolsFactory): Ports =
+        MemoryStore(null).ports().with(remoteTools = remoteTools, credentials = mayday.adapters.credentials.Credentials(), llm = llm, dispatcher = dispatcher, audit = listOf(auditSink), pager = pager)
 }
 
 /**
