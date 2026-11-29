@@ -38,7 +38,7 @@ import kotlin.test.assertTrue
     classes = [App::class],
     webEnvironment = SpringBootTest.WebEnvironment.NONE,
     properties = [
-        "spring.grpc.server.port=0", "spring.grpc.server.address=127.0.0.1", "spring.grpc.server.inprocess.name=acme-history",
+        "spring.grpc.server.port=0", "spring.grpc.server.address=127.0.0.1",
         "mayday.data-dir=none", "mayday.audit.sinks=none", "mayday.demo=true", "mayday.secret-key=acme-history-test-secret-key-0123456789",
     ],
 )

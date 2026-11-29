@@ -1,0 +1,93 @@
+# Gateway configuration, rendered with tpl by templates/gateway-configmap.yaml.
+# Same filters and routes as local/envoy/envoy.yaml of the local stack; the upstreams are the Mayday pods.
+static_resources:
+  listeners:
+    - name: web
+      address: { socket_address: { address: 0.0.0.0, port_value: 8080 } }
+      per_connection_buffer_limit_bytes: 32768
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: web
+                use_remote_address: true
+                xff_num_trusted_hops: {{ .Values.gateway.trustedProxyHops }}
+                normalize_path: true
+                merge_slashes: true
+                path_with_escaped_slashes_action: UNESCAPE_AND_REDIRECT
+                request_headers_timeout: 10s
+                # Live streams send a ping every 25 s. A stream that sends nothing for 75 s closes.
+                stream_idle_timeout: 75s
+                common_http_protocol_options:
+                  idle_timeout: 3600s
+                  headers_with_underscores_action: REJECT_REQUEST
+                http2_protocol_options:
+                  max_concurrent_streams: 100
+                  initial_stream_window_size: 65536
+                  initial_connection_window_size: 1048576
+                route_config:
+                  virtual_hosts:
+                    - name: mayday
+                      domains: ["*"]
+                      routes:
+                        - match:
+                            prefix: /mayday.v1.
+                            headers: [{ name: content-type, string_match: { prefix: application/grpc-web } }]
+                          route: { cluster: mayday_grpc, timeout: 0s }
+                        - match: { prefix: / }
+                          route: { cluster: mayday_http, timeout: 0s }
+                http_filters:
+                  - name: envoy.filters.http.grpc_web
+                    typed_config: { "@type": type.googleapis.com/envoy.extensions.filters.http.grpc_web.v3.GrpcWeb }
+                  - name: envoy.filters.http.router
+                    typed_config: { "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router }
+    # Readiness of the gateway itself, for probes. It is not routed to Mayday.
+    - name: ready
+      address: { socket_address: { address: 0.0.0.0, port_value: 8081 } }
+      filter_chains:
+        - filters:
+            - name: envoy.filters.network.http_connection_manager
+              typed_config:
+                "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
+                stat_prefix: ready
+                route_config: {}
+                http_filters:
+                  - name: envoy.filters.http.health_check
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.health_check.v3.HealthCheck
+                      pass_through_mode: false
+                      headers: [{ name: ":path", string_match: { exact: /ready } }]
+                  - name: envoy.filters.http.router
+                    typed_config: { "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router }
+  clusters:
+    - name: mayday_http
+      type: STRICT_DNS
+      connect_timeout: 2s
+      lb_policy: LEAST_REQUEST
+      per_connection_buffer_limit_bytes: 32768
+      health_checks:
+        - { timeout: 1s, interval: 5s, unhealthy_threshold: 2, healthy_threshold: 1, http_health_check: { path: /readyz } }
+      load_assignment:
+        cluster_name: mayday_http
+        endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: {{ include "mayday.fullname" . }}-pods.{{ .Release.Namespace }}.svc.cluster.local, port_value: 8080 } } } }] }]
+    - name: mayday_grpc
+      type: STRICT_DNS
+      connect_timeout: 2s
+      lb_policy: LEAST_REQUEST
+      per_connection_buffer_limit_bytes: 32768
+      health_checks:
+        - { timeout: 1s, interval: 5s, unhealthy_threshold: 2, healthy_threshold: 1, grpc_health_check: {} }
+      typed_extension_protocol_options:
+        envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
+          "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
+          explicit_http_config: { http2_protocol_options: {} }
+      load_assignment:
+        cluster_name: mayday_grpc
+        endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: {{ include "mayday.fullname" . }}-pods.{{ .Release.Namespace }}.svc.cluster.local, port_value: 9090 } } } }] }]
+overload_manager:
+  resource_monitors:
+    - name: envoy.resource_monitors.global_downstream_max_connections
+      typed_config:
+        "@type": type.googleapis.com/envoy.extensions.resource_monitors.downstream_connections.v3.DownstreamConnectionsConfig
+        max_active_downstream_connections: {{ .Values.gateway.maxConnections }}

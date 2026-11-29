@@ -156,7 +156,7 @@ class HttpErrors {
         return r.body(errorBody(e.code, e.message ?: e.code))
     }
 
-    /** Spring MVC errors: unknown path or file, wrong method or content type, missing parameter, a body over the limit. */
+    /** Spring MVC errors: unknown path or file, wrong method or content type, missing parameter, refused alert batch. */
     private fun web(e: ErrorResponse): ResponseEntity<String> {
         val code = if (e.statusCode.value() == 415) "invalid" else codeOf(e.statusCode.value())
         val message = (e as? ResponseStatusException)?.reason ?: e.body.detail ?: code
@@ -164,8 +164,8 @@ class HttpErrors {
     }
 
     @ExceptionHandler(HttpMessageNotReadableException::class)
-    fun unreadable(e: HttpMessageNotReadableException): ResponseEntity<String> =
-        (e.cause as? ErrorResponse)?.let { web(it) } ?: ResponseEntity.badRequest().contentType(MediaType.APPLICATION_JSON).body(errorBody("invalid", "Invalid request"))
+    fun unreadable(): ResponseEntity<String> =
+        ResponseEntity.badRequest().contentType(MediaType.APPLICATION_JSON).body(errorBody("invalid", "Invalid request"))
 
     @ExceptionHandler(Exception::class)
     fun other(e: Exception): ResponseEntity<String> {

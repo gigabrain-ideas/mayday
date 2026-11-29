@@ -166,6 +166,10 @@ spec:
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
+          # Keeps serving until the endpoint removal reaches the gateway; then Spring shuts down gracefully.
+          lifecycle:
+            preStop:
+              sleep: { seconds: 5 }
           readinessProbe:
             httpGet: { path: /readyz, port: http }
             periodSeconds: 5

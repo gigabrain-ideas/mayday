@@ -23,8 +23,8 @@ class Gateway(httpPort: Int, grpcPort: Int) : AutoCloseable {
         container = GenericContainer(IMAGE)
             .withCopyToContainer(Transferable.of(config), "/etc/envoy/envoy.yaml")
             .withCommand("-c", "/etc/envoy/envoy.yaml")
-            .withExposedPorts(8080)
-            .waitingFor(Wait.forListeningPort())
+            .withExposedPorts(8080, 8081)
+            .waitingFor(Wait.forHttp("/ready").forPort(8081))
         container.start()
     }
 

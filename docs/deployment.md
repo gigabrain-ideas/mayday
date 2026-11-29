@@ -1,6 +1,6 @@
 # Deployment
 
-Mayday is one process: a Spring Boot jar (`build/libs/mayday.jar`) on Tomcat. It needs Java 21 or later (the container image includes Java 25). PostgreSQL is optional. The web interface needs the gRPC-Web gateway, an Envoy in its own pods or container (`local/envoy/envoy.yaml`, Helm `templates/gateway.yaml`): browsers call it, and it calls Mayday.
+Mayday is one process: a Spring Boot jar (`build/libs/mayday.jar`) on Tomcat. It needs Java 21 or later (the container image includes Java 25). PostgreSQL is optional. The web interface needs the gRPC-Web gateway, an Envoy in its own pods or container (`local/envoy/envoy.yaml`, Helm `files/envoy.yaml`): browsers call it, and it calls Mayday.
 
 | Port | Default | Serves |
 |---|---|---|
@@ -196,7 +196,8 @@ helm install mayday deploy/helm/mayday --set secretKey=$(openssl rand -hex 32) -
 - Without it, the chart forces one replica and the `Recreate` strategy. Set `persistence.enabled=true` to keep the journal.
 - The pod has the ports `http` (8080) and `grpc` (9090). Probes: `/livez` and `/readyz`.
 - The service has the ports `http` (`service.port`, 80) and `grpc` (`service.grpcPort`, 9090, `appProtocol: kubernetes.io/h2c`). The headless service `<release>-mayday-pods` gives the gateway the address of each pod.
-- The gateway (`gateway.*`) is an Envoy Deployment with its own pods, Service, ConfigMap and PodDisruptionBudget (2 replicas by default). It spreads requests and gRPC streams over the Mayday pods (least request). `gateway.trustedProxyHops` is the number of proxies in front of it (default 1, the ingress controller).
+- The gateway (`gateway.*`) is an Envoy Deployment with its own pods, Service, ConfigMap and PodDisruptionBudget (2 replicas by default). It spreads requests and gRPC streams over the ready Mayday pods (least request, health checks on `/readyz` and gRPC health). The configuration is `files/envoy.yaml`; a change restarts the gateway pods. The probe of each gateway pod is `/ready` on port 8081. `gateway.trustedProxyHops` is the number of proxies in front of it (default 1, the ingress controller). `gateway.maxConnections` is the limit of open client connections per gateway pod (default 50,000).
+- Mayday and gateway pods wait 5 seconds in `preStop`, so the endpoint removal reaches the ingress and the gateway before the process stops. The chart needs Kubernetes 1.30 or later (`preStop.sleep`).
 - The ingress (`ingress.*`) sends all traffic to the gateway: web interface, gRPC-Web, MCP and webhooks. It turns off proxy buffering for the live event stream.
 - Native gRPC through an ingress: set `grpc.ingress.enabled=true`, `grpc.ingress.host` and `grpc.ingress.tls`. The default annotation is for ingress-nginx (`backend-protocol: GRPC`). Clients need TLS, because the ingress accepts HTTP/2 only with TLS.
 - `llm.*` sets the `MAYDAY_LLM_*` variables. `llm.apiKeySecret` and `llm.clientSecretSecret` refer to existing secrets.

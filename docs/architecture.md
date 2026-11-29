@@ -155,7 +155,7 @@ Contexts also use the primary ports of other contexts: `Directory`, `Identity`, 
 | Driving adapter | Port | Clients |
 |---|---|---|
 | gRPC services (`adapters/grpc/Services.kt`) | 9090, h2c (TLS optional) | Scripts, services, pull agents, `grpcurl` |
-| gRPC-Web gateway (Envoy, `local/envoy/envoy.yaml`, Helm `templates/gateway.yaml`) | Gateway 8080, `/mayday.v1.<Service>/<Method>` | The web interface. The Envoy gRPC-Web filter turns each call into a native gRPC call to port 9090, so interceptors and authentication are the same. The gateway passes all other paths to port 8080. It runs in its own pods. |
+| gRPC-Web gateway (Envoy, `local/envoy/envoy.yaml`, Helm `files/envoy.yaml`) | Gateway 8080, `/mayday.v1.<Service>/<Method>` | The web interface. The Envoy gRPC-Web filter turns each call into a native gRPC call to port 9090, so interceptors and authentication are the same. The gateway passes all other paths to port 8080. It runs in its own pods. |
 | HTTP edges (`adapters/http/Edges.kt`) | 8080 | Browser sign-in, RFC 8693 token exchange, alert intake for monitoring tools |
 | MCP server (`/mcp`) | 8080 | External agents |
 | SCIM 2.0 (`adapters/scim/ScimEndpoints.kt`) | 8080, `/scim/v2` | Identity providers (Entra ID, Okta, any SCIM client) |

@@ -158,6 +158,7 @@ gateway:
     pullPolicy: IfNotPresent
   replicaCount: 2
   trustedProxyHops: 1         # proxies in front of the gateway (the ingress controller) whose X-Forwarded-For it trusts
+  maxConnections: 50000       # open client connections per gateway pod; Envoy refuses more
   service:
     type: ClusterIP
     port: 80
