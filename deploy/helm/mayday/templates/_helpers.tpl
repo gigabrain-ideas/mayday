@@ -54,14 +54,20 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
 {{- define "mayday.workloadTokenPath" -}}/var/run/secrets/mayday/workload-identity/token{{- end -}}
-{{- define "mayday.gatewaySelector" -}}
-app.kubernetes.io/name: {{ .Chart.Name }}-gateway
+{{- define "mayday.frontendSelector" -}}
+app.kubernetes.io/name: {{ .Chart.Name }}-frontend
 app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
-{{- define "mayday.gatewayLabels" -}}
-{{ include "mayday.gatewaySelector" . }}
-app.kubernetes.io/component: gateway
+{{- define "mayday.frontendLabels" -}}
+{{ include "mayday.frontendSelector" . }}
+app.kubernetes.io/component: frontend
 app.kubernetes.io/part-of: {{ .Chart.Name }}
 app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end -}}
+
+{{/* TLS of the Envoy sidecar (tls.crt, tls.key, ca.crt: the CA of the ingress client certificate). */}}
+{{- define "mayday.envoyTlsSecret" -}}
+{{ .Values.envoy.tls.secretName | default (printf "%s-envoy-tls" (include "mayday.fullname" .)) }}
+{{- end }}
+

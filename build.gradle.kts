@@ -77,10 +77,6 @@ protobuf {
 
 springBoot { mainClass.set("mayday.AppKt") }
 
-tasks.processResources {
-    from("web/dist") { into("static") }
-}
-
 tasks.bootJar { archiveFileName.set("mayday.jar") }
 tasks.jar { enabled = false }
 

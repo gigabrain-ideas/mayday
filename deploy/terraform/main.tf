@@ -70,19 +70,13 @@ resource "helm_release" "mayday" {
     groups         = { autoCreate = var.groups_auto_create, filter = var.groups_filter, ownerSuffix = var.groups_owner_suffix }
     persistence    = { enabled = var.database_url == "" }
     autoscaling    = { enabled = var.database_url != "", minReplicas = var.replicas, maxReplicas = var.max_replicas }
-    ingress = {
-      enabled   = var.ingress_host != ""
-      host      = var.ingress_host
-      className = var.ingress_class
-      tls       = var.ingress_tls_secret == "" ? [] : [{ hosts = [var.ingress_host], secretName = var.ingress_tls_secret }]
-    }
-    grpc = {
-      enabled = var.grpc_enabled
-      ingress = {
-        enabled = var.grpc_enabled && var.grpc_ingress_host != ""
-        host    = var.grpc_ingress_host
-        tls     = var.ingress_tls_secret == "" ? [] : [{ hosts = [var.grpc_ingress_host], secretName = var.ingress_tls_secret }]
-      }
+    frontend       = { image = { repository = var.frontend_image_repository, tag = var.image_tag } }
+    envoy          = { tls = { secretName = var.envoy_tls_secret } }
+    route = {
+      enabled          = var.route_host != ""
+      host             = var.route_host
+      parentRefs       = [{ name = var.gateway_name, namespace = var.gateway_namespace, sectionName = var.gateway_section }]
+      envoyCaConfigMap = var.envoy_ca_config_map
     }
     llm = {
       provider           = var.llm_provider

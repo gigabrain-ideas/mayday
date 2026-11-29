@@ -1,25 +1,11 @@
+# The Envoy sidecar of each Mayday pod: TLS with client certificates. The Gateway is the only client.
 apiVersion: v1
 kind: Service
 metadata:
   name: {{ include "mayday.fullname" . }}
   labels: {{- include "mayday.labels" . | nindent 4 }}
 spec:
-  type: {{ .Values.service.type }}
+  type: ClusterIP
   selector: {{- include "mayday.selector" . | nindent 4 }}
   ports:
-    - { name: http, port: {{ .Values.service.port }}, targetPort: http }
-    - { name: grpc, port: {{ .Values.service.grpcPort }}, targetPort: grpc, appProtocol: kubernetes.io/h2c }
----
-# Each Mayday pod by address, so the gateway spreads requests and gRPC streams over all pods.
-apiVersion: v1
-kind: Service
-metadata:
-  name: {{ include "mayday.fullname" . }}-pods
-  labels: {{- include "mayday.labels" . | nindent 4 }}
-spec:
-  clusterIP: None
-  publishNotReadyAddresses: false
-  selector: {{- include "mayday.selector" . | nindent 4 }}
-  ports:
-    - { name: http, port: 8080, targetPort: http }
-    - { name: grpc, port: 9090, targetPort: grpc, appProtocol: kubernetes.io/h2c }
+    - { name: https, port: 443, targetPort: https, appProtocol: https }

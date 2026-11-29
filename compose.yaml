@@ -1,8 +1,8 @@
 # Local trial with PostgreSQL and a monitoring stack (Grafana, Loki, Tempo, Mimir, Alloy). See docs/observability.md.
 # For production, set MAYDAY_SECRET_KEY and your own OpenID Connect issuer, and turn off demo.
 #
-#   Mayday   http://localhost:8080   (gateway; users admin, ana, sam, lee, vic; password "<user>-password")
-#            Mayday itself: HTTP on localhost:8082, native gRPC on localhost:9090
+#   Mayday   http://localhost:8080   (Envoy; users admin, ana, sam, lee, vic; password "<user>-password")
+#            web interface: front-end container; Mayday itself: HTTP on localhost:8082, native gRPC on localhost:9090
 #   Keycloak http://localhost:8081   (realm mayday from local/keycloak/; console user admin, password admin)
 #   Grafana  http://localhost:3000   (no sign-in; dashboards and alerts in the folder "Mayday")
 #   Alloy    http://localhost:12345  (collector pipeline); OTLP on localhost:4317 (gRPC) and localhost:4318 (HTTP)
@@ -56,12 +56,22 @@ services:
       timeout: 3s
       retries: 20
 
-  # gRPC-Web gateway (Envoy): the address of the web interface. It calls Mayday on the host ports 8082 and 9090,
-  # so it works with the Mayday container and with a Mayday on the host (IDE, make local, make demo). See local/envoy/envoy.yaml.
+  # Front-end: the web interface (nginx, Dockerfile target "frontend"), like the front-end pods in Kubernetes.
+  frontend:
+    build: { context: ., target: frontend }
+    image: mayday-frontend:local
+    environment:
+      MAYDAY_OIDC_ISSUER: http://localhost:8081/realms/mayday
+    labels: { dev.local.logs: "true" }
+
+  # Envoy: the address of the web interface. Same filters as the sidecar of the Mayday pods in Kubernetes (gRPC-Web,
+  # Keycloak token check, RBAC); locally it also splits the paths: Mayday paths to Mayday on the host ports 8082 and 9090
+  # (the Mayday container or a Mayday on the host), all other paths to the front-end. See local/envoy/envoy.yaml.
   gateway:
     image: envoyproxy/envoy:distroless-v1.40.2
     command: ["-c", "/etc/envoy/envoy.yaml"]
     extra_hosts: ["host.docker.internal:host-gateway"]
+    depends_on: [frontend, keycloak]
     ports:
       - "8080:8080"   # web interface, gRPC-Web, MCP, alert intake
     volumes:

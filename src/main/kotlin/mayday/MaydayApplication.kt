@@ -38,7 +38,6 @@ data class MaydayProperties(
     val demo: Boolean = false,
     val adminEmails: String = "",
     val llm: Llm = Llm(),
-    val webDir: String = "",
     /** The public OAuth client of the web interface (authorization code flow with PKCE). */
     val webClientId: String = "mayday-web",
     /** Largest HTTP request body. A larger body answers 413. */

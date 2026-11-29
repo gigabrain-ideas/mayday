@@ -5,6 +5,7 @@ import io.grpc.Metadata
 import io.opentelemetry.api.trace.SpanKind
 import io.opentelemetry.sdk.trace.data.SpanData
 import java.nio.ByteBuffer
+import java.nio.file.Path
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -166,7 +167,7 @@ class TracingServerTest {
         val trace = Ids.new()
         val msg = DeclareIncidentRequest.newBuilder().setTitle("Traced web").setSeverity(SeverityProto.SEVERITY_SEV4).addTeamIds("checkout").build().toByteArray()
         val body = ByteBuffer.allocate(5 + msg.size).put(0).putInt(msg.size).put(msg).array()
-        Gateway(httpPort, grpcPort.port).use { gateway ->
+        Gateway(httpPort, grpcPort.port, Path.of("src/test/resources/frontend")).use { gateway ->
             val r = HttpClient.newHttpClient().send(
                 HttpRequest.newBuilder(URI("${gateway.url}/mayday.v1.IncidentService/DeclareIncident"))
                     .header("Authorization", "Bearer $token").header("Content-Type", "application/grpc-web+proto")

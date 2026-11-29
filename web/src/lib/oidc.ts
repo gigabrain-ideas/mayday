@@ -1,7 +1,13 @@
 import { UserManager } from "oidc-client-ts";
 
-/** The OpenID Connect settings that the server publishes through AuthService.GetAuthConfig. */
+/** The OpenID Connect settings of this deployment. The front-end serves them as /config.json, so sign-in works while the back-end is down. */
 export interface AuthConfig { issuer: string; clientId: string; scope: string }
+
+export async function loadConfig(): Promise<AuthConfig> {
+  const r = await fetch("/config.json", { cache: "no-store" });
+  if (!r.ok) throw new Error(`config.json: ${r.status}`);
+  return r.json() as Promise<AuthConfig>;
+}
 
 const CALLBACK = "/signin-callback";
 let manager: UserManager | undefined;

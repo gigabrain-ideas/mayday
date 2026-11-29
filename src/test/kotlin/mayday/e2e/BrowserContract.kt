@@ -21,11 +21,9 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.TestInfo
 import org.junit.jupiter.api.extension.AfterTestExecutionCallback
 import org.junit.jupiter.api.extension.RegisterExtension
-import org.springframework.test.context.DynamicPropertyRegistry
-import org.springframework.test.context.DynamicPropertySource
 
 /**
- * Drives the real web interface in Chromium against the real server (see [ServerContract]) through the gRPC-Web [Gateway].
+ * Drives the real web interface in Chromium against the real server (see [ServerContract]) through Envoy and the front-end ([Gateway]).
  * Headless by default. MAYDAY_E2E_HEADED=true opens a visible browser; MAYDAY_E2E_SLOWMO sets the delay per action in ms (default 400 when headed).
  * A failed test keeps a Playwright trace in build/e2e (open it with `npx playwright show-trace` or https://trace.playwright.dev).
  */
@@ -36,13 +34,7 @@ abstract class BrowserContract : ServerContract() {
         private val slowMo = System.getenv("MAYDAY_E2E_SLOWMO")?.toDoubleOrNull() ?: if (headed) 400.0 else 0.0
         private val artifacts = Path.of(System.getProperty("mayday.e2e.artifacts", "build/e2e"))
 
-        @JvmStatic
-        @DynamicPropertySource
-        fun webDir(registry: DynamicPropertyRegistry) {
-            val dir = Path.of(System.getProperty("mayday.e2e.web-dir", "web/dist"))
-            check(Files.exists(dir.resolve("index.html"))) { "No web interface in $dir. Run `make web` first." }
-            registry.add("mayday.web-dir") { dir.toString() }
-        }
+        private val dist: Path = Path.of(System.getProperty("mayday.e2e.web-dir", "web/dist"))
     }
 
     private lateinit var gateway: Gateway
@@ -57,7 +49,8 @@ abstract class BrowserContract : ServerContract() {
 
     @BeforeAll
     fun launch() {
-        gateway = Gateway(httpPort, grpcPort.port)
+        check(Files.exists(dist.resolve("index.html"))) { "No web interface in $dist. Run `make web` first." }
+        gateway = Gateway(httpPort, grpcPort.port, dist)
         playwright = Playwright.create()
         browser = playwright.chromium().launch(BrowserType.LaunchOptions().setHeadless(!headed).setSlowMo(slowMo))
         PlaywrightAssertions.setDefaultAssertionTimeout(10_000.0)

@@ -22,6 +22,8 @@ spring:
   mvc.async.request-timeout: -1
   grpc.server:
     port: ${MAYDAY_GRPC_PORT:9090}
+    # MAYDAY_HOST=127.0.0.1 behind a sidecar (Helm): HTTP and gRPC only on localhost. The management port listens on all interfaces.
+  address: ${MAYDAY_HOST:0.0.0.0}
     shutdown.grace-period: 10s
     # Native connections: one client cannot keep a connection, or a dead peer, for ever.
     keepalive:

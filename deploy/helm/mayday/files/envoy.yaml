@@ -1,18 +1,34 @@
-# Gateway configuration, rendered with tpl by templates/gateway-configmap.yaml.
-# Same filters and routes as local/envoy/envoy.yaml of the local stack; the upstreams are the Mayday pods.
+{{- /* Envoy sidecar of each Mayday pod, rendered by templates/envoy-configmap.yaml. Mayday listens on localhost only; Envoy is the way in. */ -}}
+{{- $jwks := .Values.oidc.jwksUri | default (printf "%s/protocol/openid-connect/certs" .Values.oidc.issuer) -}}
+{{- $u := urlParse $jwks -}}
+{{- $hp := splitList ":" $u.host -}}
 static_resources:
   listeners:
+    # TLS from the Gateway, which must show a client certificate of the trusted CA (mTLS).
     - name: web
-      address: { socket_address: { address: 0.0.0.0, port_value: 8080 } }
+      address: { socket_address: { address: 0.0.0.0, port_value: 8443 } }
       per_connection_buffer_limit_bytes: 32768
       filter_chains:
-        - filters:
+        - transport_socket:
+            name: envoy.transport_sockets.tls
+            typed_config:
+              "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.DownstreamTlsContext
+              require_client_certificate: true
+              common_tls_context:
+                tls_params: { tls_minimum_protocol_version: TLSv1_2 }
+                alpn_protocols: [h2, http/1.1]
+                tls_certificates:
+                  - certificate_chain: { filename: /etc/envoy/tls/tls.crt }
+                    private_key: { filename: /etc/envoy/tls/tls.key }
+                validation_context:
+                  trusted_ca: { filename: /etc/envoy/tls/ca.crt }
+          filters:
             - name: envoy.filters.network.http_connection_manager
               typed_config:
                 "@type": type.googleapis.com/envoy.extensions.filters.network.http_connection_manager.v3.HttpConnectionManager
                 stat_prefix: web
                 use_remote_address: true
-                xff_num_trusted_hops: {{ .Values.gateway.trustedProxyHops }}
+                xff_num_trusted_hops: {{ .Values.envoy.trustedProxyHops }}
                 normalize_path: true
                 merge_slashes: true
                 path_with_escaped_slashes_action: UNESCAPE_AND_REDIRECT
@@ -31,18 +47,68 @@ static_resources:
                     - name: mayday
                       domains: ["*"]
                       routes:
-                        - match:
-                            prefix: /mayday.v1.
-                            headers: [{ name: content-type, string_match: { prefix: application/grpc-web } }]
+                        - match: { prefix: /mayday.v1. }
                           route: { cluster: mayday_grpc, timeout: 0s }
-                        - match: { prefix: / }
+                        - match: { prefix: /api/ }
                           route: { cluster: mayday_http, timeout: 0s }
+                        - match: { prefix: /scim/ }
+                          route: { cluster: mayday_http, timeout: 0s }
+                        - match: { prefix: /telemetry/ }
+                          route: { cluster: mayday_http, timeout: 0s }
+                        - match: { path: /mcp }
+                          route: { cluster: mayday_http, timeout: 0s }
+                        - match: { prefix: / }
+                          direct_response: { status: 404 }
                 http_filters:
                   - name: envoy.filters.http.grpc_web
                     typed_config: { "@type": type.googleapis.com/envoy.extensions.filters.http.grpc_web.v3.GrpcWeb }
+                  # Every request with a token: Keycloak signature, issuer, audience and expiry. The token goes on to Mayday.
+                  - name: envoy.filters.http.jwt_authn
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.jwt_authn.v3.JwtAuthentication
+                      providers:
+                        keycloak:
+                          issuer: {{ .Values.oidc.issuer }}
+                          audiences: [{{ .Values.oidc.audience }}]
+                          forward: true
+                          payload_in_metadata: jwt
+                          remote_jwks:
+                            http_uri: { uri: {{ $jwks }}, cluster: keycloak, timeout: 5s }
+                            cache_duration: 300s
+                            async_fetch: {}
+                            retry_policy: { num_retries: 3 }
+                      rules:
+                        - match: { path: /mayday.v1.AuthService/GetAuthConfig }
+                        - match: { prefix: /mayday.v1. }
+                          requires: { provider_name: keycloak }
+                        - match: { prefix: /api/ }
+                          requires: { provider_name: keycloak }
+                        - match: { prefix: /scim/ }
+                          requires: { provider_name: keycloak }
+                        - match: { prefix: /telemetry/ }
+                          requires: { provider_name: keycloak }
+                        - match: { path: /mcp, headers: [{ name: ":method", string_match: { exact: POST } }] }
+                          requires: { provider_name: keycloak }
+                  # Coarse access: public paths for everyone, all other back-end paths only with a valid Keycloak token.
+                  # The domain decides what the signed-in person may do.
+                  - name: envoy.filters.http.rbac
+                    typed_config:
+                      "@type": type.googleapis.com/envoy.extensions.filters.http.rbac.v3.RBAC
+                      rules:
+                        action: ALLOW
+                        policies:
+                          public:
+                            permissions:
+                              - url_path: { path: { exact: /mayday.v1.AuthService/GetAuthConfig } }
+                              - and_rules: { rules: [{ url_path: { path: { exact: /mcp } } }, { header: { name: ":method", string_match: { exact: GET } } }] }
+                            principals: [{ any: true }]
+                          signed-in:
+                            permissions: [{ any: true }]
+                            principals:
+                              - metadata: { filter: envoy.filters.http.jwt_authn, path: [{ key: jwt }, { key: iss }], value: { string_match: { exact: {{ .Values.oidc.issuer }} } } }
                   - name: envoy.filters.http.router
                     typed_config: { "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router }
-    # Readiness of the gateway itself, for probes. It is not routed to Mayday.
+    # Readiness of Envoy itself, for probes.
     - name: ready
       address: { socket_address: { address: 0.0.0.0, port_value: 8081 } }
       filter_chains:
@@ -62,32 +128,42 @@ static_resources:
                     typed_config: { "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router }
   clusters:
     - name: mayday_http
-      type: STRICT_DNS
+      type: STATIC
       connect_timeout: 2s
-      lb_policy: LEAST_REQUEST
       per_connection_buffer_limit_bytes: 32768
-      health_checks:
-        - { timeout: 1s, interval: 5s, unhealthy_threshold: 2, healthy_threshold: 1, http_health_check: { path: /readyz } }
       load_assignment:
         cluster_name: mayday_http
-        endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: {{ include "mayday.fullname" . }}-pods.{{ .Release.Namespace }}.svc.cluster.local, port_value: 8080 } } } }] }]
+        endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: 127.0.0.1, port_value: 8080 } } } }] }]
     - name: mayday_grpc
-      type: STRICT_DNS
+      type: STATIC
       connect_timeout: 2s
-      lb_policy: LEAST_REQUEST
       per_connection_buffer_limit_bytes: 32768
-      health_checks:
-        - { timeout: 1s, interval: 5s, unhealthy_threshold: 2, healthy_threshold: 1, grpc_health_check: {} }
       typed_extension_protocol_options:
         envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
           "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
           explicit_http_config: { http2_protocol_options: {} }
       load_assignment:
         cluster_name: mayday_grpc
-        endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: {{ include "mayday.fullname" . }}-pods.{{ .Release.Namespace }}.svc.cluster.local, port_value: 9090 } } } }] }]
+        endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: 127.0.0.1, port_value: 9090 } } } }] }]
+    - name: keycloak
+      type: STRICT_DNS
+      connect_timeout: 5s
+      load_assignment:
+        cluster_name: keycloak
+        endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: {{ first $hp }}, port_value: {{ if gt (len $hp) 1 }}{{ last $hp }}{{ else if eq $u.scheme "https" }}443{{ else }}80{{ end }} } } } }] }]
+      {{- if eq $u.scheme "https" }}
+      transport_socket:
+        name: envoy.transport_sockets.tls
+        typed_config:
+          "@type": type.googleapis.com/envoy.extensions.transport_sockets.tls.v3.UpstreamTlsContext
+          sni: {{ first $hp }}
+          common_tls_context:
+            validation_context:
+              trusted_ca: { filename: /etc/ssl/certs/ca-certificates.crt }
+      {{- end }}
 overload_manager:
   resource_monitors:
     - name: envoy.resource_monitors.global_downstream_max_connections
       typed_config:
         "@type": type.googleapis.com/envoy.extensions.resource_monitors.downstream_connections.v3.DownstreamConnectionsConfig
-        max_active_downstream_connections: {{ .Values.gateway.maxConnections }}
+        max_active_downstream_connections: {{ .Values.envoy.maxConnections }}

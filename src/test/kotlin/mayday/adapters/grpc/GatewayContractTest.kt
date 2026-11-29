@@ -9,6 +9,7 @@ import java.net.URLDecoder
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.nio.ByteBuffer
+import java.nio.file.Path
 import java.util.concurrent.CompletableFuture
 import java.util.concurrent.TimeUnit
 import kotlin.test.Test
@@ -20,17 +21,18 @@ import mayday.api.v1.IncidentRef
 import mayday.api.v1.Me
 import mayday.api.v1.SubscribeRequest
 import mayday.infrastructure.testcontainers.Gateway
+import mayday.infrastructure.testcontainers.Keycloak
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeAll
 import org.springframework.test.context.TestPropertySource
 
-/** The gRPC-Web gateway (Envoy, local/envoy/envoy.yaml) in front of the real server: framing, trailers, streaming and pass-through. */
+/** Envoy (local/envoy/envoy.yaml) in front of the real server and a front-end: gRPC-Web framing, trailers, streaming, token check, RBAC and the path split. */
 @TestPropertySource(properties = ["mayday.test.context=gateway-contract"])
 class GatewayContractTest : ServerContract() {
     private lateinit var gateway: Gateway
 
     @BeforeAll
-    fun startGateway() { gateway = Gateway(httpPort, grpcPort.port) }
+    fun startGateway() { gateway = Gateway(httpPort, grpcPort.port, Path.of("src/test/resources/frontend")) }
 
     @AfterAll
     fun stopGateway() = gateway.close()
@@ -87,11 +89,14 @@ class GatewayContractTest : ServerContract() {
     }
 
     @Test
-    fun `errors carry the status, the message and the domain code`() {
-        val unauth = trailers(call("/mayday.v1.AuthService/GetMe", Empty.getDefaultInstance()))
-        assertEquals("16", unauth["grpc-status"])
-        assertEquals("unauthenticated", unauth["mayday-error-code"])
+    fun `Envoy refuses gRPC calls without a valid Keycloak token before they reach Mayday`() {
+        assertEquals("16", trailers(call("/mayday.v1.AuthService/GetMe", Empty.getDefaultInstance()))["grpc-status"])
+        assertEquals("16", trailers(call("/mayday.v1.AuthService/GetMe", Empty.getDefaultInstance(), "not-a-token"))["grpc-status"])
+        assertEquals("16", trailers(call("/mayday.v1.AuthService/GetMe", Empty.getDefaultInstance(), token("member").dropLast(4) + "AAAA"))["grpc-status"])
+    }
 
+    @Test
+    fun `errors of Mayday carry the status, the message and the domain code`() {
         val missing = call("/mayday.v1.IncidentService/GetIncident", IncidentRef.newBuilder().setRef("INC-424242").build(), token("viewer"))
         assertEquals(200, missing.statusCode())
         val t = trailers(missing)
@@ -102,7 +107,7 @@ class GatewayContractTest : ServerContract() {
 
     @Test
     fun `an unknown method is UNIMPLEMENTED`() {
-        assertEquals("12", trailers(call("/mayday.v1.AuthService/Nope", Empty.getDefaultInstance()))["grpc-status"])
+        assertEquals("12", trailers(call("/mayday.v1.AuthService/Nope", Empty.getDefaultInstance(), token("member")))["grpc-status"])
     }
 
     @Test
@@ -117,14 +122,27 @@ class GatewayContractTest : ServerContract() {
     }
 
     @Test
-    fun `the web interface, the HTTP API and the probes pass through to the HTTP port`() {
+    fun `the web interface and its settings come from the front-end`() {
         val page = http.send(HttpRequest.newBuilder(URI(gateway.url + "/incidents")).build(), HttpResponse.BodyHandlers.ofString())
         assertEquals(200, page.statusCode())
-        assertTrue(page.headers().firstValue("Content-Type").get().startsWith("text/html"))
-        assertEquals(200, http.send(HttpRequest.newBuilder(URI(gateway.url + "/livez")).build(), HttpResponse.BodyHandlers.ofString()).statusCode())
-        val alert = http.send(HttpRequest.newBuilder(URI(gateway.url + "/api/v1/alerts")).header("Authorization", "Bearer ${token("member")}")
-            .header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString("""{"title":"Through the gateway","team":"checkout"}""")).build(),
-            HttpResponse.BodyHandlers.ofString())
-        assertEquals(201, alert.statusCode(), alert.body())
+        assertTrue(page.body().contains("<div id=\"root\">"), page.body())
+        assertTrue(page.headers().firstValue("Content-Security-Policy").get().contains("frame-ancestors 'none'"))
+        val config = http.send(HttpRequest.newBuilder(URI(gateway.url + "/config.json")).build(), HttpResponse.BodyHandlers.ofString())
+        assertEquals(200, config.statusCode())
+        assertTrue(config.body().contains("\"issuer\":\"${Keycloak.issuer}\""), config.body())
+    }
+
+    @Test
+    fun `the HTTP API passes with a token, and Mayday's probes and metrics are not reachable`() {
+        val body = """{"title":"Through Envoy","team":"checkout"}"""
+        fun alert(bearer: String?) = http.send(HttpRequest.newBuilder(URI(gateway.url + "/api/v1/alerts")).header("Content-Type", "application/json")
+            .apply { bearer?.let { header("Authorization", "Bearer $it") } }.POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString())
+        assertEquals(401, alert(null).statusCode())
+        val created = alert(token("member"))
+        assertEquals(201, created.statusCode(), created.body())
+        for (path in listOf("/livez", "/readyz", "/metrics")) {
+            val r = http.send(HttpRequest.newBuilder(URI(gateway.url + path)).build(), HttpResponse.BodyHandlers.ofString())
+            assertTrue(r.body().contains("<div id=\"root\">"), "$path: ${r.body().take(100)}")
+        }
     }
 }

@@ -1,60 +1,50 @@
-{{- if .Values.ingress.enabled }}
-apiVersion: networking.k8s.io/v1
-kind: Ingress
+{{- if .Values.route.enabled }}
+{{- /*
+Gateway API route on the shared Gateway of the platform. The web interface goes to the front-end pods, so it stays
+reachable when the back-end is down. Mayday paths go to the Envoy sidecar of the Mayday pods over TLS: BackendTLSPolicy
+checks the certificate of Envoy; the Gateway presents its client certificate (Gateway spec.tls.backend.clientCertificateRef),
+which Envoy requires. gRPC paths are prefixes per service, because path prefixes match whole path segments.
+*/ -}}
+{{- $mayday := dict "name" (include "mayday.fullname" .) "port" 443 }}
+apiVersion: gateway.networking.k8s.io/v1
+kind: HTTPRoute
 metadata:
   name: {{ include "mayday.fullname" . }}
   labels: {{- include "mayday.labels" . | nindent 4 }}
-  annotations:
-    # All traffic goes to the gRPC-Web gateway. The web interface gets live updates over a gRPC-Web stream: keep connections open and unbuffered.
-    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
-    nginx.ingress.kubernetes.io/proxy-buffering: "off"
-    {{- with .Values.ingress.annotations }}
-    {{- toYaml . | nindent 4 }}
-    {{- end }}
 spec:
-  {{- with .Values.ingress.className }}
-  ingressClassName: {{ . }}
-  {{- end }}
-  {{- with .Values.ingress.tls }}
-  tls: {{- toYaml . | nindent 4 }}
-  {{- end }}
+  parentRefs: {{- toYaml (required "Set route.parentRefs: the Gateway of the cluster" .Values.route.parentRefs) | nindent 4 }}
+  hostnames: [{{ .Values.route.host | quote }}]
   rules:
-    - host: {{ .Values.ingress.host }}
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service: { name: {{ include "mayday.fullname" . }}-gateway, port: { name: http } }
-{{- end }}
-{{- if and .Values.grpc.enabled .Values.grpc.ingress.enabled }}
+    # gRPC-Web and native gRPC. Live streams stay open: no request timeout.
+    - matches:
+        {{- range .Values.route.grpcServices }}
+        - path: { type: PathPrefix, value: {{ printf "/mayday.v1.%s" . | quote }} }
+        {{- end }}
+      backendRefs: [{{ toJson $mayday }}]
+      timeouts: { request: 0s }
+    - matches:
+        - path: { type: PathPrefix, value: /api }
+        - path: { type: PathPrefix, value: /scim }
+        - path: { type: PathPrefix, value: /telemetry }
+        - path: { type: Exact, value: /mcp }
+      backendRefs: [{{ toJson $mayday }}]
+      timeouts: { request: 0s }
+    - matches:
+        - path: { type: PathPrefix, value: / }
+      backendRefs: [{ name: {{ include "mayday.fullname" . }}-frontend, port: 80 }]
 ---
-# Native gRPC. The backend speaks h2c; the controller must accept HTTP/2 from clients, so it needs TLS.
-apiVersion: networking.k8s.io/v1
-kind: Ingress
+apiVersion: gateway.networking.k8s.io/v1
+kind: BackendTLSPolicy
 metadata:
-  name: {{ include "mayday.fullname" . }}-grpc
+  name: {{ include "mayday.fullname" . }}
   labels: {{- include "mayday.labels" . | nindent 4 }}
-  annotations:
-    nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
-    {{- with .Values.grpc.ingress.annotations }}
-    {{- toYaml . | nindent 4 }}
-    {{- end }}
 spec:
-  {{- with .Values.ingress.className }}
-  ingressClassName: {{ . }}
-  {{- end }}
-  {{- with .Values.grpc.ingress.tls }}
-  tls: {{- toYaml . | nindent 4 }}
-  {{- end }}
-  rules:
-    - host: {{ .Values.grpc.ingress.host }}
-      http:
-        paths:
-          - path: /
-            pathType: Prefix
-            backend:
-              service: { name: {{ include "mayday.fullname" . }}, port: { name: grpc } }
+  targetRefs:
+    - { group: "", kind: Service, name: {{ include "mayday.fullname" . }}, sectionName: https }
+  validation:
+    caCertificateRefs:
+      - { group: "", kind: ConfigMap, name: {{ .Values.route.envoyCaConfigMap | default (printf "%s-envoy-ca" (include "mayday.fullname" .)) }} }
+    hostname: {{ include "mayday.fullname" . }}.{{ .Release.Namespace }}.svc
 {{- end }}
 {{- if and .Values.persistence.enabled (not .Values.database.url) }}
 ---

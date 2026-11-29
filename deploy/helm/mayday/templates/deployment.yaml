@@ -23,6 +23,7 @@ spec:
         {{- end }}
       annotations:
         checksum/config: {{ toJson .Values | sha256sum }}
+        checksum/envoy: {{ include (print $.Template.BasePath "/envoy-configmap.yaml") . | sha256sum }}
         # Metrics are on the management port. The Service and the Ingress do not expose it.
         prometheus.io/scrape: "true"
         prometheus.io/port: "9091"
@@ -36,15 +37,49 @@ spec:
         runAsNonRoot: true
         runAsUser: 10001
         fsGroup: 10001
+      initContainers:
+        # Envoy as a native sidecar: it starts before Mayday and stops after it. It is the only way into the pod
+        # (TLS with client certificates, Keycloak token check, RBAC, gRPC-Web). Configuration: files/envoy.yaml.
+        - name: envoy
+          image: "{{ .Values.envoy.image.repository }}:{{ .Values.envoy.image.tag }}"
+          imagePullPolicy: {{ .Values.envoy.image.pullPolicy }}
+          restartPolicy: Always
+          args: ["-c", "/etc/envoy/envoy.yaml"]
+          ports:
+            - { name: https, containerPort: 8443 }
+            - { name: envoy-ready, containerPort: 8081 }
+          startupProbe:
+            httpGet: { path: /ready, port: envoy-ready }
+            periodSeconds: 2
+            failureThreshold: 30
+          readinessProbe:
+            httpGet: { path: /ready, port: envoy-ready }
+            periodSeconds: 5
+          livenessProbe:
+            tcpSocket: { port: https }
+            periodSeconds: 20
+          securityContext:
+            runAsUser: 65532
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: { drop: [ALL] }
+          resources: {{- toYaml .Values.envoy.resources | nindent 12 }}
+          volumeMounts:
+            - { name: envoy-config, mountPath: /etc/envoy, readOnly: true }
+            - { name: envoy-tls, mountPath: /etc/envoy/tls, readOnly: true }
       containers:
         - name: mayday
           image: "{{ .Values.image.repository }}:{{ .Values.image.tag }}"
           imagePullPolicy: {{ .Values.image.pullPolicy }}
           ports:
-            - { name: http, containerPort: 8080 }
-            - { name: grpc, containerPort: 9090 }
             - { name: management, containerPort: 9091 }
+          {{- if .Values.vault.enabled }}
+          envFrom:
+            - secretRef: { name: {{ include "mayday.fullname" . }}-config, optional: true }
+          {{- end }}
           env:
+            # HTTP and gRPC on localhost only: the Envoy sidecar is the way in. Probes and metrics use the management port.
+            - { name: MAYDAY_HOST, value: "127.0.0.1" }
             - { name: PORT, value: "8080" }
             - { name: MAYDAY_GRPC_PORT, value: "9090" }
             - { name: MAYDAY_MANAGEMENT_PORT, value: "9091" }
@@ -65,8 +100,8 @@ spec:
             {{- end }}
             {{- if .Values.oidc.issuer }}
             - { name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI, value: {{ .Values.oidc.issuer | quote }} }
-            - { name: MAYDAY_OIDC_AUDIENCE, value: {{ .Values.oidc.audience | default "mayday" | quote }} }
-            - { name: MAYDAY_WEB_CLIENT_ID, value: {{ .Values.oidc.webClientId | default "mayday-web" | quote }} }
+            - { name: MAYDAY_OIDC_AUDIENCE, value: {{ .Values.oidc.audience | quote }} }
+            - { name: MAYDAY_WEB_CLIENT_ID, value: {{ .Values.oidc.webClientId | quote }} }
             - { name: MAYDAY_GROUPS_CLAIM, value: {{ .Values.oidc.groupsClaim | quote }} }
             - { name: SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_KEYCLOAK_ISSUER_URI, value: {{ .Values.oidc.issuer | quote }} }
             - { name: SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_PROVIDER, value: keycloak }
@@ -77,11 +112,21 @@ spec:
             {{- end }}
             - name: ANTHROPIC_API_KEY
               valueFrom: { secretKeyRef: { name: {{ include "mayday.secretName" . }}, key: anthropicApiKey, optional: true } }
-            - { name: MAYDAY_ADMIN_EMAILS, value: {{ .Values.adminEmails | quote }} }
-            - { name: MAYDAY_GROUPS_AUTO_CREATE, value: {{ .Values.groups.autoCreate | default false | quote }} }
-            - { name: MAYDAY_GROUPS_FILTER, value: {{ .Values.groups.filter | default "" | quote }} }
-            - { name: MAYDAY_GROUPS_OWNER_SUFFIX, value: {{ .Values.groups.ownerSuffix | default "" | quote }} }
-            - { name: MAYDAY_DEMO, value: {{ .Values.demo | quote }} }
+            {{- with .Values.adminEmails }}
+            - { name: MAYDAY_ADMIN_EMAILS, value: {{ . | quote }} }
+            {{- end }}
+            {{- if .Values.groups.autoCreate }}
+            - { name: MAYDAY_GROUPS_AUTO_CREATE, value: "true" }
+            {{- end }}
+            {{- with .Values.groups.filter }}
+            - { name: MAYDAY_GROUPS_FILTER, value: {{ . | quote }} }
+            {{- end }}
+            {{- with .Values.groups.ownerSuffix }}
+            - { name: MAYDAY_GROUPS_OWNER_SUFFIX, value: {{ . | quote }} }
+            {{- end }}
+            {{- if .Values.demo }}
+            - { name: MAYDAY_DEMO, value: "true" }
+            {{- end }}
             {{- $l := .Values.llm }}
             {{- $model := dict "MAYDAY_LLM_PROVIDER" $l.provider "MAYDAY_LLM_MODEL" $l.model "MAYDAY_LLM_EFFORT" $l.effort "MAYDAY_LLM_ENABLED" (toString $l.enabled) }}
             {{- range $k := keys $model | sortAlpha }}
@@ -114,15 +159,21 @@ spec:
             - { name: MAYDAY_METRICS_HISTOGRAMS, value: "true" }
             {{- end }}
             {{- with .Values.audit }}
-            - { name: MAYDAY_AUDIT_SINKS, value: {{ .sinks | default "stdout" | quote }} }
-            - { name: MAYDAY_AUDIT_READS, value: {{ ternary "true" "false" (ne .reads false) | quote }} }
+            {{- with .sinks }}
+            - { name: MAYDAY_AUDIT_SINKS, value: {{ . | quote }} }
+            {{- end }}
+            {{- if eq (toString .reads) "false" }}
+            - { name: MAYDAY_AUDIT_READS, value: "false" }
+            {{- end }}
             {{- with .file }}
             - { name: MAYDAY_AUDIT_FILE, value: {{ . | quote }} }
             {{- end }}
             {{- with .http.url }}
             - { name: MAYDAY_AUDIT_HTTP_URL, value: {{ . | quote }} }
             {{- end }}
-            - { name: MAYDAY_AUDIT_HTTP_FORMAT, value: {{ .http.format | default "json" | quote }} }
+            {{- with .http.format }}
+            - { name: MAYDAY_AUDIT_HTTP_FORMAT, value: {{ . | quote }} }
+            {{- end }}
             {{- with .loki.url }}
             - { name: MAYDAY_AUDIT_LOKI_URL, value: {{ . | quote }} }
             {{- end }}
@@ -141,7 +192,9 @@ spec:
             {{- with .sentinel.dcrId }}
             - { name: MAYDAY_AUDIT_SENTINEL_DCR_ID, value: {{ . | quote }} }
             {{- end }}
-            - { name: MAYDAY_AUDIT_SENTINEL_STREAM, value: {{ .sentinel.stream | default "Custom-MaydayAudit_CL" | quote }} }
+            {{- with .sentinel.stream }}
+            - { name: MAYDAY_AUDIT_SENTINEL_STREAM, value: {{ . | quote }} }
+            {{- end }}
             {{- with .sentinel.tenantId }}
             - { name: MAYDAY_AUDIT_SENTINEL_TENANT_ID, value: {{ . | quote }} }
             {{- end }}
@@ -166,15 +219,15 @@ spec:
             {{- with .Values.extraEnv }}
             {{- toYaml . | nindent 12 }}
             {{- end }}
-          # Keeps serving until the endpoint removal reaches the gateway; then Spring shuts down gracefully.
+          # Keeps serving until the endpoint removal reaches the Gateway; then Spring shuts down gracefully.
           lifecycle:
             preStop:
               sleep: { seconds: 5 }
           readinessProbe:
-            httpGet: { path: /readyz, port: http }
+            httpGet: { path: /healthz/readiness, port: management }
             periodSeconds: 5
           livenessProbe:
-            httpGet: { path: /livez, port: http }
+            httpGet: { path: /healthz/liveness, port: management }
             initialDelaySeconds: 20
             periodSeconds: 10
           resources: {{- toYaml .Values.resources | nindent 12 }}
@@ -216,6 +269,10 @@ spec:
       volumes:
         - name: tmp
           emptyDir: {}
+        - name: envoy-config
+          configMap: { name: {{ include "mayday.fullname" . }}-envoy }
+        - name: envoy-tls
+          secret: { secretName: {{ include "mayday.envoyTlsSecret" . }} }
         {{- if .Values.workloadIdentity.enabled }}
         - name: workload-identity
           projected:
