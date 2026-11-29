@@ -5,41 +5,81 @@ import kotlin.io.path.readText
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
 import org.yaml.snakeyaml.Yaml
 
 /**
- * The gateway of the local stack reaches Mayday on the host ports through `host.docker.internal`. Docker Desktop resolves that name to an
- * IPv4 and an IPv6 address, and compose publishes the HTTP port of Mayday on IPv4 loopback only. Envoy must use the IPv4 address.
+ * The gateway of the local stack sends Mayday paths to the Mayday container of compose.yaml. When that container does not run,
+ * it sends them to a Mayday on the host (`make stack`, the IDE) through `host.docker.internal`. Health checks select the live one.
+ * Docker Desktop resolves the host name to an IPv4 and an IPv6 address, and compose publishes Mayday on IPv4 loopback: Envoy must use IPv4.
  */
 class LocalGatewayContractTest {
     private val compose = yaml(COMPOSE)
-    private val envoy = yaml(ENVOY)
+    private val clusters = yaml(ENVOY).map("static_resources").maps("clusters").associateBy { it["name"] }
+
+    enum class Upstream(val cluster: String, val containerPort: Int, val hostPort: Int) {
+        HTTP("mayday_http", 8080, 8082),
+        GRPC("mayday_grpc", 9090, 9090),
+    }
 
     @Test
     fun `compose publishes the HTTP port of Mayday on IPv4 loopback only`() {
         assertContains(compose.map("services").map("mayday").strings("ports"), MAYDAY_HTTP_PORT)
     }
 
+    @ParameterizedTest
+    @EnumSource(Upstream::class)
+    fun `the Mayday container comes first`(upstream: Upstream) {
+        assertEquals(listOf(CONTAINER to upstream.containerPort), sockets(upstream, priority = 0))
+    }
+
+    @ParameterizedTest
+    @EnumSource(Upstream::class)
+    fun `a Mayday on the host is the fallback`(upstream: Upstream) {
+        assertEquals(listOf(HOST to upstream.hostPort), sockets(upstream, priority = 1))
+    }
+
+    @ParameterizedTest
+    @EnumSource(Upstream::class)
+    fun `the gateway health-checks Mayday`(upstream: Upstream) {
+        val check = cluster(upstream).maps("health_checks").single()
+        when (upstream) {
+            Upstream.HTTP -> assertEquals(READINESS, check.map("http_health_check")["path"])
+            Upstream.GRPC -> assertNotNull(check["grpc_health_check"], "gRPC uses the gRPC health service of Mayday")
+        }
+    }
+
     @Test
     fun `every gateway upstream on the host prefers IPv4`() {
-        val onHost = envoy.map("static_resources").maps("clusters").filter { HOST in addresses(it) }
-        assertEquals(setOf("mayday_http", "mayday_grpc"), onHost.map { it["name"] }.toSet())
+        val onHost = clusters.values.filter { cluster -> endpoints(cluster).any { socket(it).first == HOST } }
+        assertEquals(Upstream.entries.map { it.cluster }.toSet(), onHost.map { it["name"] }.toSet())
         for (cluster in onHost) assertTrue(cluster["dns_lookup_family"] in IPV4_FIRST, "${cluster["name"]} must prefer IPv4")
     }
 
-    private fun addresses(cluster: Map<String, Any?>): List<String> =
-        cluster.map("load_assignment").maps("endpoints").flatMap { it.maps("lb_endpoints") }
-            .map { it.map("endpoint").map("address").map("socket_address")["address"].toString() }
+    private fun cluster(upstream: Upstream) = assertNotNull(clusters[upstream.cluster], "cluster ${upstream.cluster}")
+
+    private fun sockets(upstream: Upstream, priority: Int): List<Pair<String, Int>> =
+        cluster(upstream).map("load_assignment").maps("endpoints").filter { (it["priority"] ?: 0) == priority }
+            .flatMap { it.maps("lb_endpoints") }.map { socket(it) }
 
     private companion object {
         val COMPOSE: Path = Path.of("compose.yaml")
         val ENVOY: Path = Path.of("local/envoy/envoy.yaml")
+        const val CONTAINER = "mayday"
         const val HOST = "host.docker.internal"
+        const val READINESS = "/readyz"
         const val MAYDAY_HTTP_PORT = "127.0.0.1:8082:8080"
         val IPV4_FIRST = setOf("V4_PREFERRED", "V4_ONLY")
 
         fun yaml(path: Path): Map<String, Any?> = Yaml().load(path.readText())
+
+        fun endpoints(cluster: Map<String, Any?>) = cluster.map("load_assignment").maps("endpoints").flatMap { it.maps("lb_endpoints") }
+
+        fun socket(lbEndpoint: Map<String, Any?>): Pair<String, Int> =
+            lbEndpoint.map("endpoint").map("address").map("socket_address").let { it["address"].toString() to it["port_value"] as Int }
 
         @Suppress("UNCHECKED_CAST")
         fun Map<String, Any?>.map(key: String) = this[key] as Map<String, Any?>
