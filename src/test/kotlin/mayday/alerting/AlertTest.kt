@@ -9,28 +9,34 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import mayday.ComponentTest
 import mayday.Fixture
-import mayday.identity.TokenScope
-import mayday.incidents.EntryKind
-import mayday.incidents.IncidentPatch
-import mayday.incidents.IncidentStatus
-import mayday.incidents.NewIncident
+import mayday.identity.domain.model.TokenScope
+import mayday.incidents.domain.model.EntryKind
+import mayday.incidents.domain.model.IncidentPatch
+import mayday.incidents.domain.model.IncidentStatus
+import mayday.incidents.domain.model.NewIncident
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.agents.AgentService
-import mayday.agents.ToolCatalog
-import mayday.identity.IdentityService
-import mayday.incidents.IncidentService
-import mayday.tools.MaydayTools
+import mayday.agents.ports.secondary.ToolCatalog
+import mayday.identity.ports.primary.Identity
+import mayday.incidents.ports.primary.Incidents
+import mayday.adapters.mcp.MaydayTools
+import mayday.alerting.domain.model.AlertFilter
+import mayday.alerting.ports.primary.Alerts
+import mayday.alerting.domain.model.AlertSignal
+import mayday.alerting.domain.model.AlertStatus
+import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.model.DomainEvent
+import mayday.shared.domain.model.ITEM_MAX_BYTES
+import mayday.shared.domain.model.ITEM_TITLE_CHARS
 
 @ComponentTest
 class AlertTest {
     @Autowired private lateinit var f: Fixture
-    @Autowired private lateinit var agents: AgentService
-    @Autowired private lateinit var alerts: AlertService
-    @Autowired private lateinit var identity: IdentityService
-    @Autowired private lateinit var incidents: IncidentService
+    @Autowired private lateinit var alerts: Alerts
+    @Autowired private lateinit var identity: Identity
+    @Autowired private lateinit var incidents: Incidents
     @Autowired private lateinit var maydayTools: MaydayTools
     @Autowired private lateinit var tools: ToolCatalog
     private val svc get() = alerts
@@ -48,7 +54,7 @@ class AlertTest {
 
     @Test
     fun `every alert change announces the number of firing alerts`() = suspendTest {
-        val events = java.util.concurrent.CopyOnWriteArrayList<mayday.shared.domain.model.DomainEvent>()
+        val events = java.util.concurrent.CopyOnWriteArrayList<DomainEvent>()
         f.events.subscribe { events += it }
         val a = svc.ingest(f.member, AlertSignal("Disk 80%", Severity.SEV4, "checkout")).alert
         svc.ingest(f.member, AlertSignal("Disk 90%", Severity.SEV4, "checkout"))
@@ -58,15 +64,15 @@ class AlertTest {
 
     @Test
     fun `alert events carry the list row and nothing beyond the allow-list`() = suspendTest {
-        val events = java.util.concurrent.CopyOnWriteArrayList<mayday.shared.domain.model.DomainEvent>()
+        val events = java.util.concurrent.CopyOnWriteArrayList<DomainEvent>()
         f.events.subscribe { events += it }
         val secret = "s3cret-" + "x".repeat(5_000)
         svc.ingest(f.member, AlertSignal("Disk ${"é".repeat(400)}", Severity.SEV4, "checkout", description = secret, labels = mapOf("token" to secret)))
         val item = events.single { it.type == "alert.created" }.item
         assertEquals(setOf("id", "title", "severity", "status", "teamId", "source", "count", "firstSeenAt", "lastSeenAt"), item.keys)
         assertTrue(item.values.none { "s3cret" in it }, "no description or labels in the item")
-        assertEquals(mayday.shared.domain.model.ITEM_TITLE_CHARS, item.getValue("title").length)
-        assertTrue(item.entries.sumOf { it.key.length + it.value.toByteArray().size } <= mayday.shared.domain.model.ITEM_MAX_BYTES)
+        assertEquals(ITEM_TITLE_CHARS, item.getValue("title").length)
+        assertTrue(item.entries.sumOf { it.key.length + it.value.toByteArray().size } <= ITEM_MAX_BYTES)
     }
 
     @Test
@@ -157,7 +163,7 @@ class AlertTest {
     fun `a team added with a stale version gets a conflict and no alert`() = suspendTest {
         val inc = incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
         incidents.update(f.member, inc.key, IncidentPatch(title = "Checkout returns 500"))
-        assertFailsWith<mayday.shared.domain.model.Conflict> { incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id), version = inc.version)) }
+        assertFailsWith<Conflict> { incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id), version = inc.version)) }
         assertTrue(svc.list(f.admin, AlertFilter(), null, 100).items.none { it.teamId == f.other.id })
     }
 

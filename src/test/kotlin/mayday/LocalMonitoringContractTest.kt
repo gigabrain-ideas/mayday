@@ -13,13 +13,15 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mayday.adapters.telemetry.BrowserTraces
-import mayday.alerting.AlertFilter
-import mayday.identity.TokenScope
+import mayday.alerting.domain.model.AlertFilter
+import mayday.identity.domain.model.TokenScope
 import mayday.shared.domain.model.Severity
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.context.TestPropertySource
 import org.springframework.beans.factory.annotation.Autowired
+import mayday.adapters.demo.Demo
+import mayday.infrastructure.telemetry.TelemetryConfiguration
 
 /**
  * The local monitoring stack (compose.yaml): the web interface sends its spans through Mayday to the collector, and
@@ -100,7 +102,7 @@ class LocalMonitoringContractTest : ServerContract() {
 
     @Test
     fun `probes, scrapes and the relay make no server spans`() {
-        val quiet = mayday.adapters.telemetry.TelemetryConfiguration().quietPaths()
+        val quiet = TelemetryConfiguration().quietPaths()
         fun traced(path: String) = quiet.test("http.server.requests", org.springframework.http.server.reactive.observation.ServerRequestObservationContext(
             org.springframework.mock.http.server.reactive.MockServerHttpRequest.post(path).build(),
             org.springframework.mock.http.server.reactive.MockServerHttpResponse(), emptyMap()))

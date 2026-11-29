@@ -1,39 +1,15 @@
 package mayday
 
-import kotlinx.coroutines.CoroutineScope
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.SupervisorJob
-import kotlinx.coroutines.cancel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.isActive
-import kotlinx.coroutines.launch
 import kotlinx.coroutines.runBlocking
-import mayday.adapters.auth.Authenticator
 import mayday.adapters.auth.OidcClient
-import mayday.adapters.auth.OidcSettings
-import mayday.adapters.auth.Sessions
-import mayday.adapters.credentials.Credentials
-import mayday.adapters.dispatch.WebhookDispatcher
-import mayday.adapters.llm.LlmProviders
-import mayday.adapters.telemetry.OtelTelemetry
-import mayday.agents.AuthStyle
-import mayday.agents.ClientAuth
-import mayday.agents.CredentialMode
-import mayday.agents.LlmApi
-import mayday.agents.LlmEnvironment
-import mayday.agents.OAuthGrant
-import mayday.agents.RESERVED_TOKEN_PARAMS
-import mayday.agents.AgentDispatcher
-import mayday.agents.AgentService
-import mayday.agents.CredentialProviderFactory
-import mayday.agents.LlmProviderFactory
-import mayday.audit.ports.primary.AuditTrail
-import mayday.escalation.EscalationService
-import mayday.escalation.Pager
-import mayday.identity.IdentityService
-import mayday.shared.domain.logic.TokenSigner
-import mayday.shared.ports.secondary.Telemetry
-import io.opentelemetry.api.OpenTelemetry
+import mayday.agents.domain.model.AuthStyle
+import mayday.agents.domain.model.ClientAuth
+import mayday.agents.domain.model.CredentialMode
+import mayday.agents.domain.model.LlmApi
+import mayday.agents.domain.model.LlmEnvironment
+import mayday.agents.domain.model.OAuthGrant
+import mayday.agents.domain.model.RESERVED_TOKEN_PARAMS
+import mayday.agents.ports.primary.Agents
 import org.springframework.boot.ApplicationRunner
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.context.annotation.Bean
@@ -41,6 +17,11 @@ import org.springframework.context.annotation.Configuration
 import java.nio.file.Path
 import java.time.Duration
 import java.util.logging.Logger
+import mayday.adapters.demo.Demo
+import mayday.audit.domain.model.AuditSettings
+import mayday.identity.domain.model.GroupSyncSettings
+import mayday.infrastructure.audit.AuditSinkConfig
+import mayday.infrastructure.llm.FakeLlm
 
 /** A shared deployment (a database or single sign-on) has no MAYDAY_SECRET_KEY. The development key is in the source code. */
 class MissingSecretKey : IllegalStateException("Set MAYDAY_SECRET_KEY (32+ random characters). A deployment with a database or single sign-on does not start with the development key.")
@@ -91,11 +72,7 @@ data class MaydayProperties(
     data class Escalation(val tickInterval: Duration)
 
     /** Delivery of escalation pages. See docs/domains/escalation.md. */
-    data class Paging(val webhookUrl: String = "", val webhookSecret: String = "", val webhookHeaders: String = "") {
-        fun pager(): mayday.escalation.Pager = webhookUrl.takeIf { it.isNotBlank() }?.let {
-            mayday.adapters.paging.WebhookPager(it.trim(), webhookSecret, webhookHeaders.takeIf { h -> h.isNotBlank() }?.let { h -> parsePairs(h, "MAYDAY_PAGING_WEBHOOK_HEADERS") }.orEmpty())
-        } ?: mayday.escalation.Pager.none
-    }
+    data class Paging(val webhookUrl: String = "", val webhookSecret: String = "", val webhookHeaders: String = "")
 
     /** Audit stream. See docs/domains/audit.md. */
     data class Audit(
@@ -122,10 +99,10 @@ data class MaydayProperties(
             val authority: String,
         )
 
-        fun settings() = mayday.audit.domain.model.AuditSettings(reads = reads, capacity = capacity.coerceAtLeast(1024),
-            instance = instance.trim().ifEmpty { mayday.audit.domain.model.AuditSettings.defaultInstance() })
+        fun settings() = AuditSettings(reads = reads, capacity = capacity.coerceAtLeast(1024),
+            instance = instance.trim().ifEmpty { AuditSettings.defaultInstance() })
 
-        fun sinkConfig() = mayday.adapters.audit.AuditSinkConfig(
+        fun sinkConfig() = AuditSinkConfig(
             sinks = csv(sinks),
             file = file,
             httpUrl = http.url, httpHeaders = http.headers.takeIf { it.isNotBlank() }?.let { parsePairs(it, "MAYDAY_AUDIT_HTTP_HEADERS") }.orEmpty(),
@@ -183,13 +160,13 @@ data class MaydayProperties(
         val scope: String = "",
         val tokenParams: String = "",
         val headers: String = "",
-        /** Local runs and tests only: "reply" or "budget-exhausted" replaces every LLM provider with [mayday.adapters.llm.FakeLlm]. */
+        /** Local runs and tests only: "reply" or "budget-exhausted" replaces every LLM provider with [FakeLlm]. */
         val fake: String = "",
         val fakeReply: String = "",
         val fakeLatency: Duration = Duration.ZERO,
     ) {
-        fun fakeLlm(): mayday.adapters.llm.FakeLlm? = mayday.adapters.llm.FakeLlm.mode(fake)?.let {
-            mayday.adapters.llm.FakeLlm(it, fakeReply.ifBlank { mayday.adapters.llm.FakeLlm.DEFAULT_REPLY }, fakeLatency)
+        fun fakeLlm(): FakeLlm? = FakeLlm.mode(fake)?.let {
+            FakeLlm(it, fakeReply.ifBlank { FakeLlm.DEFAULT_REPLY }, fakeLatency)
         }
 
         fun environment(): LlmEnvironment {
@@ -245,8 +222,7 @@ data class MaydayProperties(
         secretKey = secretKey,
         adminEmails = csv(adminEmails).map { it.lowercase() }.toSet(),
         llm = llm.environment(),
-        agentConcurrency = agentConcurrency,
-        groups = mayday.provisioning.GroupSyncSettings(groups.autoCreate, groups.filter, groups.ownerSuffix),
+        groups = GroupSyncSettings(groups.autoCreate, groups.filter, groups.ownerSuffix),
         audit = audit.settings(),
         auditKey = audit.key,
     )
@@ -275,45 +251,13 @@ class Wiring {
     fun clock(): java.time.Clock = java.time.Clock.systemUTC()
 
     @Bean
-    fun telemetry(openTelemetry: OpenTelemetry, props: MaydayProperties): Telemetry = OtelTelemetry(openTelemetry, props.telemetry.captureContent, keepUnrecordedTraceIds = props.telemetry.endpoint.isBlank())
-
-    @Bean
-    fun credentials(telemetry: Telemetry): CredentialProviderFactory = Credentials(telemetry = telemetry)
-
-    @Bean
-    fun llmProviders(props: MaydayProperties, telemetry: Telemetry): LlmProviderFactory =
-        props.llm.fakeLlm()?.also { log.warning("MAYDAY_LLM_FAKE=${props.llm.fake}: agents use a fake LLM. Only for local runs and tests.") }
-            ?: LlmProviders.withTelemetry(telemetry)
-
-    @Bean
-    fun agentDispatcher(telemetry: Telemetry): AgentDispatcher = WebhookDispatcher(telemetry = telemetry)
-
-    @Bean
-    fun pager(props: MaydayProperties): Pager = props.paging.pager()
-
-    @Bean
     fun appSettings(props: MaydayProperties): AppSettings {
         if (props.secretKey.isEmpty()) log.warning("MAYDAY_SECRET_KEY is not set. Sessions and stored secrets use a development key. Only for a single machine.")
         return props.appSettings()
     }
 
     @Bean
-    fun oidc(props: MaydayProperties): OidcClient? = props.oidc.issuer.takeIf { it.isNotBlank() }?.let {
-        OidcClient(OidcSettings(it, props.oidc.clientId, props.oidc.clientSecret, props.oidc.scopes,
-            "${props.baseUrl}/auth/callback", MaydayProperties.csv(props.oidc.audiences).toSet(), props.oidc.groupsClaim))
-    }
-
-    @Bean
-    fun sessions(props: MaydayProperties, signer: TokenSigner) =
-        Sessions(signer, Duration.ofHours(props.sessionHours), props.baseUrl.startsWith("https"))
-
-    @Bean
-    fun authenticator(props: MaydayProperties, identity: IdentityService, audit: AuditTrail, oidc: OidcClient?, sessions: Sessions) =
-        Authenticator(identity, oidc, sessions, props.devLogin.also { if (it && !isLoopback(props.baseUrl)) throw DevLoginOnSharedHost(props.baseUrl) },
-            props.baseUrl, audit)
-
-    @Bean
-    fun startup(props: MaydayProperties, agents: AgentService, demo: Demo, oidc: OidcClient?) = ApplicationRunner {
+    fun startup(props: MaydayProperties, agents: Agents, demo: Demo, oidc: OidcClient?) = ApplicationRunner {
         runBlocking {
             agents.ensureInternalAgent()
             if (props.demo) {
@@ -331,28 +275,4 @@ class Wiring {
         log.info("Mayday $VERSION is ready ($storage). Open ${props.baseUrl}")
         if (oidc == null && !props.devLogin) log.warning("No sign-in method is configured. Set MAYDAY_OIDC_ISSUER, or MAYDAY_DEV_LOGIN=true on a single machine.")
     }
-
-    /** Marks agent runs that stopped reporting as failed. */
-    @Bean
-    fun reaper(agents: AgentService, props: MaydayProperties) = Ticker(props.agents.reapInterval) { agents.reapStale(props.agents.staleAfter) }
-
-    /** Pages the next level of escalations that nobody acknowledged in time. */
-    @Bean
-    fun escalationTicker(escalation: EscalationService, props: MaydayProperties) = Ticker(props.escalation.tickInterval) { while (escalation.tick() >= 500) Unit }
-}
-
-/** Runs [work] every [interval] until the context closes. A failed round waits for the next one. */
-class Ticker(interval: Duration, work: suspend () -> Unit) : AutoCloseable {
-    private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-
-    init {
-        scope.launch {
-            while (isActive) {
-                delay(interval.toMillis())
-                runCatching { work() }
-            }
-        }
-    }
-
-    override fun close() = scope.cancel()
 }

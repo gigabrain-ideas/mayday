@@ -1,0 +1,31 @@
+package mayday.identity.domain.model
+
+import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.ActorKind
+
+/**
+ * Who performs a request. [user] is the identity whose RBAC applies. When an agent acts on behalf of a user,
+ * [actor] is the agent and [user] the delegating human. An agent that acts with its own identity has no user.
+ */
+data class Principal(
+    val actor: Actor,
+    val user: User?,
+    val agentRole: OrgRole?,
+    val scopes: Set<TokenScope>,
+    val runId: String? = null,
+) {
+    val role: OrgRole get() = user?.orgRole ?: agentRole ?: OrgRole.VIEWER
+    val isDelegated: Boolean get() = actor.kind == ActorKind.AGENT && user != null
+    val isAgent: Boolean get() = actor.kind == ActorKind.AGENT
+
+    fun has(scope: TokenScope) = scope in scopes
+
+    companion object {
+        val ALL = TokenScope.entries.toSet()
+        val ADMIN_ONLY = setOf(TokenScope.ADMIN, TokenScope.SCIM)
+
+        /** Scopes of a delegated run token: the agent can read and write as the user, never administer. */
+        val DELEGATED = setOf(TokenScope.READ, TokenScope.WRITE)
+        val system = Principal(Actor.system, null, OrgRole.ADMIN, ALL)
+    }
+}

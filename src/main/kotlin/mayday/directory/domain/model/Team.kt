@@ -1,16 +1,14 @@
 package mayday.directory.domain.model
 
-import kotlinx.serialization.Serializable
-import mayday.shared.domain.model.Ts
+import java.time.Instant
 
-@Serializable
 data class Team(
     val id: String,
     val slug: String,
     val name: String,
     val projectId: String? = null,
     val description: String = "",
-    val createdAt: Ts,
+    val createdAt: Instant,
     /** Identity provider groups whose members are the team members. When set, the identity provider owns the membership. */
     val memberGroups: Set<String> = emptySet(),
     /** Identity provider groups whose members are the team owners. When set, the identity provider owns the owner role. */

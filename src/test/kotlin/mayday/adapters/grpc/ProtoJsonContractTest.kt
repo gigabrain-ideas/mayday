@@ -1,5 +1,10 @@
 package mayday.adapters.grpc
 
+import mayday.runbooks.domain.model.AlertMatch
+import mayday.runbooks.domain.model.Runbook as RunbookDefinition
+import mayday.agents.domain.model.AlertSubject
+import mayday.agents.domain.model.IncidentSubject
+import mayday.infrastructure.json.*
 import com.google.protobuf.Descriptors.Descriptor
 import com.google.protobuf.Descriptors.EnumDescriptor
 import com.google.protobuf.Message
@@ -19,48 +24,47 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.serializer
-import mayday.agents.AgentAction
-import mayday.agents.AgentConfig
-import mayday.agents.AgentKind
-import mayday.agents.AgentRun
-import mayday.agents.AgentTrigger
-import mayday.agents.ClaimedRun
-import mayday.agents.Delivery
-import mayday.agents.RunStatus
-import mayday.agents.RunTrigger
-import mayday.agents.SubjectKind
-import mayday.agents.TriggerEvent
-import mayday.alerting.Alert
-import mayday.alerting.AlertStatus
-import mayday.alerting.AlertUpdate
-import mayday.api.v1.AgentConfig as PAgentConfig
-import mayday.api.v1.AgentRun as PAgentRun
-import mayday.api.v1.Alert as PAlert
-import mayday.api.v1.ApiToken as PApiToken
-import mayday.api.v1.ChangeRequest as PChangeRequest
-import mayday.api.v1.ClaimedRun as PClaimedRun
-import mayday.api.v1.EffectiveSetting as PEffectiveSetting
+import mayday.agents.domain.model.AgentAction
+import mayday.agents.domain.model.AgentConfig
+import mayday.agents.domain.model.AgentKind
+import mayday.agents.domain.model.AgentRun
+import mayday.agents.domain.model.AgentTrigger
+import mayday.agents.domain.model.ClaimedRun
+import mayday.agents.domain.model.Delivery
+import mayday.agents.domain.model.RunStatus
+import mayday.agents.domain.model.RunTrigger
+import mayday.agents.domain.model.SubjectKind
+import mayday.agents.domain.model.TriggerEvent
+import mayday.alerting.domain.model.Alert
+import mayday.alerting.domain.model.AlertStatus
+import mayday.alerting.domain.model.AlertUpdate
+import mayday.api.v1.AgentConfig as AgentConfigProto
+import mayday.api.v1.AgentRun as AgentRunProto
+import mayday.api.v1.Alert as AlertProto
+import mayday.api.v1.ApiToken as ApiTokenProto
+import mayday.api.v1.ChangeRequest as ChangeRequestProto
+import mayday.api.v1.ClaimedRun as ClaimedRunProto
+import mayday.api.v1.EffectiveSetting as EffectiveSettingProto
 import mayday.api.v1.Event
-import mayday.api.v1.Incident as PIncident
-import mayday.api.v1.Report as PReport
-import mayday.api.v1.SettingDef as PSettingDef
-import mayday.api.v1.SettingValue as PSettingValue
-import mayday.api.v1.TimelineEntry as PTimelineEntry
-import mayday.api.v1.User as PUser
-import mayday.identity.ApiToken
-import mayday.identity.OrgRole
-import mayday.identity.OwnerKind
-import mayday.identity.TeamRole
-import mayday.identity.TokenScope
-import mayday.identity.User
-import mayday.incidents.ActionItem
-import mayday.incidents.EntryKind
-import mayday.incidents.Incident
-import mayday.incidents.IncidentStatus
-import mayday.incidents.Postmortem
-import mayday.incidents.PostmortemStatus
-import mayday.incidents.Runbook
-import mayday.incidents.TimelineEntry
+import mayday.api.v1.Incident as IncidentProto
+import mayday.api.v1.SettingDef as SettingDefProto
+import mayday.api.v1.SettingValue as SettingValueProto
+import mayday.api.v1.TimelineEntry as TimelineEntryProto
+import mayday.api.v1.User as UserProto
+import mayday.identity.domain.model.ApiToken
+import mayday.identity.domain.model.OrgRole
+import mayday.identity.domain.model.OwnerKind
+import mayday.identity.domain.model.TeamRole
+import mayday.identity.domain.model.TokenScope
+import mayday.identity.domain.model.User
+import mayday.incidents.domain.model.ActionItem
+import mayday.incidents.domain.model.EntryKind
+import mayday.incidents.domain.model.Incident
+import mayday.incidents.domain.model.IncidentStatus
+import mayday.incidents.domain.model.Postmortem
+import mayday.incidents.domain.model.PostmortemStatus
+import mayday.incidents.domain.model.Runbook
+import mayday.incidents.domain.model.TimelineEntry
 import mayday.policy.domain.model.ChangeRequest
 import mayday.policy.domain.model.ChangeRequestStatus
 import mayday.policy.domain.model.EffectiveSetting
@@ -71,29 +75,82 @@ import mayday.policy.domain.model.SettingDef
 import mayday.policy.domain.model.SettingType
 import mayday.policy.domain.model.SettingValue
 import mayday.policy.domain.model.Strictness
-import mayday.reporting.DayRow
-import mayday.reporting.IncidentRow
-import mayday.reporting.Report
-import mayday.reporting.ReportQuery
-import mayday.reporting.TeamRow
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Invalid
-import mayday.shared.domain.model.JSON
 import mayday.shared.domain.model.Severity
+import mayday.agents.domain.model.AgentInput
+import mayday.alerting.domain.model.AlertSignal
+import mayday.api.v1.CreateOverrideRequest
+import mayday.api.v1.DeclareIncidentRequest
+import mayday.directory.domain.model.Team
+import mayday.escalation.domain.model.Escalation
+import mayday.escalation.domain.model.EscalationLevel
+import mayday.escalation.domain.model.EscalationPage
+import mayday.escalation.domain.model.EscalationPolicy
+import mayday.escalation.domain.model.EscalationStatus
+import mayday.escalation.domain.model.EscalationTarget
+import mayday.escalation.domain.model.TargetKind
+import mayday.identity.domain.model.TeamMember
+import mayday.incidents.domain.model.NewIncident
+import mayday.oncall.domain.model.OnCall
+import mayday.oncall.domain.model.OverrideInput
+import mayday.oncall.domain.model.Schedule
+import mayday.oncall.domain.model.ScheduleOverride
+import mayday.oncall.domain.model.Shift
+import mayday.oncall.domain.model.ShiftUnit
+import mayday.api.v1.Actor as ActorProto
+import mayday.api.v1.ActorKind as ActorKindProto
+import mayday.api.v1.AgentAction as AgentActionProto
+import mayday.api.v1.AgentInput as AgentInputProto
+import mayday.api.v1.AgentKind as AgentKindProto
+import mayday.api.v1.AgentTrigger as AgentTriggerProto
+import mayday.api.v1.AlertSignal as AlertSignalProto
+import mayday.api.v1.AlertStatus as AlertStatusProto
+import mayday.api.v1.ChangeRequestStatus as ChangeRequestStatusProto
+import mayday.api.v1.Delivery as DeliveryProto
+import mayday.api.v1.Enforcement as EnforcementProto
+import mayday.api.v1.EntryKind as EntryKindProto
+import mayday.api.v1.Escalation as EscalationProto
+import mayday.api.v1.EscalationLevel as EscalationLevelProto
+import mayday.api.v1.EscalationPage as EscalationPageProto
+import mayday.api.v1.EscalationPolicy as EscalationPolicyProto
+import mayday.api.v1.EscalationStatus as EscalationStatusProto
+import mayday.api.v1.EscalationTarget as EscalationTargetProto
+import mayday.api.v1.IncidentStatus as IncidentStatusProto
+import mayday.api.v1.OnCall as OnCallProto
+import mayday.api.v1.OrgRole as OrgRoleProto
+import mayday.api.v1.OwnerKind as OwnerKindProto
+import mayday.api.v1.Postmortem as PostmortemProto
+import mayday.api.v1.PostmortemStatus as PostmortemStatusProto
+import mayday.api.v1.RunStatus as RunStatusProto
+import mayday.api.v1.RunTrigger as RunTriggerProto
+import mayday.api.v1.Runbook as RunbookProto
+import mayday.api.v1.Schedule as ScheduleProto
+import mayday.api.v1.ScheduleOverride as ScheduleOverrideProto
+import mayday.api.v1.Scope as ScopeProto
+import mayday.api.v1.SettingType as SettingTypeProto
+import mayday.api.v1.Severity as SeverityProto
+import mayday.api.v1.Shift as ShiftProto
+import mayday.api.v1.ShiftUnit as ShiftUnitProto
+import mayday.api.v1.Strictness as StrictnessProto
+import mayday.api.v1.SubjectKind as SubjectKindProto
+import mayday.api.v1.TargetKind as TargetKindProto
+import mayday.api.v1.Team as TeamProto
+import mayday.api.v1.TeamMember as TeamMemberProto
+import mayday.api.v1.TeamRole as TeamRoleProto
+import mayday.api.v1.TokenScope as TokenScopeProto
+import mayday.api.v1.TriggerEvent as TriggerEventProto
 
-/** Domain -> proto -> domain must not lose data, and the proto enums must match the domain enums. */
+/** The gRPC adapter maps domain objects to its JSON DTOs and the DTOs to proto. DTO -> proto -> DTO must not lose data, and the proto enums must match the domain enums. */
 class ProtoJsonContractTest {
     private val t0 = Instant.parse("2026-01-02T03:04:05.123456789Z")
     private val t1 = Instant.parse("2026-01-02T05:00:00Z")
     private val user = Actor(ActorKind.USER, "u1", "Ann")
     private val agent = Actor(ActorKind.AGENT, "a1", "Bot", onBehalfOf = "u1")
 
-    private inline fun <reified T, B : Message.Builder> roundTrip(value: T, builder: B): T {
-        val proto = value.into(builder).build()
-        return proto.decode<T>()
-    }
+    private inline fun <reified J, B : Message.Builder> roundTrip(value: J, builder: B): J = value.into(builder).build().decode<J>()
 
     private val minimalIncident = Incident("i1", 1, "INC-1", "Down", severity = Severity.SEV3, teamIds = listOf("t1"),
         reportedAt = t0, createdBy = Actor.system, createdAt = t0, updatedAt = t0)
@@ -109,68 +166,68 @@ class ProtoJsonContractTest {
 
     @Test
     fun `incident with every optional field unset`() {
-        assertEquals(minimalIncident, roundTrip(minimalIncident, PIncident.newBuilder()))
-        val proto = minimalIncident.into(PIncident.newBuilder()).build()
+        assertEquals(minimalIncident.toJson(), roundTrip(minimalIncident.toJson(), IncidentProto.newBuilder()))
+        val proto = minimalIncident.toJson().into(IncidentProto.newBuilder()).build()
         assertFalse(proto.hasCommanderId() || proto.hasPostmortem() || proto.hasRunbook() || proto.hasResolvedAt())
     }
 
     @Test
     fun `incident with every optional field set`() {
-        assertEquals(fullIncident, roundTrip(fullIncident, PIncident.newBuilder()))
-        val proto = fullIncident.into(PIncident.newBuilder()).build()
-        assertEquals(mayday.api.v1.Severity.SEVERITY_SEV1, proto.severity)
+        assertEquals(fullIncident.toJson(), roundTrip(fullIncident.toJson(), IncidentProto.newBuilder()))
+        val proto = fullIncident.toJson().into(IncidentProto.newBuilder()).build()
+        assertEquals(SeverityProto.SEVERITY_SEV1, proto.severity)
         assertEquals(t0.nano, proto.impactStartedAt.nanos)
     }
 
     @Test
     fun `escalation policy and escalation`() {
-        val target = { k: mayday.escalation.TargetKind, id: String -> mayday.escalation.EscalationTarget(k, id) }
-        val p = mayday.escalation.EscalationPolicy("p1", "t1", "Default", "d", listOf(
-            mayday.escalation.EscalationLevel(5, listOf(target(mayday.escalation.TargetKind.SCHEDULE, "s1"))),
-            mayday.escalation.EscalationLevel(10, listOf(target(mayday.escalation.TargetKind.USER, "u1"), target(mayday.escalation.TargetKind.USER, "u2"))),
+        val target = { k: TargetKind, id: String -> EscalationTarget(k, id) }
+        val p = EscalationPolicy("p1", "t1", "Default", "d", listOf(
+            EscalationLevel(5, listOf(target(TargetKind.SCHEDULE, "s1"))),
+            EscalationLevel(10, listOf(target(TargetKind.USER, "u1"), target(TargetKind.USER, "u2"))),
         ), 2, true, t0, t1, 4)
-        assertEquals(p, roundTrip(p, mayday.api.v1.EscalationPolicy.newBuilder()))
-        val e = mayday.escalation.Escalation("a1", "t1", "p1", mayday.escalation.EscalationStatus.ACTIVE, 1, 2, t1,
-            listOf(mayday.escalation.EscalationPage(t0, 1, 0, listOf("u1")), mayday.escalation.EscalationPage(t1, 2, 0, emptyList(), true)), t0, t1, 3)
-        assertEquals(e, roundTrip(e, mayday.api.v1.Escalation.newBuilder()))
-        val done = e.copy(status = mayday.escalation.EscalationStatus.EXHAUSTED, nextAt = null)
-        assertEquals(done, roundTrip(done, mayday.api.v1.Escalation.newBuilder()))
+        assertEquals(p.toJson(), roundTrip(p.toJson(), EscalationPolicyProto.newBuilder()))
+        val e = Escalation("a1", "t1", "p1", EscalationStatus.ACTIVE, 1, 2, t1,
+            listOf(EscalationPage(t0, 1, 0, listOf("u1")), EscalationPage(t1, 2, 0, emptyList(), true)), t0, t1, 3)
+        assertEquals(e.toJson(), roundTrip(e.toJson(), EscalationProto.newBuilder()))
+        val done = e.copy(status = EscalationStatus.EXHAUSTED, nextAt = null)
+        assertEquals(done.toJson(), roundTrip(done.toJson(), EscalationProto.newBuilder()))
     }
 
     @Test
     fun `on-call schedule, override, shift and on-call entry`() {
-        val s = mayday.oncall.Schedule("s1", "t1", "Primary", "Europe/Berlin", t0, 2, mayday.oncall.ShiftUnit.DAYS, listOf("u1", "u2"), "d", t0, t1, 3)
-        assertEquals(s, roundTrip(s, mayday.api.v1.Schedule.newBuilder()))
-        val o = mayday.oncall.ScheduleOverride("o1", "s1", "t1", "u2", t0, t1, "sick", "u1", t0)
-        assertEquals(o, roundTrip(o, mayday.api.v1.ScheduleOverride.newBuilder()))
-        listOf(mayday.oncall.Shift("s1", "u1", t0, t1, "o1"), mayday.oncall.Shift("s1", null, t0, t1)).forEach {
-            assertEquals(it, roundTrip(it, mayday.api.v1.Shift.newBuilder()))
+        val s = Schedule("s1", "t1", "Primary", "Europe/Berlin", t0, 2, ShiftUnit.DAYS, listOf("u1", "u2"), "d", t0, t1, 3)
+        assertEquals(s.toJson(), roundTrip(s.toJson(), ScheduleProto.newBuilder()))
+        val o = ScheduleOverride("o1", "s1", "t1", "u2", t0, t1, "sick", "u1", t0)
+        assertEquals(o.toJson(), roundTrip(o.toJson(), ScheduleOverrideProto.newBuilder()))
+        listOf(Shift("s1", "u1", t0, t1, "o1"), Shift("s1", null, t0, t1)).forEach {
+            assertEquals(it.toJson(), roundTrip(it.toJson(), ShiftProto.newBuilder()))
         }
-        val c = mayday.oncall.OnCall("s1", "Primary", "t1", "u1", t1, "o1")
-        assertEquals(c, roundTrip(c, mayday.api.v1.OnCall.newBuilder()))
-        val empty = mayday.oncall.OnCall("s1", "Primary", "t1")
-        assertEquals(empty, roundTrip(empty, mayday.api.v1.OnCall.newBuilder()))
+        val c = OnCall("s1", "Primary", "t1", "u1", t1, "o1")
+        assertEquals(c.toJson(), roundTrip(c.toJson(), OnCallProto.newBuilder()))
+        val empty = OnCall("s1", "Primary", "t1")
+        assertEquals(empty.toJson(), roundTrip(empty.toJson(), OnCallProto.newBuilder()))
     }
 
     @Test
     fun `team keeps its group links and team members carry the managed flag`() {
-        val t = mayday.directory.domain.model.Team("t1", "sre", "SRE", "p1", "d", t0, setOf("g1"), setOf("g1-owners"))
-        assertEquals(t, roundTrip(t, mayday.api.v1.Team.newBuilder()))
-        val m = mayday.identity.TeamMember("u1", "Ann", "ann@example.com", TeamRole.ADMIN, true, false)
-        assertEquals(m, roundTrip(m, mayday.api.v1.TeamMember.newBuilder()))
+        val t = Team("t1", "sre", "SRE", "p1", "d", t0, setOf("g1"), setOf("g1-owners"))
+        assertEquals(t.toJson(), roundTrip(t.toJson(), TeamProto.newBuilder()))
+        val m = TeamMember("u1", "Ann", "ann@example.com", TeamRole.ADMIN, true, false)
+        assertEquals(m.toJson(), roundTrip(m.toJson(), TeamMemberProto.newBuilder()))
     }
 
     @Test
     fun `users never carry their identity provider groups`() {
         val u = User("u1", "a@example.com", "A", createdAt = t0, idpGroups = setOf("secret-group"), scimGroups = setOf("g"), scimExternalId = "e")
-        val proto = u.into(PUser.newBuilder()).build()
+        val proto = u.toJson().into(UserProto.newBuilder()).build()
         assertFalse(proto.toString().contains("secret-group"))
     }
 
     @Test
     fun `timeline entry`() {
         val e = TimelineEntry("e1", "i1", t0, EntryKind.RESOLUTION, agent, "Done", mapOf("from" to "SEV2"))
-        assertEquals(e, roundTrip(e, PTimelineEntry.newBuilder()))
+        assertEquals(e.toJson(), roundTrip(e.toJson(), TimelineEntryProto.newBuilder()))
     }
 
     @Test
@@ -178,8 +235,8 @@ class ProtoJsonContractTest {
         val minimal = Alert("al1", "fp", "api", "Disk", severity = Severity.SEV4, teamId = "t1", firstSeenAt = t0, lastSeenAt = t0)
         val full = minimal.copy(description = "d", status = AlertStatus.ACKNOWLEDGED, labels = mapOf("a" to "b"), externalUrl = "https://x",
             incidentId = "i1", count = 12, acknowledgedBy = user, resolvedAt = t1, updates = listOf(AlertUpdate(t1, user, "looking")), version = 3)
-        assertEquals(minimal, roundTrip(minimal, PAlert.newBuilder()))
-        assertEquals(full, roundTrip(full, PAlert.newBuilder()))
+        assertEquals(minimal.toJson(), roundTrip(minimal.toJson(), AlertProto.newBuilder()))
+        assertEquals(full.toJson(), roundTrip(full.toJson(), AlertProto.newBuilder()))
     }
 
     private val run = AgentRun("r1", "a1", "Bot", AgentAction.PATCH, SubjectKind.ALERT, "al1", "Disk", RunStatus.RUNNING, RunTrigger.AUTO,
@@ -187,132 +244,106 @@ class ProtoJsonContractTest {
 
     @Test
     fun `agent run drops only the internal version`() {
-        assertEquals(run, roundTrip(run, PAgentRun.newBuilder()))
-        assertEquals(run, roundTrip(run.copy(version = 5), PAgentRun.newBuilder()))
+        assertEquals(run.toJson(), roundTrip(run.toJson(), AgentRunProto.newBuilder()))
+        assertEquals(run.toJson(), roundTrip(run.copy(version = 5).toJson(), AgentRunProto.newBuilder()))
         val bare = run.copy(onBehalfOf = null, startedAt = null, finishedAt = null, prompt = "", output = "", error = "")
-        assertEquals(bare, roundTrip(bare, PAgentRun.newBuilder()))
+        assertEquals(bare.toJson(), roundTrip(bare.toJson(), AgentRunProto.newBuilder()))
     }
 
     @Test
     fun `agent config`() {
         val c = AgentConfig("a1", "Bot", "desc", AgentKind.EXTERNAL, Delivery.PULL, "https://hook", "set", setOf(AgentAction.ANALYZE, AgentAction.RUNBOOK),
             listOf(AgentTrigger(TriggerEvent.ALERT_CREATED, Severity.SEV3, listOf("t1"), AgentAction.RUNBOOK)), OrgRole.MEMBER, false, "be brief", t0, t1)
-        assertEquals(c, roundTrip(c, PAgentConfig.newBuilder()))
+        assertEquals(c.toJson(), roundTrip(c.toJson(), AgentConfigProto.newBuilder()))
         val bare = c.copy(endpointUrl = null, secretSealed = "", triggers = emptyList())
-        assertEquals(bare, roundTrip(bare, PAgentConfig.newBuilder()))
+        assertEquals(bare.toJson(), roundTrip(bare.toJson(), AgentConfigProto.newBuilder()))
     }
 
     @Test
     fun user() {
         val u = User("u1", "a@example.com", "Ann", OrgRole.ADMIN, mapOf("t1" to TeamRole.ADMIN, "t2" to TeamRole.MEMBER), setOf("p1"), "idp|1", true, t0)
-        assertEquals(u, roundTrip(u, PUser.newBuilder()))
+        assertEquals(u.toJson(), roundTrip(u.toJson(), UserProto.newBuilder()))
         val bare = User("u2", "b@example.com", "B", createdAt = t0)
-        assertEquals(bare, roundTrip(bare, PUser.newBuilder()))
+        assertEquals(bare.toJson(), roundTrip(bare.toJson(), UserProto.newBuilder()))
     }
 
     @Test
     fun `api token never carries its hash`() {
         val tok = ApiToken("k1", "cli", OwnerKind.AGENT, "a1", "secret-hash", "mdy_ab", setOf(TokenScope.READ, TokenScope.ALERTS_INGEST), t0, t1)
-        val proto = tok.into(PApiToken.newBuilder()).build()
-        assertNull(PApiToken.getDescriptor().findFieldByName("hash"))
+        val proto = tok.toJson().into(ApiTokenProto.newBuilder()).build()
+        assertNull(ApiTokenProto.getDescriptor().findFieldByName("hash"))
         assertFalse(proto.toString().contains("secret-hash"))
-        val back = JSON.decodeFromJsonElement(ApiToken.serializer(), JsonObject(ProtoJson.toJson(proto).jsonObject + ("hash" to JsonPrimitive(""))))
-        assertEquals(tok.copy(hash = ""), back)
+        assertEquals(tok.toJson(), proto.decode<ApiTokenJson>())
         val noExpiry = tok.copy(expiresAt = null)
-        assertFalse(noExpiry.into(PApiToken.newBuilder()).build().hasExpiresAt())
+        assertFalse(noExpiry.toJson().into(ApiTokenProto.newBuilder()).build().hasExpiresAt())
     }
 
     @Test
     fun `setting definitions, effective settings and values`() {
-        SettingCatalog.defs.forEach { assertEquals(it, roundTrip(it, PSettingDef.newBuilder())) }
+        SettingCatalog.defs.forEach { assertEquals(it.toJson(), roundTrip(it.toJson(), SettingDefProto.newBuilder())) }
         val def = SettingDef("k", "K", "d", SettingType.INT, "3", setOf(Scope.ORG, Scope.TEAM), Strictness.LOWER, 1, 30)
-        assertEquals(def, roundTrip(def, PSettingDef.newBuilder()))
+        assertEquals(def.toJson(), roundTrip(def.toJson(), SettingDefProto.newBuilder()))
         val eff = EffectiveSetting("k", "3", Scope.TEAM, Scope.ORG, Enforcement.MINIMUM, "5")
-        assertEquals(eff, roundTrip(eff, PEffectiveSetting.newBuilder()))
+        assertEquals(eff.toJson(), roundTrip(eff.toJson(), EffectiveSettingProto.newBuilder()))
         val defaulted = EffectiveSetting("k", "3", null)
-        assertEquals(defaulted, roundTrip(defaulted, PEffectiveSetting.newBuilder()))
+        assertEquals(defaulted.toJson(), roundTrip(defaulted.toJson(), EffectiveSettingProto.newBuilder()))
         val v = SettingValue(Scope.PROJECT, "p1", "k", "4", Enforcement.LOCKED, true, user, t0)
-        assertEquals(v, roundTrip(v, PSettingValue.newBuilder()))
+        assertEquals(v.toJson(), roundTrip(v.toJson(), SettingValueProto.newBuilder()))
         val none = v.copy(enforcement = Enforcement.NONE, exception = false)
-        assertEquals(none, roundTrip(none, PSettingValue.newBuilder()))
+        assertEquals(none.toJson(), roundTrip(none.toJson(), SettingValueProto.newBuilder()))
     }
 
     @Test
     fun `change request`() {
         val open = ChangeRequest("c1", Scope.TEAM, "t1", "k", "true", "why", requestedBy = user, createdAt = t0)
-        assertEquals(open, roundTrip(open, PChangeRequest.newBuilder()))
+        assertEquals(open.toJson(), roundTrip(open.toJson(), ChangeRequestProto.newBuilder()))
         val decided = open.copy(status = ChangeRequestStatus.REJECTED, decidedBy = agent, decidedAt = t1, decisionNote = "no")
-        assertEquals(decided, roundTrip(decided, PChangeRequest.newBuilder()))
+        assertEquals(decided.toJson(), roundTrip(decided.toJson(), ChangeRequestProto.newBuilder()))
     }
 
     @Test
-    fun `report drops only the query echo`() {
-        val query = ReportQuery(listOf("t1"), t0, t1, listOf(Severity.SEV1))
-        val r = Report(query, 5, 2, 3, 10, 4, mapOf("SEV1" to 2, "SEV3" to 3), 1.5, 30.0, null, 2, 1, 1,
-            listOf(TeamRow("t1", "Checkout", 5, 2, 12.25, 10), TeamRow("t2", "SRE", 0, 0, null, 0)),
-            listOf(DayRow("2026-01-02", mapOf("SEV1" to 1), 3)),
-            listOf(IncidentRow("INC-1", "Down", Severity.SEV1, "RESOLVED", 90.0, listOf("t1")), IncidentRow("INC-2", "Slow", Severity.SEV3, "INVESTIGATING", null, emptyList())))
-        val json = ProtoJson.toJson(r.into(PReport.newBuilder()).build()).jsonObject
-        assertFalse("query" in json)
-        val back = JSON.decodeFromJsonElement(Report.serializer(), JsonObject(json + ("query" to JSON.encodeToJsonElement(ReportQuery.serializer(), query))))
-        assertEquals(r, back)
-    }
-
-    @Test
-    fun `claimed run keeps the subject as a JSON object`() {
-        val subject = buildJsonObject {
-            put("key", "INC-1"); put("count", 3); put("ratio", 0.25); put("open", true); put("none", JsonNull)
-            put("teams", JsonArray(listOf(JsonPrimitive("t1"), JsonPrimitive(2))))
-            put("nested", buildJsonObject { put("a", "b") })
-        }
-        val c = ClaimedRun(run, "delegated", subject)
-        assertEquals(c, roundTrip(c, PClaimedRun.newBuilder()))
-        val noToken = c.copy(delegatedToken = null, subject = JsonObject(emptyMap()))
-        assertEquals(noToken, roundTrip(noToken, PClaimedRun.newBuilder()))
-    }
-
-    @Test
-    fun `domain event`() {
-        val e = DomainEvent("incident.updated", "i1", t0, listOf("t1", "t2"), mapOf("key" to "INC-1"))
-        assertEquals(e, roundTrip(e, Event.newBuilder()))
-        val ping = DomainEvent("ping", "", t0)
-        assertEquals(ping, roundTrip(ping, Event.newBuilder()))
+    fun `claimed run carries its subject`() {
+        val entry = TimelineEntry("e1", "i1", t0, EntryKind.NOTE, user, "Rolled back")
+        val c = ClaimedRun(run, "delegated", IncidentSubject(fullIncident, listOf(entry), RunbookDefinition("rb1", "t1", "Restore", "1. Do it", AlertMatch(), listOf("get_incident"), createdBy = agent, createdAt = t0, updatedAt = t1)))
+        assertEquals(c.toJson(), roundTrip(c.toJson(), ClaimedRunProto.newBuilder()))
+        val alertRun = ClaimedRun(run, null, AlertSubject(Alert("al1", "fp", "api", "Disk", severity = Severity.SEV4, teamId = "t1", firstSeenAt = t0, lastSeenAt = t0)))
+        assertEquals(alertRun.toJson(), roundTrip(alertRun.toJson(), ClaimedRunProto.newBuilder()))
     }
 
     @Test
     fun `missing required input and unknown enum values are invalid`() {
-        assertFailsWith<Invalid> { mayday.api.v1.DeclareIncidentRequest.getDefaultInstance().decode<mayday.incidents.NewIncident>() }
-        assertFailsWith<Invalid> { mayday.api.v1.Severity.SEVERITY_SEV1.toDomain<IncidentStatus>() }
-        assertNull(mayday.api.v1.Severity.SEVERITY_UNSPECIFIED.toDomain<Severity>())
-        assertEquals(Severity.SEV2, mayday.api.v1.Severity.SEVERITY_SEV2.toDomain<Severity>())
+        assertFailsWith<Invalid> { DeclareIncidentRequest.getDefaultInstance().decode<NewIncidentJson>() }
+        assertFailsWith<Invalid> { SeverityProto.SEVERITY_SEV1.toDomain<IncidentStatus>() }
+        assertNull(SeverityProto.SEVERITY_UNSPECIFIED.toDomain<Severity>())
+        assertEquals(Severity.SEV2, SeverityProto.SEVERITY_SEV2.toDomain<Severity>())
     }
 
     private val enums: List<Pair<Array<out Enum<*>>, EnumDescriptor>> = listOf(
-        Severity.entries.toTypedArray() to mayday.api.v1.Severity.getDescriptor(),
-        ActorKind.entries.toTypedArray() to mayday.api.v1.ActorKind.getDescriptor(),
-        IncidentStatus.entries.toTypedArray() to mayday.api.v1.IncidentStatus.getDescriptor(),
-        PostmortemStatus.entries.toTypedArray() to mayday.api.v1.PostmortemStatus.getDescriptor(),
-        EntryKind.entries.toTypedArray() to mayday.api.v1.EntryKind.getDescriptor(),
-        AlertStatus.entries.toTypedArray() to mayday.api.v1.AlertStatus.getDescriptor(),
-        OrgRole.entries.toTypedArray() to mayday.api.v1.OrgRole.getDescriptor(),
-        TeamRole.entries.toTypedArray() to mayday.api.v1.TeamRole.getDescriptor(),
-        TokenScope.entries.toTypedArray() to mayday.api.v1.TokenScope.getDescriptor(),
-        OwnerKind.entries.toTypedArray() to mayday.api.v1.OwnerKind.getDescriptor(),
-        AgentKind.entries.toTypedArray() to mayday.api.v1.AgentKind.getDescriptor(),
-        Delivery.entries.toTypedArray() to mayday.api.v1.Delivery.getDescriptor(),
-        AgentAction.entries.toTypedArray() to mayday.api.v1.AgentAction.getDescriptor(),
-        TriggerEvent.entries.toTypedArray() to mayday.api.v1.TriggerEvent.getDescriptor(),
-        RunStatus.entries.toTypedArray() to mayday.api.v1.RunStatus.getDescriptor(),
-        RunTrigger.entries.toTypedArray() to mayday.api.v1.RunTrigger.getDescriptor(),
-        SubjectKind.entries.toTypedArray() to mayday.api.v1.SubjectKind.getDescriptor(),
-        Scope.entries.toTypedArray() to mayday.api.v1.Scope.getDescriptor(),
-        Enforcement.entries.toTypedArray() to mayday.api.v1.Enforcement.getDescriptor(),
-        SettingType.entries.toTypedArray() to mayday.api.v1.SettingType.getDescriptor(),
-        Strictness.entries.toTypedArray() to mayday.api.v1.Strictness.getDescriptor(),
-        ChangeRequestStatus.entries.toTypedArray() to mayday.api.v1.ChangeRequestStatus.getDescriptor(),
-        mayday.oncall.ShiftUnit.entries.toTypedArray() to mayday.api.v1.ShiftUnit.getDescriptor(),
-        mayday.escalation.TargetKind.entries.toTypedArray() to mayday.api.v1.TargetKind.getDescriptor(),
-        mayday.escalation.EscalationStatus.entries.toTypedArray() to mayday.api.v1.EscalationStatus.getDescriptor(),
+        Severity.entries.toTypedArray() to SeverityProto.getDescriptor(),
+        ActorKind.entries.toTypedArray() to ActorKindProto.getDescriptor(),
+        IncidentStatus.entries.toTypedArray() to IncidentStatusProto.getDescriptor(),
+        PostmortemStatus.entries.toTypedArray() to PostmortemStatusProto.getDescriptor(),
+        EntryKind.entries.toTypedArray() to EntryKindProto.getDescriptor(),
+        AlertStatus.entries.toTypedArray() to AlertStatusProto.getDescriptor(),
+        OrgRole.entries.toTypedArray() to OrgRoleProto.getDescriptor(),
+        TeamRole.entries.toTypedArray() to TeamRoleProto.getDescriptor(),
+        TokenScope.entries.toTypedArray() to TokenScopeProto.getDescriptor(),
+        OwnerKind.entries.toTypedArray() to OwnerKindProto.getDescriptor(),
+        AgentKind.entries.toTypedArray() to AgentKindProto.getDescriptor(),
+        Delivery.entries.toTypedArray() to DeliveryProto.getDescriptor(),
+        AgentAction.entries.toTypedArray() to AgentActionProto.getDescriptor(),
+        TriggerEvent.entries.toTypedArray() to TriggerEventProto.getDescriptor(),
+        RunStatus.entries.toTypedArray() to RunStatusProto.getDescriptor(),
+        RunTrigger.entries.toTypedArray() to RunTriggerProto.getDescriptor(),
+        SubjectKind.entries.toTypedArray() to SubjectKindProto.getDescriptor(),
+        Scope.entries.toTypedArray() to ScopeProto.getDescriptor(),
+        Enforcement.entries.toTypedArray() to EnforcementProto.getDescriptor(),
+        SettingType.entries.toTypedArray() to SettingTypeProto.getDescriptor(),
+        Strictness.entries.toTypedArray() to StrictnessProto.getDescriptor(),
+        ChangeRequestStatus.entries.toTypedArray() to ChangeRequestStatusProto.getDescriptor(),
+        ShiftUnit.entries.toTypedArray() to ShiftUnitProto.getDescriptor(),
+        TargetKind.entries.toTypedArray() to TargetKindProto.getDescriptor(),
+        EscalationStatus.entries.toTypedArray() to EscalationStatusProto.getDescriptor(),
     )
 
     @Test
@@ -326,47 +357,45 @@ class ProtoJsonContractTest {
     }
 
     private val messages: List<Pair<KSerializer<*>, Descriptor>> = listOf(
-        serializer<Incident>() to PIncident.getDescriptor(),
-        serializer<Postmortem>() to mayday.api.v1.Postmortem.getDescriptor(),
-        serializer<Runbook>() to mayday.api.v1.Runbook.getDescriptor(),
-        serializer<TimelineEntry>() to PTimelineEntry.getDescriptor(),
-        serializer<Alert>() to PAlert.getDescriptor(),
-        serializer<AgentRun>() to PAgentRun.getDescriptor(),
-        serializer<AgentConfig>() to PAgentConfig.getDescriptor(),
-        serializer<AgentTrigger>() to mayday.api.v1.AgentTrigger.getDescriptor(),
-        serializer<User>() to PUser.getDescriptor(),
-        serializer<ApiToken>() to PApiToken.getDescriptor(),
-        serializer<SettingDef>() to PSettingDef.getDescriptor(),
-        serializer<EffectiveSetting>() to PEffectiveSetting.getDescriptor(),
-        serializer<SettingValue>() to PSettingValue.getDescriptor(),
-        serializer<ChangeRequest>() to PChangeRequest.getDescriptor(),
-        serializer<Report>() to PReport.getDescriptor(),
-        serializer<ClaimedRun>() to PClaimedRun.getDescriptor(),
-        serializer<DomainEvent>() to Event.getDescriptor(),
-        serializer<Actor>() to mayday.api.v1.Actor.getDescriptor(),
-        serializer<mayday.incidents.NewIncident>() to mayday.api.v1.DeclareIncidentRequest.getDescriptor(),
-        serializer<mayday.alerting.AlertSignal>() to mayday.api.v1.AlertSignal.getDescriptor(),
-        serializer<mayday.agents.AgentInput>() to mayday.api.v1.AgentInput.getDescriptor(),
-        serializer<mayday.oncall.Schedule>() to mayday.api.v1.Schedule.getDescriptor(),
-        serializer<mayday.oncall.ScheduleOverride>() to mayday.api.v1.ScheduleOverride.getDescriptor(),
-        serializer<mayday.oncall.Shift>() to mayday.api.v1.Shift.getDescriptor(),
-        serializer<mayday.oncall.OnCall>() to mayday.api.v1.OnCall.getDescriptor(),
-        serializer<mayday.oncall.OverrideInput>() to mayday.api.v1.CreateOverrideRequest.getDescriptor(),
-        serializer<mayday.escalation.EscalationPolicy>() to mayday.api.v1.EscalationPolicy.getDescriptor(),
-        serializer<mayday.escalation.EscalationLevel>() to mayday.api.v1.EscalationLevel.getDescriptor(),
-        serializer<mayday.escalation.EscalationTarget>() to mayday.api.v1.EscalationTarget.getDescriptor(),
-        serializer<mayday.escalation.Escalation>() to mayday.api.v1.Escalation.getDescriptor(),
-        serializer<mayday.escalation.EscalationPage>() to mayday.api.v1.EscalationPage.getDescriptor(),
-        serializer<mayday.directory.domain.model.Team>() to mayday.api.v1.Team.getDescriptor(),
-        serializer<mayday.identity.TeamMember>() to mayday.api.v1.TeamMember.getDescriptor(),
+        serializer<IncidentJson>() to IncidentProto.getDescriptor(),
+        serializer<PostmortemJson>() to PostmortemProto.getDescriptor(),
+        serializer<IncidentRunbookJson>() to RunbookProto.getDescriptor(),
+        serializer<TimelineEntryJson>() to TimelineEntryProto.getDescriptor(),
+        serializer<AlertJson>() to AlertProto.getDescriptor(),
+        serializer<AgentRunJson>() to AgentRunProto.getDescriptor(),
+        serializer<AgentConfigJson>() to AgentConfigProto.getDescriptor(),
+        serializer<AgentTriggerJson>() to AgentTriggerProto.getDescriptor(),
+        serializer<UserJson>() to UserProto.getDescriptor(),
+        serializer<ApiTokenJson>() to ApiTokenProto.getDescriptor(),
+        serializer<SettingDefJson>() to SettingDefProto.getDescriptor(),
+        serializer<EffectiveSettingJson>() to EffectiveSettingProto.getDescriptor(),
+        serializer<SettingValueJson>() to SettingValueProto.getDescriptor(),
+        serializer<ChangeRequestJson>() to ChangeRequestProto.getDescriptor(),
+        serializer<ClaimedRunJson>() to ClaimedRunProto.getDescriptor(),
+        serializer<ActorJson>() to ActorProto.getDescriptor(),
+        serializer<NewIncidentJson>() to DeclareIncidentRequest.getDescriptor(),
+        serializer<AlertSignalJson>() to AlertSignalProto.getDescriptor(),
+        serializer<AgentInputJson>() to AgentInputProto.getDescriptor(),
+        serializer<ScheduleJson>() to ScheduleProto.getDescriptor(),
+        serializer<ScheduleOverrideJson>() to ScheduleOverrideProto.getDescriptor(),
+        serializer<ShiftJson>() to ShiftProto.getDescriptor(),
+        serializer<OnCallJson>() to OnCallProto.getDescriptor(),
+        serializer<OverrideInputJson>() to CreateOverrideRequest.getDescriptor(),
+        serializer<EscalationPolicyJson>() to EscalationPolicyProto.getDescriptor(),
+        serializer<EscalationLevelJson>() to EscalationLevelProto.getDescriptor(),
+        serializer<EscalationTargetJson>() to EscalationTargetProto.getDescriptor(),
+        serializer<EscalationJson>() to EscalationProto.getDescriptor(),
+        serializer<EscalationPageJson>() to EscalationPageProto.getDescriptor(),
+        serializer<TeamJson>() to TeamProto.getDescriptor(),
+        serializer<TeamMemberJson>() to TeamMemberProto.getDescriptor(),
     )
 
     @Test
-    fun `every proto field has a domain property with the same JSON name`() {
+    fun `every proto field has a DTO property with the same JSON name`() {
         for ((ser, descriptor) in messages) {
             val names = (0 until ser.descriptor.elementsCount).map { ser.descriptor.getElementName(it) }.toSet()
             val missing = descriptor.fields.map { it.jsonName }.filter { it !in names }
-            assertTrue(missing.isEmpty(), "${descriptor.fullName} has fields without a domain property: $missing")
+            assertTrue(missing.isEmpty(), "${descriptor.fullName} has fields without a DTO property: $missing")
         }
     }
 }

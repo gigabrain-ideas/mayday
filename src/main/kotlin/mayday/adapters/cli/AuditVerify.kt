@@ -1,6 +1,6 @@
 package mayday.adapters.cli
 
-import mayday.audit.domain.logic.AuditChain
+import mayday.infrastructure.audit.AuditChain
 import java.io.File
 
 /**

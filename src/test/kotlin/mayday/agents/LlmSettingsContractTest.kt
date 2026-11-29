@@ -13,6 +13,12 @@ import mayday.shared.domain.model.Invalid
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource
+import mayday.agents.ports.primary.LlmSettings
+import mayday.agents.domain.model.AuthStyle
+import mayday.agents.domain.model.ClientAuth
+import mayday.agents.domain.model.CredentialMode
+import mayday.agents.domain.model.LlmInput
+import mayday.agents.domain.model.OAuthGrant
 
 /** LLM settings that the environment sets: they win over stored values, show as managed and cannot change through UpdateLlm. */
 @ComponentTest
@@ -27,12 +33,12 @@ import org.springframework.test.context.TestPropertySource
 )
 class LlmSettingsContractTest {
     @Autowired private lateinit var f: Fixture
-    @Autowired private lateinit var agents: AgentService
+    @Autowired private lateinit var llmSettings: LlmSettings
     private val admin get() = f.admin
 
     @Test
     fun `environment values win and are listed as managed`() = suspendTest {
-        val v = agents.llm(admin)
+        val v = llmSettings.llm(admin)
         assertEquals("openai", v.provider)
         assertEquals("gateway-model", v.model)
         assertEquals(AuthStyle.BEARER, v.authStyle, "the auth style follows the provider")
@@ -46,7 +52,7 @@ class LlmSettingsContractTest {
     fun `changing a managed field is invalid`() = suspendTest {
         for (input in listOf(LlmInput(model = "other"), LlmInput(apiKey = "x"), LlmInput(provider = "anthropic"), LlmInput(headers = emptyMap()),
             LlmInput(credential = CredentialMode.NONE))) {
-            val e = assertFailsWith<DomainException> { agents.updateLlm(admin, input) }
+            val e = assertFailsWith<DomainException> { llmSettings.updateLlm(admin, input) }
             assertEquals("invalid", e.code)
             assertTrue(e.message!!.contains("set by the environment"), e.message)
         }
@@ -54,7 +60,7 @@ class LlmSettingsContractTest {
 
     @Test
     fun `fields that the environment does not set stay editable`() = suspendTest {
-        val v = agents.updateLlm(admin, LlmInput(effort = "low", tokenParams = mapOf("audience" to "gw"), enabled = true))
+        val v = llmSettings.updateLlm(admin, LlmInput(effort = "low", tokenParams = mapOf("audience" to "gw"), enabled = true))
         assertEquals("low", v.effort)
         assertEquals(mapOf("audience" to "gw"), v.tokenParams)
         assertEquals("gateway-model", v.model)
@@ -88,9 +94,9 @@ class LlmSettingsContractTest {
 
     @Test
     fun `token parameters and issuer are validated and stored`() = suspendTest {
-        assertFailsWith<Invalid> { agents.updateLlm(admin, LlmInput(tokenParams = mapOf("scope" to "x"))) }
-        assertFailsWith<Invalid> { agents.updateLlm(admin, LlmInput(issuer = "not a url")) }
-        val v = agents.updateLlm(admin, LlmInput(tokenParams = mapOf("audience" to "gw"), clientAuth = ClientAuth.POST))
+        assertFailsWith<Invalid> { llmSettings.updateLlm(admin, LlmInput(tokenParams = mapOf("scope" to "x"))) }
+        assertFailsWith<Invalid> { llmSettings.updateLlm(admin, LlmInput(issuer = "not a url")) }
+        val v = llmSettings.updateLlm(admin, LlmInput(tokenParams = mapOf("audience" to "gw"), clientAuth = ClientAuth.POST))
         assertEquals(mapOf("audience" to "gw"), v.tokenParams)
         assertEquals(ClientAuth.POST, v.clientAuth)
     }

@@ -1,6 +1,6 @@
 # Agents
 
-Package: `mayday.agents`. Files: `Agents.kt` (model and ports), `Gateway.kt` (gateway identity, credentials, 429), `AgentService.kt` (use cases), `InternalAgent.kt` (agent loop).
+Package: `mayday.agents` (`domain/model`, `domain/logic`, `ports/primary`, `ports/secondary`). Primary ports: `Agents`, `AgentRuns`, `LlmSettings`, `McpServers`, `GatewayIdentity`. Services: `AgentConfigService`, `AgentRunService`, `LlmSettingsService`, `McpServerService`, `InternalAgent` (agent loop), `ToolPolicyService` (tool access). Adapters: `adapters/mcp` (Mayday tools), `infrastructure/llm`, `infrastructure/dispatch`, `infrastructure/credentials`, `infrastructure/mcp`, `infrastructure/json` (`JsonSubjectRenderer`).
 
 ## Purpose
 
@@ -45,13 +45,25 @@ Agents are an add-on. Without an agent, Mayday is a complete incident management
 
 ## LLM providers
 
-Package `mayday.adapters.llm`. `LlmProviders` selects the adapter from `provider`: `anthropic` (Messages API) or `openai` (Chat Completions). Both use `java.net.http` and one shared client. `baseUrl` can have a path prefix, for example `https://gw.example.com/ai/openai/v1`. Defaults: `https://api.anthropic.com` and `https://api.openai.com/v1`.
+Package `mayday.infrastructure.llm`. `LlmProviders` selects the adapter from `provider`: `anthropic` (Messages API) or `openai` (Chat Completions). Both use `java.net.http` and one shared client. `baseUrl` can have a path prefix, for example `https://gw.example.com/ai/openai/v1`. Defaults: `https://api.anthropic.com` and `https://api.openai.com/v1`.
 
 - Each request carries the `GatewayAuth` headers (read again per request, so a rotated token is used at once) and the W3C `traceparent`/`tracestate`. Only one auth header goes out. Without a credential, no auth header goes out.
 - The Anthropic adapter sends `anthropic-version`, `output_config.effort`, and for models with server-side fallbacks the `anthropic-beta` header and `fallbacks`. It sends the assistant content of a response back unchanged, so thinking blocks and their signatures stay in the tool loop.
 - `GatewayCaller` is the only retry policy: 401 → new token, one retry; 429 → `BudgetExhausted`, no retry; 502, 503, 504 or a connection error → at most two retries with random back-off (no retry when `Retry-After` is longer than 8 s); other status → `GatewayError` with the token masked.
 - `FakeLlm` (local runs and tests, `MAYDAY_LLM_FAKE`) replaces every provider and makes no network call. `reply` answers one fixed text (optional latency); `budget-exhausted` throws `BudgetExhausted` on every call, as a gateway that answers 429. Tests change its mode while the application runs. With it, the LLM counts as enabled and configured without a credential. Production deployments (Helm, Terraform) do not set it.
 - The OpenAI adapter sends no reasoning parameters (some gateways and models reject them). A failed tool result starts with "Error: ", because the protocol has no error flag.
+
+## Services
+
+- `AgentConfigService` (`Agents`): agent configurations, credentials, the built-in agent.
+- `LlmSettingsService` (`LlmSettings`, `GatewayIdentity`): LLM settings, the effective configuration and the gateway identity.
+- `McpServerService` (`McpServers`): tool gateway servers.
+- `AgentRunService` (`AgentRuns`): starts, claims, completes, approves and reaps runs. It also implements `AgentIdentityLookup`, `AlertAutomation` and `RunbookCoverage`.
+- `RunLedger`: state changes of a run (optimistic retry), the timeline and the events. `RunSubjects`: the incident or alert of a run.
+- `RunExecutor`: runs the built-in agent on the `agentRunExecutor` pool (`MAYDAY_AGENT_CONCURRENCY` threads) and push deliveries and triggers on `agentTaskExecutor` (virtual threads).
+- `BudgetPause`: pauses automatic runs after the gateway answers 429. A change of the LLM settings ends the pause.
+- `AgentTools`: joins all `ToolCatalog` beans (`MaydayTools`, `McpGateway`) and records each call (`AuditedTools`).
+- `RunReaper` (`@Scheduled`, `mayday.agents.reap-interval`) fails runs older than 30 minutes.
 
 ## Ports
 

@@ -1,11 +1,8 @@
 package mayday.shared.domain.model
 
-import kotlinx.serialization.Serializable
 
-@Serializable
 enum class ActorKind { USER, AGENT, SYSTEM }
 
-@Serializable
 data class Actor(
     val kind: ActorKind,
     val id: String,

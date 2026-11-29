@@ -1,2 +1,2 @@
-mayday.adapters.postgres.PostgresConfiguration
-mayday.adapters.memory.MemoryConfiguration
+mayday.infrastructure.postgres.PostgresConfiguration
+mayday.infrastructure.memory.MemoryConfiguration

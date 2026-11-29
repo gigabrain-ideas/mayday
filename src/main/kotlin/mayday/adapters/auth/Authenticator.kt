@@ -7,21 +7,22 @@ import mayday.audit.domain.model.AuditContext
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.ports.primary.AuditTrail
 import mayday.audit.domain.logic.record
-import mayday.identity.audit
-import mayday.identity.target
+import mayday.identity.domain.logic.audit
+import mayday.identity.domain.logic.target
 import kotlinx.coroutines.withContext
-import mayday.identity.IdentityService
-import mayday.identity.Principal
-import mayday.identity.User
+import mayday.identity.ports.primary.Identity
+import mayday.identity.domain.model.Principal
+import mayday.identity.domain.model.User
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Unauthenticated
+import mayday.shared.domain.model.NotFound
 
 /**
  * Resolves the credentials of a request to a principal. Every driving adapter (gRPC, gRPC-Web, HTTP, MCP) uses it.
  * Order: bearer token (API token, delegated token or SSO access token), then the session cookie.
  */
 class Authenticator(
-    private val identity: IdentityService,
+    private val identity: Identity,
     val oidc: OidcClient?,
     val sessions: Sessions,
     val devLogin: Boolean,
@@ -35,7 +36,7 @@ class Authenticator(
         if (raw != null) ctx?.caller = AuditActor.anonymous.copy(credential = "session")
         val userId = sessions.verify(raw) ?: throw Unauthenticated()
         // Only a missing user signs the session out. A store outage stays an error (unavailable), so browsers retry instead of signing out.
-        val user = try { identity.user(userId) } catch (e: mayday.shared.domain.model.NotFound) { throw Unauthenticated() }
+        val user = try { identity.user(userId) } catch (e: NotFound) { throw Unauthenticated() }
         return identity.principalForUser(user).also { ctx?.caller = it.audit("session") }
     }
 

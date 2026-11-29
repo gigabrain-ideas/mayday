@@ -2,16 +2,16 @@ package mayday.infrastructure.inmemory
 
 import org.springframework.boot.test.context.TestComponent
 import org.springframework.context.annotation.Primary
-import mayday.agents.GatewayAuth
-import mayday.agents.LlmBlock
-import mayday.agents.LlmConfig
-import mayday.agents.LlmMessage
-import mayday.agents.LlmProvider
-import mayday.agents.LlmProviderFactory
-import mayday.agents.LlmRequest
-import mayday.agents.LlmResponse
-import mayday.agents.LlmRole
-import mayday.agents.StopReason
+import mayday.agents.domain.model.GatewayAuth
+import mayday.agents.domain.model.LlmBlock
+import mayday.agents.domain.model.LlmConfig
+import mayday.agents.domain.model.LlmMessage
+import mayday.agents.ports.secondary.LlmProvider
+import mayday.agents.ports.secondary.LlmProviderFactory
+import mayday.agents.domain.model.LlmRequest
+import mayday.agents.domain.model.LlmResponse
+import mayday.agents.domain.model.LlmRole
+import mayday.agents.domain.model.StopReason
 import java.util.concurrent.CopyOnWriteArrayList
 import mayday.shared.domain.model.Ids
 
@@ -21,12 +21,12 @@ import mayday.shared.domain.model.Ids
 class ScriptedLlm : LlmProvider, LlmProviderFactory {
     val requests = CopyOnWriteArrayList<LlmRequest>()
     val script = ArrayDeque<(LlmRequest) -> LlmResponse>()
-    val auths = CopyOnWriteArrayList<mayday.agents.GatewayAuth>()
+    val auths = CopyOnWriteArrayList<GatewayAuth>()
 
     /** When set, every call waits for it, like a slow or hanging gateway. */
     @Volatile var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
-    override fun create(config: mayday.agents.LlmConfig, auth: mayday.agents.GatewayAuth) = this.also { auths += auth }
+    override fun create(config: LlmConfig, auth: GatewayAuth) = this.also { auths += auth }
 
     override suspend fun complete(request: LlmRequest): LlmResponse {
         requests += request

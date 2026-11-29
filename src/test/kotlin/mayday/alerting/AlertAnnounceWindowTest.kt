@@ -8,16 +8,19 @@ import mayday.infrastructure.inmemory.TestClock
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
+import mayday.alerting.ports.primary.Alerts
+import mayday.alerting.domain.model.AlertSignal
+import mayday.shared.domain.model.DomainEvent
 
 @ComponentTest
 class AlertAnnounceWindowTest {
     @Autowired private lateinit var clock: TestClock
     @Autowired private lateinit var f: Fixture
-    @Autowired private lateinit var alerts: AlertService
+    @Autowired private lateinit var alerts: Alerts
 
     @Test
     fun `repeats that change only the count announce at most one event in 10 seconds`() = suspendTest {
-        val events = java.util.concurrent.CopyOnWriteArrayList<mayday.shared.domain.model.DomainEvent>()
+        val events = java.util.concurrent.CopyOnWriteArrayList<DomainEvent>()
         f.events.subscribe { if (it.type == "alert.updated") events += it }
         val signal = AlertSignal("Noisy probe", Severity.SEV4, "checkout")
         alerts.ingest(f.member, signal)

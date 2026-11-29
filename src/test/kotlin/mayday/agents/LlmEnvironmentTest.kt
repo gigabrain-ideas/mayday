@@ -1,5 +1,6 @@
 package mayday.agents
 
+import mayday.agents.ports.primary.Agents
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -10,6 +11,11 @@ import mayday.shared.domain.model.Invalid
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource
+import mayday.agents.domain.model.AgentAction
+import mayday.agents.ports.primary.LlmSettings
+import mayday.agents.domain.model.AuthStyle
+import mayday.agents.domain.model.INTERNAL_AGENT_ID
+import mayday.agents.domain.model.LlmInput
 
 @ComponentTest
 @TestPropertySource(
@@ -26,20 +32,21 @@ import org.springframework.test.context.TestPropertySource
     ],
 )
 class LlmEnvironmentTest {
+    @Autowired private lateinit var agents: Agents
     @Autowired private lateinit var f: Fixture
-    @Autowired private lateinit var agents: AgentService
+    @Autowired private lateinit var llmSettings: LlmSettings
 
     @Test
     fun `environment settings override stored settings and lock them`() = suspendTest {
-        val v = agents.llm(f.viewer)
+        val v = llmSettings.llm(f.viewer)
         assertEquals("https://ai-gateway.example.com/openai/v1", v.baseUrl)
         assertEquals(AuthStyle.BEARER, v.authStyle)
         assertTrue(v.ready)
         assertTrue(v.managedFields.containsAll(listOf("provider", "baseUrl", "credential", "headers")))
-        val e = assertFailsWith<Invalid> { agents.updateLlm(f.admin, LlmInput(baseUrl = "https://other.example.com")) }
+        val e = assertFailsWith<Invalid> { llmSettings.updateLlm(f.admin, LlmInput(baseUrl = "https://other.example.com")) }
         assertTrue(e.message!!.contains("environment"))
-        agents.updateLlm(f.admin, LlmInput(model = "claude-opus-5-5"))
-        assertEquals("claude-opus-5-5", agents.llm(f.viewer).model)
+        llmSettings.updateLlm(f.admin, LlmInput(model = "claude-opus-5-5"))
+        assertEquals("claude-opus-5-5", llmSettings.llm(f.viewer).model)
         assertTrue(agents.internalReady())
         assertEquals(INTERNAL_AGENT_ID, agents.eligible(AgentAction.ANALYZE).first().id)
     }

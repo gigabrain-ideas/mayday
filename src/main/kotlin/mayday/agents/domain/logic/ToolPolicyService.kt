@@ -1,0 +1,43 @@
+package mayday.agents.domain.logic
+
+import mayday.agents.domain.model.ToolSpec
+import mayday.agents.ports.primary.ToolPolicy
+import mayday.identity.domain.logic.Access
+import mayday.identity.domain.model.OrgRole
+import mayday.identity.domain.model.Principal
+import mayday.identity.domain.model.TokenScope
+import mayday.policy.domain.model.Keys
+import mayday.policy.ports.primary.PolicyReader
+import mayday.shared.domain.model.Forbidden
+import org.springframework.stereotype.Service
+
+@Service
+class ToolPolicyService(private val policy: PolicyReader) : ToolPolicy {
+    override suspend fun allows(by: Principal, tool: ToolSpec, internal: Boolean): Boolean = when {
+        tool.admin -> Access.isAdmin(by)
+        tool.agentOnly -> by.isAgent && !internal
+        tool.opensIncident && automatic(by, internal) -> false
+        tool.write -> by.role.rank >= OrgRole.MEMBER.rank && by.has(TokenScope.WRITE)
+        else -> true
+    }
+
+    override suspend fun requireCall(by: Principal, tool: ToolSpec, internal: Boolean) {
+        Access.requireRead(by)
+        if (tool.opensIncident && automatic(by, internal)) {
+            throw Forbidden("The built-in agent declares incidents only on behalf of a person. Add your findings to the current incident.")
+        }
+        if (!allows(by, tool, internal)) throw Forbidden()
+    }
+
+    override suspend fun requireWrite(teamIds: List<String>, internal: Boolean) {
+        if (!internal && !policy.bool(Keys.MCP_WRITE, teamIds)) {
+            throw Forbidden("MCP write access is turned off for these teams. An administrator can turn on '${Keys.MCP_WRITE}'.")
+        }
+    }
+
+    /**
+     * The built-in agent without a person behind it runs an automatic task (analysis, remediation, postmortem).
+     * It must not declare new incidents. External agents and the built-in agent on behalf of a person may.
+     */
+    private fun automatic(by: Principal, internal: Boolean) = internal && by.isAgent && !by.isDelegated
+}

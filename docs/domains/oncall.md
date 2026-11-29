@@ -1,6 +1,6 @@
 # On-call
 
-Package: `mayday.oncall`. File: `OnCall.kt`. API: `OnCallService` in `proto/mayday/v1/oncall.proto`. Web: `web/src/pages/OnCall.tsx`.
+Package: `mayday.oncall` (`domain/model`, `domain/logic`, `ports/primary`, `ports/secondary`). Primary port: `OnCallSchedules`. Service: `OnCallService`. API: `OnCallService` in `proto/mayday/v1/oncall.proto`. Web: `web/src/pages/OnCall.tsx`.
 
 ## Purpose
 

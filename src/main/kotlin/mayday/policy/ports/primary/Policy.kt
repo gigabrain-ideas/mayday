@@ -1,6 +1,6 @@
 package mayday.policy.ports.primary
 
-import mayday.identity.Principal
+import mayday.identity.domain.model.Principal
 import mayday.policy.domain.model.ChangeRequest
 import mayday.policy.domain.model.ChangeRequestStatus
 import mayday.policy.domain.model.EffectiveSetting

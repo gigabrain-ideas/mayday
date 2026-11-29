@@ -22,7 +22,6 @@ data class AuditSettings(
     }
 }
 
-@kotlinx.serialization.Serializable
 data class SinkStats(val name: String, val delivered: Long, val failures: Long, val dropped: Long, val pending: Long, val lastError: String?)
 data class AuditStats(val accepted: Long, val dropped: Long, val sinks: List<SinkStats>, val securityDropped: Long = 0, val readsDropped: Long = 0)
 

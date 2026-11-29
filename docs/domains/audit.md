@@ -1,6 +1,6 @@
 # Audit
 
-Package: `mayday.audit`. Files: `Audit.kt`, `AuditLog.kt`, `AuditVerify.kt`. Adapters: `adapters/audit` (sinks), `adapters/grpc/AuditInterceptors.kt`, `adapters/http/AuditFilter.kt`, `tools/AuditedCatalog.kt`.
+Package: `mayday.audit` (`domain/model`, `domain/logic`, `ports/primary`, `ports/secondary`). Primary port: `AuditTrail`. Services: `AuditRecording`. Adapters: `infrastructure/audit` (log, sinks, `AuditRecordLine` and the `AuditChain` hash chain over it), `adapters/grpc/AuditInterceptors.kt`, `adapters/http/AuditFilter.kt`, `adapters/cli/AuditVerify.kt`, `agents/domain/logic/AuditedTools.kt`.
 
 ## Purpose
 
@@ -23,7 +23,7 @@ flowchart LR
   subgraph Driving adapters
     GI[AuditInterceptor<br/>gRPC and gRPC-Web]
     HF[AuditFilter<br/>HTTP, MCP, SCIM, sign-in]
-    TC[AuditedCatalog<br/>MCP and built-in agent tools]
+    TC[AuditedTools<br/>MCP and built-in agent tools]
   end
   subgraph Contexts
     ID[Identity: tokens, users, opt-ins]

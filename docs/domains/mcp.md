@@ -1,6 +1,8 @@
 # Tools and MCP
 
-Packages: `mayday.tools` (`MaydayTools`), `mayday.adapters.mcp` (`McpServer`, `McpGateway`).
+Packages: `mayday.adapters.mcp` (`MaydayTools`, `McpServer`), `mayday.agents` (`ToolPolicy` port, `ToolPolicyService`), `mayday.infrastructure.mcp` (`McpGateway`, `McpClient`). The agents context joins all tool catalogs in `AgentTools`.
+
+Mayday's own MCP is a primary adapter. `MaydayTools` turns a tool call into a call of a primary port and maps the result to a `*Json` DTO. It holds no rules. `ToolPolicy` decides which tools a caller sees and calls, and the MCP write switch. The tool gateway is a secondary adapter: it calls remote MCP servers for the built-in agent.
 
 ## Purpose
 
@@ -27,7 +29,7 @@ Mayday exposes its use cases as tools. External agents use them through the MCP 
 | `claim_agent_runs`, `report_agent_run` | agent | Only for agent identities (pull agents) |
 | `set_setting`, `list_users`, `set_user_role` | admin | Only when the principal is an administrator with ADMIN scope |
 
-`tools/list` shows only the tools that the principal can call. A tool error returns `isError: true` with the error code and message, so agents can react.
+`tools/list` shows only the tools that the principal can call (`ToolPolicy.allows`). `tools/call` checks the same rules again (`ToolPolicy.requireCall`). A tool error returns `isError: true` with the error code and message, so agents can react.
 
 ## Tool gateway
 
@@ -86,7 +88,7 @@ Behaviour (`McpGateway`, `McpClient`):
 
 ## Audit
 
-`AuditedCatalog` records every tool call (MCP and built-in agent) as `tool:<name>` with the actor, the person an agent acts for, the run, the outcome and the identifiers in the arguments, never free text. The MCP server records a call to a tool the caller cannot see as `denied` with reason `not_allowed`. See [audit.md](audit.md).
+`AuditedTools` records every tool call (MCP and built-in agent) as `tool:<name>` with the actor, the person an agent acts for, the run, the outcome and the identifiers in the arguments, never free text. The MCP server records a call to a tool the caller cannot see as `denied` with reason `not_allowed`. See [audit.md](audit.md).
 
 ## Rebuild checklist
 

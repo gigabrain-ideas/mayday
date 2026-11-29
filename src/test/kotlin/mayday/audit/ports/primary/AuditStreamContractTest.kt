@@ -1,5 +1,7 @@
 package mayday.audit.ports.primary
 
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import com.google.protobuf.Empty
 import io.grpc.Status
 import java.util.UUID
@@ -14,11 +16,11 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mayday.ServerContract
-import mayday.agents.AgentAction
-import mayday.agents.AgentInput
-import mayday.agents.Delivery
-import mayday.agents.LlmInput
-import mayday.agents.SubjectKind
+import mayday.agents.domain.model.AgentAction
+import mayday.agents.domain.model.AgentInput
+import mayday.agents.domain.model.Delivery
+import mayday.agents.domain.model.LlmInput
+import mayday.agents.domain.model.SubjectKind
 import mayday.api.v1.AuditServiceGrpcKt
 import mayday.api.v1.AuthServiceGrpcKt
 import mayday.api.v1.Enforcement
@@ -27,22 +29,27 @@ import mayday.api.v1.PolicyServiceGrpcKt
 import mayday.api.v1.Scope
 import mayday.api.v1.SetAgentAdminRequest
 import mayday.api.v1.SetSettingRequest
-import mayday.api.v1.TokenScope as PTokenScope
+import mayday.api.v1.TokenScope as TokenScopeProto
 import mayday.api.v1.UserServiceGrpcKt
-import mayday.audit.domain.logic.AuditChain
+import mayday.infrastructure.audit.AuditChain
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.model.AuditOutcome
 import mayday.audit.domain.model.AuditRecord
 import mayday.infrastructure.inmemory.RecordingSink
 import mayday.eventually
-import mayday.identity.TokenScope
-import mayday.incidents.NewIncident
+import mayday.identity.domain.model.TokenScope
+import mayday.incidents.domain.model.NewIncident
 import mayday.policy.domain.model.Keys
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource
-import mayday.adapters.audit.AuditLog
+import mayday.infrastructure.audit.AuditLog
+import mayday.api.v1.EventServiceGrpcKt
+import mayday.api.v1.IdRequest
+import mayday.api.v1.SubscribeRequest
+import mayday.policy.domain.model.Enforcement as DomainEnforcement
+import mayday.policy.domain.model.Scope as DomainScope
 
 /**
  * The audit stream as an org admin's SIEM sees it: every API, MCP and tool call with actor and on-behalf-of,
@@ -100,15 +107,15 @@ class AuditStreamContractTest : ServerContract() {
     fun `token issue and revoke are recorded without the secret`() = suspendTest {
         val name = "ci-${unique()}"
         val users = UserServiceGrpcKt.UserServiceCoroutineStub(channel)
-        val issued = users.issueToken(IssueTokenRequest.newBuilder().setName(name).addScopes(PTokenScope.TOKEN_SCOPE_READ)
-            .addScopes(PTokenScope.TOKEN_SCOPE_ADMIN).build(), auth("member"))
+        val issued = users.issueToken(IssueTokenRequest.newBuilder().setName(name).addScopes(TokenScopeProto.TOKEN_SCOPE_READ)
+            .addScopes(TokenScopeProto.TOKEN_SCOPE_ADMIN).build(), auth("member"))
         val r = await("token.issued") { it.action == "token.issued" && it.target?.name == name }
         assertEquals(AuditCategory.TOKEN, r.category)
         assertEquals("member@example.com", r.actor.email)
         assertEquals("read", r.details["scopes"], "a member does not get the admin scope")
         assertEquals("admin,read", r.details["requested"])
         assertEquals(issued.secret.take(10), r.details["prefix"])
-        users.revokeToken(mayday.api.v1.IdRequest.newBuilder().setId(issued.token.id).build(), auth("member"))
+        users.revokeToken(IdRequest.newBuilder().setId(issued.token.id).build(), auth("member"))
         await("token.revoked") { it.action == "token.revoked" && it.target?.id == issued.token.id }
         auditLog.flush()
         assertTrue(sink.lines.none { issued.secret in it }, "the token secret never reaches the stream")
@@ -130,11 +137,11 @@ class AuditStreamContractTest : ServerContract() {
 
     @Test
     fun `admin opt-in for agents is recorded`() = suspendTest {
-        policyService.set(principal("admin"), mayday.policy.domain.model.Scope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, "true", mayday.policy.domain.model.Enforcement.NONE)
+        policyService.set(principal("admin"), DomainScope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, "true", DomainEnforcement.NONE)
         UserServiceGrpcKt.UserServiceCoroutineStub(channel).setAgentAdmin(SetAgentAdminRequest.newBuilder().setAllow(true).build(), auth("admin"))
         val r = await("agent_admin.enabled") { it.action == "agent_admin.enabled" }
         assertEquals("admin@example.com", r.actor.email)
-        policyService.set(principal("admin"), mayday.policy.domain.model.Scope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, "false", mayday.policy.domain.model.Enforcement.NONE)
+        policyService.set(principal("admin"), DomainScope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, "false", DomainEnforcement.NONE)
         val cleared = await("agent_admin.cleared") { it.action == "agent_admin.cleared" }
         assertEquals("system", cleared.actor.type)
         assertTrue(userOf("admin").id in cleared.details.getValue("users"))
@@ -174,11 +181,11 @@ class AuditStreamContractTest : ServerContract() {
 
     @Test
     fun `a person starts the built-in agent and its tool calls name the person and the run`() = suspendTest {
-        agentService.updateLlm(principal("admin"), LlmInput(apiKey = "sk-test", enabled = true))
+        llmSettings.updateLlm(principal("admin"), LlmInput(apiKey = "sk-test", enabled = true))
         val inc = incidentService.declare(principal("member"), NewIncident("Audit ${unique()}", severity = Severity.SEV3, teamIds = listOf(team.id)))
-        llm.toolCall("get_incident", kotlinx.serialization.json.buildJsonObject { put("ref", kotlinx.serialization.json.JsonPrimitive(inc.key)) })
+        llm.toolCall("get_incident", buildJsonObject { put("ref", JsonPrimitive(inc.key)) })
         llm.answer("Looked at it.")
-        val run = agentService.trigger(principal("member"), AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "")
+        val run = agentRuns.trigger(principal("member"), AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "")
         val started = await("run.started") { it.action == "run.started" && it.target?.id == run.id }
         assertEquals("member@example.com", started.actor.email)
         val tool = await("internal tool call") { it.action == "tool:get_incident" && it.runId == run.id }
@@ -230,8 +237,8 @@ class AuditStreamContractTest : ServerContract() {
 
     @Test
     fun `a client that closes its live stream is not a failure`() = suspendTest {
-        val stream = mayday.api.v1.EventServiceGrpcKt.EventServiceCoroutineStub(channel)
-            .subscribe(mayday.api.v1.SubscribeRequest.getDefaultInstance(), auth("lead"))
+        val stream = EventServiceGrpcKt.EventServiceCoroutineStub(channel)
+            .subscribe(SubscribeRequest.getDefaultInstance(), auth("lead"))
         stream.first()
         val r = await("closed Subscribe") { it.action == "grpc:EventService/Subscribe" && it.actor.email == "lead@example.com" }
         assertEquals(AuditOutcome.SUCCESS, r.outcome)

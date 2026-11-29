@@ -3,7 +3,7 @@ package mayday.adapters.auth
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import mayday.ComponentTest
-import mayday.identity.IdentityService
+import mayday.identity.ports.primary.Identity
 import mayday.shared.domain.model.Unavailable
 import mayday.shared.domain.model.Unauthenticated
 import mayday.suspendTest
@@ -17,7 +17,7 @@ import org.springframework.context.annotation.Import
 @ComponentTest
 @Import(UserStoreOutage::class)
 class AuthenticationOutageTest {
-    @Autowired private lateinit var identity: IdentityService
+    @Autowired private lateinit var identity: Identity
     @Autowired private lateinit var sessions: Sessions
     @Autowired private lateinit var auth: Authenticator
     @Autowired private lateinit var outage: UserStoreOutage

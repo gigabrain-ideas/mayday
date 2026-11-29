@@ -14,8 +14,8 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mayday.ServerContract
-import mayday.identity.TeamRole
-import mayday.identity.TokenScope
+import mayday.identity.domain.model.TeamRole
+import mayday.identity.domain.model.TokenScope
 import mayday.suspendTest
 import org.springframework.test.context.TestPropertySource
 

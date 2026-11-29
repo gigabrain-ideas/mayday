@@ -1,0 +1,27 @@
+package mayday.infrastructure.documents
+
+import kotlinx.serialization.Serializable
+import mayday.directory.domain.model.Team
+import mayday.infrastructure.json.Ts
+
+@Serializable
+data class TeamDocument(
+    val id: String,
+    val slug: String,
+    val name: String,
+    val projectId: String? = null,
+    val description: String = "",
+    val createdAt: Ts,
+    val memberGroups: Set<String> = emptySet(),
+    val ownerGroups: Set<String> = emptySet(),
+)
+
+fun Team.toDocument() = TeamDocument(
+    id = id, slug = slug, name = name, projectId = projectId, description = description, createdAt = createdAt,
+    memberGroups = memberGroups, ownerGroups = ownerGroups,
+)
+
+fun TeamDocument.toDomain() = Team(
+    id = id, slug = slug, name = name, projectId = projectId, description = description, createdAt = createdAt,
+    memberGroups = memberGroups, ownerGroups = ownerGroups,
+)

@@ -1,26 +1,26 @@
 package mayday
 
 import mayday.infrastructure.inmemory.ExtraTools
-
 import java.time.Clock
 import java.time.Instant
 import kotlinx.coroutines.runBlocking
-import mayday.adapters.memory.MemoryStore
-import mayday.agents.AgentRun
-import mayday.agents.AgentService
-import mayday.agents.LlmInput
+import mayday.infrastructure.memory.MemoryStore
+import mayday.agents.domain.model.AgentRun
+import mayday.agents.ports.primary.Agents
+import mayday.agents.ports.primary.LlmSettings
+import mayday.agents.domain.model.LlmInput
 import mayday.infrastructure.inmemory.RecordingDispatcher
-import mayday.agents.RunRepository
+import mayday.agents.ports.secondary.RunRepository
 import mayday.infrastructure.inmemory.ScriptedLlm
 import mayday.infrastructure.inmemory.RecordingSink
 import mayday.directory.ports.primary.Directory
 import mayday.infrastructure.inmemory.RecordingPager
-import mayday.identity.IdentityService
-import mayday.identity.OrgRole
-import mayday.identity.Principal
-import mayday.identity.TeamRole
-import mayday.identity.User
-import mayday.identity.UserRepository
+import mayday.identity.ports.primary.Identity
+import mayday.identity.domain.model.OrgRole
+import mayday.identity.domain.model.Principal
+import mayday.identity.domain.model.TeamRole
+import mayday.identity.domain.model.User
+import mayday.identity.ports.secondary.UserRepository
 import mayday.policy.domain.logic.PolicyService
 import mayday.shared.domain.model.Ids
 import mayday.shared.ports.secondary.EventBus
@@ -35,8 +35,9 @@ class Fixture(
     val directory: Directory,
     val users: UserRepository,
     val runs: RunRepository,
-    val identity: IdentityService,
-    val agents: AgentService,
+    val identity: Identity,
+    val agents: Agents,
+    val llmSettings: LlmSettings,
     val policy: PolicyService,
     val events: EventBus,
     val clock: Clock,
@@ -63,7 +64,7 @@ class Fixture(
     val member: Principal get() = identity.principalForUser(memberUser)
     val viewer: Principal get() = identity.principalForUser(viewerUser)
 
-    suspend fun enableLlm() = agents.updateLlm(admin, LlmInput(apiKey = "sk-test", enabled = true))
+    suspend fun enableLlm() = llmSettings.updateLlm(admin, LlmInput(apiKey = "sk-test", enabled = true))
 
     suspend fun awaitRun(id: String, timeoutMs: Long = 5000): AgentRun {
         eventually(timeoutMs, "run $id did not finish") { runs.get(id)!!.status.terminal }

@@ -14,13 +14,15 @@ import org.springframework.web.reactive.HandlerMapping
 import org.springframework.web.server.CoWebFilter
 import org.springframework.web.server.CoWebFilterChain
 import org.springframework.web.server.ServerWebExchange
+import mayday.audit.ports.primary.AuditTrail
+import mayday.shared.ports.secondary.Telemetry
 
 /**
  * Records each request to the HTTP API (MCP transport, alert intake, sign-in, token exchange, SCIM) with the caller and
  * the result. gRPC-Web calls are not recorded here: the gRPC audit interceptor records them.
  */
 @Component
-class AuditFilter(private val audit: mayday.audit.ports.primary.AuditTrail, private val telemetry: mayday.shared.ports.secondary.Telemetry) : CoWebFilter() {
+class AuditFilter(private val audit: AuditTrail, private val telemetry: Telemetry) : CoWebFilter() {
     override suspend fun filter(exchange: ServerWebExchange, chain: CoWebFilterChain) {
         val path = exchange.request.path.pathWithinApplication().value()
         if (AUDITED.none { path.startsWith(it) }) return chain.filter(exchange)

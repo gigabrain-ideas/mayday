@@ -20,12 +20,18 @@ import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.withTimeout
 import mayday.ServerContract
-import mayday.agents.BudgetExhausted
+import mayday.agents.domain.model.BudgetExhausted
 import mayday.api.v1.*
 import mayday.eventually
 import mayday.policy.domain.model.Keys
 import mayday.suspendTest
 import org.springframework.test.context.TestPropertySource
+import mayday.adapters.http.HttpErrors
+import mayday.api.v1.Event
+import mayday.shared.domain.model.Ids
+import mayday.identity.domain.model.OrgRole as DomainOrgRole
+import mayday.identity.domain.model.TokenScope as DomainTokenScope
+import mayday.identity.domain.model.User as DomainUser
 
 /** Native gRPC contract: status codes, trailers and payloads that clients and agents rely on. */
 @TestPropertySource(properties = [
@@ -825,7 +831,7 @@ class GrpcContractTest : ServerContract() {
     fun `the resource_exhausted domain code maps to RESOURCE_EXHAUSTED`() {
         assertEquals(Status.Code.RESOURCE_EXHAUSTED, Grpc.status("resource_exhausted").code)
         assertEquals("resource_exhausted", BudgetExhausted(Duration.ofSeconds(30)).code)
-        assertEquals(429, mayday.adapters.http.HttpErrors.statusOf("resource_exhausted").value(), "HTTP edges answer 429")
+        assertEquals(429, HttpErrors.statusOf("resource_exhausted").value(), "HTTP edges answer 429")
     }
 
     @Test
@@ -926,11 +932,11 @@ class GrpcContractTest : ServerContract() {
         val viewer = auth("viewer")
         val member = auth("member")
         val watched = incidents.declareIncident(declare("Watched ${unique()}"), member)
-        val listOnly = java.util.concurrent.CopyOnWriteArrayList<mayday.api.v1.Event>()
-        val detail = java.util.concurrent.CopyOnWriteArrayList<mayday.api.v1.Event>()
+        val listOnly = java.util.concurrent.CopyOnWriteArrayList<Event>()
+        val detail = java.util.concurrent.CopyOnWriteArrayList<Event>()
         val pings = CompletableDeferred<Unit>()
         val ready = java.util.concurrent.atomic.AtomicInteger()
-        fun collect(req: SubscribeRequest, into: MutableList<mayday.api.v1.Event>) = async {
+        fun collect(req: SubscribeRequest, into: MutableList<Event>) = async {
             withTimeout(10_000) {
                 events.subscribe(req, viewer).collect { if (it.type == "ping") { if (ready.incrementAndGet() == 2) pings.complete(Unit) } else into += it }
             }
@@ -948,9 +954,9 @@ class GrpcContractTest : ServerContract() {
 
     @Test
     fun `one user can hold at most ten live streams and others are not affected`() = suspendTest {
-        val u = mayday.identity.User(mayday.shared.domain.model.Ids.new(), "tabs-${unique()}@example.com", "Tabs", mayday.identity.OrgRole.VIEWER, emptyMap(), createdAt = java.time.Instant.now())
+        val u = DomainUser(Ids.new(), "tabs-${unique()}@example.com", "Tabs", DomainOrgRole.VIEWER, emptyMap(), createdAt = java.time.Instant.now())
         userRepository.save(u)
-        val secret = identityService.issueToken(identityService.principalForUser(u), "tabs", mayday.identity.TokenScope.entries.toSet(), null).secret
+        val secret = identityService.issueToken(identityService.principalForUser(u), "tabs", DomainTokenScope.entries.toSet(), null).secret
         val opened = List(10) { CompletableDeferred<Unit>() }
         val streams = opened.map { ready ->
             async { runCatching { withTimeout(15_000) { events.subscribe(SubscribeRequest.getDefaultInstance(), bearer(secret)).collect { ready.complete(Unit) } } } }
@@ -963,9 +969,9 @@ class GrpcContractTest : ServerContract() {
 
     @Test
     fun `the stream of a user who is disabled ends at the next ping`() = suspendTest {
-        val u = mayday.identity.User(mayday.shared.domain.model.Ids.new(), "leaver-${unique()}@example.com", "Leaver", mayday.identity.OrgRole.VIEWER, emptyMap(), createdAt = java.time.Instant.now())
+        val u = DomainUser(Ids.new(), "leaver-${unique()}@example.com", "Leaver", DomainOrgRole.VIEWER, emptyMap(), createdAt = java.time.Instant.now())
         userRepository.save(u)
-        val secret = identityService.issueToken(identityService.principalForUser(u), "stream", mayday.identity.TokenScope.entries.toSet(), null).secret
+        val secret = identityService.issueToken(identityService.principalForUser(u), "stream", DomainTokenScope.entries.toSet(), null).secret
         val first = CompletableDeferred<Unit>()
         val ended = async {
             runCatching { withTimeout(10_000) { events.subscribe(SubscribeRequest.getDefaultInstance(), bearer(secret)).collect { first.complete(Unit) } } }
@@ -991,11 +997,11 @@ class GrpcContractTest : ServerContract() {
 
     @Test
     fun `scopes on the token limit what the user may do`() = suspendTest {
-        val readOnly = identityService.issueToken(principal("member"), "ro", setOf(mayday.identity.TokenScope.READ), null).secret
+        val readOnly = identityService.issueToken(principal("member"), "ro", setOf(DomainTokenScope.READ), null).secret
         assertStatus(Status.Code.PERMISSION_DENIED, "forbidden") {
             alerts.ingestAlert(AlertSignal.newBuilder().setTitle("x").setSeverity(Severity.SEVERITY_SEV4).setTeam("checkout").build(), bearer(readOnly))
         }
-        val ingest = identityService.issueToken(principal("member"), "am", setOf(mayday.identity.TokenScope.ALERTS_INGEST), null).secret
+        val ingest = identityService.issueToken(principal("member"), "am", setOf(DomainTokenScope.ALERTS_INGEST), null).secret
         assertTrue(alerts.ingestAlert(AlertSignal.newBuilder().setTitle("Ingest ${unique()}").setSeverity(Severity.SEVERITY_SEV4).setTeam("checkout").build(), bearer(ingest)).created)
     }
 }

@@ -1,13 +1,11 @@
 package mayday.directory.domain.model
 
-import kotlinx.serialization.Serializable
-import mayday.shared.domain.model.Ts
+import java.time.Instant
 
-@Serializable
 data class Project(
     val id: String,
     val slug: String,
     val name: String,
     val description: String = "",
-    val createdAt: Ts,
+    val createdAt: Instant,
 )

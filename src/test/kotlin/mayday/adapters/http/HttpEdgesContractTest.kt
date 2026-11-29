@@ -1,5 +1,6 @@
 package mayday.adapters.http
 
+import kotlinx.serialization.json.JsonObject
 import com.google.protobuf.Empty
 import java.net.http.HttpResponse
 import java.util.UUID
@@ -16,23 +17,27 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mayday.ServerContract
-import mayday.agents.AgentAction
-import mayday.agents.AgentInput
-import mayday.agents.Delivery
-import mayday.alerting.AlertFilter
-import mayday.alerting.AlertStatus
+import mayday.agents.domain.model.AgentAction
+import mayday.agents.domain.model.AgentInput
+import mayday.agents.domain.model.Delivery
+import mayday.alerting.domain.model.AlertFilter
+import mayday.alerting.domain.model.AlertStatus
 import mayday.api.v1.AuthServiceGrpcKt
 import mayday.api.v1.SetAgentAdminRequest
 import mayday.api.v1.UserServiceGrpcKt
-import mayday.identity.TokenScope
-import mayday.incidents.NewIncident
+import mayday.identity.domain.model.TokenScope
+import mayday.incidents.domain.model.NewIncident
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
-import mayday.shared.domain.model.JSON
+import mayday.infrastructure.json.JSON
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.springframework.test.context.TestPropertySource
+import mayday.adapters.grpc.Grpc
+import mayday.adapters.telemetry.BrowserTraces
+import mayday.alerting.domain.model.AlertSignal
+import mayday.identity.domain.model.OrgRole
 
 /** Plain HTTP edges: browser sign-in, token exchange, MCP, alert intake, static files and operations endpoints. */
 @TestPropertySource(properties = ["spring.grpc.server.inprocess.name=http-edges-contract"])
@@ -77,7 +82,7 @@ class HttpEdgesContractTest : ServerContract() {
         assertTrue(cookie.startsWith("mayday_session=") && "HttpOnly" in cookie && "SameSite=Lax" in cookie && "Path=/" in cookie, cookie)
         assertFalse("Secure" in cookie, "plain-HTTP base URLs do not get Secure cookies")
         val me = AuthServiceGrpcKt.AuthServiceCoroutineStub(channel)
-            .getMe(Empty.getDefaultInstance(), io.grpc.Metadata().apply { put(mayday.adapters.grpc.Grpc.COOKIE, cookie.substringBefore(';')) })
+            .getMe(Empty.getDefaultInstance(), io.grpc.Metadata().apply { put(Grpc.COOKIE, cookie.substringBefore(';')) })
         assertEquals("member@example.com", me.user.email)
     }
 
@@ -204,12 +209,12 @@ class HttpEdgesContractTest : ServerContract() {
 
     @Test
     fun `MCP runbook tools let agents draft, only a person who owns the team approves, and an agent resolve with no run waits for a person`() = suspendTest {
-        val agent = agentService.create(principal("admin"), mayday.agents.AgentInput("Runbook writer ${unique()}", role = mayday.identity.OrgRole.MEMBER,
-            delivery = mayday.agents.Delivery.PULL))
+        val agent = agentService.create(principal("admin"), AgentInput("Runbook writer ${unique()}", role = OrgRole.MEMBER,
+            delivery = Delivery.PULL))
         val agentH = bearerHeader(agent.token!!.secret)
         fun call(id: Int, tool: String, args: String, h: Map<String, String>) =
             json(mcp(rpc(id, "tools/call", """{"name":"$tool","arguments":$args}"""), h)).jsonObject["result"]!!.jsonObject
-        fun text(r: kotlinx.serialization.json.JsonObject) = r["content"]!!.jsonArray.single().jsonObject["text"]!!.jsonPrimitive.content
+        fun text(r: JsonObject) = r["content"]!!.jsonArray.single().jsonObject["text"]!!.jsonPrimitive.content
         assertTrue(setOf("list_runbooks", "get_runbook").all { it in toolNames(bearerHeader(token("viewer"))) })
         assertTrue("draft_runbook" !in toolNames(bearerHeader(token("viewer"))))
         policyService.set(principal("admin"), Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE)
@@ -229,7 +234,7 @@ class HttpEdgesContractTest : ServerContract() {
             val listed = call(4, "list_runbooks", """{"team":"checkout"}""", bearerHeader(token("viewer")))
             assertTrue(rbId in text(listed))
 
-            val alert = alertService.ingest(principal("member"), mayday.alerting.AlertSignal("Disk ${unique()}", Severity.SEV4, "checkout", source = source,
+            val alert = alertService.ingest(principal("member"), AlertSignal("Disk ${unique()}", Severity.SEV4, "checkout", source = source,
                 labels = mapOf("service" to "db"))).alert
             val resolved = JSON.parseToJsonElement(text(call(5, "resolve_alert", """{"id":"${alert.id}"}""", agentH))).jsonObject
             assertEquals("RESOLVED", resolved["status"]!!.jsonPrimitive.content)
@@ -359,7 +364,7 @@ class HttpEdgesContractTest : ServerContract() {
     @Test
     fun `browser tracing is off by default`() {
         val headers = mapOf("Cookie" to login("member@example.com"), "X-Requested-With" to "mayday")
-        assertError(send("POST", mayday.adapters.telemetry.BrowserTraces.PATH, """{"resourceSpans":[]}""", headers), 404, "not_found")
+        assertError(send("POST", BrowserTraces.PATH, """{"resourceSpans":[]}""", headers), 404, "not_found")
     }
 
     @Test

@@ -1,9 +1,7 @@
 package mayday.agents
 
 import mayday.infrastructure.inmemory.RotatingCredential
-
 import mayday.infrastructure.inmemory.FakeGateway
-
 import java.net.ServerSocket
 import java.time.Duration
 import kotlin.test.AfterTest
@@ -17,10 +15,23 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import mayday.adapters.llm.LlmProviders
-import mayday.adapters.llm.RetryPolicy
+import mayday.infrastructure.llm.LlmProviders
+import mayday.infrastructure.llm.RetryPolicy
 import mayday.shared.ports.secondary.Telemetry
 import mayday.suspendTest
+import mayday.agents.domain.model.AuthStyle
+import mayday.agents.domain.model.BudgetExhausted
+import mayday.agents.domain.model.GatewayAuth
+import mayday.agents.domain.model.GatewayError
+import mayday.agents.domain.model.LlmApi
+import mayday.agents.domain.model.LlmBlock
+import mayday.agents.domain.model.LlmConfig
+import mayday.agents.domain.model.LlmMessage
+import mayday.agents.ports.secondary.LlmProvider
+import mayday.agents.domain.model.LlmRequest
+import mayday.agents.domain.model.LlmRole
+import mayday.agents.domain.model.StopReason
+import mayday.agents.domain.model.ToolSpec
 
 internal const val TRACEPARENT = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 
@@ -44,7 +55,7 @@ abstract class LlmProviderContract {
     fun stop() = gateway.close()
 
     protected fun provider(style: AuthStyle = AuthStyle.BEARER, baseUrl: String = gateway.base + prefix): LlmProvider =
-        LlmProviders.withTelemetry(telemetry, RetryPolicy(2, Duration.ofMillis(1), Duration.ofMillis(50))).create(
+        LlmProviders(telemetry, RetryPolicy(2, Duration.ofMillis(1), Duration.ofMillis(50))).create(
             LlmConfig(provider = api.id, model = "test-model", baseUrl = baseUrl),
             GatewayAuth(style, credential, mapOf("x-company-agent-id" to "agent-42", "x-company-tenant" to "sre")),
         )
@@ -79,7 +90,7 @@ abstract class LlmProviderContract {
     @Test
     fun `without a credential no auth header goes out`() = suspendTest {
         gateway.reply(ok())
-        LlmProviders.withTelemetry(telemetry).create(
+        LlmProviders(telemetry).create(
             LlmConfig(provider = api.id, model = "test-model", baseUrl = gateway.base + prefix),
             GatewayAuth(AuthStyle.API_KEY, null, mapOf("x-company-agent-id" to "agent-42")),
         ).complete(ask)

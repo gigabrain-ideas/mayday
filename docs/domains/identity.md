@@ -1,6 +1,6 @@
 # Identity and access
 
-Package: `mayday.identity`. File: `Identity.kt`. Adapters: `adapters/auth` (OIDC, sessions).
+Package: `mayday.identity` (`domain/model`, `domain/logic`, `ports/primary`, `ports/secondary`). Primary ports: `Identity`, `Provisioning`. Services: `IdentityService`, `GroupSync`, `ProvisioningService`. Adapters: `adapters/auth` (OIDC, sessions).
 
 ## Purpose
 
@@ -56,7 +56,7 @@ The first user, and every email in `MAYDAY_ADMIN_EMAILS`, becomes an administrat
 - `SetTeamMember`: team owners (team admin, project admin, administrator) add, remove and promote. `UpdateUser` with `replace_teams` stays for administrators.
 - Identity provider groups win. When a team has member groups, adding or removing members by hand is a `conflict`. When it has owner groups, changing the owner role by hand is a `conflict`. Both rules apply to `UpdateUser` too.
 - Each removal (by hand or by group sync) calls the `TeamMembershipListener` port. On-call implements it: the person leaves the team's rotations.
-- `upsertSso` takes the groups of the sign-in and calls the `GroupMembershipSync` port. Provisioning implements it ([provisioning.md](provisioning.md)).
+- `upsertSso` takes the groups of the sign-in and calls `GroupSync`. Provisioning uses the same service ([provisioning.md](provisioning.md)).
 
 ## Identity cache
 

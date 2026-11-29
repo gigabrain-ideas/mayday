@@ -37,6 +37,7 @@ import java.io.ByteArrayInputStream
 import java.io.InputStream
 import java.net.URLEncoder
 import java.nio.ByteBuffer
+import mayday.shared.ports.secondary.Telemetry
 
 /**
  * gRPC-Web for browsers on the HTTP port. Each call goes through an in-process channel to the gRPC server,
@@ -44,7 +45,7 @@ import java.nio.ByteBuffer
  * Supported: binary gRPC-Web (application/grpc-web, application/grpc-web+proto), unary and server-streaming calls.
  * Calls spread over a few channels: one in-process channel serializes all calls on its locks.
  */
-class GrpcWebBridge(services: List<BindableService>, inProcessName: String, private val telemetry: mayday.shared.ports.secondary.Telemetry = mayday.shared.ports.secondary.Telemetry.noop) : DisposableBean {
+class GrpcWebBridge(services: List<BindableService>, inProcessName: String, private val telemetry: Telemetry = Telemetry.noop) : DisposableBean {
     private val channels: List<ManagedChannel> = List(CHANNELS) { InProcessChannelBuilder.forName(inProcessName).directExecutor().build() }
     private val channel: ManagedChannel get() = channels[java.util.concurrent.ThreadLocalRandom.current().nextInt(channels.size)]
     private val methods: Map<String, MethodDescriptor<ByteArray, ByteArray>> = services
@@ -142,7 +143,7 @@ class GrpcWebBridge(services: List<BindableService>, inProcessName: String, priv
 @Configuration(proxyBeanMethods = false)
 class GrpcWebRoutes {
     @Bean
-    fun grpcWebBridge(services: List<BindableService>, server: GrpcServerProperties, telemetry: mayday.shared.ports.secondary.Telemetry) =
+    fun grpcWebBridge(services: List<BindableService>, server: GrpcServerProperties, telemetry: Telemetry) =
         GrpcWebBridge(services, requireNotNull(server.inprocess.name) { "gRPC-Web needs spring.grpc.server.inprocess.name" }, telemetry)
 
     @Bean

@@ -1,7 +1,6 @@
 package mayday.infrastructure.inmemory
 
-import mayday.agents.CredentialProvider
-
+import mayday.agents.ports.secondary.CredentialProvider
 
 /** A rotating short-lived token: each invalidate issues the next generation. */
 class RotatingCredential : CredentialProvider {

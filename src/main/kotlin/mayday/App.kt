@@ -1,8 +1,8 @@
 package mayday
 
-import mayday.agents.LlmEnvironment
+import mayday.agents.domain.model.LlmEnvironment
 import mayday.audit.domain.model.AuditSettings
-import mayday.provisioning.GroupSyncSettings
+import mayday.identity.domain.model.GroupSyncSettings
 import org.springframework.boot.SpringBootConfiguration
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan
@@ -12,6 +12,8 @@ import org.springframework.boot.context.TypeExcludeFilter
 import org.springframework.context.annotation.ComponentScan
 import org.springframework.context.annotation.ComponentScan.Filter
 import org.springframework.context.annotation.FilterType
+import mayday.adapters.cli.AuditVerify
+import mayday.sidecar.TokenProxy
 
 const val VERSION = "0.1.0"
 
@@ -21,7 +23,6 @@ data class AppSettings(
     val secretKey: String = "",
     val adminEmails: Set<String> = emptySet(),
     val llm: LlmEnvironment = LlmEnvironment(),
-    val agentConcurrency: Int = 16,
     val groups: GroupSyncSettings = GroupSyncSettings(),
     val audit: AuditSettings = AuditSettings(),
     /** MAYDAY_AUDIT_KEY. Empty: derived from [secretKey]. */
@@ -37,7 +38,7 @@ data class AppSettings(
 class App
 
 fun main(args: Array<String>) {
-    if (args.firstOrNull() == "token-proxy") return mayday.sidecar.TokenProxy.main(args.drop(1).toTypedArray())
-    if (args.firstOrNull() == "audit-verify") kotlin.system.exitProcess(mayday.adapters.cli.AuditVerify.main(args.drop(1).toTypedArray()))
+    if (args.firstOrNull() == "token-proxy") return TokenProxy.main(args.drop(1).toTypedArray())
+    if (args.firstOrNull() == "audit-verify") kotlin.system.exitProcess(AuditVerify.main(args.drop(1).toTypedArray()))
     runApplication<App>(*args)
 }

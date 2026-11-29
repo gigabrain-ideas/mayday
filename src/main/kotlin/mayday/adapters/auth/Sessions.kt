@@ -4,7 +4,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.long
 import kotlinx.serialization.json.put
-import mayday.shared.domain.logic.TokenSigner
+import mayday.infrastructure.tokens.TokenSigner
 import java.time.Duration
 import java.time.Instant
 

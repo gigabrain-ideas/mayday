@@ -5,9 +5,9 @@ import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.model.AuditTarget
 import mayday.audit.ports.primary.AuditTrail
 import mayday.directory.ports.primary.Directory
-import mayday.identity.Access
-import mayday.identity.Principal
-import mayday.identity.audit
+import mayday.identity.domain.logic.Access
+import mayday.identity.domain.model.Principal
+import mayday.identity.domain.logic.audit
 import mayday.policy.domain.model.ChangeRequest
 import mayday.policy.domain.model.ChangeRequestStatus
 import mayday.policy.domain.model.EffectiveSetting

@@ -7,6 +7,10 @@ import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
+import mayday.oncall.domain.logic.Rotation
+import mayday.oncall.domain.model.Schedule
+import mayday.oncall.domain.model.ScheduleOverride
+import mayday.oncall.domain.model.ShiftUnit
 
 class RotationTest {
     private val t0 = Instant.parse("2026-01-05T09:00:00Z")
@@ -54,7 +58,7 @@ class RotationTest {
     fun `a later override wins over an earlier one and both cut the rotation`() {
         val s = schedule(ShiftUnit.WEEKS)
         val base = Rotation.shifts(s, t0, t0.plus(Duration.ofDays(7)))
-        val o1 = mayday.oncall.ScheduleOverride("o1", "s", "t", "x", t0.plus(Duration.ofDays(1)), t0.plus(Duration.ofDays(4)), createdBy = "u", createdAt = t0)
+        val o1 = ScheduleOverride("o1", "s", "t", "x", t0.plus(Duration.ofDays(1)), t0.plus(Duration.ofDays(4)), createdBy = "u", createdAt = t0)
         val o2 = o1.copy(id = "o2", userId = "y", startsAt = t0.plus(Duration.ofDays(2)), endsAt = t0.plus(Duration.ofDays(3)), createdAt = t0.plusSeconds(1))
         val out = Rotation.apply(base, listOf(o2, o1))
         assertEquals(listOf("a", "x", "y", "x", "a"), out.map { it.userId })
@@ -67,7 +71,7 @@ class RotationTest {
     fun `an override longer than the window is cut to the window`() {
         val s = schedule(ShiftUnit.DAYS)
         val base = Rotation.shifts(s, t0, t0.plus(Duration.ofDays(1)))
-        val o = mayday.oncall.ScheduleOverride("o", "s", "t", "x", t0.minus(Duration.ofDays(3)), t0.plus(Duration.ofDays(3)), createdBy = "u", createdAt = t0)
+        val o = ScheduleOverride("o", "s", "t", "x", t0.minus(Duration.ofDays(3)), t0.plus(Duration.ofDays(3)), createdBy = "u", createdAt = t0)
         val out = Rotation.apply(base, listOf(o))
         assertEquals(1, out.size)
         assertEquals(t0, out[0].startsAt)

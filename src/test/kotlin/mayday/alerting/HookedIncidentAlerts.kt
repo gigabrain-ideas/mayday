@@ -1,11 +1,12 @@
 package mayday.alerting
 
-import mayday.incidents.Incident
-import mayday.incidents.IncidentAlerts
+import mayday.incidents.domain.model.Incident
+import mayday.incidents.ports.secondary.IncidentAlerts
 import mayday.shared.domain.model.Actor
 import org.springframework.boot.test.context.TestComponent
 import org.springframework.context.annotation.Lazy
 import org.springframework.context.annotation.Primary
+import mayday.alerting.domain.logic.AlertService
 
 /** Runs a hook after the alerts for added teams are raised, like a concurrent writer. */
 @TestComponent

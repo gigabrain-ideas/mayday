@@ -18,19 +18,24 @@ import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.agents.AgentService
-import mayday.agents.ToolCatalog
-import mayday.alerting.AlertService
-import mayday.identity.IdentityService
-import mayday.tools.MaydayTools
+import mayday.agents.ports.secondary.ToolCatalog
+import mayday.alerting.ports.primary.Alerts
+import mayday.identity.ports.primary.Identity
+import mayday.adapters.mcp.MaydayTools
+import mayday.incidents.domain.model.EntryKind
+import mayday.incidents.domain.model.IncidentPatch
+import mayday.incidents.ports.primary.Incidents
+import mayday.incidents.domain.model.IncidentStatus
+import mayday.incidents.domain.model.NewIncident
+import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.model.NotFound
 
 @ComponentTest
 class IncidentTest {
     @Autowired private lateinit var f: Fixture
-    @Autowired private lateinit var agents: AgentService
-    @Autowired private lateinit var alerts: AlertService
-    @Autowired private lateinit var identity: IdentityService
-    @Autowired private lateinit var incidents: IncidentService
+    @Autowired private lateinit var alerts: Alerts
+    @Autowired private lateinit var identity: Identity
+    @Autowired private lateinit var incidents: Incidents
     @Autowired private lateinit var maydayTools: MaydayTools
     @Autowired private lateinit var tools: ToolCatalog
     private val svc get() = incidents
@@ -83,13 +88,13 @@ class IncidentTest {
         assertFailsWith<Forbidden> { svc.declare(f.viewer, NewIncident("X", severity = Severity.SEV3, teamIds = listOf(f.team.id))) }
         assertFailsWith<Forbidden> { svc.addEntry(f.viewer, i.key, "hi") }
         svc.update(f.member, i.key, IncidentPatch(title = "new"))
-        assertFailsWith<mayday.shared.domain.model.Conflict> { svc.update(f.member, i.key, IncidentPatch(title = "stale", version = 1)) }
+        assertFailsWith<Conflict> { svc.update(f.member, i.key, IncidentPatch(title = "stale", version = 1)) }
     }
 
     @Test
     fun `incidents need a title and a known team`() = suspendTest {
         assertFailsWith<Invalid> { svc.declare(f.member, NewIncident(" ", severity = Severity.SEV3, teamIds = listOf(f.team.id))) }
-        assertFailsWith<mayday.shared.domain.model.NotFound> { svc.declare(f.member, NewIncident("X", severity = Severity.SEV3, teamIds = listOf("nope"))) }
+        assertFailsWith<NotFound> { svc.declare(f.member, NewIncident("X", severity = Severity.SEV3, teamIds = listOf("nope"))) }
         assertFailsWith<Invalid> { svc.declare(f.member, NewIncident("X", severity = Severity.SEV3, teamIds = emptyList())) }
     }
 }

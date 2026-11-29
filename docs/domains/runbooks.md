@@ -1,6 +1,6 @@
 # Runbooks for agents
 
-Package: `mayday.runbooks`. File: `Runbooks.kt`. Scope guard: `mayday.agents.RunbookScope`. API: `RunbookService` in `proto/mayday/v1/runbooks.proto`. MCP tools: `list_runbooks`, `get_runbook`, `draft_runbook`, `approve_runbook`, `revoke_runbook`. Web: `web/src/pages/Runbooks.tsx` (card "Runbooks for agents" on the On-call page of a team).
+Package: `mayday.runbooks` (`domain/model`, `domain/logic`, `ports/primary`, `ports/secondary`). Primary port: `Runbooks`. Service: `RunbookService`. Scope guard: `mayday.agents.domain.logic.RunbookScope`. API: `RunbookService` in `proto/mayday/v1/runbooks.proto`. MCP tools: `list_runbooks`, `get_runbook`, `draft_runbook`, `approve_runbook`, `revoke_runbook`. Web: `web/src/pages/Runbooks.tsx` (card "Runbooks for agents" on the On-call page of a team).
 
 ## Purpose
 
@@ -68,7 +68,7 @@ sequenceDiagram
 | Port | Adapters |
 |---|---|
 | `RunbookRepository` (`get`, `byTeam`, `save(expectedVersion)`, `delete`) | `MemoryStore` (collection `runbooks`), `PostgresStore` (table `runbooks`, index on `team_id`) |
-| `RunbookCoverage` (alerting) | `AgentService.runbookFor` |
+| `RunbookCoverage` (alerting) | `AgentRunService.runbookFor` |
 | `AlertLifecycle.needsHuman` (alerting) | `EscalationService` |
 
 ## Positive use cases

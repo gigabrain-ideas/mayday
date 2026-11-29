@@ -1,18 +1,15 @@
 package mayday.adapters.mcp
 
 import mayday.VERSION
-import mayday.agents.RemoteToolsFactory
+import mayday.agents.domain.logic.AuditedTools
+import mayday.audit.ports.primary.AuditTrail
 import mayday.shared.ports.secondary.Telemetry
-import mayday.tools.AuditedCatalog
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 
-/** The MCP adapters: the server that exposes the Mayday tools, and the gateway to the tools of remote MCP servers. */
+/** The MCP server that exposes the Mayday tools to external agents. */
 @Configuration(proxyBeanMethods = false)
 class McpConfiguration {
     @Bean
-    fun remoteTools(telemetry: Telemetry) = RemoteToolsFactory { servers, box, identity -> McpGateway(servers, box, identity, telemetry) }
-
-    @Bean
-    fun mcpServer(tools: mayday.tools.MaydayTools, telemetry: Telemetry, audit: mayday.audit.ports.primary.AuditTrail) = McpServer(AuditedCatalog(tools, audit), VERSION, telemetry, audit)
+    fun mcpServer(tools: MaydayTools, telemetry: Telemetry, audit: AuditTrail) = McpServer(AuditedTools(tools, audit), VERSION, telemetry, audit)
 }

@@ -1,6 +1,6 @@
 # Reporting
 
-Package: `mayday.reporting`. File: `Reporting.kt`.
+Package: `mayday.reporting` (`domain/model`, `domain/logic`, `ports/primary`, `ports/secondary`). Primary port: `Reports`. Service: `ReportService`.
 
 ## Purpose
 

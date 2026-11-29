@@ -8,10 +8,10 @@ For development and load tests, `make up` starts a full monitoring stack next to
 
 ## Design
 
-- The domain uses the `Telemetry` port (`mayday.shared.Telemetry`). It has no OpenTelemetry types. `Telemetry.noop` is the default, so `App` runs without tracing.
-- `adapters/telemetry/OtelTelemetry` implements the port with the OpenTelemetry API. The span is current in the coroutine context (`asContextElement()`), so it stays the parent across `delay`, `withContext` and dispatcher changes.
-- `adapters/telemetry/TelemetryConfiguration` adds Mayday settings to Spring Boot's OpenTelemetry auto-configuration (`spring-boot-starter-opentelemetry`): sampler, resource attributes, `MAYDAY_OTEL_ENDPOINT`, the global SDK instance and Reactor context propagation.
-- `Wiring` (in `MaydayApplication.kt`) gives the `Telemetry` bean to `Ports`, the webhook dispatcher, the credentials and the LLM adapters.
+- The domain uses the `Telemetry` port (`mayday.shared.ports.secondary.Telemetry`). It has no OpenTelemetry types.
+- `infrastructure/telemetry/OtelTelemetry` implements the port with the OpenTelemetry API. The span is current in the coroutine context (`asContextElement()`), so it stays the parent across `delay`, `withContext` and dispatcher changes.
+- `infrastructure/telemetry/TelemetryConfiguration` adds Mayday settings to Spring Boot's OpenTelemetry auto-configuration (`spring-boot-starter-opentelemetry`): sampler, resource attributes, `MAYDAY_OTEL_ENDPOINT`, the global SDK instance and Reactor context propagation.
+- `TelemetryConfiguration` declares the `Telemetry` bean. Spring injects it into the services, the webhook dispatcher, the credentials and the LLM adapters.
 - Spring observations make the server spans for HTTP, gRPC-Web (HTTP span) and native gRPC. Domain spans of a request are children of its server span.
 - `adapters/telemetry/ServerSpanContext` (a `CoWebFilter`) puts the HTTP server span into the coroutine context of each request. Without it, a suspend handler that resumes on another thread (after a PostgreSQL call on the IO dispatcher) loses the span, and its domain spans start new traces.
 - One action is one trace. Work that outlives the request (agent triggers, agent runs, webhook dispatch) is launched with `Telemetry.propagate()` and continues the trace as child spans. Each domain event carries the `traceparent` of the span that published it (`TracedEventBus`), and the browser continues that trace for the reloads that the event causes.

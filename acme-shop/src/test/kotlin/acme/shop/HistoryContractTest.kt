@@ -2,18 +2,18 @@ package acme.shop
 
 import kotlinx.coroutines.runBlocking
 import mayday.App
-import mayday.Demo
-import mayday.alerting.AlertFilter
-import mayday.alerting.AlertStatus
-import mayday.alerting.AlertRepository
-import mayday.identity.IdentityService
-import mayday.identity.UserRepository
-import mayday.incidents.IncidentFilter
-import mayday.incidents.IncidentRepository
-import mayday.incidents.TimelineRepository
-import mayday.reporting.ReportService
-import mayday.incidents.IncidentStatus
-import mayday.reporting.ReportQuery
+import mayday.adapters.demo.Demo
+import mayday.alerting.domain.model.AlertFilter
+import mayday.alerting.domain.model.AlertStatus
+import mayday.alerting.ports.secondary.AlertRepository
+import mayday.identity.ports.primary.Identity
+import mayday.identity.ports.secondary.UserRepository
+import mayday.incidents.domain.model.IncidentFilter
+import mayday.incidents.ports.secondary.IncidentRepository
+import mayday.incidents.ports.secondary.TimelineRepository
+import mayday.reporting.ports.primary.Reports
+import mayday.incidents.domain.model.IncidentStatus
+import mayday.reporting.domain.model.ReportQuery
 import mayday.shared.domain.model.Page
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -49,8 +49,8 @@ class HistoryContractTest {
     @Autowired private lateinit var alertStore: AlertRepository
     @Autowired private lateinit var timelineStore: TimelineRepository
     @Autowired private lateinit var userStore: UserRepository
-    @Autowired private lateinit var identity: IdentityService
-    @Autowired private lateinit var reports: ReportService
+    @Autowired private lateinit var identity: Identity
+    @Autowired private lateinit var reports: Reports
 
     companion object {
         private val db = PostgreSQLContainer(System.getenv("ACME_TEST_POSTGRES_IMAGE") ?: "postgres:18-alpine").apply { start() }

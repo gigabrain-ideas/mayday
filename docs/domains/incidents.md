@@ -1,6 +1,6 @@
 # Incidents
 
-Package: `mayday.incidents`. Files: `Incident.kt` (model and ports), `IncidentService.kt` (use cases).
+Package: `mayday.incidents` (`domain/model`, `domain/logic`, `ports/primary`, `ports/secondary`). Primary port: `Incidents`. Service: `IncidentService`.
 
 ## Purpose
 

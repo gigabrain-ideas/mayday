@@ -7,18 +7,17 @@ import mayday.Fixture
 import mayday.shared.domain.model.Forbidden
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.agents.AgentService
-import mayday.alerting.AlertService
-import mayday.incidents.IncidentService
+import mayday.alerting.ports.primary.Alerts
+import mayday.incidents.ports.primary.Incidents
+import mayday.identity.ports.primary.Identity
 
 /** SSO sign-in finds an account by its identity; an email alone links only an account that never signed in, and only when verified. */
 @ComponentTest
 class SsoAccountLinkTest {
     @Autowired private lateinit var f: Fixture
-    @Autowired private lateinit var agents: AgentService
-    @Autowired private lateinit var alerts: AlertService
-    @Autowired private lateinit var identity: IdentityService
-    @Autowired private lateinit var incidents: IncidentService
+    @Autowired private lateinit var alerts: Alerts
+    @Autowired private lateinit var identity: Identity
+    @Autowired private lateinit var incidents: Incidents
 
     @Test
     fun `a verified email links an account that never signed in`() = suspendTest {

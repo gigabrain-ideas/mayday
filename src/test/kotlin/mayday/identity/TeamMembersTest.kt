@@ -9,11 +9,13 @@ import mayday.Fixture
 import mayday.shared.domain.model.Forbidden
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
+import mayday.identity.ports.primary.Identity
+import mayday.identity.domain.model.TeamRole
 
 @ComponentTest
 class TeamMembersTest {
     @Autowired private lateinit var f: Fixture
-    @Autowired private lateinit var identity: IdentityService
+    @Autowired private lateinit var identity: Identity
 
     @Test
     fun `team owners add, promote and remove members of their team only`() = suspendTest {

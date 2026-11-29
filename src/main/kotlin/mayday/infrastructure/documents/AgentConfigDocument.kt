@@ -1,0 +1,39 @@
+package mayday.infrastructure.documents
+
+import kotlinx.serialization.Serializable
+import mayday.agents.domain.model.AgentAction
+import mayday.agents.domain.model.AgentConfig
+import mayday.agents.domain.model.AgentKind
+import mayday.agents.domain.model.Delivery
+import mayday.identity.domain.model.OrgRole
+import mayday.infrastructure.json.Ts
+
+@Serializable
+data class AgentConfigDocument(
+    val id: String,
+    val name: String,
+    val description: String = "",
+    val kind: AgentKind,
+    val delivery: Delivery = Delivery.PUSH,
+    val endpointUrl: String? = null,
+    val secretSealed: String = "",
+    val actions: Set<AgentAction>,
+    val triggers: List<AgentTriggerDocument> = emptyList(),
+    val role: OrgRole = OrgRole.VIEWER,
+    val enabled: Boolean = true,
+    val instructions: String = "",
+    val createdAt: Ts,
+    val updatedAt: Ts,
+)
+
+fun AgentConfig.toDocument() = AgentConfigDocument(
+    id = id, name = name, description = description, kind = kind, delivery = delivery, endpointUrl = endpointUrl,
+    secretSealed = secretSealed, actions = actions, triggers = triggers.map { it.toDocument() }, role = role, enabled = enabled,
+    instructions = instructions, createdAt = createdAt, updatedAt = updatedAt,
+)
+
+fun AgentConfigDocument.toDomain() = AgentConfig(
+    id = id, name = name, description = description, kind = kind, delivery = delivery, endpointUrl = endpointUrl,
+    secretSealed = secretSealed, actions = actions, triggers = triggers.map { it.toDomain() }, role = role, enabled = enabled,
+    instructions = instructions, createdAt = createdAt, updatedAt = updatedAt,
+)

@@ -5,6 +5,8 @@ import org.springframework.beans.factory.config.BeanPostProcessor
 import org.springframework.boot.test.context.TestComponent
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.coroutines.coroutineContext
+import mayday.alerting.domain.model.Alert
+import mayday.alerting.ports.secondary.AlertRepository
 
 /** Records for each alert save whether it runs as critical work. It wraps the alert store. */
 @TestComponent
