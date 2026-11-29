@@ -86,7 +86,7 @@ flowchart LR
 | Variable | Local stack | Use |
 |---|---|---|
 | `ACME_MAYDAY_URL` | `http://mayday:8080` | Mayday for alerts and load. Mayday in the IDE: `http://host.docker.internal:8080` |
-| `ACME_ALERT_TOKEN` | the demo alert token | Direct alerts |
+| `ACME_TOKEN_URL`, `ACME_CLIENT_ID`, `ACME_CLIENT_SECRET` | Keycloak token endpoint, `acme-shop`, `acme-shop-secret` | Client credentials for direct alerts |
 | `ACME_GRAFANA_URL`, `ACME_GRAFANA_TOKEN` | `http://grafana:3000`, none (anonymous admin) | Grafana API for the shop's content; empty URL: deploy nothing |
 | `ACME_OTLP_ENDPOINT` | `http://alloy:4318` | Traces |
 | `ACME_MAYDAY_METRICS_URL` | `http://mayday:9091/metrics` | Server cost per user in the load output |

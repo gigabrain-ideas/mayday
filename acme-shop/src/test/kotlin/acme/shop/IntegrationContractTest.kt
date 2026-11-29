@@ -43,21 +43,21 @@ class IntegrationContractTest {
     @Test
     fun `alerts go to Mayday's intake with the token and Mayday's answer is read`() {
         val mayday = fake { 201 to """{"alert":{"id":"a1","title":"x"},"created":true,"incidentKey":"INC-7"}""" }
-        val d = HttpIntake(mayday.base, "mdy_token_0123456789abcdef").send(
+        val d = HttpIntake(mayday.base, { "token-0123456789abcdef" }).send(
             Signal("Payments fail", "SEV1", "billing", "sentry", "acme-x", labels = mapOf("app" to "acme-shop")))
         assertEquals(Delivery(201, "a1", "INC-7", true), d)
         val r = mayday.requests.single()
         assertEquals("POST" to "/api/v1/alerts", r.method to r.path)
-        assertEquals("Bearer mdy_token_0123456789abcdef", r.headers["authorization"])
+        assertEquals("Bearer token-0123456789abcdef", r.headers["authorization"])
         val body = Json.parseToJsonElement(r.body).jsonObject
         assertEquals("billing", body["team"]!!.jsonPrimitive.content)
         assertEquals("FIRING", body["status"]!!.jsonPrimitive.content)
         assertEquals("acme-x", body["fingerprint"]!!.jsonPrimitive.content)
 
-        val refused = HttpIntake(fake { 401 to """{"error":"unauthenticated"}""" }.base, "bad").send(Signal("t", "SEV3", "sre", "x", "f"))
+        val refused = HttpIntake(fake { 401 to """{"error":"unauthenticated"}""" }.base, { "bad" }).send(Signal("t", "SEV3", "sre", "x", "f"))
         assertEquals(401, refused.status)
         assertTrue(refused.error.isNotEmpty())
-        assertEquals(0, HttpIntake("http://127.0.0.1:1", "t").send(Signal("t", "SEV3", "sre", "x", "f")).status, "no Mayday: status 0 and the reason")
+        assertEquals(0, HttpIntake("http://127.0.0.1:1", { "t" }).send(Signal("t", "SEV3", "sre", "x", "f")).status, "no Mayday: status 0 and the reason")
     }
 
     @Test
