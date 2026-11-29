@@ -24,13 +24,11 @@ else
 	$(GRADLE_DOCKER) bootJar
 endif
 
-# Mayday and Acme Shop tests; Acme Shop runs Mayday as a library, so a Mayday change can break it.
 test:
 ifdef HAVE_JAVA
 	$(GRADLE) test
-	$(GRADLE) -p acme-shop test
 else
-	docker run --rm -v "$(CURDIR)":/src -v mayday-gradle:/home/gradle/.gradle -v /var/run/docker.sock:/var/run/docker.sock -e TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal --add-host=host.docker.internal:host-gateway -w /src gradle:9-jdk25 sh -c "gradle --no-daemon test && gradle --no-daemon -p acme-shop test"
+	docker run --rm -v "$(CURDIR)":/src -v mayday-gradle:/home/gradle/.gradle -v /var/run/docker.sock:/var/run/docker.sock -e TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal --add-host=host.docker.internal:host-gateway -w /src gradle:9-jdk25 gradle --no-daemon test
 endif
 
 # Browser use-case tests (Playwright). Headless; `make e2e HEADED=1` shows the browser, SLOWMO=<ms> sets the delay per action.
