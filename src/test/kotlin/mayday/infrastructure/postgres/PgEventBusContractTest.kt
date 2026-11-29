@@ -1,6 +1,8 @@
 package mayday.infrastructure.postgres
 
+import com.zaxxer.hikari.HikariDataSource
 import mayday.infrastructure.testcontainers.Postgres
+import org.springframework.boot.jdbc.DataSourceBuilder
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.AfterTest
@@ -13,10 +15,11 @@ import mayday.suspendTest
 /** Domain events reach every replica. A replica that lost its LISTEN connection is told to drop what it cached. */
 class PgEventBusContractTest {
     private val db = Postgres
+    private val connection = PostgresConnection(db.jdbcUrl, db.username, db.password)
     private val pools = listOf(pool(), pool())
-    private val buses = pools.map { PgEventBus(it) }
+    private val buses = pools.map { PgEventBus(it, connection) }
 
-    private fun pool() = Pool.of(db.jdbcUrl, db.username, db.password, 2)
+    private fun pool() = DataSourceBuilder.create().type(HikariDataSource::class.java).url(db.jdbcUrl).username(db.username).password(db.password).build()
 
     @AfterTest
     fun close() { buses.forEach { it.close() }; pools.forEach { it.close() } }
@@ -43,7 +46,7 @@ class PgEventBusContractTest {
         eventually { publish("probe"); got.any { it.type == "probe" } }
         got.clear()
         pools[0].withConnection { c ->
-            c.createStatement().use { it.execute("select pg_terminate_backend(pid) from pg_stat_activity where application_name = '${Pool.LISTEN_APPLICATION}'") }
+            c.createStatement().use { it.execute("select pg_terminate_backend(pid) from pg_stat_activity where application_name = '${PgEventBus.LISTEN_APPLICATION}'") }
         }
         eventually(10_000, "no resync after the connection loss") { got.any { it.type == EventBus.RESYNC } }
         eventually { publish("after"); got.any { it.type == "after" } }
