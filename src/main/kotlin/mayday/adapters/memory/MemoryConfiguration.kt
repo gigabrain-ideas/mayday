@@ -4,6 +4,8 @@ import mayday.MaydayProperties
 import mayday.Storage
 import mayday.directory.ports.secondary.ProjectRepository
 import mayday.directory.ports.secondary.TeamRepository
+import mayday.policy.ports.secondary.ChangeRequestRepository
+import mayday.policy.ports.secondary.SettingRepository
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -23,4 +25,10 @@ class MemoryConfiguration {
 
     @Bean
     fun teamRepository(store: MemoryStore): TeamRepository = store.teams
+
+    @Bean
+    fun settingRepository(store: MemoryStore): SettingRepository = store.settings
+
+    @Bean
+    fun changeRequestRepository(store: MemoryStore): ChangeRequestRepository = store.changeRequests
 }

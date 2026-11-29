@@ -21,9 +21,9 @@ import mayday.identity.UserRepository
 import mayday.incidents.IncidentRepository
 import mayday.incidents.IncidentService
 import mayday.incidents.TimelineRepository
-import mayday.policy.ChangeRequestRepository
-import mayday.policy.PolicyService
-import mayday.policy.SettingRepository
+import mayday.policy.ports.secondary.ChangeRequestRepository
+import mayday.policy.ports.primary.Policy
+import mayday.policy.ports.secondary.SettingRepository
 import mayday.oncall.OnCallService
 import mayday.oncall.OverrideRepository
 import mayday.oncall.ScheduleRepository
@@ -121,7 +121,7 @@ class Ports(
 }
 
 /** Composition of the bounded contexts on top of the ports. It has no framework code. */
-class App(val settings: AppSettings, val ports: Ports, private val directory: Directory, private val audit: AuditTrail) {
+class App(val settings: AppSettings, val ports: Ports, private val directory: Directory, private val audit: AuditTrail, private val policy: Policy) {
     /** Every authenticated call reads its user and token: one shared cache, so a write anywhere in this replica clears it. */
     private val users = mayday.identity.CachedUsers(ports.users, ports.clock)
     private val tokens = mayday.identity.CachedTokens(ports.tokens, ports.clock)
@@ -132,7 +132,6 @@ class App(val settings: AppSettings, val ports: Ports, private val directory: Di
     val signer = TokenSigner(key)
     val box = SecretBox(key)
     private val events: EventBus = TracedEventBus(ports.events, ports.telemetry)
-    val policy = PolicyService(ports.settings, ports.changeRequests, directory, events, ports.clock, audit)
     val incidents = IncidentService(incidentStore, ports.timeline, directory, policy, events, ports.clock, ports.telemetry)
     val alerts = AlertService(alertStore, incidents, directory, policy, events, ports.clock, ports.telemetry)
     val runbooks = RunbookService(ports.runbooks, directory, events, ports.clock, audit)
@@ -163,8 +162,6 @@ class App(val settings: AppSettings, val ports: Ports, private val directory: Di
         alerts.lifecycle = escalation
         alerts.coverage = agents
         incidents.alerts = alerts
-        policy.listener = identity
-        ports.events.subscribe { if (it.type == "setting.changed" || it.type == EventBus.RESYNC) policy.invalidate() }
     }
 
     suspend fun start() = agents.ensureInternalAgent()

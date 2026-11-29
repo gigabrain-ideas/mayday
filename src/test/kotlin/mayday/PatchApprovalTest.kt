@@ -6,9 +6,9 @@ import mayday.agents.RunStatus
 import mayday.agents.SubjectKind
 import mayday.identity.Principal
 import mayday.incidents.NewIncident
-import mayday.policy.Enforcement
-import mayday.policy.Keys
-import mayday.policy.Scope
+import mayday.policy.domain.model.Enforcement
+import mayday.policy.domain.model.Keys
+import mayday.policy.domain.model.Scope
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Severity
@@ -99,7 +99,7 @@ class PatchApprovalTest {
 
     @Test
     fun `with the policy off a reported patch is done at once`() = suspendTest {
-        f.app.policy.set(f.admin, Scope.TEAM, f.team.id, Keys.AGENT_PATCH_APPROVAL, "false", Enforcement.NONE)
+        f.policy.set(f.admin, Scope.TEAM, f.team.id, Keys.AGENT_PATCH_APPROVAL, "false", Enforcement.NONE)
         val creds = patchAgent()
         val run = f.app.agents.trigger(f.member, AgentAction.PATCH, SubjectKind.INCIDENT, incident().key, creds.agent.id, "")
         assertFalse(run.requiresApproval)
@@ -110,7 +110,7 @@ class PatchApprovalTest {
 
     @Test
     fun `the strictest team applies to an incident of many teams`() = suspendTest {
-        f.app.policy.set(f.admin, Scope.TEAM, f.team.id, Keys.AGENT_PATCH_APPROVAL, "false", Enforcement.NONE)
+        f.policy.set(f.admin, Scope.TEAM, f.team.id, Keys.AGENT_PATCH_APPROVAL, "false", Enforcement.NONE)
         val creds = patchAgent()
         val i = f.app.incidents.declare(f.member, NewIncident("Both", severity = Severity.SEV2, teamIds = listOf(f.team.id, f.other.id)))
         val run = f.app.agents.trigger(f.member, AgentAction.PATCH, SubjectKind.INCIDENT, i.key, creds.agent.id, "")

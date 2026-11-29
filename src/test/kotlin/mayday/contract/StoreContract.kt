@@ -26,8 +26,8 @@ import mayday.incidents.Incident
 import mayday.incidents.IncidentFilter
 import mayday.incidents.IncidentStatus
 import mayday.incidents.TimelineEntry
-import mayday.policy.Scope
-import mayday.policy.SettingValue
+import mayday.policy.domain.model.Scope
+import mayday.policy.domain.model.SettingValue
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Ids
@@ -152,7 +152,7 @@ abstract class StoreContract {
     @Test
     fun `concurrent signals with one fingerprint make one alert and one incident`() = suspendTest {
         val directory = mayday.directory.domain.logic.DirectoryService(p.projects, p.teams, p.clock)
-        val app = mayday.App(mayday.AppSettings(secretKey = "store-contract"), p, directory, mayday.audit.ports.primary.AuditTrail.none)
+        val app = mayday.App(mayday.AppSettings(secretKey = "store-contract"), p, directory, mayday.audit.ports.primary.AuditTrail.none, mayday.policyOf(p, directory))
         val team = directory.createTeam("Ops", "ops-${Ids.new().take(6)}", null)
         val signal = mayday.alerting.AlertSignal("Disk full", Severity.SEV1, team.id, fingerprint = "race")
         val results = (1..8).map { async(Dispatchers.IO) { runCatching { app.alerts.ingest(mayday.identity.Principal.system, signal) } } }.awaitAll()

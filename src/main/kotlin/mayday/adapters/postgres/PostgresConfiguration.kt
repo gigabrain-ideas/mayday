@@ -8,6 +8,8 @@ import mayday.Ports
 import mayday.Storage
 import mayday.directory.ports.secondary.ProjectRepository
 import mayday.directory.ports.secondary.TeamRepository
+import mayday.policy.ports.secondary.ChangeRequestRepository
+import mayday.policy.ports.secondary.SettingRepository
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression
 import org.springframework.boot.flyway.autoconfigure.FlywayConnectionDetails
 import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails
@@ -54,4 +56,10 @@ class PostgresConfiguration {
 
     @Bean
     fun teamRepository(store: PostgresStore): TeamRepository = store.teams
+
+    @Bean
+    fun settingRepository(store: PostgresStore): SettingRepository = store.settings
+
+    @Bean
+    fun changeRequestRepository(store: PostgresStore): ChangeRequestRepository = store.changeRequests
 }

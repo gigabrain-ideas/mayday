@@ -15,9 +15,9 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import mayday.adapters.mcp.McpServer
-import mayday.policy.Enforcement
-import mayday.policy.Keys
-import mayday.policy.Scope
+import mayday.policy.domain.model.Enforcement
+import mayday.policy.domain.model.Keys
+import mayday.policy.domain.model.Scope
 import mayday.adapters.memory.MemoryStore
 import mayday.adapters.telemetry.OtelTelemetry
 import mayday.agents.AgentAction
@@ -96,14 +96,11 @@ class TracingTest {
     private val llm = ScriptedLlm()
     private val store = MemoryStore(null)
     private val directory = mayday.directory.domain.logic.DirectoryService(store.projects, store.teams, java.time.Clock.systemUTC())
-    private val app = App(
-        AppSettings(secretKey = "test-secret", publicUrl = "http://mayday.test"),
-        store.ports().with(telemetry = telemetry, llm = llm, credentials = mayday.adapters.credentials.Credentials(), dispatcher = object : AgentDispatcher {
+    private val ports = store.ports().with(telemetry = telemetry, llm = llm, credentials = mayday.adapters.credentials.Credentials(), dispatcher = object : AgentDispatcher {
             override suspend fun dispatch(agent: AgentConfig, secret: String, payload: DispatchPayload) = Unit
-        }),
-            directory,
-            mayday.audit.ports.primary.AuditTrail.none,
-    )
+        })
+    private val policy = policyOf(ports, directory)
+    private val app = App(AppSettings(secretKey = "test-secret", publicUrl = "http://mayday.test"), ports, directory, mayday.audit.ports.primary.AuditTrail.none, policy)
     private val team = runBlocking {
         app.start()
         directory.createTeam("Checkout", "checkout", directory.createProject("Payments", "payments").id)
@@ -267,7 +264,7 @@ class TracingTest {
     fun `an MCP tool call continues the trace of the caller in _meta and the domain span is below it`() = suspendTest {
         val mcp = McpServer(app.maydayTools, VERSION, telemetry)
         val caller = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
-        app.policy.set(admin, Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE)
+        policy.set(admin, Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE)
         val args = buildJsonObject { put("title", "Checkout slow"); put("severity", "SEV3"); putJsonArray("teams") { add("checkout") } }
         var http = ""
         telemetry.span("POST /mcp") {
@@ -323,6 +320,7 @@ class TracingServerTest {
     @LocalServerPort private var httpPort = 0
     @Autowired private lateinit var app: App
     @Autowired private lateinit var directory: mayday.directory.ports.primary.Directory
+    @Autowired private lateinit var policy: mayday.policy.ports.primary.Policy
     @Autowired private lateinit var exporter: InMemorySpanExporter
     @Autowired private lateinit var grpcPort: GrpcPort
     @Autowired private lateinit var context: ApplicationContext
@@ -331,7 +329,7 @@ class TracingServerTest {
         runBlocking {
             if (directory.teamOrNull("checkout") == null) directory.createTeam("Checkout", "checkout", null)
             val u = User(Ids.new(), "ops@example.com", "ops", OrgRole.ADMIN, createdAt = Instant.now()).also { app.ports.users.save(it) }
-            app.policy.set(app.identity.principalForUser(u), Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE)
+            policy.set(app.identity.principalForUser(u), Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE)
             app.identity.issueToken(app.identity.principalForUser(u), "tracing", TokenScope.entries.toSet(), null).secret
         }
     }

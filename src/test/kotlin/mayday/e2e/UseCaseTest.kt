@@ -160,7 +160,7 @@ class UseCaseTest : BrowserContract() {
         val blocked = runbooks.getByRole(AriaRole.STATUS).filter(Locator.FilterOptions().setHasText("Agents cannot follow the approved runbooks of this team alone"))
         assertThat(blocked).isVisible()
         assertThat(blocked).containsText("Mayday starts no runbook run")
-        runBlocking { app.policy.set(principal("admin"), mayday.policy.Scope.TEAM, team.id, mayday.policy.Keys.AGENT_AUTO_REMEDIATION, "true", mayday.policy.Enforcement.NONE) }
+        runBlocking { policyService.set(principal("admin"), mayday.policy.domain.model.Scope.TEAM, team.id, mayday.policy.domain.model.Keys.AGENT_AUTO_REMEDIATION, "true", mayday.policy.domain.model.Enforcement.NONE) }
         try {
             assertThat(blocked).hasCount(0)
 
@@ -190,7 +190,7 @@ class UseCaseTest : BrowserContract() {
             assertThat(waiting).hasCount(0)
             assertThat(card("Updates")).containsText("Acknowledged.")
         } finally {
-            runBlocking { app.policy.clear(principal("admin"), mayday.policy.Scope.TEAM, team.id, mayday.policy.Keys.AGENT_AUTO_REMEDIATION) }
+            runBlocking { policyService.clear(principal("admin"), mayday.policy.domain.model.Scope.TEAM, team.id, mayday.policy.domain.model.Keys.AGENT_AUTO_REMEDIATION) }
         }
     }
 

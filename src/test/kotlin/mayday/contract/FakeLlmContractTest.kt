@@ -107,6 +107,7 @@ class FakeLlmContractTest {
             }),
             directory,
             mayday.audit.ports.primary.AuditTrail.none,
+            mayday.policyOf(store.ports(), directory),
         ).also { runBlocking { it.start() }; started = true }
     }
 

@@ -18,9 +18,9 @@ import mayday.api.v1.SetAgentAdminRequest
 import mayday.api.v1.UserServiceGrpcKt
 import mayday.identity.TokenScope
 import mayday.incidents.NewIncident
-import mayday.policy.Enforcement
-import mayday.policy.Keys
-import mayday.policy.Scope
+import mayday.policy.domain.model.Enforcement
+import mayday.policy.domain.model.Keys
+import mayday.policy.domain.model.Scope
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.springframework.test.context.TestPropertySource
@@ -144,7 +144,7 @@ class HttpEdgesContractTest : ServerContract() {
             assertFalse("ADMIN" in authStub.whoAmI(Empty.getDefaultInstance(), bearer(exchange())).scopes)
             assertStatus(io.grpc.Status.Code.PERMISSION_DENIED, "forbidden") { userStub.setAgentAdmin(optIn, bearer(adminToken)) }
 
-            app.policy.set(principal("admin"), Scope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, "true", Enforcement.NONE)
+            policyService.set(principal("admin"), Scope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, "true", Enforcement.NONE)
             assertTrue(authStub.getMe(Empty.getDefaultInstance(), bearer(adminToken)).agentAdminOrgAllowed)
             val delegated = exchange()
             assertStatus(io.grpc.Status.Code.PERMISSION_DENIED, "forbidden") { userStub.setAgentAdmin(optIn, bearer(delegated)) }
@@ -152,7 +152,7 @@ class HttpEdgesContractTest : ServerContract() {
             assertTrue("ADMIN" in authStub.whoAmI(Empty.getDefaultInstance(), bearer(exchange())).scopes)
         } finally {
             userStub.setAgentAdmin(SetAgentAdminRequest.newBuilder().setAllow(false).build(), bearer(adminToken))
-            app.policy.set(principal("admin"), Scope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, "false", Enforcement.NONE)
+            policyService.set(principal("admin"), Scope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, "false", Enforcement.NONE)
         }
     }
 
@@ -181,7 +181,7 @@ class HttpEdgesContractTest : ServerContract() {
         val call = rpc(3, "tools/call", """{"name":"add_timeline_entry","arguments":{"ref":"${i.key}","text":"via mcp"}}""")
         val denied = json(mcp(call, member)).jsonObject["result"]!!.jsonObject
         assertEquals("true", denied["isError"]!!.jsonPrimitive.content, "write access is off by default")
-        app.policy.set(principal("admin"), Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE)
+        policyService.set(principal("admin"), Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE)
         try {
             val ok = json(mcp(call, member)).jsonObject["result"]!!.jsonObject
             assertEquals("false", ok["isError"]!!.jsonPrimitive.content, ok.toString())
@@ -189,7 +189,7 @@ class HttpEdgesContractTest : ServerContract() {
             val viewerCall = json(mcp(call, bearerHeader(token("viewer")))).jsonObject
             assertEquals(-32602, viewerCall["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
         } finally {
-            app.policy.clear(principal("admin"), Scope.ORG, "org", Keys.MCP_WRITE)
+            policyService.clear(principal("admin"), Scope.ORG, "org", Keys.MCP_WRITE)
         }
 
         val read = json(mcp(rpc(4, "tools/call", """{"name":"get_incident","arguments":{"ref":"${i.key}"}}"""), bearerHeader(token("viewer")))).jsonObject["result"]!!.jsonObject
@@ -212,7 +212,7 @@ class HttpEdgesContractTest : ServerContract() {
         fun text(r: kotlinx.serialization.json.JsonObject) = r["content"]!!.jsonArray.single().jsonObject["text"]!!.jsonPrimitive.content
         assertTrue(setOf("list_runbooks", "get_runbook").all { it in toolNames(bearerHeader(token("viewer"))) })
         assertTrue("draft_runbook" !in toolNames(bearerHeader(token("viewer"))))
-        app.policy.set(principal("admin"), Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE)
+        policyService.set(principal("admin"), Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE)
         try {
             val source = "prom-${unique()}"
             val drafted = call(1, "draft_runbook", """{"team":"checkout","title":"Disk full","body":"1. Delete old logs.","source":"$source","labels":{"service":"db"},"allowed_tools":["resolve_alert"]}""", agentH)
@@ -236,7 +236,7 @@ class HttpEdgesContractTest : ServerContract() {
             assertEquals(agent.agent.id, resolved["resolvedBy"]!!.jsonObject["id"]!!.jsonPrimitive.content)
             assertNull(resolved["resolvedUnderRunbook"], "an agent with no run on the alert does not follow the runbook")
         } finally {
-            app.policy.clear(principal("admin"), Scope.ORG, "org", Keys.MCP_WRITE)
+            policyService.clear(principal("admin"), Scope.ORG, "org", Keys.MCP_WRITE)
             app.agents.delete(principal("admin"), agent.agent.id)
         }
     }

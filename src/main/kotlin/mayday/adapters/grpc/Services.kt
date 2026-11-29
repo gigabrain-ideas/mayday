@@ -33,18 +33,18 @@ import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.concurrent.atomic.AtomicInteger
-import mayday.agents.AgentAction as DAgentAction
-import mayday.agents.SubjectKind as DSubjectKind
-import mayday.alerting.AlertStatus as DAlertStatus
-import mayday.identity.OrgRole as DOrgRole
-import mayday.identity.OwnerKind as DOwnerKind
-import mayday.identity.TeamRole as DTeamRole
-import mayday.identity.TokenScope as DTokenScope
-import mayday.incidents.IncidentStatus as DIncidentStatus
-import mayday.policy.ChangeRequestStatus as DChangeRequestStatus
-import mayday.policy.Enforcement as DEnforcement
-import mayday.policy.Scope as DScope
-import mayday.shared.domain.model.Severity as DSeverity
+import mayday.agents.AgentAction
+import mayday.agents.SubjectKind
+import mayday.alerting.AlertStatus
+import mayday.identity.OrgRole
+import mayday.identity.OwnerKind
+import mayday.identity.TeamRole
+import mayday.identity.TokenScope
+import mayday.incidents.IncidentStatus
+import mayday.policy.domain.model.ChangeRequestStatus
+import mayday.policy.domain.model.Enforcement
+import mayday.policy.domain.model.Scope
+import mayday.shared.domain.model.Severity
 
 private val EMPTY: Empty = Empty.getDefaultInstance()
 
@@ -52,11 +52,11 @@ private fun Int.orDefault(d: Int) = takeIf { it > 0 } ?: d
 private fun Timestamp.instant(present: Boolean): Instant? = if (present) ProtoJson.instant(this) else null
 private fun String.orNull() = takeIf { it.isNotBlank() }
 
-@Serializable private data class MeView(val user: mayday.identity.User, val actorKind: String, val scopes: Set<DTokenScope>, val agentReady: Boolean, val traceUrlTemplate: String, val agentAdminOrgAllowed: Boolean)
+@Serializable private data class MeView(val user: mayday.identity.User, val actorKind: String, val scopes: Set<TokenScope>, val agentReady: Boolean, val traceUrlTemplate: String, val agentAdminOrgAllowed: Boolean)
 @Serializable private data class SettingsViewData(
-    val schema: List<mayday.policy.SettingDef>,
-    val effective: List<mayday.policy.EffectiveSetting>,
-    val raw: List<mayday.policy.SettingValue>,
+    val schema: List<mayday.policy.domain.model.SettingDef>,
+    val effective: List<mayday.policy.domain.model.EffectiveSetting>,
+    val raw: List<mayday.policy.domain.model.SettingValue>,
 )
 
 @GrpcService
@@ -91,24 +91,24 @@ class UserGrpc(private val auth: Authenticator, private val app: App) : UserServ
     }
 
     override suspend fun createUser(request: CreateUserRequest): User =
-        identity.createUser(auth.caller(), request.email, request.name, request.role.toDomain<DOrgRole>() ?: DOrgRole.MEMBER).into(User.newBuilder()).build()
+        identity.createUser(auth.caller(), request.email, request.name, request.role.toDomain<OrgRole>() ?: OrgRole.MEMBER).into(User.newBuilder()).build()
 
     override suspend fun updateUser(request: UpdateUserRequest): User = identity.updateUser(
         auth.caller(), request.id,
         name = if (request.hasName()) request.name else null,
-        role = request.role.toDomain<DOrgRole>(),
-        teamsUpdate = if (request.replaceTeams) request.teamsMap.mapValues { it.value.toDomain<DTeamRole>() ?: throw Invalid("Team role is required") } else null,
+        role = request.role.toDomain<OrgRole>(),
+        teamsUpdate = if (request.replaceTeams) request.teamsMap.mapValues { it.value.toDomain<TeamRole>() ?: throw Invalid("Team role is required") } else null,
         projectAdmin = if (request.replaceProjectAdmin) request.projectAdminList.toSet() else null,
         disabled = if (request.hasDisabled()) request.disabled else null,
     ).into(User.newBuilder()).build()
 
     override suspend fun listTokens(request: Empty): ApiTokens {
         val u = auth.caller().user ?: throw Forbidden("Only users have personal tokens")
-        return identity.tokensOf(DOwnerKind.USER, u.id).itemsInto(ApiTokens.newBuilder()).build()
+        return identity.tokensOf(OwnerKind.USER, u.id).itemsInto(ApiTokens.newBuilder()).build()
     }
 
     override suspend fun issueToken(request: IssueTokenRequest): IssuedToken {
-        val scopes = request.scopesList.mapNotNull { it.toDomain<DTokenScope>() }.toSet().ifEmpty { setOf(DTokenScope.READ) }
+        val scopes = request.scopesList.mapNotNull { it.toDomain<TokenScope>() }.toSet().ifEmpty { setOf(TokenScope.READ) }
         val ttl = if (request.hasTtlDays()) Duration.ofDays(request.ttlDays) else null
         return identity.issueToken(auth.caller(), request.name, scopes, ttl).into(IssuedToken.newBuilder()).build()
     }
@@ -170,7 +170,7 @@ class DirectoryGrpc(private val auth: Authenticator, private val app: App, priva
         app.identity.teamMembers(auth.caller(), request.id).itemsInto(TeamMembers.newBuilder()).build()
 
     override suspend fun setTeamMember(request: SetTeamMemberRequest): Empty = EMPTY.also {
-        app.identity.setTeamMember(auth.caller(), request.teamId, request.userId, request.role.toDomain<DTeamRole>())
+        app.identity.setTeamMember(auth.caller(), request.teamId, request.userId, request.role.toDomain<TeamRole>())
     }
 }
 
@@ -240,9 +240,9 @@ class IncidentGrpc(private val auth: Authenticator, private val app: App, privat
     override suspend fun listIncidents(request: ListIncidentsRequest): IncidentPage {
         val p = auth.caller()
         val filter = mayday.incidents.IncidentFilter(
-            statuses = if (request.open) DIncidentStatus.entries.filter { it.open }.toSet()
-            else request.statusList.mapNotNull { it.toDomain<DIncidentStatus>() }.toSet(),
-            severities = request.severityList.mapNotNull { it.toDomain<DSeverity>() }.toSet(),
+            statuses = if (request.open) IncidentStatus.entries.filter { it.open }.toSet()
+            else request.statusList.mapNotNull { it.toDomain<IncidentStatus>() }.toSet(),
+            severities = request.severityList.mapNotNull { it.toDomain<Severity>() }.toSet(),
             teamIds = request.teamList.map { directory.team(it).id }.toSet(),
             query = if (request.hasQ()) request.q else null,
             from = request.from.instant(request.hasFrom()),
@@ -262,8 +262,8 @@ class IncidentGrpc(private val auth: Authenticator, private val app: App, privat
         val patch = mayday.incidents.IncidentPatch(
             title = if (m.hasTitle()) m.title else null,
             description = if (m.hasDescription()) m.description else null,
-            severity = m.severity.toDomain<DSeverity>(),
-            status = m.status.toDomain<DIncidentStatus>(),
+            severity = m.severity.toDomain<Severity>(),
+            status = m.status.toDomain<IncidentStatus>(),
             teamIds = m.teamIdsList.ifEmpty { null },
             commanderId = if (m.hasCommanderId()) m.commanderId else null,
             impactStartedAt = m.impactStartedAt.instant(m.hasImpactStartedAt()),
@@ -310,8 +310,8 @@ class AlertGrpc(private val auth: Authenticator, private val app: App, private v
     }
 
     private suspend fun filter(request: ListAlertsRequest) = mayday.alerting.AlertFilter(
-        statuses = request.statusList.mapNotNull { it.toDomain<DAlertStatus>() }.toSet(),
-        severities = request.severityList.mapNotNull { it.toDomain<DSeverity>() }.toSet(),
+        statuses = request.statusList.mapNotNull { it.toDomain<AlertStatus>() }.toSet(),
+        severities = request.severityList.mapNotNull { it.toDomain<Severity>() }.toSet(),
         teamIds = request.teamList.map { directory.team(it).id }.toSet(),
         query = if (request.hasQ()) request.q else null,
         from = request.from.instant(request.hasFrom()),
@@ -339,48 +339,47 @@ class ReportGrpc(private val auth: Authenticator, private val app: App) : Report
     override suspend fun getReport(request: ReportRequest): Report {
         val to = request.to.instant(request.hasTo()) ?: Instant.now()
         val from = request.from.instant(request.hasFrom()) ?: to.minus(30, ChronoUnit.DAYS)
-        val query = mayday.reporting.ReportQuery(request.teamList, from, to, request.severityList.mapNotNull { it.toDomain<DSeverity>() })
+        val query = mayday.reporting.ReportQuery(request.teamList, from, to, request.severityList.mapNotNull { it.toDomain<Severity>() })
         return app.reports.report(auth.caller(), query).into(Report.newBuilder()).build()
     }
 }
 
 @GrpcService
-class PolicyGrpc(private val auth: Authenticator, private val app: App, private val directory: Directory) : PolicyServiceGrpcKt.PolicyServiceCoroutineImplBase() {
-    private val policy get() = app.policy
+class PolicyGrpc(private val auth: Authenticator, private val policy: mayday.policy.ports.primary.Policy, private val directory: Directory) : PolicyServiceGrpcKt.PolicyServiceCoroutineImplBase() {
 
     override suspend fun getSettings(request: GetSettingsRequest): SettingsView {
         Access.requireRead(auth.caller())
-        val scope = request.scope.toDomain<DScope>() ?: DScope.ORG
+        val scope = request.scope.toDomain<Scope>() ?: Scope.ORG
         val id = when (scope) {
-            DScope.ORG -> mayday.policy.ORG_ID
-            DScope.PROJECT -> directory.project(request.scopeId).id
-            DScope.TEAM -> directory.team(request.scopeId).id
+            Scope.ORG -> mayday.policy.domain.model.ORG_ID
+            Scope.PROJECT -> directory.project(request.scopeId).id
+            Scope.TEAM -> directory.team(request.scopeId).id
         }
         return SettingsViewData(policy.schema(), policy.effectiveAt(scope, id), policy.raw(scope, id)).into(SettingsView.newBuilder()).build()
     }
 
     override suspend fun setSetting(request: SetSettingRequest): SettingValue {
-        val scope = request.scope.toDomain<DScope>() ?: throw Invalid("scope is required")
-        val enforcement = request.enforcement.toDomain<DEnforcement>() ?: DEnforcement.NONE
-        return policy.set(auth.caller(), scope, request.scopeId.ifBlank { mayday.policy.ORG_ID }, request.key, request.value, enforcement)
+        val scope = request.scope.toDomain<Scope>() ?: throw Invalid("scope is required")
+        val enforcement = request.enforcement.toDomain<Enforcement>() ?: Enforcement.NONE
+        return policy.set(auth.caller(), scope, request.scopeId.ifBlank { mayday.policy.domain.model.ORG_ID }, request.key, request.value, enforcement)
             .into(SettingValue.newBuilder()).build()
     }
 
     override suspend fun clearSetting(request: ClearSettingRequest): Empty {
-        val scope = request.scope.toDomain<DScope>() ?: throw Invalid("scope is required")
+        val scope = request.scope.toDomain<Scope>() ?: throw Invalid("scope is required")
         if (request.key.isBlank()) throw Invalid("key is required")
-        policy.clear(auth.caller(), scope, request.scopeId.ifBlank { mayday.policy.ORG_ID }, request.key)
+        policy.clear(auth.caller(), scope, request.scopeId.ifBlank { mayday.policy.domain.model.ORG_ID }, request.key)
         return EMPTY
     }
 
     override suspend fun listChangeRequests(request: ListChangeRequestsRequest): ChangeRequests {
         Access.requireRead(auth.caller())
-        return policy.changeRequests(request.status.toDomain<DChangeRequestStatus>()).itemsInto(ChangeRequests.newBuilder()).build()
+        return policy.changeRequests(request.status.toDomain<ChangeRequestStatus>()).itemsInto(ChangeRequests.newBuilder()).build()
     }
 
     override suspend fun requestChange(request: RequestChangeRequest): ChangeRequest {
-        val scope = request.scope.toDomain<DScope>() ?: throw Invalid("scope is required")
-        return policy.requestChange(auth.caller(), scope, request.scopeId.ifBlank { mayday.policy.ORG_ID }, request.key, request.value, request.reason)
+        val scope = request.scope.toDomain<Scope>() ?: throw Invalid("scope is required")
+        return policy.requestChange(auth.caller(), scope, request.scopeId.ifBlank { mayday.policy.domain.model.ORG_ID }, request.key, request.value, request.reason)
             .into(ChangeRequest.newBuilder()).build()
     }
 
@@ -396,7 +395,7 @@ class AgentGrpc(private val auth: Authenticator, private val app: App) : AgentSe
 
     override suspend fun listEligibleAgents(request: EligibleAgentsRequest): AgentConfigs {
         Access.requireRead(auth.caller())
-        val action = request.action.toDomain<DAgentAction>() ?: throw Invalid("action is required")
+        val action = request.action.toDomain<AgentAction>() ?: throw Invalid("action is required")
         return agents.eligible(action).itemsInto(AgentConfigs.newBuilder()).build()
     }
 
@@ -437,9 +436,9 @@ class AgentRunGrpc(private val auth: Authenticator, private val app: App) : Agen
 
     override suspend fun listRuns(request: ListRunsRequest): AgentRuns {
         val p = auth.caller()
-        val runs = when (request.subjectKind.toDomain<DSubjectKind>()) {
-            DSubjectKind.INCIDENT -> agents.runsFor(p, app.incidents.get(p, request.subjectRef).id)
-            DSubjectKind.ALERT -> agents.runsFor(p, request.subjectRef)
+        val runs = when (request.subjectKind.toDomain<SubjectKind>()) {
+            SubjectKind.INCIDENT -> agents.runsFor(p, app.incidents.get(p, request.subjectRef).id)
+            SubjectKind.ALERT -> agents.runsFor(p, request.subjectRef)
             null -> agents.recentRuns(p, request.limit.orDefault(50))
         }
         return runs.itemsInto(AgentRuns.newBuilder()).build()
@@ -448,8 +447,8 @@ class AgentRunGrpc(private val auth: Authenticator, private val app: App) : Agen
     override suspend fun getRun(request: IdRequest): AgentRun = agents.run(auth.caller(), request.id).into(AgentRun.newBuilder()).build()
 
     override suspend fun startRun(request: StartRunRequest): AgentRun {
-        val action = request.action.toDomain<DAgentAction>() ?: throw Invalid("action is required")
-        val kind = request.subjectKind.toDomain<DSubjectKind>() ?: throw Invalid("subject_kind is required")
+        val action = request.action.toDomain<AgentAction>() ?: throw Invalid("action is required")
+        val kind = request.subjectKind.toDomain<SubjectKind>() ?: throw Invalid("subject_kind is required")
         val agentId = if (request.hasAgentId()) request.agentId else null
         return agents.trigger(auth.caller(), action, kind, request.subjectRef, agentId, request.prompt).into(AgentRun.newBuilder()).build()
     }

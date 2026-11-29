@@ -49,7 +49,8 @@ class HistoryContractTest {
     private fun mayday(url: String): App = 
         PostgresStore(Pool.of(url.also { Flyway.configure().dataSource(it, db.username, db.password).load().migrate() }, db.username, db.password, 4)).ports(InProcessEventBus()).let { ports ->
             val directory = mayday.directory.domain.logic.DirectoryService(ports.projects, ports.teams, ports.clock)
-            App(AppSettings(secretKey = "acme-history-test"), ports, directory, mayday.audit.ports.primary.AuditTrail.none).also { runBlocking { Demo.seed(it, directory) } }
+            App(AppSettings(secretKey = "acme-history-test"), ports, directory, mayday.audit.ports.primary.AuditTrail.none,
+                mayday.policy.domain.logic.PolicyService(ports.settings, ports.changeRequests, directory, ports.events, ports.clock, mayday.audit.ports.primary.AuditTrail.none, emptyList())).also { runBlocking { Demo.seed(it, directory) } }
         }
 
     private suspend fun <T> all(page: suspend (String?) -> Page<T>): List<T> {
