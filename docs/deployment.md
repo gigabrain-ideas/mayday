@@ -57,7 +57,7 @@ Rules for migrations that are safe to roll back:
 | `MAYDAY_SECRET_KEY` | development key (single machine only) | Signs sessions and delegated tokens, encrypts stored secrets. Use 32+ random characters. Keep it stable. Required with `MAYDAY_DATABASE_URL` or `MAYDAY_OIDC_ISSUER`: without it Mayday does not start, because the development key is public. |
 | `MAYDAY_DATA_DIR` | `./data` | Journal directory. `none` = memory only. |
 | `MAYDAY_DATABASE_URL` | – | `postgresql://host:5432/db` or a JDBC URL |
-| `MAYDAY_DATABASE_USER`, `MAYDAY_DATABASE_PASSWORD`, `MAYDAY_DATABASE_POOL` | –, –, 20 | Database access. A fifth of the pool is kept for alert intake and paging. |
+| `MAYDAY_DATABASE_USER`, `MAYDAY_DATABASE_PASSWORD`, `MAYDAY_DATABASE_POOL` | –, –, 20 | Database access. `MAYDAY_DATABASE_POOL` is the size of the main connection pool. |
 | `MAYDAY_DATABASE_REPORT_POOL` | 3 | Separate connections for report queries (statement timeout 15 s). Connections per replica: pool + report pool + 1 (live events). Keep replicas × that number below the database `max_connections`. |
 | `MAYDAY_DATABASE_REPORT_ACQUIRE_TIMEOUT` | 10s | Longest wait of a report query for a connection of the report pool |
 | `MAYDAY_OIDC_ISSUER`, `MAYDAY_OIDC_CLIENT_ID`, `MAYDAY_OIDC_CLIENT_SECRET` | – | Single sign-on. Redirect URI: `<public URL>/auth/callback` |
@@ -147,7 +147,7 @@ MAYDAY_AUDIT_KEY=... java -jar mayday.jar audit-verify audit.jsonl
 | `MAYDAY_METRICS_HISTOGRAMS` | `true` adds histogram buckets to `http_server_requests_seconds` and `grpc_server` for p95 and p99. Default `false`. |
 | `MAYDAY_TRACE_URL_TEMPLATE` | Link from a run to its trace, for example `https://grafana.example.com/explore?traceId={traceId}`. Without it, the interface shows the trace ID for copying. |
 
-Spring Boot reads all other `spring.*` and `server.*` properties from the environment too, for example `spring.grpc.server.ssl.*` (as `SPRING_GRPC_SERVER_SSL_*`) for TLS on the gRPC port. The defaults are in `src/main/resources/application.yaml`. Each `mayday.*` setting there has the environment variable of the same name: `MAYDAY_DATABASE_POOL` sets `mayday.database.pool`.
+Spring Boot reads all other `spring.*` and `server.*` properties from the environment too, for example `spring.grpc.server.ssl.*` (as `SPRING_GRPC_SERVER_SSL_*`) for TLS on the gRPC port, or `spring.datasource.hikari.*` and `spring.datasource.reports.hikari.*` (as `SPRING_DATASOURCE_HIKARI_*` and `SPRING_DATASOURCE_REPORTS_HIKARI_*`) for the database pools. The defaults are in `src/main/resources/application.yaml`. Each `mayday.*` setting there has the environment variable of the same name: `MAYDAY_DATABASE_POOL` sets `mayday.database.pool`.
 
 Native gRPC connections have limits: a keepalive ping after 60 s without data (`spring.grpc.server.keepalive.time`), at most 30 minutes per connection (`spring.grpc.server.keepalive.connection.max-age`), 10 minutes idle (`spring.grpc.server.keepalive.connection.max-idle-time`) and 100 concurrent calls per connection. To change them, set the `SPRING_GRPC_SERVER_KEEPALIVE_*` variables.
 
@@ -161,7 +161,7 @@ Native gRPC connections have limits: a keepalive ping after 60 s without data (`
 | `/metrics` (9091) | Prometheus text format. The metrics show audit drops and pool use, so they stay off the public port. |
 | `grpc.health.v1.Health/Check` (port 9090) | gRPC health for gRPC load balancers |
 
-Important metrics: `http_server_requests_seconds` (HTTP; tag `uri` is the route), `grpc_server_*` (gRPC calls, also the gRPC-Web calls of browsers), `mayday_live_connections` (open event streams), `mayday_audit_accepted`, `mayday_audit_dropped`, `mayday_audit_sink_delivered`, `_failures`, `_dropped`, `_pending` (tag `sink`), `hikaricp_connections_*` (database pool; `hikaricp_connections_pending` counts callers that wait), `mayday_db_connection_hold_seconds` (time each caller holds a connection), `jvm_*`. Alert when an audit `dropped` metric is above 0.
+Important metrics: `http_server_requests_seconds` (HTTP; tag `uri` is the route), `grpc_server_*` (gRPC calls, also the gRPC-Web calls of browsers), `mayday_live_connections` (open event streams), `mayday_audit_accepted`, `mayday_audit_dropped`, `mayday_audit_sink_delivered`, `_failures`, `_dropped`, `_pending` (tag `sink`), `hikaricp_connections_*` (database pools, tag `pool` is `mayday` or `mayday-reports`; `hikaricp_connections_pending` counts callers that wait), `hikaricp_connections_usage_seconds` (time each caller holds a connection), `jvm_*`. Alert when an audit `dropped` metric is above 0.
 
 ## On your machine
 
