@@ -14,7 +14,14 @@ Mayday is one process: a Spring Boot jar (`build/libs/mayday.jar`). It needs Jav
 | Journal | RAM + append-only file in `MAYDAY_DATA_DIR` | 1 | Small teams, bare metal, a single VM |
 | PostgreSQL | `MAYDAY_DATABASE_URL` | 1 to many | Production and large organizations |
 
-On start, Flyway applies the schema migrations in `src/main/resources/db/migration` (`V<n>__<name>.sql`) and records them in `flyway_schema_history`. Replicas that start at the same time wait for each other. A database created before Flyway is baselined at version 0, then migrated. To change the schema, add a new versioned file. Do not edit an applied one.
+On start, Flyway applies the schema migrations in `src/main/resources/db/migration` (`V<n>__<name>.sql`) and records them in `flyway_schema_history`. Replicas that start at the same time wait for each other. To change the schema, add a new versioned file. Do not edit an applied one.
+
+Rules for migrations that are safe to roll back:
+
+- Each migration runs in one transaction. When it fails, PostgreSQL rolls it back and the schema stays at the last good version. Fix the file and start again.
+- The previous release must work on the new schema, because Flyway lets an older release start on a schema with newer migrations. Add tables, nullable columns and indexes. Remove or rename in a later release, after no running release uses the old name (expand, then contract).
+- To roll back, deploy the previous release. Do not undo migrations by hand.
+- Put a statement that cannot run in a transaction (for example `create index concurrently`) in a file of its own.
 
 ## Configuration
 

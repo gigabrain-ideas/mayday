@@ -58,15 +58,14 @@ class TestDatabase private constructor(val jdbc: String, val user: String?, val 
     /** A pool on a new schema that Flyway migrated. */
     fun freshSchema(size: Int = 8): Pool = Pool.of(migratedSchema(), user, password, size)
 
-    /** The JDBC URL of a new schema that Flyway migrated, as on start. */
-    fun migratedSchema(): String = emptySchema().also { org.flywaydb.core.Flyway.configure().dataSource(it, user, password).load().migrate() }
-
-    /** The JDBC URL of a new, empty schema. */
-    fun emptySchema(): String {
-        val schema = "t_" + Ids.new().take(12)
-        java.sql.DriverManager.getConnection(jdbc, user, password).use { c -> c.createStatement().use { it.execute("create schema $schema") } }
-        return "$jdbc${if (jdbc.contains('?')) "&" else "?"}currentSchema=$schema"
+    /** The JDBC URL of a new schema that Flyway created and migrated, as on start. */
+    fun migratedSchema(): String = newSchema().let { (schema, url) ->
+        org.flywaydb.core.Flyway.configure().dataSource(url, user, password).schemas(schema).load().migrate()
+        url
     }
+
+    /** A new schema name and its JDBC URL. Flyway creates the schema on migrate. */
+    fun newSchema(): Pair<String, String> = ("t_" + Ids.new().take(12)).let { it to "$jdbc${if (jdbc.contains('?')) "&" else "?"}currentSchema=$it" }
 
     /** A fresh container can refuse the first connections for a moment after it reports ready. */
     private fun awaitConnection() {
