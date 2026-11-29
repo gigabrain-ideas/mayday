@@ -16,6 +16,8 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mayday.ServerContract
+import mayday.AGENT_CLIENT
+import mayday.infrastructure.testcontainers.Keycloak
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentInput
 import mayday.agents.domain.model.Delivery
@@ -24,7 +26,6 @@ import mayday.agents.domain.model.SubjectKind
 import mayday.api.v1.AuditServiceGrpcKt
 import mayday.api.v1.AuthServiceGrpcKt
 import mayday.api.v1.Enforcement
-import mayday.api.v1.IssueTokenRequest
 import mayday.api.v1.PolicyServiceGrpcKt
 import mayday.api.v1.Scope
 import mayday.api.v1.SetAgentAdminRequest
@@ -72,8 +73,6 @@ class AuditStreamContractTest : ServerContract() {
         return found!!
     }
 
-    private fun scoped(user: String, vararg scopes: TokenScope) = runBlocking { identityService.issueToken(principal(user), "t", scopes.toSet(), null).secret }
-
     @Test
     fun `a denied gRPC call is recorded with the caller, credential, source and reason`() = suspendTest {
         val key = "INC${unique().uppercase().take(4)}"
@@ -85,7 +84,7 @@ class AuditStreamContractTest : ServerContract() {
         assertEquals(AuditCategory.AUTHORIZATION, r.category)
         assertEquals(AuditOutcome.DENIED, r.outcome)
         assertEquals("forbidden", r.reason)
-        assertEquals("api_token", r.credential)
+        assertEquals("access_token", r.credential)
         assertEquals("grpc", r.source.channel)
         assertEquals("127.0.0.1", r.source.ip)
         assertEquals(Keys.INCIDENT_PREFIX, r.details["req.key"])
@@ -95,30 +94,12 @@ class AuditStreamContractTest : ServerContract() {
     @Test
     fun `a call without valid credentials is recorded as anonymous and denied`() = suspendTest {
         assertStatus(Status.Code.UNAUTHENTICATED, "unauthenticated") {
-            AuthServiceGrpcKt.AuthServiceCoroutineStub(channel).getMe(Empty.getDefaultInstance(), bearer("mdy_not-a-token"))
+            AuthServiceGrpcKt.AuthServiceCoroutineStub(channel).getMe(Empty.getDefaultInstance(), bearer("not-a-token"))
         }
         val r = await("anonymous GetMe") { it.action == "grpc:AuthService/GetMe" && it.outcome == AuditOutcome.DENIED }
         assertEquals("anonymous", r.actor.type)
-        assertEquals("api_token", r.credential)
+        assertEquals("access_token", r.credential)
         assertEquals("unauthenticated", r.reason)
-    }
-
-    @Test
-    fun `token issue and revoke are recorded without the secret`() = suspendTest {
-        val name = "ci-${unique()}"
-        val users = UserServiceGrpcKt.UserServiceCoroutineStub(channel)
-        val issued = users.issueToken(IssueTokenRequest.newBuilder().setName(name).addScopes(TokenScopeProto.TOKEN_SCOPE_READ)
-            .addScopes(TokenScopeProto.TOKEN_SCOPE_ADMIN).build(), auth("member"))
-        val r = await("token.issued") { it.action == "token.issued" && it.target?.name == name }
-        assertEquals(AuditCategory.TOKEN, r.category)
-        assertEquals("member@example.com", r.actor.email)
-        assertEquals("read", r.details["scopes"], "a member does not get the admin scope")
-        assertEquals("admin,read", r.details["requested"])
-        assertEquals(issued.secret.take(10), r.details["prefix"])
-        users.revokeToken(IdRequest.newBuilder().setId(issued.token.id).build(), auth("member"))
-        await("token.revoked") { it.action == "token.revoked" && it.target?.id == issued.token.id }
-        auditLog.flush()
-        assertTrue(sink.lines.none { issued.secret in it }, "the token secret never reaches the stream")
     }
 
     @Test
@@ -149,15 +130,9 @@ class AuditStreamContractTest : ServerContract() {
 
     @Test
     fun `an agent acting on behalf of a person is recorded with both identities on every tool call`() = suspendTest {
-        val creds = agentService.create(principal("admin"), AgentInput("Auditor ${unique()}", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE)))
+        val creds = agentService.create(principal("admin"), AgentInput("Auditor ${unique()}", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE), clientId = AGENT_CLIENT))
         await("agent.created") { it.action == "agent.created" && it.target?.id == creds.agent.id }
-        await("agent token issued") { it.action == "token.issued" && it.details["owner"] == "agent:${creds.agent.id}" }
-        val user = scoped("member", TokenScope.READ, TokenScope.WRITE)
-        val form = "grant_type=urn%3Aietf%3Aparams%3Aoauth%3Agrant-type%3Atoken-exchange&subject_token=$user&actor_token=${creds.token!!.secret}"
-        val delegated = json(send("POST", "/oauth/token", form, contentType = "application/x-www-form-urlencoded")).jsonObject["access_token"]!!.jsonPrimitive.content
-        val ex = await("token.exchanged") { it.action == "token.exchanged" && it.actor.id == creds.agent.id }
-        assertEquals("member@example.com", ex.onBehalfOf?.email)
-        assertEquals("false", ex.details["adminKept"])
+        val delegated = Keycloak.tokenThrough(AGENT_CLIENT, "member")
 
         val headers = mapOf("Authorization" to "Bearer $delegated", "User-Agent" to "coding-agent/1.0")
         val ok = send("POST", "/mcp", """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_incidents","arguments":{"team":"checkout","title":"secret text"}}}""", headers)
@@ -165,7 +140,7 @@ class AuditStreamContractTest : ServerContract() {
         val call = await("tool call") { it.action == "tool:list_incidents" && it.actor.id == creds.agent.id }
         assertEquals(AuditOutcome.SUCCESS, call.outcome)
         assertEquals("member@example.com", call.onBehalfOf?.email)
-        assertEquals("delegated_token", call.credential)
+        assertEquals("access_token", call.credential)
         assertEquals("mcp", call.source.channel)
         assertEquals("coding-agent/1.0", call.source.userAgent)
         assertEquals("checkout", call.details["arg.team"])
@@ -197,19 +172,13 @@ class AuditStreamContractTest : ServerContract() {
     }
 
     @Test
-    fun `HTTP intake and sign-in are recorded`() = suspendTest {
+    fun `HTTP intake is recorded`() = suspendTest {
         val denied = send("POST", "/api/v1/alerts", """{"title":"x","team":"checkout"}""", mapOf("Authorization" to "Bearer ${scoped("member", TokenScope.READ)}"))
         assertEquals(403, denied.statusCode())
         val r = await("denied intake") { it.action == "http:POST /api/v1/alerts" && it.outcome == AuditOutcome.DENIED }
         assertEquals("forbidden", r.reason)
         assertEquals("member@example.com", r.actor.email)
         assertEquals("http", r.source.channel)
-
-        login("viewer@example.com")
-        val s = await("sign_in") { it.action == "sign_in" && it.actor.email == "viewer@example.com" }
-        assertEquals(AuditCategory.AUTHENTICATION, s.category)
-        assertEquals("dev_login", s.details["method"])
-        assertEquals("127.0.0.1", s.source.ip)
     }
 
     @Test

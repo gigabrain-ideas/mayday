@@ -24,10 +24,6 @@ class StartupContractTest {
     }
 
     @Test
-    fun `single sign-on without a secret key does not start`() =
-        assertRefused("spring.grpc.server.inprocess.name=startup-oidc", "mayday.oidc.issuer=https://idp.invalid/realms/x", "mayday.secret-key=")
-
-    @Test
     fun `a database without a secret key does not start`() =
         assertRefused("spring.grpc.server.inprocess.name=startup-db", "mayday.database.url=postgresql://127.0.0.1:1/mayday", "mayday.secret-key=")
 
@@ -44,7 +40,7 @@ class StartupContractTest {
     fun `a database gets the schema migrations on start`() {
         val (schema, url) = db.newSchema()
         startOn(schema, url, "startup-flyway")
-        assertEquals("1", flyway(schema, url).info().current().version.version)
+        assertEquals("2", flyway(schema, url).info().current().version.version)
     }
 
     @Test
@@ -52,39 +48,21 @@ class StartupContractTest {
         val (schema, url) = db.newSchema()
         flyway(schema, url, "classpath:db/next").migrate()
         startOn(schema, url, "startup-flyway-rollback")
-        assertEquals("2", flyway(schema, url).info().current().version.version)
+        assertEquals("3", flyway(schema, url).info().current().version.version)
     }
 
     @Test
     fun `a failed migration rolls back and the fixed migration applies`() {
         val (schema, url) = db.newSchema()
         assertFails { flyway(schema, url, "classpath:db/broken").migrate() }
-        assertEquals("1", flyway(schema, url).info().current().version.version)
-        flyway(schema, url, "classpath:db/next").migrate()
         assertEquals("2", flyway(schema, url).info().current().version.version)
+        flyway(schema, url, "classpath:db/next").migrate()
+        assertEquals("3", flyway(schema, url).info().current().version.version)
     }
 
     @Test
-    fun `a laptop with no database and no single sign-on starts with the development key`() {
+    fun `a laptop with no database starts with the development key`() {
         start("spring.grpc.server.inprocess.name=startup-laptop", "mayday.secret-key=").close()
-    }
-
-    @Test
-    fun `dev login on an address other people can reach does not start`() {
-        val e = assertFails {
-            start("spring.grpc.server.inprocess.name=startup-devlogin", "mayday.dev-login=true", "mayday.public-url=https://mayday.example.com").close()
-        }
-        assertTrue(generateSequence(e) { it.cause }.any { it is DevLoginOnSharedHost }, e.toString())
-    }
-
-    @Test
-    fun `demo mode alone does not turn on dev login`() {
-        start("spring.grpc.server.inprocess.name=startup-demo", "mayday.demo=true", "mayday.public-url=https://mayday.example.com").close()
-    }
-
-    @Test
-    fun `dev login on a loopback address starts`() {
-        start("spring.grpc.server.inprocess.name=startup-devlogin-local", "mayday.dev-login=true", "mayday.public-url=http://127.0.0.1:8080").close()
     }
 
     @Test

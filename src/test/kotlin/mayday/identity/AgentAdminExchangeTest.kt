@@ -18,6 +18,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import mayday.alerting.ports.primary.Alerts
 import mayday.incidents.ports.primary.Incidents
 import mayday.identity.ports.primary.Identity
+import mayday.shared.domain.model.Ids
 import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.model.User
 import mayday.agents.domain.model.Delivery
@@ -31,11 +32,14 @@ class AgentAdminExchangeTest {
     @Autowired private lateinit var identity: Identity
     @Autowired private lateinit var incidents: Incidents
 
-    private suspend fun agent() = identity.authenticate(
-        agents.create(f.admin, AgentInput("Bot", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE))).token!!.secret)
+    /** An agent client. A person who signs in through it gets a token that the agent exchanged at the identity provider. */
+    private suspend fun agentClient(): String = "bot-${Ids.new()}".also {
+        agents.create(f.admin, AgentInput("Bot", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE), clientId = it))
+    }
 
-    private suspend fun exchangedScopes(user: User) =
-        identity.authenticate(identity.exchange(identity.principalForUser(user), agent(), java.time.Duration.ofMinutes(5))).scopes
+    private suspend fun exchanged(user: User) = identity.signIn(SignIns.of(user, client = agentClient()))
+
+    private suspend fun exchangedScopes(user: User) = exchanged(user).scopes
 
     private suspend fun orgAllows(allow: Boolean) = f.policy.set(f.admin, Scope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, allow.toString(), Enforcement.NONE)
 
@@ -85,7 +89,7 @@ class AgentAdminExchangeTest {
     @Test
     fun `an agent cannot change the setting on behalf of the user`() = suspendTest {
         orgAllows(true)
-        val obo = identity.authenticate(identity.exchange(f.admin, agent(), java.time.Duration.ofMinutes(5)))
+        val obo = exchanged(f.adminUser)
         assertTrue(obo.isDelegated)
         assertFailsWith<Forbidden> { identity.setAgentAdmin(obo, true) }
         assertFalse(fresh(f.adminUser).allowAgentAdmin)

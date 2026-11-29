@@ -9,13 +9,23 @@ management:
     "[http.server.requests]": ${MAYDAY_METRICS_HISTOGRAMS:true}
     "[grpc.server]": ${MAYDAY_METRICS_HISTOGRAMS:true}
 
+spring.security.oauth2:
+  # Keycloak of compose.yaml with the realm in local/keycloak/. Compose sets the back-channel addresses of the container network.
+  resourceserver.jwt:
+    issuer-uri: http://localhost:8081/realms/mayday
+    jwk-set-uri: ${KEYCLOAK_URL:http://localhost:8081}/realms/mayday/protocol/openid-connect/certs
+  client:
+    registration.keycloak:
+      provider: keycloak
+      client-id: mayday
+      client-secret: ${KEYCLOAK_CLIENT_SECRET:}
+      authorization-grant-type: urn:ietf:params:oauth:grant-type:token-exchange
+    provider.keycloak.token-uri: ${KEYCLOAK_URL:http://localhost:8081}/realms/mayday/protocol/openid-connect/token
+
 mayday:
   data-dir: none
   database:
     url: postgresql://localhost:5432/mayday
-  dev-login: true
-  # Local load tests sign in thousands of virtual users per minute through dev login.
-  auth-rate-per-minute: 100000
   demo: true
   trace-url-template: "http://localhost:3000/explore?schemaVersion=1&orgId=1&panes=%7B%22t%22%3A%7B%22datasource%22%3A%22tempo%22%2C%22queries%22%3A%5B%7B%22refId%22%3A%22A%22%2C%22datasource%22%3A%7B%22type%22%3A%22tempo%22%2C%22uid%22%3A%22tempo%22%7D%2C%22queryType%22%3A%22traceql%22%2C%22query%22%3A%22{traceId}%22%7D%5D%2C%22range%22%3A%7B%22from%22%3A%22now-24h%22%2C%22to%22%3A%22now%22%7D%7D%7D"
   llm:

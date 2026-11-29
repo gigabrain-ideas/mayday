@@ -16,6 +16,8 @@ data class AgentConfig(
     val role: OrgRole = OrgRole.VIEWER,
     val enabled: Boolean = true,
     val instructions: String = "",
+    /** The identity provider client of an external agent: its service account acts as the agent. */
+    val clientId: String? = null,
     val createdAt: Instant,
     val updatedAt: Instant,
 )

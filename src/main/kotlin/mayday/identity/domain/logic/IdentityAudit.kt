@@ -4,7 +4,6 @@ import mayday.audit.domain.model.AuditActor
 import mayday.audit.domain.model.AuditParty
 import mayday.audit.domain.model.AuditTarget
 import mayday.shared.domain.model.ActorKind
-import mayday.identity.domain.model.ApiToken
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.model.User
@@ -12,14 +11,7 @@ import mayday.identity.domain.model.User
 fun User.auditParty() = AuditParty("user", id, name, email)
 fun User.target() = AuditTarget("user", id, name)
 internal fun User.principalActor(credential: String) = AuditActor(auditParty(), role = orgRole.name, credential = credential)
-internal fun ApiToken.target() = AuditTarget("token", id, name)
 internal fun Set<TokenScope>.lowercase() = map { it.name.lowercase() }.sorted().joinToString(",")
-internal fun ApiToken.auditDetails() = buildMap {
-    put("owner", "${ownerKind.name.lowercase()}:$ownerId")
-    put("prefix", prefix)
-    put("scopes", scopes.lowercase())
-    expiresAt?.let { put("expiresAt", it.toString()) }
-}
 
 internal fun changes(before: User, after: User): Map<String, String> = buildMap {
     if (before.name != after.name) put("name", after.name)

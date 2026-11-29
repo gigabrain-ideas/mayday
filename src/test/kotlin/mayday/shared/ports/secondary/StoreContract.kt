@@ -23,8 +23,6 @@ import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertFilter
 import mayday.alerting.domain.model.AlertStatus
 import mayday.directory.domain.model.Team
-import mayday.identity.domain.model.ApiToken
-import mayday.identity.domain.model.OwnerKind
 import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.model.User
 import mayday.incidents.domain.model.EntryKind
@@ -49,7 +47,9 @@ import mayday.directory.ports.primary.Directory
 import mayday.directory.ports.secondary.TeamRepository
 import mayday.escalation.ports.secondary.EscalationPolicyRepository
 import mayday.escalation.ports.secondary.EscalationRepository
-import mayday.identity.ports.secondary.TokenRepository
+import mayday.agents.ports.secondary.AgentRepository
+import mayday.agents.domain.model.AgentConfig
+import mayday.agents.domain.model.AgentKind
 import mayday.identity.ports.secondary.UserRepository
 import mayday.incidents.ports.secondary.IncidentRepository
 import mayday.incidents.ports.secondary.TimelineRepository
@@ -85,7 +85,7 @@ import mayday.shared.domain.model.ActorKind
 abstract class StoreContract {
     @Autowired private lateinit var teams: TeamRepository
     @Autowired private lateinit var users: UserRepository
-    @Autowired private lateinit var tokens: TokenRepository
+    @Autowired private lateinit var agentStore: AgentRepository
     @Autowired private lateinit var settings: SettingRepository
     @Autowired private lateinit var incidents: IncidentRepository
     @Autowired private lateinit var timeline: TimelineRepository
@@ -312,13 +312,22 @@ abstract class StoreContract {
     }
 
     @Test
-    fun `tokens are found by hash and owner and can be deleted`() = suspendTest {
-        val t = ApiToken(Ids.new(), "n", OwnerKind.AGENT, "agent1", "hash1", "mdy_", setOf(TokenScope.READ), now)
-        tokens.save(t)
-        assertEquals(t, tokens.byHash("hash1"))
-        assertEquals(listOf(t), tokens.byOwner(OwnerKind.AGENT, "agent1"))
-        tokens.delete(t.id)
-        assertNull(tokens.byHash("hash1"))
+    fun `agents are found by their identity provider client`() = suspendTest {
+        val a = AgentConfig(Ids.new(), "Bot", kind = AgentKind.EXTERNAL, actions = setOf(AgentAction.ANALYZE), clientId = "bot-client", createdAt = now, updatedAt = now)
+        agentStore.save(a)
+        assertEquals(a, agentStore.byClientId("bot-client"))
+        assertNull(agentStore.byClientId("other"))
+        agentStore.delete(a.id)
+        assertNull(agentStore.byClientId("bot-client"))
+    }
+
+    @Test
+    fun `runs are found by their delegation`() = suspendTest {
+        val r = run("a1", now).copy(delegationId = "jti-1", delegatedTokenSealed = "sealed")
+        runs.save(r, null)
+        assertEquals(r.id, runs.byDelegation("jti-1")?.id)
+        assertEquals("sealed", runs.byDelegation("jti-1")?.delegatedTokenSealed)
+        assertNull(runs.byDelegation("jti-2"))
     }
 
     @Test

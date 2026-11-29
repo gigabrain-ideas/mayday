@@ -1,7 +1,5 @@
 package mayday.adapters.grpc
 
-import io.grpc.Context
-import io.grpc.Contexts
 import io.grpc.ForwardingServerCall
 import io.grpc.Metadata
 import io.grpc.ServerCall
@@ -9,7 +7,18 @@ import io.grpc.ServerCallHandler
 import io.grpc.ServerInterceptor
 import io.grpc.Status
 import kotlinx.serialization.SerializationException
-import mayday.adapters.auth.Authenticator
+import io.grpc.kotlin.CoroutineContextServerInterceptor
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.reactor.awaitSingle
+import mayday.adapters.security.SignIn
+import mayday.audit.domain.model.AuditActor
+import mayday.audit.domain.model.AuditContext
+import mayday.shared.domain.model.Unauthenticated
+import org.springframework.beans.factory.ObjectProvider
+import org.springframework.security.oauth2.jwt.JwtException
+import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 import mayday.identity.domain.model.Principal
 import mayday.shared.domain.model.DomainException
 import org.springframework.core.Ordered
@@ -20,14 +29,9 @@ import java.util.logging.Level
 import java.util.logging.Logger
 import mayday.shared.domain.model.Invalid
 
-/** Raw credentials of the current call. Services resolve them lazily, so calls without credentials stay possible. */
-data class Credentials(val authorization: String?, val cookie: String?)
-
 object Grpc {
     val AUTHORIZATION: Metadata.Key<String> = Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER)
-    val COOKIE: Metadata.Key<String> = Metadata.Key.of("cookie", Metadata.ASCII_STRING_MARSHALLER)
     val ERROR_CODE: Metadata.Key<String> = Metadata.Key.of("mayday-error-code", Metadata.ASCII_STRING_MARSHALLER)
-    val CREDENTIALS: Context.Key<Credentials> = Context.key("mayday-credentials")
 
     fun status(code: String): Status = when (code) {
         "not_found" -> Status.NOT_FOUND
@@ -42,18 +46,35 @@ object Grpc {
     }
 }
 
-suspend fun Authenticator.caller(): Principal {
-    val c = Grpc.CREDENTIALS.get() ?: Credentials(null, null)
-    return principal(c.authorization, c.cookie)
+/** The caller of the current gRPC call. A service asks for it, so calls without credentials stay possible. */
+class Caller(private val signIn: suspend () -> Principal) : AbstractCoroutineContextElement(Key) {
+    companion object Key : CoroutineContext.Key<Caller>
+
+    suspend operator fun invoke(): Principal = signIn()
 }
 
+suspend fun caller(): Principal = currentCoroutineContext()[Caller]?.invoke() ?: throw Unauthenticated()
+
+/** Gives each call a [Caller] that verifies the bearer token of the call and signs its caller in. */
 @Component
 @GlobalServerInterceptor
-@Order(Ordered.HIGHEST_PRECEDENCE + 10)
-class CredentialsInterceptor : ServerInterceptor {
-    override fun <Q, R> interceptCall(call: ServerCall<Q, R>, headers: Metadata, next: ServerCallHandler<Q, R>): ServerCall.Listener<Q> {
-        val ctx = Context.current().withValue(Grpc.CREDENTIALS, Credentials(headers.get(Grpc.AUTHORIZATION), headers.get(Grpc.COOKIE)))
-        return Contexts.interceptCall(ctx, call, headers, next)
+@Order(Ordered.HIGHEST_PRECEDENCE + 22)
+class CallerInterceptor(private val signIn: SignIn, private val decoder: ObjectProvider<ReactiveJwtDecoder>) : CoroutineContextServerInterceptor() {
+    override fun coroutineContext(call: ServerCall<*, *>, headers: Metadata): CoroutineContext {
+        val authorization = headers.get(Grpc.AUTHORIZATION)
+        return Caller { authenticate(authorization) }
+    }
+
+    private suspend fun authenticate(authorization: String?): Principal {
+        val audit = currentCoroutineContext()[AuditContext]
+        audit?.caller = AuditActor.anonymous.copy(credential = "access_token")
+        val token = authorization?.takeIf { it.startsWith("Bearer ", ignoreCase = true) }?.substring(7)?.trim() ?: throw Unauthenticated()
+        val jwt = try {
+            (decoder.ifAvailable ?: throw Unauthenticated("Sign-in is not configured")).decode(token).awaitSingle()
+        } catch (e: JwtException) {
+            throw Unauthenticated("Invalid token")
+        }
+        return signIn.of(jwt).also { audit?.caller = it.audit() }.principal
     }
 }
 

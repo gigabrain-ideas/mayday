@@ -17,22 +17,20 @@ import mayday.identity.domain.logic.Access
 import mayday.identity.domain.logic.audit
 import mayday.identity.domain.model.OrgRole
 import mayday.identity.domain.model.Principal
-import mayday.identity.ports.primary.Identity
 import mayday.shared.domain.logic.SecretBox
 import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.model.Severity
 import mayday.shared.ports.secondary.EventPublisher
-import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Service
 import java.time.Clock
 
 @Service
 class AgentConfigService(
     private val agents: AgentRepository,
-    @Lazy private val identity: Identity,
     private val llm: LlmSettingsService,
     private val box: SecretBox,
     private val events: EventPublisher,
@@ -64,7 +62,7 @@ class AgentConfigService(
     override suspend fun create(by: Principal, input: AgentInput): AgentCredentials {
         Access.requireAdmin(by)
         if (input.kind == AgentKind.INTERNAL) throw Invalid("The built-in agent exists already. Create external agents only.")
-        validate(input)
+        validate(input, null)
         val now = clock.instant()
         val secret = Ids.secret(32)
         val agent = AgentConfig(
@@ -80,21 +78,21 @@ class AgentConfigService(
             role = input.role,
             enabled = input.enabled,
             instructions = input.instructions,
+            clientId = input.clientId?.trim()?.ifEmpty { null },
             createdAt = now,
             updatedAt = now,
         )
         agents.save(agent)
         audit.record(AuditCategory.AGENT, "agent.created", by.audit(), agent.target(), agent.auditDetails())
-        val token = identity.issueAgentToken(agent.id, "${agent.name} identity", agent.role.agentScopes(), by.audit())
         events.publish(DomainEvent("agent.changed", agent.id, now))
-        return AgentCredentials(redact(agent), token, secret)
+        return AgentCredentials(redact(agent), secret)
     }
 
     override suspend fun update(by: Principal, id: String, input: AgentInput): AgentConfig {
         Access.requireAdmin(by)
         val cur = agents.get(id) ?: throw NotFound("Agent")
         val external = cur.kind == AgentKind.EXTERNAL
-        if (external) validate(input)
+        if (external) validate(input, id)
         val next = cur.copy(
             name = input.name.trim().ifEmpty { cur.name },
             description = input.description,
@@ -105,6 +103,7 @@ class AgentConfigService(
             role = input.role,
             enabled = input.enabled,
             instructions = input.instructions,
+            clientId = if (external) input.clientId?.trim()?.ifEmpty { null } else null,
             updatedAt = clock.instant(),
         )
         agents.save(next)
@@ -112,7 +111,6 @@ class AgentConfigService(
             if (cur.role != next.role) put("role.from", cur.role.name)
             if (cur.enabled != next.enabled) put("enabled.from", cur.enabled.toString())
         })
-        if (cur.role != next.role && external) identity.revokeAgentTokens(id, by.audit())
         events.publish(DomainEvent("agent.changed", id, clock.instant()))
         return redact(next)
     }
@@ -121,20 +119,17 @@ class AgentConfigService(
         Access.requireAdmin(by)
         val cur = agents.get(id) ?: throw NotFound("Agent")
         if (cur.kind != AgentKind.EXTERNAL) throw Invalid("The built-in agent has no credentials")
-        identity.revokeAgentTokens(id, by.audit())
         val secret = Ids.secret(32)
         val next = cur.copy(secretSealed = box.seal(secret), updatedAt = clock.instant())
         agents.save(next)
         audit.record(AuditCategory.AGENT, "agent.credentials_rotated", by.audit(), next.target())
-        val token = identity.issueAgentToken(id, "${cur.name} identity", cur.role.agentScopes(), by.audit())
-        return AgentCredentials(redact(next), token, secret)
+        return AgentCredentials(redact(next), secret)
     }
 
     override suspend fun delete(by: Principal, id: String) {
         Access.requireAdmin(by)
         if (id == INTERNAL_AGENT_ID) throw Invalid("Disable the built-in agent instead of deleting it")
         val gone = agents.get(id) ?: throw NotFound("Agent")
-        identity.revokeAgentTokens(id, by.audit())
         agents.delete(id)
         audit.record(AuditCategory.AGENT, "agent.deleted", by.audit(), gone.target())
         events.publish(DomainEvent("agent.changed", id, clock.instant()))
@@ -149,10 +144,13 @@ class AgentConfigService(
 
     private fun redact(a: AgentConfig) = a.copy(secretSealed = if (a.secretSealed.isEmpty()) "" else "set")
 
-    private fun validate(input: AgentInput) {
+    private suspend fun validate(input: AgentInput, id: String?) {
         if (input.name.isBlank()) throw Invalid("Name is required")
         if (input.actions.isEmpty()) throw Invalid("Select at least one action")
         if (input.delivery == Delivery.PUSH && !isHttpUrl(input.endpointUrl?.trim().orEmpty())) throw Invalid("A push agent needs an http(s) endpoint URL")
         input.triggers.forEach { if (it.action !in input.actions) throw Invalid("Trigger action ${it.action} is not enabled for this agent") }
+        val client = input.clientId?.trim()?.ifEmpty { null }
+        if (input.delivery == Delivery.PULL && client == null) throw Invalid("A pull agent needs the client ID of its identity")
+        if (client != null && agents.byClientId(client)?.takeIf { it.id != id } != null) throw Conflict("Another agent uses the client $client")
     }
 }

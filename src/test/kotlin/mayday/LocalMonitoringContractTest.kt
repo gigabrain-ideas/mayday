@@ -14,22 +14,25 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mayday.adapters.telemetry.BrowserTraces
 import mayday.alerting.domain.model.AlertFilter
-import mayday.identity.domain.model.TokenScope
+import mayday.identity.domain.model.OrgRole
+import mayday.identity.domain.model.TeamRole
+import mayday.identity.domain.model.User
+import mayday.shared.domain.model.Ids
+import mayday.infrastructure.testcontainers.Keycloak
+import java.time.Instant
 import mayday.shared.domain.model.Severity
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.context.TestPropertySource
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.adapters.demo.Demo
 import mayday.infrastructure.telemetry.TelemetryConfiguration
 
 /**
  * The local monitoring stack (compose.yaml): the web interface sends its spans through Mayday to the collector, and
- * Grafana alerting sends alerts to the Alertmanager intake with the demo alert token.
+ * Grafana alerting sends alerts to the Alertmanager intake with the token of its service account.
  */
 @TestPropertySource(properties = ["spring.grpc.server.inprocess.name=local-monitoring-contract", "mayday.telemetry.browser=true"])
 class LocalMonitoringContractTest : ServerContract() {
-    @Autowired private lateinit var demo: Demo
     class Received(val path: String, val contentType: String?, val body: ByteArray)
 
     companion object {
@@ -55,12 +58,12 @@ class LocalMonitoringContractTest : ServerContract() {
     private val spans = """{"resourceSpans":[{"resource":{"attributes":[{"key":"service.name","value":{"stringValue":"mayday-web"}}]},"scopeSpans":[]}]}"""
     private fun relay(body: String?, headers: Map<String, String>, contentType: String = "application/json") =
         send("POST", BrowserTraces.PATH, body, headers, contentType)
-    private fun browser(email: String) = mapOf("Cookie" to login(email), "X-Requested-With" to "mayday")
+    private fun browser(user: String) = mapOf("Authorization" to "Bearer ${token(user)}")
 
     @Test
     fun `a signed-in browser sends OTLP spans to the collector traces endpoint`() {
         received.clear(); collectorStatus = 200
-        val r = relay(spans, browser("member@example.com"))
+        val r = relay(spans, browser("member"))
         assertEquals(202, r.statusCode(), r.body())
         val got = received.single()
         assertEquals("/v1/traces", got.path)
@@ -73,7 +76,7 @@ class LocalMonitoringContractTest : ServerContract() {
         received.clear(); collectorStatus = 200
         val bytes = byteArrayOf(0x0a, 0x00)
         val r = http.send(java.net.http.HttpRequest.newBuilder(java.net.URI(base + BrowserTraces.PATH))
-            .header("Content-Type", "application/x-protobuf").header("Cookie", login("member@example.com")).header("X-Requested-With", "mayday")
+            .header("Content-Type", "application/x-protobuf").header("Authorization", "Bearer ${token("member")}")
             .POST(java.net.http.HttpRequest.BodyPublishers.ofByteArray(bytes)).build(), java.net.http.HttpResponse.BodyHandlers.ofString())
         assertEquals(202, r.statusCode(), r.body())
         assertContentEquals(bytes, received.single().body)
@@ -83,18 +86,18 @@ class LocalMonitoringContractTest : ServerContract() {
     fun `the relay refuses callers and payloads that it must not forward`() {
         received.clear(); collectorStatus = 200
         assertEquals(401, relay(spans, emptyMap()).statusCode())
-        assertEquals(403, relay(spans, mapOf("Cookie" to login("member@example.com"))).statusCode(), "a cookie without X-Requested-With is a cross-site form")
-        assertEquals(400, relay(spans, browser("member@example.com"), "text/plain").statusCode())
-        assertEquals(413, relay("x".repeat(BrowserTraces.MAX_BYTES + 1), browser("member@example.com")).statusCode())
+        assertEquals(401, relay(spans, mapOf("Authorization" to "Bearer not-a-token")).statusCode())
+        assertEquals(400, relay(spans, browser("member"), "text/plain").statusCode())
+        assertEquals(413, relay("x".repeat(BrowserTraces.MAX_BYTES + 1), browser("member")).statusCode())
         assertTrue(received.isEmpty(), "nothing reaches the collector")
-        assertEquals(202, relay("x".repeat(BrowserTraces.MAX_BYTES), browser("member@example.com")).statusCode(), "a full batch passes")
+        assertEquals(202, relay("x".repeat(BrowserTraces.MAX_BYTES), browser("member")).statusCode(), "a full batch passes")
     }
 
     @Test
     fun `a collector failure is unavailable`() {
         received.clear(); collectorStatus = 500
         try {
-            val r = relay(spans, browser("member@example.com"))
+            val r = relay(spans, browser("member"))
             assertEquals(503, r.statusCode(), r.body())
             assertEquals("unavailable", json(r).jsonObject["error"]!!.jsonPrimitive.content)
         } finally { collectorStatus = 200 }
@@ -111,13 +114,9 @@ class LocalMonitoringContractTest : ServerContract() {
     }
 
     @Test
-    fun `the demo alert token sends a Grafana alert to the Alertmanager intake`() = runBlocking {
-        val secret = "mdy_local_monitoring_contract_token"
-        assertTrue(demo.alertToken(secret))
-        assertTrue(demo.alertToken(secret), "a second start keeps the same token")
-        val p = identityService.authenticate(secret)
-        assertEquals(setOf(TokenScope.ALERTS_INGEST), p.scopes)
-        assertEquals(Demo.ADMIN_EMAIL, p.user!!.email)
+    fun `the Alertmanager service account sends a Grafana alert to the intake`() = runBlocking {
+        userRepository.save(User(Ids.new(), "alertmanager@example.com", "Alertmanager", OrgRole.MEMBER, mapOf(team.id to TeamRole.MEMBER), createdAt = Instant.now()))
+        val secret = Keycloak.clientToken("alertmanager")
 
         // Body of a Grafana webhook contact point.
         val grafana = """
@@ -138,9 +137,4 @@ class LocalMonitoringContractTest : ServerContract() {
         assertEquals("http://localhost:3000/alerting/grafana/abc/view", alert.externalUrl)
     }
 
-    @Test
-    fun `the demo alert token must look like an API token`() = runBlocking {
-        assertFalse(demo.alertToken("local-monitoring-token-without-prefix"))
-        assertFalse(demo.alertToken("mdy_short"))
-    }
 }

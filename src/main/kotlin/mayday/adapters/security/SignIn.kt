@@ -1,0 +1,47 @@
+package mayday.adapters.security
+
+import kotlinx.coroutines.reactor.mono
+import mayday.identity.domain.logic.audit
+import mayday.identity.domain.model.Principal
+import mayday.identity.ports.primary.Identity
+import mayday.infrastructure.keycloak.KeycloakClaims
+import mayday.shared.domain.model.Unauthenticated
+import org.springframework.core.convert.converter.Converter
+import org.springframework.security.authentication.AbstractAuthenticationToken
+import org.springframework.security.authentication.BadCredentialsException
+import org.springframework.security.core.GrantedAuthority
+import org.springframework.security.oauth2.jwt.Jwt
+import org.springframework.stereotype.Component
+import reactor.core.publisher.Mono
+
+/** A caller that Spring Security authenticated: the verified token and the principal that identity signed in. */
+class CallerAuthentication(private val caller: Principal, private val token: Jwt, val credential: String) :
+    AbstractAuthenticationToken(emptyList<GrantedAuthority>()) {
+    init { isAuthenticated = true }
+
+    override fun getPrincipal(): Principal = caller
+    override fun getCredentials(): Jwt = token
+    fun audit() = caller.audit(credential)
+}
+
+/** Signs in the caller of a verified Keycloak token. Spring Security calls it for HTTP; the gRPC caller interceptor for gRPC. */
+@Component
+class SignIn(private val identity: Identity, private val claims: KeycloakClaims) : Converter<Jwt, Mono<AbstractAuthenticationToken>> {
+    override fun convert(jwt: Jwt): Mono<AbstractAuthenticationToken> = mono {
+        try {
+            of(jwt)
+        } catch (e: Unauthenticated) {
+            throw BadCredentialsException(e.message, e)
+        }
+    }
+
+    suspend fun of(jwt: Jwt): CallerAuthentication {
+        val c = claims.of(jwt)
+        val credential = when {
+            c.delegationId != null -> "delegated_token"
+            c.serviceAccount -> "service_account"
+            else -> "access_token"
+        }
+        return CallerAuthentication(identity.signIn(c), jwt, credential)
+    }
+}

@@ -22,7 +22,6 @@ import mayday.directory.ports.secondary.TeamRepository
 import mayday.escalation.ports.secondary.EscalationPolicyRepository
 import mayday.escalation.ports.secondary.EscalationRepository
 import mayday.identity.ports.secondary.GroupRepository
-import mayday.identity.ports.secondary.TokenRepository
 import mayday.identity.ports.secondary.UserRepository
 import mayday.incidents.ports.secondary.IncidentRepository
 import mayday.incidents.ports.secondary.TimelineRepository
@@ -76,8 +75,6 @@ class PostgresConfiguration {
     @Bean
     fun userRepository(store: PostgresStore): UserRepository = store.users
 
-    @Bean
-    fun tokenRepository(store: PostgresStore): TokenRepository = store.tokens
 
     @Bean
     fun settingRepository(store: PostgresStore): SettingRepository = store.settings

@@ -62,7 +62,6 @@ class GrpcWebBridge(services: List<BindableService>, inProcessName: String, priv
         val message = unframe(request.awaitBody<ByteArray>()) ?: return ServerResponse.badRequest().buildAndAwait()
         val headers = Metadata()
         request.headers().firstHeader("Authorization")?.let { headers.put(Grpc.AUTHORIZATION, it) }
-        request.headers().firstHeader("Cookie")?.let { headers.put(Grpc.COOKIE, it) }
         headers.put(AuditHeaders.CHANNEL, "grpc-web")
         request.remoteAddress().orElse(null)?.let { a -> (a.address?.hostAddress ?: a.hostString)?.let { headers.put(AuditHeaders.CLIENT_IP, it) } }
         request.headers().firstHeader("X-Forwarded-For")?.let { headers.put(AuditHeaders.FORWARDED_FOR, it.take(300)) }

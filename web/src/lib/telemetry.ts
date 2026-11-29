@@ -8,6 +8,8 @@
  * window of another interaction joins that one.
  * Mayday relays the spans to the collector (MAYDAY_OTEL_BROWSER=true); when the relay answers 404, the page stops recording.
  */
+import { accessToken } from "./oidc";
+
 const RELAY = "/telemetry/v1/traces";
 const FLUSH_MS = 5000;
 const MAX_QUEUE = 512;
@@ -80,9 +82,10 @@ async function flush(keepalive = false) {
   if (!enabled || queue.length === 0) return;
   const spans = queue.splice(0, BATCH);
   try {
+    const token = await accessToken();
     const res = await nativeFetch(RELAY, {
-      method: "POST", credentials: "same-origin", keepalive,
-      headers: { "Content-Type": "application/json", "X-Requested-With": "mayday" },
+      method: "POST", keepalive,
+      headers: { "Content-Type": "application/json", "X-Requested-With": "mayday", ...(token ? { Authorization: `Bearer ${token}` } : {}) },
       body: payload(spans),
     });
     if (res.status === 404) { enabled = false; queue = []; }

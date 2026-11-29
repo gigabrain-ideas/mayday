@@ -19,14 +19,15 @@ data class AgentInputJson(
     val role: OrgRole = OrgRole.VIEWER,
     val enabled: Boolean = true,
     val instructions: String = "",
+    val clientId: String? = null,
 )
 
 fun AgentInput.toJson() = AgentInputJson(
     name = name, description = description, kind = kind, delivery = delivery, endpointUrl = endpointUrl, actions = actions,
-    triggers = triggers.map { it.toJson() }, role = role, enabled = enabled, instructions = instructions,
+    triggers = triggers.map { it.toJson() }, role = role, enabled = enabled, instructions = instructions, clientId = clientId,
 )
 
 fun AgentInputJson.toDomain() = AgentInput(
     name = name, description = description, kind = kind, delivery = delivery, endpointUrl = endpointUrl, actions = actions,
-    triggers = triggers.map { it.toDomain() }, role = role, enabled = enabled, instructions = instructions,
+    triggers = triggers.map { it.toDomain() }, role = role, enabled = enabled, instructions = instructions, clientId = clientId,
 )

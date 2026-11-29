@@ -1,6 +1,5 @@
 package mayday.identity.domain.logic
 
-import mayday.identity.domain.model.DelegationClaims
 import mayday.identity.ports.secondary.DelegationTokens
 import mayday.AppSettings
 import org.springframework.context.annotation.Lazy
@@ -19,19 +18,16 @@ import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
 import java.time.Clock
 import mayday.shared.domain.model.Conflict
-import mayday.shared.domain.logic.Crypto
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.model.Page
 import mayday.shared.domain.model.Unauthenticated
-import java.time.Duration
 import mayday.identity.domain.model.AgentIdentity
-import mayday.identity.domain.model.ApiToken
-import mayday.identity.domain.model.IssuedToken
+import mayday.identity.domain.model.Delegation
+import mayday.identity.domain.model.IdentityClaims
 import mayday.identity.domain.model.OrgRole
-import mayday.identity.domain.model.OwnerKind
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.model.TeamMember
 import mayday.identity.domain.model.TeamRole
@@ -40,14 +36,12 @@ import mayday.identity.domain.model.User
 import mayday.identity.ports.primary.Identity
 import mayday.identity.ports.secondary.AgentIdentityLookup
 import mayday.identity.ports.secondary.TeamMembershipListener
-import mayday.identity.ports.secondary.TokenRepository
 import mayday.identity.ports.secondary.UserRepository
 import mayday.directory.domain.model.Team
 
 @Service
 class IdentityService(
     private val users: UserRepository,
-    private val tokens: TokenRepository,
     private val directory: Directory,
     private val agents: AgentIdentityLookup,
     private val delegation: DelegationTokens,
@@ -71,24 +65,51 @@ class IdentityService(
         return users.byIds(ids.toSet())
     }
 
-    override suspend fun upsertSso(externalId: String, email: String, name: String, groups: Set<String>?, emailVerified: Boolean): User {
-        val normalized = email.trim().lowercase()
-        val existing = users.byExternalId(externalId) ?: users.byEmail(normalized)?.also {
-            if (it.externalId != null || !emailVerified) throw Forbidden("An account with this email exists. Sign in with the identity that it uses, or ask an administrator.")
+    override suspend fun signIn(claims: IdentityClaims): Principal {
+        if (claims.serviceAccount) agentOf(claims.client)?.let { agent ->
+            return Principal(Actor(ActorKind.AGENT, agent.id, agent.name), null, agent.role, claims.scopes)
+        }
+        claims.delegationId?.let { return delegated(claims, it) }
+        val user = account(claims)
+        val agent = agentOf(claims.client) ?: return principalForUser(user, claims.scopes).copy(credential = claims.credential)
+        val scopes = (if (agentAdminAllowed(user)) claims.scopes else claims.scopes - TokenScope.ADMIN) - TokenScope.SCIM
+        return Principal(Actor(ActorKind.AGENT, agent.id, agent.name, onBehalfOf = user.id), user, agent.role, scopes)
+    }
+
+    private suspend fun agentOf(client: String?): AgentIdentity? {
+        val agent = client?.let { agents.byClientId(it) } ?: return null
+        if (!agent.enabled) throw Unauthenticated("Agent is disabled")
+        return agent
+    }
+
+    private suspend fun delegated(claims: IdentityClaims, delegationId: String): Principal {
+        val run = agents.delegatedRun(delegationId) ?: throw Unauthenticated("The run of this token is finished")
+        val user = users.byExternalId(claims.externalId)?.takeIf { it.id == run.userId } ?: throw Unauthenticated("Invalid token")
+        if (user.disabled) throw Forbidden("This account is disabled")
+        if (!run.agent.enabled) throw Unauthenticated("Agent is disabled")
+        val agent = run.agent
+        return Principal(Actor(ActorKind.AGENT, agent.id, agent.name, onBehalfOf = user.id), user, agent.role, claims.scopes intersect Principal.DELEGATED, run.runId)
+    }
+
+    private suspend fun account(claims: IdentityClaims): User {
+        val email = claims.email?.trim()?.lowercase()?.ifEmpty { null } ?: throw Unauthenticated("The token has no email")
+        val name = claims.name?.trim().orEmpty()
+        val existing = users.byExternalId(claims.externalId) ?: users.byEmail(email)?.also {
+            if (it.externalId != null || !claims.emailVerified) throw Forbidden("An account with this email exists. Sign in with the identity that it uses, or ask an administrator.")
         }
         val user = if (existing != null) {
-            existing.copy(externalId = externalId, email = normalized, name = name.ifBlank { existing.name })
+            existing.copy(externalId = claims.externalId, email = email, name = name.ifBlank { existing.name })
         } else {
-            val role = if (normalized in bootstrapAdmins || users.count() == 0L) OrgRole.ADMIN else OrgRole.MEMBER
-            User(Ids.new(), normalized, name.ifBlank { normalized.substringBefore('@') }, role, externalId = externalId, createdAt = clock.instant())
+            val role = if (email in bootstrapAdmins || users.count() == 0L) OrgRole.ADMIN else OrgRole.MEMBER
+            User(Ids.new(), email, name.ifBlank { email.substringBefore('@') }, role, externalId = claims.externalId, createdAt = clock.instant())
         }
         if (user.disabled) throw Forbidden("This account is disabled")
-        users.save(user)
+        if (user != existing) users.save(user)
         if (existing == null) {
             audit.record(AuditCategory.IDENTITY, "user.provisioned", user.principalActor("sso_token"), user.target(),
                 mapOf("role" to user.orgRole.name, "via" to "sso"))
         }
-        return if (groups != null) groupSync.signedIn(user, groups) else user
+        return claims.groups?.let { groupSync.signedIn(user, it) } ?: user
     }
 
     override suspend fun createUser(by: Principal, email: String, name: String, role: OrgRole): User {
@@ -168,98 +189,17 @@ class IdentityService(
         if (t.ownersManaged && (from == TeamRole.ADMIN || to == TeamRole.ADMIN)) throw Conflict("The identity provider manages the owners of ${t.name}")
     }
 
-    override suspend fun issueToken(by: Principal, name: String, scopes: Set<TokenScope>, ttl: Duration?): IssuedToken {
-        val owner = by.user ?: throw Forbidden("Only users can create personal tokens")
-        if (by.isDelegated) throw Forbidden("Agents cannot create tokens for users")
-        val allowed = scopes.filter { it !in Principal.ADMIN_ONLY || owner.orgRole == OrgRole.ADMIN }.toSet()
-        return mint(OwnerKind.USER, owner.id, name, allowed.ifEmpty { setOf(TokenScope.READ) }, ttl).also {
-            audit.record(AuditCategory.TOKEN, "token.issued", by.audit(), it.token.target(),
-                it.token.auditDetails() + mapOf("requested" to scopes.lowercase()))
-        }
-    }
-
-    override suspend fun issueAgentToken(agentId: String, name: String, scopes: Set<TokenScope>, by: AuditActor): IssuedToken =
-        mint(OwnerKind.AGENT, agentId, name, scopes, null).also {
-            audit.record(AuditCategory.TOKEN, "token.issued", by, it.token.target(), it.token.auditDetails())
-        }
-
-    override suspend fun tokensOf(kind: OwnerKind, ownerId: String): List<ApiToken> = tokens.byOwner(kind, ownerId)
-
-    override suspend fun revokeToken(by: Principal, id: String) {
-        val t = tokens.get(id) ?: throw NotFound("Token")
-        val own = t.ownerKind == OwnerKind.USER && t.ownerId == by.user?.id && !by.isDelegated
-        if (!own) Access.requireAdmin(by)
-        tokens.delete(id)
-        audit.record(AuditCategory.TOKEN, "token.revoked", by.audit(), t.target(), t.auditDetails())
-    }
-
-    override suspend fun revokeAgentTokens(agentId: String, by: AuditActor) = tokens.byOwner(OwnerKind.AGENT, agentId).forEach {
-        tokens.delete(it.id)
-        audit.record(AuditCategory.TOKEN, "token.revoked", by, it.target(), it.auditDetails())
-    }
-
-    private suspend fun mint(kind: OwnerKind, ownerId: String, name: String, scopes: Set<TokenScope>, ttl: Duration?): IssuedToken {
-        val secret = "mdy_" + Ids.secret(30)
-        val token = ApiToken(
-            id = Ids.new(),
-            name = name.ifBlank { "token" },
-            ownerKind = kind,
-            ownerId = ownerId,
-            hash = Crypto.sha256Hex(secret),
-            prefix = secret.take(10),
-            scopes = scopes,
-            createdAt = clock.instant(),
-            expiresAt = ttl?.let { clock.instant().plus(it) },
-        )
-        tokens.save(token)
-        return IssuedToken(token, secret)
-    }
-
     override fun principalForUser(user: User, scopes: Set<TokenScope>): Principal {
         if (user.disabled) throw Forbidden("This account is disabled")
         return Principal(Actor(ActorKind.USER, user.id, user.name), user, null, scopes)
     }
 
-    override suspend fun authenticate(bearer: String): Principal {
-        if (bearer.startsWith("mdy_")) return authenticateApiToken(bearer)
-        return authenticateDelegated(bearer) ?: throw Unauthenticated("Invalid token")
-    }
-
-    private suspend fun authenticateApiToken(secret: String): Principal {
-        val t = tokens.byHash(Crypto.sha256Hex(secret)) ?: throw Unauthenticated("Invalid token")
-        if (t.expiresAt?.isBefore(clock.instant()) == true) throw Unauthenticated("Token expired")
-        return when (t.ownerKind) {
-            OwnerKind.USER -> {
-                val u = users.get(t.ownerId) ?: throw Unauthenticated("Invalid token")
-                principalForUser(u, t.scopes)
-            }
-            OwnerKind.AGENT -> {
-                val a = agents.find(t.ownerId)?.takeIf { it.enabled } ?: throw Unauthenticated("Agent is disabled or unknown")
-                Principal(Actor(ActorKind.AGENT, a.id, a.name), null, a.role, t.scopes)
-            }
-        }
-    }
-
-    override suspend fun delegate(user: User, agent: AgentIdentity, runId: String?, ttl: Duration, scopes: Set<TokenScope>): String =
-        sign(user, agent, runId, ttl, scopes).also {
+    override suspend fun delegate(by: Principal, agent: AgentIdentity, runId: String, scopes: Set<TokenScope>): Delegation? {
+        val user = by.user ?: return null
+        val credential = by.credential ?: return null
+        return delegation.exchange(credential, scopes intersect by.scopes).also {
             audit.record(AuditCategory.TOKEN, "token.delegated", AuditActor(AuditParty("agent", agent.id, agent.name), user.auditParty(), runId = runId),
-                AuditTarget("user", user.id, user.name), mapOf("scopes" to scopes.lowercase(), "expiresAt" to clock.instant().plus(ttl).toString()))
-        }
-
-    private fun sign(user: User, agent: AgentIdentity, runId: String?, ttl: Duration, scopes: Set<TokenScope>): String {
-        val now = clock.instant()
-        return delegation.sign(DelegationClaims(user.id, agent.id, runId, scopes, now, now.plus(ttl)))
-    }
-
-    override suspend fun exchange(subject: Principal, actor: Principal, ttl: Duration): String {
-        val user = subject.user ?: throw Forbidden("The subject token must identify a user")
-        if (subject.isAgent) throw Forbidden("The subject token must belong to a user")
-        if (!actor.isAgent || actor.isDelegated) throw Forbidden("The actor token must belong to an agent")
-        val agent = agents.find(actor.actor.id) ?: throw Forbidden("Unknown agent")
-        val scopes = (if (agentAdminAllowed(user)) subject.scopes else subject.scopes - TokenScope.ADMIN) - TokenScope.SCIM
-        return sign(user, agent, null, ttl, scopes).also {
-            audit.record(AuditCategory.TOKEN, "token.exchanged", actor.audit().copy(onBehalfOf = user.auditParty()), AuditTarget("user", user.id, user.name),
-                mapOf("scopes" to scopes.lowercase(), "adminKept" to (TokenScope.ADMIN in scopes).toString(), "expiresAt" to clock.instant().plus(ttl).toString()))
+                AuditTarget("user", user.id, user.name), mapOf("scopes" to (scopes intersect by.scopes).lowercase()) + (it.expiresAt?.let { e -> mapOf("expiresAt" to e.toString()) } ?: emptyMap()))
         }
     }
 
@@ -290,16 +230,5 @@ class IdentityService(
             users.save(it)
             if (u.allowAgentAdmin != allow) audit.record(AuditCategory.IDENTITY, if (allow) "agent_admin.enabled" else "agent_admin.disabled", by.audit(), it.target())
         }
-    }
-
-    private suspend fun authenticateDelegated(token: String): Principal? {
-        val claims = delegation.read(token) ?: return null
-        if (claims.expiresAt.epochSecond < clock.instant().epochSecond) throw Unauthenticated("Token expired")
-        val user = users.get(claims.userId) ?: return null
-        if (user.disabled) throw Forbidden("This account is disabled")
-        val agent = agents.find(claims.agentId)?.takeIf { it.enabled } ?: return null
-        val run = claims.runId
-        if (run != null && !agents.runActive(run)) throw Unauthenticated("The run of this token is finished")
-        return Principal(Actor(ActorKind.AGENT, agent.id, agent.name, onBehalfOf = user.id), user, agent.role, claims.scopes, run)
     }
 }

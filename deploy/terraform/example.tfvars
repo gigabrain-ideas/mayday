@@ -4,7 +4,7 @@ ingress_host      = "mayday.example.com"
 admin_emails      = ["you@example.com"]
 database_url      = "postgresql://postgres.internal:5432/mayday"
 database_user     = "mayday"
-oidc_issuer       = "https://accounts.example.com"
+oidc_issuer       = "https://sso.example.com/realms/acme"
 oidc_client_id    = "mayday"
 
 # Enterprise AI gateway with Kubernetes workload identity and any OAuth 2.0 provider. See docs/deployment.md.

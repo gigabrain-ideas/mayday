@@ -64,12 +64,15 @@ spec:
             - { name: MAYDAY_DATA_DIR, value: /data }
             {{- end }}
             {{- if .Values.oidc.issuer }}
-            - { name: MAYDAY_OIDC_ISSUER, value: {{ .Values.oidc.issuer | quote }} }
-            - { name: MAYDAY_OIDC_CLIENT_ID, value: {{ .Values.oidc.clientId | quote }} }
-            - { name: MAYDAY_OIDC_SCOPES, value: {{ .Values.oidc.scopes | quote }} }
-            - { name: MAYDAY_OIDC_AUDIENCES, value: {{ .Values.oidc.audiences | quote }} }
-            - { name: MAYDAY_OIDC_GROUPS_CLAIM, value: {{ .Values.oidc.groupsClaim | default "groups" | quote }} }
-            - name: MAYDAY_OIDC_CLIENT_SECRET
+            - { name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI, value: {{ .Values.oidc.issuer | quote }} }
+            - { name: MAYDAY_OIDC_AUDIENCE, value: {{ .Values.oidc.audience | default "mayday" | quote }} }
+            - { name: MAYDAY_WEB_CLIENT_ID, value: {{ .Values.oidc.webClientId | default "mayday-web" | quote }} }
+            - { name: MAYDAY_GROUPS_CLAIM, value: {{ .Values.oidc.groupsClaim | quote }} }
+            - { name: SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_KEYCLOAK_ISSUER_URI, value: {{ .Values.oidc.issuer | quote }} }
+            - { name: SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_PROVIDER, value: keycloak }
+            - { name: SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_AUTHORIZATION_GRANT_TYPE, value: "urn:ietf:params:oauth:grant-type:token-exchange" }
+            - { name: SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_CLIENT_ID, value: {{ .Values.oidc.clientId | default "mayday" | quote }} }
+            - name: SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_CLIENT_SECRET
               valueFrom: { secretKeyRef: { name: {{ include "mayday.secretName" . }}, key: oidcClientSecret, optional: true } }
             {{- end }}
             - name: ANTHROPIC_API_KEY
@@ -78,7 +81,6 @@ spec:
             - { name: MAYDAY_GROUPS_AUTO_CREATE, value: {{ .Values.groups.autoCreate | default false | quote }} }
             - { name: MAYDAY_GROUPS_FILTER, value: {{ .Values.groups.filter | default "" | quote }} }
             - { name: MAYDAY_GROUPS_OWNER_SUFFIX, value: {{ .Values.groups.ownerSuffix | default "" | quote }} }
-            - { name: MAYDAY_DEV_LOGIN, value: {{ .Values.devLogin | quote }} }
             - { name: MAYDAY_DEMO, value: {{ .Values.demo | quote }} }
             {{- $l := .Values.llm }}
             {{- $model := dict "MAYDAY_LLM_PROVIDER" $l.provider "MAYDAY_LLM_MODEL" $l.model "MAYDAY_LLM_EFFORT" $l.effort "MAYDAY_LLM_ENABLED" (toString $l.enabled) }}

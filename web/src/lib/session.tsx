@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { auth, items, rpc, type Me, type Page, type Project, type Team } from "./api";
+import { items, rpc, type Me, type Page, type Project, type Team } from "./api";
 import { RELOAD_SPREAD, closeLive, useLive } from "./hooks";
+import { signOut } from "./oidc";
 import { forgetPeople, person, usePeopleVersion } from "./people";
 
 interface Session {
@@ -45,10 +46,9 @@ export function SessionProvider({ me, onLogout, onReloadMe, children }: { me: Me
       reloadDirectory,
       reloadMe: onReloadMe,
       logout: async () => {
-        const r = await auth.logout().catch(() => ({ logoutUrl: "/" }));
         closeLive();
         onLogout();
-        if (r.logoutUrl && r.logoutUrl !== "/") window.location.href = r.logoutUrl;
+        await signOut();
       },
     };
   }, [me, teams, projects, people, reloadDirectory, onLogout, onReloadMe]);

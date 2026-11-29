@@ -27,6 +27,8 @@ import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.model.User
 import mayday.infrastructure.inmemory.InMemorySpans
 import mayday.infrastructure.testcontainers.PostgresTest
+import mayday.infrastructure.testcontainers.Keycloak
+import mayday.infrastructure.testcontainers.KeycloakTest
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
@@ -66,6 +68,7 @@ import mayday.api.v1.Severity as SeverityProto
 )
 @Import(TestServerConfig::class, InMemorySpans::class)
 @PostgresTest
+@KeycloakTest
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class TracingServerTest {
     @LocalServerPort private var httpPort = 0
@@ -82,9 +85,9 @@ class TracingServerTest {
     private val token by lazy {
         runBlocking {
             if (directory.teamOrNull("checkout") == null) directory.createTeam("Checkout", "checkout", null)
-            val u = User(Ids.new(), "ops@example.com", "ops", OrgRole.ADMIN, createdAt = Instant.now()).also { users.save(it) }
+            val u = User(Ids.new(), "admin@example.com", "admin", OrgRole.ADMIN, createdAt = Instant.now()).also { users.save(it) }
             policy.set(identity.principalForUser(u), Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE)
-            identity.issueToken(identity.principalForUser(u), "tracing", TokenScope.entries.toSet(), null).secret
+            Keycloak.token("admin")
         }
     }
 

@@ -1,10 +1,10 @@
 package mayday.identity.ports.secondary
 
-import mayday.identity.domain.model.DelegationClaims
+import mayday.identity.domain.model.Credential
+import mayday.identity.domain.model.Delegation
+import mayday.identity.domain.model.TokenScope
 
+/** The identity provider exchanges the credential of a person for a token with fewer [scopes] (RFC 8693). */
 interface DelegationTokens {
-    fun sign(claims: DelegationClaims): String
-
-    /** The claims of a delegation token with a valid signature, else null. Expiry is for the caller to check. */
-    fun read(token: String): DelegationClaims?
+    suspend fun exchange(subject: Credential, scopes: Set<TokenScope>): Delegation
 }

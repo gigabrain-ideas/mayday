@@ -86,6 +86,8 @@ message AgentConfig {
   string instructions = 12;
   google.protobuf.Timestamp created_at = 13;
   google.protobuf.Timestamp updated_at = 14;
+  // The Keycloak client of the agent. Its service account tokens act as the agent, and tokens that it exchanges act for a person.
+  optional string client_id = 15;
 }
 
 message AgentConfigs {
@@ -103,6 +105,7 @@ message AgentInput {
   OrgRole role = 8;
   bool enabled = 9;
   string instructions = 10;
+  optional string client_id = 11;
 }
 
 message UpdateAgentRequest {
@@ -110,10 +113,11 @@ message UpdateAgentRequest {
   AgentInput agent = 2;
 }
 
-// The token secret and the signing secret are in this response only.
+// The webhook signing secret is in this response only.
 message AgentCredentials {
   AgentConfig agent = 1;
-  IssuedToken token = 2;
+  reserved 2;
+  reserved "token";
   optional string signing_secret = 3;
 }
 

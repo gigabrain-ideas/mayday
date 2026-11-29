@@ -1,10 +1,14 @@
 package mayday.identity.ports.secondary
 
 import mayday.identity.domain.model.AgentIdentity
+import mayday.identity.domain.model.DelegatedRun
 
 interface AgentIdentityLookup {
     suspend fun find(agentId: String): AgentIdentity?
 
-    /** True while the run exists and has not finished. A delegated token bound to a run works only then. */
-    suspend fun runActive(runId: String): Boolean
+    /** The agent whose identity provider client is [clientId]. */
+    suspend fun byClientId(clientId: String): AgentIdentity?
+
+    /** The unfinished run of a delegation. A delegation token works only while its run is not finished. */
+    suspend fun delegatedRun(delegationId: String): DelegatedRun?
 }

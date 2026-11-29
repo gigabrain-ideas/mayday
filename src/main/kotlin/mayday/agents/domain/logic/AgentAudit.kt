@@ -10,6 +10,7 @@ internal fun AgentConfig.target() = AuditTarget("agent", id, name)
 internal fun AgentConfig.auditDetails() = mapOf(
     "kind" to kind.name, "role" to role.name, "enabled" to enabled.toString(), "delivery" to delivery.name,
     "actions" to actions.map { it.name }.sorted().joinToString(","), "endpoint" to endpointUrl.orEmpty(),
+    "client" to clientId.orEmpty(),
 )
 internal fun AgentRun.target() = AuditTarget("agent_run", id, "$agentName: ${action.name}")
 internal fun AgentRun.auditDetails() = buildMap {

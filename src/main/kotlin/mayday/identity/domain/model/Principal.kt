@@ -13,6 +13,8 @@ data class Principal(
     val agentRole: OrgRole?,
     val scopes: Set<TokenScope>,
     val runId: String? = null,
+    /** The token of the request. Identity exchanges it when the person starts an external agent. */
+    val credential: Credential? = null,
 ) {
     val role: OrgRole get() = user?.orgRole ?: agentRole ?: OrgRole.VIEWER
     val isDelegated: Boolean get() = actor.kind == ActorKind.AGENT && user != null
@@ -22,7 +24,6 @@ data class Principal(
 
     companion object {
         val ALL = TokenScope.entries.toSet()
-        val ADMIN_ONLY = setOf(TokenScope.ADMIN, TokenScope.SCIM)
 
         /** Scopes of a delegated run token: the agent can read and write as the user, never administer. */
         val DELEGATED = setOf(TokenScope.READ, TokenScope.WRITE)

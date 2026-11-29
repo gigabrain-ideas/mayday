@@ -4,6 +4,8 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.JsonArray
 import mayday.agents.ports.primary.Agents
 import kotlin.test.Test
+import mayday.identity.agentSignIn
+import mayday.identity.delegatedSignIn
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -125,8 +127,8 @@ class AgentTest {
 
     @Test
     fun `external agents keep the tool to declare incidents`() = suspendTest {
-        val creds = agents.create(f.admin, AgentInput("Watcher", delivery = Delivery.PULL, role = OrgRole.MEMBER))
-        val external = identity.authenticate(creds.token!!.secret)
+        val creds = agents.create(f.admin, AgentInput("Watcher", clientId = "watcher", delivery = Delivery.PULL, role = OrgRole.MEMBER))
+        val external = identity.agentSignIn(creds.agent)
         f.policy.set(f.admin, Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE)
         assertTrue(tools.tools(external, false).any { it.name == "create_incident" })
         val out = tools.call(external, "create_incident",
@@ -143,17 +145,17 @@ class AgentTest {
 
     @Test
     fun `push agents receive a delegated token that acts as the user`() = suspendTest {
-        val creds = agents.create(f.admin, AgentInput("Fixer", endpointUrl = "https://agent.example.com/hook", actions = setOf(AgentAction.PATCH)))
+        val creds = agents.create(f.admin, AgentInput("Fixer", clientId = "fixer", endpointUrl = "https://agent.example.com/hook", actions = setOf(AgentAction.PATCH)))
         val i = incident()
         val run = agentRuns.trigger(f.member, AgentAction.PATCH, SubjectKind.INCIDENT, i.key, creds.agent.id, "")
         eventually { f.dispatcher.sent.isNotEmpty() }
         val payload = f.dispatcher.sent.single().second
         assertEquals(run.id, payload.run.id)
         assertEquals("http://mayday.test/mcp", payload.mcpUrl)
-        val p = identity.authenticate(payload.delegatedToken!!)
+        val p = identity.delegatedSignIn(f.memberUser, f.delegations.delegationOf(payload.delegatedToken!!))
         assertEquals(f.memberUser.id, p.user!!.id)
         assertEquals(run.id, p.runId)
-        agentRuns.complete(identity.authenticate(creds.token!!.secret), run.id, true, "PR #12 opened", "")
+        agentRuns.complete(identity.agentSignIn(creds.agent), run.id, true, "PR #12 opened", "")
         assertEquals(RunStatus.AWAITING_APPROVAL, agentRuns.run(f.viewer, run.id).status)
         assertEquals(RunStatus.SUCCEEDED, agentRuns.approve(f.member, run.id).status)
     }
@@ -161,18 +163,18 @@ class AgentTest {
     @Test
     fun `failed deliveries mark the run as failed`() = suspendTest {
         f.dispatcher.fail = true
-        val creds = agents.create(f.admin, AgentInput("Down", endpointUrl = "https://agent.example.com/hook", actions = setOf(AgentAction.ANALYZE)))
+        val creds = agents.create(f.admin, AgentInput("Down", clientId = "down", endpointUrl = "https://agent.example.com/hook", actions = setOf(AgentAction.ANALYZE)))
         val run = agentRuns.trigger(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, incident().key, creds.agent.id, "")
         assertEquals(RunStatus.FAILED, f.awaitRun(run.id).status)
     }
 
     @Test
     fun `pull agents claim queued runs and only the owner completes them`() = suspendTest {
-        val a = agents.create(f.admin, AgentInput("Puller", delivery = Delivery.PULL, actions = setOf(AgentAction.RUNBOOK)))
-        val b = agents.create(f.admin, AgentInput("Other", delivery = Delivery.PULL, actions = setOf(AgentAction.RUNBOOK)))
+        val a = agents.create(f.admin, AgentInput("Puller", clientId = "puller", delivery = Delivery.PULL, actions = setOf(AgentAction.RUNBOOK)))
+        val b = agents.create(f.admin, AgentInput("Other", clientId = "other", delivery = Delivery.PULL, actions = setOf(AgentAction.RUNBOOK)))
         val run = agentRuns.trigger(f.member, AgentAction.RUNBOOK, SubjectKind.INCIDENT, incident().key, a.agent.id, "")
-        val pa = identity.authenticate(a.token!!.secret)
-        val pb = identity.authenticate(b.token!!.secret)
+        val pa = identity.agentSignIn(a.agent)
+        val pb = identity.agentSignIn(b.agent)
         assertTrue(agentRuns.claim(pb, 5).isEmpty())
         val claimed = agentRuns.claim(pa, 5).single()
         assertEquals(run.id, claimed.run.id)
@@ -184,7 +186,7 @@ class AgentTest {
 
     @Test
     fun `alerts trigger automatic analysis only when policy allows`() = suspendTest {
-        val creds = agents.create(f.admin, AgentInput("Auto", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE, AgentAction.REMEDIATE),
+        val creds = agents.create(f.admin, AgentInput("Auto", clientId = "auto", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE, AgentAction.REMEDIATE),
             triggers = listOf(AgentTrigger(minSeverity = Severity.SEV3, action = AgentAction.ANALYZE), AgentTrigger(minSeverity = Severity.SEV3, action = AgentAction.REMEDIATE))))
         alerts.ingest(f.member, AlertSignal("Errors", Severity.SEV2, "checkout"))
         eventually { agentRuns.recentRuns(f.viewer, 10).any { it.agentId == creds.agent.id } }

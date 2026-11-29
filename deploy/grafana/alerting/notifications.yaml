@@ -11,8 +11,12 @@ contactPoints:
         settings:
           url: $MAYDAY_ALERT_WEBHOOK_URL
           httpMethod: POST
-          authorization_scheme: Bearer
-          authorization_credentials: $MAYDAY_ALERT_TOKEN
+          # Client credentials of the Keycloak client "alertmanager" (scope mayday.alerts).
+          http_config:
+            oauth2:
+              token_url: $MAYDAY_ALERT_TOKEN_URL
+              client_id: $MAYDAY_ALERT_CLIENT_ID
+              client_secret: $MAYDAY_ALERT_CLIENT_SECRET
         disableResolveMessage: false
 
 policies:

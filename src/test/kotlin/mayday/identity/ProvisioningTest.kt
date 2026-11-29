@@ -31,7 +31,7 @@ class ProvisioningTest {
     @Autowired private lateinit var users: UserRepository
     private val admin by lazy { runBlocking { identity.upsertSso("idp|admin", "admin@example.com", "Admin") } }
     private val scim by lazy {
-        runBlocking { identity.authenticate(identity.issueToken(identity.principalForUser(admin), "scim", setOf(TokenScope.SCIM), null).secret) }
+        runBlocking { admin; identity.signIn(SignIns.person("idp|admin", "admin@example.com", "Admin", scopes = setOf(TokenScope.SCIM))) }
     }
 
     @Test
@@ -79,9 +79,8 @@ class ProvisioningTest {
     fun `only an administrator token with the SCIM scope provisions`() = suspendTest {
         val full = identity.principalForUser(admin, setOf(TokenScope.READ, TokenScope.WRITE, TokenScope.ADMIN))
         assertFailsWith<Forbidden> { provisioning.createUser(full, ProvisionedUser("x@example.com", "X")) }
-        val member = identity.upsertSso("idp|m", "m@example.com", "M")
-        val issued = identity.issueToken(identity.principalForUser(member), "scim", setOf(TokenScope.SCIM), null)
-        assertTrue(TokenScope.SCIM !in issued.token.scopes, "members cannot get the SCIM scope")
+        val member = identity.signIn(SignIns.person("idp|m", "m@example.com", "M", scopes = setOf(TokenScope.SCIM)))
+        assertFailsWith<Forbidden>("members cannot provision") { provisioning.createUser(member, ProvisionedUser("y@example.com", "Y")) }
         assertFailsWith<Conflict> { provisioning.createUser(scim, ProvisionedUser("admin@example.com", "Again")) }
         assertFailsWith<Conflict> { provisioning.updateUser(scim, admin.id, ProvisionedUser("admin@example.com", "Admin", active = false)) }
     }

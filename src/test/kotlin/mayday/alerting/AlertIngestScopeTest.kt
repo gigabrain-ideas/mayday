@@ -1,6 +1,7 @@
 package mayday.alerting
 
 import kotlin.test.Test
+import mayday.identity.signInAs
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import mayday.ComponentTest
@@ -25,8 +26,7 @@ class AlertIngestScopeTest {
 
     @Test
     fun `an ingest token cannot send alerts for a team its owner is not in`() = suspendTest {
-        val tok = identity.issueToken(f.member, "alertmanager", setOf(TokenScope.ALERTS_INGEST), null)
-        val p = identity.authenticate(tok.secret)
+        val p = identity.signInAs(f.memberUser, setOf(TokenScope.ALERTS_INGEST))
         assertFalse(f.memberUser.teams.containsKey(f.other.id))
         alerts.ingest(p, AlertSignal("Own team", Severity.SEV3, "checkout"))
         assertFailsWith<Forbidden> { alerts.ingest(p, AlertSignal("Fake SEV1", Severity.SEV1, "sre")) }

@@ -33,5 +33,8 @@ data class AgentRun(
     val runbookTitle: String = "",
     /** When the run raised its alert to a person: it failed, or it left the runbook. */
     val raisedAt: Instant? = null,
+    /** The delegation of a manual run of an external agent. Its token works only while the run is not finished. */
+    val delegationId: String? = null,
+    val delegatedTokenSealed: String = "",
     val version: Long = 1,
 )

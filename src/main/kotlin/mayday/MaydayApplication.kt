@@ -1,7 +1,6 @@
 package mayday
 
 import kotlinx.coroutines.runBlocking
-import mayday.adapters.auth.OidcClient
 import mayday.agents.domain.model.AuthStyle
 import mayday.agents.domain.model.ClientAuth
 import mayday.agents.domain.model.CredentialMode
@@ -23,17 +22,8 @@ import mayday.identity.domain.model.GroupSyncSettings
 import mayday.infrastructure.audit.AuditSinkConfig
 import mayday.infrastructure.llm.FakeLlm
 
-/** A shared deployment (a database or single sign-on) has no MAYDAY_SECRET_KEY. The development key is in the source code. */
-class MissingSecretKey : IllegalStateException("Set MAYDAY_SECRET_KEY (32+ random characters). A deployment with a database or single sign-on does not start with the development key.")
-
-/** Dev login signs in any e-mail address without a password. It is only for a single machine. */
-class DevLoginOnSharedHost(url: String) : IllegalStateException(
-    "MAYDAY_DEV_LOGIN works only when MAYDAY_PUBLIC_URL is a loopback address (localhost, 127.0.0.1, ::1). It is $url. Configure single sign-on (MAYDAY_OIDC_ISSUER).")
-
-internal fun isLoopback(url: String): Boolean {
-    val host = runCatching { java.net.URI(url).host }.getOrNull()?.lowercase()?.removeSurrounding("[", "]") ?: return false
-    return host == "localhost" || host.endsWith(".localhost") || host == "::1" || host.matches(Regex("""127(\.\d{1,3}){3}"""))
-}
+/** A deployment with a database has no MAYDAY_SECRET_KEY. The development key is in the source code. */
+class MissingSecretKey : IllegalStateException("Set MAYDAY_SECRET_KEY (32+ random characters). A deployment with a database does not start with the development key.")
 
 /**
  * Bound by Spring Boot from application.yaml and the MAYDAY_* environment variables (`MAYDAY_DATABASE_POOL` for `mayday.database.pool`).
@@ -45,18 +35,12 @@ data class MaydayProperties(
     val dataDir: String,
     val database: Database,
     val secretKey: String = "",
-    val devLogin: Boolean = false,
     val demo: Boolean = false,
-    val demoAlertToken: String = "",
     val adminEmails: String = "",
-    val oidc: Oidc,
     val llm: Llm = Llm(),
     val webDir: String = "",
-    val sessionHours: Long,
-    /** Proxies whose X-Forwarded-For is trusted (comma-separated addresses or CIDR ranges). */
-    val trustedProxies: String = "",
-    /** Requests a minute to sign-in and token endpoints from one client address. */
-    val authRatePerMinute: Int,
+    /** The public OAuth client of the web interface (authorization code flow with PKCE). */
+    val webClientId: String = "mayday-web",
     val agentConcurrency: Int,
     val telemetry: TelemetrySettings,
     val groups: Groups = Groups(),
@@ -116,7 +100,7 @@ data class MaydayProperties(
     }
 
     /** Teams from identity provider groups (sign-in claims and SCIM). See docs/domains/provisioning.md. */
-    data class Groups(val autoCreate: Boolean = false, val filter: String = "", val ownerSuffix: String = "")
+    data class Groups(val autoCreate: Boolean = false, val filter: String = "", val ownerSuffix: String = "", /** Dotted path of the groups claim; blank turns group sync off. */ val claim: String = "")
 
     data class Database(
         val url: String = "",
@@ -129,15 +113,6 @@ data class MaydayProperties(
     ) {
         val jdbcUrl: String? get() = url.takeIf { it.isNotBlank() }?.let { if (it.startsWith("jdbc:")) it else "jdbc:$it" }
     }
-
-    data class Oidc(
-        val issuer: String = "",
-        val clientId: String = "",
-        val clientSecret: String = "",
-        val scopes: String,
-        val audiences: String = "",
-        val groupsClaim: String,
-    )
 
     /** Environment settings of the internal agent. Blank means "not set": the admin UI then decides. */
     data class Llm(
@@ -211,7 +186,7 @@ data class MaydayProperties(
     )
 
     init {
-        if (secretKey.isEmpty() && (database.url.isNotBlank() || oidc.issuer.isNotBlank())) throw MissingSecretKey()
+        if (secretKey.isEmpty() && database.url.isNotBlank()) throw MissingSecretKey()
     }
 
     val baseUrl: String get() = publicUrl.trimEnd('/')
@@ -252,27 +227,21 @@ class Wiring {
 
     @Bean
     fun appSettings(props: MaydayProperties): AppSettings {
-        if (props.secretKey.isEmpty()) log.warning("MAYDAY_SECRET_KEY is not set. Sessions and stored secrets use a development key. Only for a single machine.")
+        if (props.secretKey.isEmpty()) log.warning("MAYDAY_SECRET_KEY is not set. Stored secrets use a development key. Only for a single machine.")
         return props.appSettings()
     }
 
     @Bean
-    fun startup(props: MaydayProperties, agents: Agents, demo: Demo, oidc: OidcClient?) = ApplicationRunner {
+    fun startup(props: MaydayProperties, agents: Agents, demo: Demo) = ApplicationRunner {
         runBlocking {
             agents.ensureInternalAgent()
-            if (props.demo) {
-                demo.seed()
-                if (props.demoAlertToken.isNotBlank() && !demo.alertToken(props.demoAlertToken))
-                    log.warning("MAYDAY_DEMO_ALERT_TOKEN is not used: it must start with mdy_ and have 24+ characters, and the demo administrator must exist.")
-            }
+            if (props.demo) demo.seed()
         }
-        if (!props.demo && props.demoAlertToken.isNotBlank()) log.warning("MAYDAY_DEMO_ALERT_TOKEN is not used: it works only with MAYDAY_DEMO=true.")
         val storage = when {
             props.database.jdbcUrl != null -> "PostgreSQL"
             props.journalDir != null -> "journal in ${props.journalDir}"
             else -> "memory only"
         }
         log.info("Mayday $VERSION is ready ($storage). Open ${props.baseUrl}")
-        if (oidc == null && !props.devLogin) log.warning("No sign-in method is configured. Set MAYDAY_OIDC_ISSUER, or MAYDAY_DEV_LOGIN=true on a single machine.")
     }
 }

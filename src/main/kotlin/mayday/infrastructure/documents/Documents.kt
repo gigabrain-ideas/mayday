@@ -9,7 +9,6 @@ import mayday.directory.domain.model.Project
 import mayday.directory.domain.model.Team
 import mayday.escalation.domain.model.Escalation
 import mayday.escalation.domain.model.EscalationPolicy
-import mayday.identity.domain.model.ApiToken
 import mayday.identity.domain.model.DirectoryGroup
 import mayday.identity.domain.model.User
 import mayday.incidents.domain.model.Incident
@@ -25,7 +24,6 @@ object Documents {
     val agentConfig = DocumentCodec(AgentConfigDocument.serializer(), AgentConfig::toDocument, AgentConfigDocument::toDomain)
     val agentRun = DocumentCodec(AgentRunDocument.serializer(), AgentRun::toDocument, AgentRunDocument::toDomain)
     val alert = DocumentCodec(AlertDocument.serializer(), Alert::toDocument, AlertDocument::toDomain)
-    val apiToken = DocumentCodec(ApiTokenDocument.serializer(), ApiToken::toDocument, ApiTokenDocument::toDomain)
     val changeRequest = DocumentCodec(ChangeRequestDocument.serializer(), ChangeRequest::toDocument, ChangeRequestDocument::toDomain)
     val directoryGroup = DocumentCodec(DirectoryGroupDocument.serializer(), DirectoryGroup::toDocument, DirectoryGroupDocument::toDomain)
     val escalation = DocumentCodec(EscalationDocument.serializer(), Escalation::toDocument, EscalationDocument::toDomain)

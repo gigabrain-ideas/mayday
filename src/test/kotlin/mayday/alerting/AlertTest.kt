@@ -1,6 +1,7 @@
 package mayday.alerting
 
 import kotlin.test.Test
+import mayday.identity.signInAs
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -190,8 +191,7 @@ class AlertTest {
 
     @Test
     fun `ingest needs an ingest or write scope`() = suspendTest {
-        val tok = identity.issueToken(f.member, "ro", setOf(TokenScope.READ), null)
-        val p = identity.authenticate(tok.secret)
+        val p = identity.signInAs(f.memberUser, setOf(TokenScope.READ))
         assertFailsWith<Forbidden> { svc.ingest(p, AlertSignal("x", Severity.SEV3, "checkout")) }
     }
 }

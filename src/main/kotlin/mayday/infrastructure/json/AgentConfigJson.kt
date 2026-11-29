@@ -21,6 +21,7 @@ data class AgentConfigJson(
     val role: OrgRole = OrgRole.VIEWER,
     val enabled: Boolean = true,
     val instructions: String = "",
+    val clientId: String? = null,
     val createdAt: Ts,
     val updatedAt: Ts,
 )
@@ -28,5 +29,5 @@ data class AgentConfigJson(
 fun AgentConfig.toJson() = AgentConfigJson(
     id = id, name = name, description = description, kind = kind, delivery = delivery, endpointUrl = endpointUrl,
     secretSealed = secretSealed, actions = actions, triggers = triggers.map { it.toJson() }, role = role, enabled = enabled,
-    instructions = instructions, createdAt = createdAt, updatedAt = updatedAt,
+    instructions = instructions, clientId = clientId, createdAt = createdAt, updatedAt = updatedAt,
 )

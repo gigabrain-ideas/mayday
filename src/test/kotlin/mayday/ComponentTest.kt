@@ -3,6 +3,7 @@ package mayday
 import mayday.infrastructure.inmemory.ExtraTools
 import mayday.infrastructure.inmemory.RecordingDispatcher
 import mayday.infrastructure.inmemory.RecordingPager
+import mayday.infrastructure.inmemory.RecordingDelegations
 import mayday.infrastructure.inmemory.RecordingSink
 import mayday.infrastructure.inmemory.ScriptedLlm
 import mayday.infrastructure.inmemory.TestClock
@@ -24,6 +25,6 @@ import org.springframework.test.annotation.DirtiesContext
         "spring.grpc.server.address=127.0.0.1",
     ],
 )
-@Import(ScriptedLlm::class, RecordingDispatcher::class, RecordingPager::class, RecordingSink::class, ExtraTools::class, TestClock::class, Fixture::class)
+@Import(ScriptedLlm::class, RecordingDispatcher::class, RecordingPager::class, RecordingSink::class, ExtraTools::class, TestClock::class, RecordingDelegations::class, Fixture::class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 annotation class ComponentTest

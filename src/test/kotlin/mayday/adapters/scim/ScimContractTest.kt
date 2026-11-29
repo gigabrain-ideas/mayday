@@ -22,7 +22,7 @@ import org.springframework.test.context.TestPropertySource
 /** SCIM 2.0 contract with the request shapes that Microsoft Entra ID and Okta send. */
 @TestPropertySource(properties = ["spring.grpc.server.inprocess.name=scim-contract", "mayday.groups.auto-create=true"])
 class ScimContractTest : ServerContract() {
-    private val scimToken by lazy { runBlocking { identityService.issueToken(principal("admin"), "scim", setOf(TokenScope.SCIM), null).secret } }
+    private val scimToken by lazy { scoped("admin", TokenScope.SCIM) }
     private fun headers(token: String = scimToken) = mapOf("Authorization" to "Bearer $token")
     private fun scim(method: String, path: String, body: String? = null, token: String = scimToken) =
         send(method, "/scim/v2$path", body, headers(token), "application/scim+json")
@@ -57,8 +57,9 @@ class ScimContractTest : ServerContract() {
     @Test
     fun `only an administrator token with the SCIM scope has access`() {
         assertEquals(401, send("GET", "/scim/v2/Users").statusCode())
-        assertEquals(401, send("GET", "/scim/v2/Users", headers = mapOf("Cookie" to login("admin@example.com"))).statusCode())
-        val lead = runBlocking { identityService.issueToken(principal("lead"), "scim", setOf(TokenScope.SCIM), null).secret }
+        assertEquals(401, send("GET", "/scim/v2/Users", headers = mapOf("Authorization" to "Bearer not-a-token")).statusCode())
+        assertEquals(403, scim("GET", "/Users", token = scoped("admin", TokenScope.READ, TokenScope.ADMIN)).statusCode())
+        val lead = scoped("lead", TokenScope.SCIM)
         val r = scim("GET", "/Users", token = lead)
         assertEquals(403, r.statusCode())
         assertEquals("urn:ietf:params:scim:api:messages:2.0:Error", obj(r)["schemas"]!!.jsonArray[0].jsonPrimitive.content)

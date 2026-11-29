@@ -14,7 +14,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import mayday.MaydayProperties
-import mayday.adapters.auth.Authenticator
+import org.springframework.security.core.annotation.AuthenticationPrincipal
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.model.User
 import mayday.identity.domain.model.DirectoryGroup
@@ -60,13 +60,13 @@ private val GROUP_FILTERS = setOf("displayname", "externalid", "id")
  */
 @RestController
 @RequestMapping("/scim/v2")
-class ScimEndpoints(private val svc: Provisioning, private val auth: Authenticator, props: MaydayProperties) {
+class ScimEndpoints(private val svc: Provisioning, props: MaydayProperties) {
     private val base = props.baseUrl + "/scim/v2"
 
     // ---- discovery ----
 
     @GetMapping("/ServiceProviderConfig")
-    suspend fun config(@RequestHeader(HttpHeaders.AUTHORIZATION, required = false) a: String?) = scim(a) { _ ->
+    suspend fun config(@AuthenticationPrincipal a: Principal) = scim(a) { _ ->
         ok(buildJsonObject {
             putJsonArray("schemas") { add(JsonPrimitive("urn:ietf:params:scim:schemas:core:2.0:ServiceProviderConfig")) }
             putJsonObject("patch") { put("supported", true) }
@@ -82,7 +82,7 @@ class ScimEndpoints(private val svc: Provisioning, private val auth: Authenticat
     }
 
     @GetMapping("/ResourceTypes")
-    suspend fun resourceTypes(@RequestHeader(HttpHeaders.AUTHORIZATION, required = false) a: String?) = scim(a) { _ ->
+    suspend fun resourceTypes(@AuthenticationPrincipal a: Principal) = scim(a) { _ ->
         val types = listOf(Triple("User", "/Users", USER), Triple("Group", "/Groups", GROUP)).map { (name, ep, schema) ->
             buildJsonObject {
                 putJsonArray("schemas") { add(JsonPrimitive("urn:ietf:params:scim:schemas:core:2.0:ResourceType")) }
@@ -93,7 +93,7 @@ class ScimEndpoints(private val svc: Provisioning, private val auth: Authenticat
     }
 
     @GetMapping("/Schemas")
-    suspend fun schemas(@RequestHeader(HttpHeaders.AUTHORIZATION, required = false) a: String?) = scim(a) { _ ->
+    suspend fun schemas(@AuthenticationPrincipal a: Principal) = scim(a) { _ ->
         val items = listOf(USER to "User", GROUP to "Group").map { (id, name) -> buildJsonObject { put("id", id); put("name", name) } }
         ok(list(items, items.size.toLong(), 1))
     }
@@ -102,7 +102,7 @@ class ScimEndpoints(private val svc: Provisioning, private val auth: Authenticat
 
     @GetMapping("/Users")
     suspend fun users(
-        @RequestHeader(HttpHeaders.AUTHORIZATION, required = false) a: String?,
+        @AuthenticationPrincipal a: Principal,
         @RequestParam(required = false) filter: String?,
         @RequestParam(required = false) startIndex: Int?,
         @RequestParam(required = false) count: Int?,
@@ -114,19 +114,19 @@ class ScimEndpoints(private val svc: Provisioning, private val auth: Authenticat
     }
 
     @GetMapping("/Users/{id}")
-    suspend fun getUser(@RequestHeader(HttpHeaders.AUTHORIZATION, required = false) a: String?, @PathVariable id: String) =
+    suspend fun getUser(@AuthenticationPrincipal a: Principal, @PathVariable id: String) =
         scim(a) { p -> ok(user(svc.user(p, id))) }
 
     @PostMapping("/Users")
-    suspend fun createUser(@RequestHeader(HttpHeaders.AUTHORIZATION, required = false) a: String?, @RequestBody(required = false) body: String?) =
+    suspend fun createUser(@AuthenticationPrincipal a: Principal, @RequestBody(required = false) body: String?) =
         scim(a) { p -> ok(user(svc.createUser(p, provisioned(body(body)))), HttpStatus.CREATED) }
 
     @PutMapping("/Users/{id}")
-    suspend fun replaceUser(@RequestHeader(HttpHeaders.AUTHORIZATION, required = false) a: String?, @PathVariable id: String, @RequestBody(required = false) body: String?) =
+    suspend fun replaceUser(@AuthenticationPrincipal a: Principal, @PathVariable id: String, @RequestBody(required = false) body: String?) =
         scim(a) { p -> ok(user(svc.updateUser(p, id, provisioned(body(body))))) }
 
     @PatchMapping("/Users/{id}")
-    suspend fun patchUser(@RequestHeader(HttpHeaders.AUTHORIZATION, required = false) a: String?, @PathVariable id: String, @RequestBody(required = false) body: String?) =
+    suspend fun patchUser(@AuthenticationPrincipal a: Principal, @PathVariable id: String, @RequestBody(required = false) body: String?) =
         scim(a) { p ->
             val doc = user(svc.user(p, id)).toMutableMap()
             for (op in operations(body(body))) applyUserOp(doc, op)
@@ -134,14 +134,14 @@ class ScimEndpoints(private val svc: Provisioning, private val auth: Authenticat
         }
 
     @DeleteMapping("/Users/{id}")
-    suspend fun deleteUser(@RequestHeader(HttpHeaders.AUTHORIZATION, required = false) a: String?, @PathVariable id: String) =
+    suspend fun deleteUser(@AuthenticationPrincipal a: Principal, @PathVariable id: String) =
         scim(a) { p -> svc.deleteUser(p, id); ResponseEntity.noContent().build<String>() }
 
     // ---- groups ----
 
     @GetMapping("/Groups")
     suspend fun groups(
-        @RequestHeader(HttpHeaders.AUTHORIZATION, required = false) a: String?,
+        @AuthenticationPrincipal a: Principal,
         @RequestParam(required = false) filter: String?,
         @RequestParam(required = false) startIndex: Int?,
         @RequestParam(required = false) count: Int?,
@@ -155,19 +155,19 @@ class ScimEndpoints(private val svc: Provisioning, private val auth: Authenticat
 
     @GetMapping("/Groups/{id}")
     suspend fun getGroup(
-        @RequestHeader(HttpHeaders.AUTHORIZATION, required = false) a: String?, @PathVariable id: String,
+        @AuthenticationPrincipal a: Principal, @PathVariable id: String,
         @RequestParam(required = false) excludedAttributes: String?,
     ) = scim(a) { p -> ok(group(svc.group(p, id), withMembers(excludedAttributes))) }
 
     @PostMapping("/Groups")
-    suspend fun createGroup(@RequestHeader(HttpHeaders.AUTHORIZATION, required = false) a: String?, @RequestBody(required = false) body: String?) =
+    suspend fun createGroup(@AuthenticationPrincipal a: Principal, @RequestBody(required = false) body: String?) =
         scim(a) { p ->
             val b = body(body)
             ok(group(svc.createGroup(p, b.str("displayName").orEmpty(), b.str("externalId"), memberIds(b["members"])), true), HttpStatus.CREATED)
         }
 
     @PutMapping("/Groups/{id}")
-    suspend fun replaceGroup(@RequestHeader(HttpHeaders.AUTHORIZATION, required = false) a: String?, @PathVariable id: String, @RequestBody(required = false) body: String?) =
+    suspend fun replaceGroup(@AuthenticationPrincipal a: Principal, @PathVariable id: String, @RequestBody(required = false) body: String?) =
         scim(a) { p ->
             val b = body(body)
             val g = svc.updateGroup(p, id, b.str("displayName").orEmpty(), b.str("externalId"))
@@ -176,7 +176,7 @@ class ScimEndpoints(private val svc: Provisioning, private val auth: Authenticat
         }
 
     @PatchMapping("/Groups/{id}")
-    suspend fun patchGroup(@RequestHeader(HttpHeaders.AUTHORIZATION, required = false) a: String?, @PathVariable id: String, @RequestBody(required = false) body: String?) =
+    suspend fun patchGroup(@AuthenticationPrincipal a: Principal, @PathVariable id: String, @RequestBody(required = false) body: String?) =
         scim(a) { p ->
             var g = svc.group(p, id)
             for (op in operations(body(body))) {
@@ -207,7 +207,7 @@ class ScimEndpoints(private val svc: Provisioning, private val auth: Authenticat
         }
 
     @DeleteMapping("/Groups/{id}")
-    suspend fun deleteGroup(@RequestHeader(HttpHeaders.AUTHORIZATION, required = false) a: String?, @PathVariable id: String) =
+    suspend fun deleteGroup(@AuthenticationPrincipal a: Principal, @PathVariable id: String) =
         scim(a) { p -> svc.deleteGroup(p, id); ResponseEntity.noContent().build<String>() }
 
     // ---- mapping ----
@@ -322,11 +322,9 @@ class ScimEndpoints(private val svc: Provisioning, private val auth: Authenticat
     private fun ok(body: JsonElement, status: HttpStatus = HttpStatus.OK): ResponseEntity<String> =
         ResponseEntity.status(status).contentType(SCIM_JSON).body(JSON.encodeToString(JsonElement.serializer(), body))
 
-    private suspend fun scim(authorization: String?, block: suspend (Principal) -> ResponseEntity<String>): ResponseEntity<String> = try {
-        if (authorization == null || !authorization.startsWith("Bearer ", ignoreCase = true)) throw Unauthenticated("A bearer token is required")
-        val p = auth.bearer(authorization.substring(7).trim())
-        svc.requireScim(p)
-        block(p)
+    private suspend fun scim(principal: Principal, block: suspend (Principal) -> ResponseEntity<String>): ResponseEntity<String> = try {
+        svc.requireScim(principal)
+        block(principal)
     } catch (e: DomainException) {
         val (status, type) = when {
             e is InvalidFilter -> HttpStatus.BAD_REQUEST to "invalidFilter"
