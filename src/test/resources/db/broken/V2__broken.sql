@@ -1,3 +1,2 @@
-create table half_done (id text primary key);
-alter table teams add column archived_at timestamptz;
+create table next_release (id text primary key);
 select 1 / 0;

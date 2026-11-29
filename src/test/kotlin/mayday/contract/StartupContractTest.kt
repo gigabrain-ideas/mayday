@@ -3,8 +3,10 @@ package mayday.contract
 import mayday.MaydayApplication
 import mayday.DevLoginOnSharedHost
 import mayday.MissingSecretKey
+import org.flywaydb.core.Flyway
 import org.springframework.boot.builder.SpringApplicationBuilder
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertTrue
 
@@ -31,46 +33,37 @@ class StartupContractTest {
     fun `a database without a secret key does not start`() =
         assertRefused("spring.grpc.server.inprocess.name=startup-db", "mayday.database.url=postgresql://127.0.0.1:1/mayday", "mayday.secret-key=")
 
+    private val db by lazy { TestDatabase.instance }
+
+    private fun flyway(schema: String, url: String, vararg locations: String) =
+        Flyway.configure().dataSource(url, db.user, db.password).schemas(schema).locations("classpath:db/migration", *locations).load()
+
+    private fun startOn(schema: String, url: String, name: String) = start("spring.grpc.server.inprocess.name=$name", "spring.flyway.schemas=$schema",
+        "mayday.database.url=$url", "mayday.database.user=${db.user.orEmpty()}", "mayday.database.password=${db.password.orEmpty()}",
+        "mayday.secret-key=startup-test-key").close()
+
     @Test
     fun `a database gets the schema migrations on start`() {
-        val (schema, url) = TestDatabase.instance.newSchema()
-        start("spring.grpc.server.inprocess.name=startup-flyway", "spring.flyway.schemas=$schema", "mayday.database.url=$url", "mayday.secret-key=startup-test-key",
-            "mayday.database.user=${TestDatabase.instance.user.orEmpty()}", "mayday.database.password=${TestDatabase.instance.password.orEmpty()}").close()
-        kotlin.test.assertEquals(listOf("1"), versions(url))
+        val (schema, url) = db.newSchema()
+        startOn(schema, url, "startup-flyway")
+        assertEquals("1", flyway(schema, url).info().current().version.version)
     }
 
     @Test
     fun `the previous release starts on a schema that the next release migrated`() {
-        val db = TestDatabase.instance
         val (schema, url) = db.newSchema()
-        org.flywaydb.core.Flyway.configure().dataSource(url, db.user, db.password).schemas(schema).locations("classpath:db/migration", "classpath:db/next").load().migrate()
-        start("spring.grpc.server.inprocess.name=startup-flyway-rollback", "spring.flyway.schemas=$schema", "mayday.database.url=$url", "mayday.secret-key=startup-test-key",
-            "mayday.database.user=${db.user.orEmpty()}", "mayday.database.password=${db.password.orEmpty()}").close()
-        kotlin.test.assertEquals(listOf("1", "2"), versions(url))
+        flyway(schema, url, "classpath:db/next").migrate()
+        startOn(schema, url, "startup-flyway-rollback")
+        assertEquals("2", flyway(schema, url).info().current().version.version)
     }
 
     @Test
-    fun `a failed migration leaves the schema at the last good version`() {
-        val db = TestDatabase.instance
-        val url = db.migratedSchema()
-        val schema = url.substringAfter("currentSchema=")
-        assertFails { org.flywaydb.core.Flyway.configure().dataSource(url, db.user, db.password).schemas(schema).locations("classpath:db/migration", "classpath:db/broken").load().migrate() }
-        kotlin.test.assertEquals(listOf("1"), versions(url))
-        java.sql.DriverManager.getConnection(url, db.user, db.password).use { c ->
-            c.createStatement().use { s ->
-                s.executeQuery("select to_regclass('half_done') is null, count(*) = 0 from information_schema.columns where table_schema = current_schema() and table_name = 'teams' and column_name = 'archived_at'").use { rs ->
-                    rs.next(); assertTrue(rs.getBoolean(1) && rs.getBoolean(2), "the failed migration left changes behind")
-                }
-            }
-        }
-    }
-
-    private fun versions(url: String) = java.sql.DriverManager.getConnection(url, TestDatabase.instance.user, TestDatabase.instance.password).use { c ->
-        c.createStatement().use { s ->
-            s.executeQuery("select version from flyway_schema_history where success and type = 'SQL' order by installed_rank").use { rs ->
-                generateSequence { if (rs.next()) rs.getString(1) else null }.toList()
-            }
-        }
+    fun `a failed migration rolls back and the fixed migration applies`() {
+        val (schema, url) = db.newSchema()
+        assertFails { flyway(schema, url, "classpath:db/broken").migrate() }
+        assertEquals("1", flyway(schema, url).info().current().version.version)
+        flyway(schema, url, "classpath:db/next").migrate()
+        assertEquals("2", flyway(schema, url).info().current().version.version)
     }
 
     @Test
