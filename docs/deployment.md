@@ -14,6 +14,8 @@ Mayday is one process: a Spring Boot jar (`build/libs/mayday.jar`). It needs Jav
 | Journal | RAM + append-only file in `MAYDAY_DATA_DIR` | 1 | Small teams, bare metal, a single VM |
 | PostgreSQL | `MAYDAY_DATABASE_URL` | 1 to many | Production and large organizations |
 
+On start, Flyway applies the schema migrations in `src/main/resources/db/migration` (`V<n>__<name>.sql`) and records them in `flyway_schema_history`. Replicas that start at the same time wait for each other. A database created before Flyway is baselined at version 0, then migrated. To change the schema, add a new versioned file. Do not edit an applied one.
+
 ## Configuration
 
 | Variable | Default | Meaning |

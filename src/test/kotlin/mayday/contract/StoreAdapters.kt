@@ -55,14 +55,17 @@ class PoolMetricsContractTest {
 }
 
 class TestDatabase private constructor(val jdbc: String, val user: String?, val password: String?) {
-    /** A pool on a new, empty schema. */
-    fun freshSchema(size: Int = 8): Pool {
+    /** A pool on a new schema that Flyway migrated. */
+    fun freshSchema(size: Int = 8): Pool = Pool.of(migratedSchema(), user, password, size)
+
+    /** The JDBC URL of a new schema that Flyway migrated, as on start. */
+    fun migratedSchema(): String = emptySchema().also { org.flywaydb.core.Flyway.configure().dataSource(it, user, password).load().migrate() }
+
+    /** The JDBC URL of a new, empty schema. */
+    fun emptySchema(): String {
         val schema = "t_" + Ids.new().take(12)
-        Pool.of(jdbc, user, password, 1).use { admin ->
-            admin.dataSource.connection.use { c -> c.createStatement().use { it.execute("create schema $schema") } }
-        }
-        val sep = if (jdbc.contains('?')) "&" else "?"
-        return Pool.of("$jdbc${sep}currentSchema=$schema", user, password, size)
+        java.sql.DriverManager.getConnection(jdbc, user, password).use { c -> c.createStatement().use { it.execute("create schema $schema") } }
+        return "$jdbc${if (jdbc.contains('?')) "&" else "?"}currentSchema=$schema"
     }
 
     /** A fresh container can refuse the first connections for a moment after it reports ready. */

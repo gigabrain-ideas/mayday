@@ -32,6 +32,11 @@ import io.opentelemetry.api.OpenTelemetry
 import org.springframework.beans.factory.DisposableBean
 import org.springframework.boot.ApplicationRunner
 import org.springframework.boot.autoconfigure.SpringBootApplication
+import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression
+import org.springframework.boot.flyway.autoconfigure.FlywayConnectionDetails
+import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
+import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails
+import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan
 import org.springframework.boot.runApplication
@@ -261,9 +266,18 @@ data class MaydayProperties(
     }
 }
 
-@SpringBootApplication
+/** [Pool] owns the connection pools, so Spring Boot's own DataSource stays off. */
+@SpringBootApplication(exclude = [DataSourceAutoConfiguration::class])
 @ConfigurationPropertiesScan
 class MaydayApplication
+
+/** MAYDAY_DATABASE_* as Spring Boot connection details. Flyway migrates `db/migration` with them before [Wiring.ports] opens the pools. */
+class DatabaseConnection(private val db: MaydayProperties.Database) : JdbcConnectionDetails, FlywayConnectionDetails {
+    override fun getJdbcUrl(): String = checkNotNull(db.jdbcUrl) { "MAYDAY_DATABASE_URL is not set" }
+    override fun getUsername(): String? = db.user.ifBlank { null }
+    override fun getPassword(): String? = db.password.ifBlank { null }
+    override fun getDriverClassName(): String = super<JdbcConnectionDetails>.getDriverClassName()
+}
 
 fun main(args: Array<String>) {
     if (args.firstOrNull() == "token-proxy") return mayday.sidecar.TokenProxy.main(args.drop(1).toTypedArray())
@@ -279,9 +293,17 @@ class Wiring {
     @Bean
     fun telemetry(openTelemetry: OpenTelemetry, props: MaydayProperties): Telemetry = OtelTelemetry(openTelemetry, props.telemetry.captureContent, keepUnrecordedTraceIds = props.telemetry.endpoint.isBlank())
 
+    @Bean
+    @ConditionalOnExpression("'\${mayday.database.url:}' != ''")
+    fun databaseConnection(props: MaydayProperties): DatabaseConnection {
+        if (props.secretKey.isEmpty()) throw MissingSecretKey()
+        return DatabaseConnection(props.database)
+    }
+
     @Bean(destroyMethod = "")
+    @DependsOnDatabaseInitialization
     fun ports(props: MaydayProperties, telemetry: Telemetry, registry: io.micrometer.core.instrument.MeterRegistry): Ports {
-        if (props.secretKey.isEmpty() && (props.database.jdbcUrl != null || props.oidc.issuer.isNotBlank())) throw MissingSecretKey()
+        if (props.secretKey.isEmpty() && props.oidc.issuer.isNotBlank()) throw MissingSecretKey()
         val credentials = Credentials(telemetry = telemetry)
         return (props.database.jdbcUrl?.let { url ->
             // Pool metrics: hikaricp_connections_* (pending = callers waiting for a connection) and the time each borrow holds a connection.

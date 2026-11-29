@@ -18,6 +18,10 @@ spring:
         max-age: 30m
         grace-period: 5m
         max-idle-time: 10m
+  # Schema migrations in db/migration run on start when MAYDAY_DATABASE_URL is set. Version 0 baselines databases created before Flyway.
+  flyway:
+    baseline-on-migrate: true
+    baseline-version: 0
 
 server:
   port: ${PORT:${MAYDAY_PORT:8080}}

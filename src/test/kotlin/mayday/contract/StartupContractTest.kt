@@ -32,6 +32,34 @@ class StartupContractTest {
         assertRefused("spring.grpc.server.inprocess.name=startup-db", "mayday.database.url=postgresql://127.0.0.1:1/mayday", "mayday.secret-key=")
 
     @Test
+    fun `a database gets the schema migrations on start`() {
+        val url = TestDatabase.instance.emptySchema()
+        start("spring.grpc.server.inprocess.name=startup-flyway", "mayday.database.url=$url", "mayday.secret-key=startup-test-key",
+            "mayday.database.user=${TestDatabase.instance.user.orEmpty()}", "mayday.database.password=${TestDatabase.instance.password.orEmpty()}").close()
+        kotlin.test.assertEquals(listOf("1"), versions(url))
+    }
+
+    @Test
+    fun `a database created before the schema migrations is baselined and migrated on start`() {
+        val db = TestDatabase.instance
+        val url = db.emptySchema()
+        java.sql.DriverManager.getConnection(url, db.user, db.password).use { c ->
+            c.createStatement().use { it.execute("create table teams (id text primary key, doc jsonb not null)") }
+        }
+        start("spring.grpc.server.inprocess.name=startup-flyway-baseline", "mayday.database.url=$url", "mayday.secret-key=startup-test-key",
+            "mayday.database.user=${db.user.orEmpty()}", "mayday.database.password=${db.password.orEmpty()}").close()
+        kotlin.test.assertEquals(listOf("0", "1"), versions(url))
+    }
+
+    private fun versions(url: String) = java.sql.DriverManager.getConnection(url, TestDatabase.instance.user, TestDatabase.instance.password).use { c ->
+        c.createStatement().use { s ->
+            s.executeQuery("select version from flyway_schema_history where success order by installed_rank").use { rs ->
+                generateSequence { if (rs.next()) rs.getString(1) else null }.toList()
+            }
+        }
+    }
+
+    @Test
     fun `a laptop with no database and no single sign-on starts with the development key`() {
         start("spring.grpc.server.inprocess.name=startup-laptop", "mayday.secret-key=").close()
     }
