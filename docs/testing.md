@@ -81,7 +81,7 @@ Test doubles (`TestSupport.kt`): `FakeLlm` (scripted tool calls and answers), `R
 make test
 ```
 
-`make test` needs a running Docker engine. `OidcGroupSyncContractTest` starts one Keycloak container. `PostgresStoreContractTest` starts one disposable PostgreSQL container per test run with [Testcontainers](https://java.testcontainers.org/). The container stops when the run ends.
+`make test` runs the Mayday tests and then the Acme Shop tests (`acme-shop/`), because Acme Shop uses Mayday as a library. `make test` needs a running Docker engine. `OidcGroupSyncContractTest` starts one Keycloak container. `PostgresStoreContractTest` starts one disposable PostgreSQL container per test run with [Testcontainers](https://java.testcontainers.org/). The container stops when the run ends.
 
 | Variable | Effect |
 |---|---|
