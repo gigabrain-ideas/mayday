@@ -23,6 +23,7 @@ import org.testcontainers.postgresql.PostgreSQLContainer
 import java.sql.DriverManager
 import java.time.Duration
 import java.time.Instant
+import org.springframework.cache.CacheManager
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -42,7 +43,8 @@ import kotlin.test.assertTrue
     ],
 )
 class HistoryContractTest {
-    // The stores themselves: the history writes rows past the list caches.
+    // The history writes rows past Mayday, so the test clears Mayday's caches before it reads them.
+    @Autowired private lateinit var caches: CacheManager
     @Autowired private lateinit var incidentStore: IncidentRepository
     @Autowired private lateinit var alertStore: AlertRepository
     @Autowired private lateinit var timelineStore: TimelineRepository
@@ -92,6 +94,7 @@ class HistoryContractTest {
         val r = history(url).write()
         assertTrue(r.written)
         assertEquals(30, r.incidents)
+        caches.cacheNames.forEach { caches.getCache(it)?.invalidate() }
 
         val incidents = all { incidentStore.list(IncidentFilter(), it, 200) }
         val alerts = all { alertStore.list(AlertFilter(), it, 500) }
