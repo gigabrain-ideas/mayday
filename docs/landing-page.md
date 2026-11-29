@@ -1,6 +1,6 @@
 # Landing page
 
-Directory: `site/`. A static sales page for GitHub Pages (`<owner>.github.io/<repository>/`). Mayday is a commercial product: the page sells a guided evaluation and links to sales, not to the repository. Plain HTML, CSS and a small script. No build step, no framework, no tracking, no third-party requests.
+Directory: `site/`. A static sales page for GitHub Pages. Mayday is a commercial product: the page sells a guided evaluation and links to sales, not to the repository. Plain HTML, CSS and a small script. No build step, no framework, no tracking, no third-party requests.
 
 ## Files
 
@@ -42,7 +42,7 @@ Name the capability in customer words (for example "identity model", "audit stre
 
 ## Design rules
 
-The same rules as the web interface ([web.md](domains/web.md#design-rules)): grayscale, color only for severity and state with a second signal, one monospace font, uppercase labels with wide tracking, dotted halftone background, floating translucent surfaces, full radius for actions, ease-out motion of 150 to 300 ms. One primary button per view.
+The same rules as the web interface: grayscale, color only for severity and state with a second signal, one monospace font, uppercase labels with wide tracking, dotted halftone background, floating translucent surfaces, full radius for actions, ease-out motion of 150 to 300 ms. One primary button per view.
 
 The page follows the device:
 
@@ -51,32 +51,9 @@ The page follows the device:
 
 Copy: positive statements only. Say what Mayday does. Never pair a statement with its negative ("X, not Y", "without X", "never more", "nothing it does not") and never compare with a "without Mayday" case.
 
-Audience: software and IT operations. The page does not mention factories or the shop floor.
-
-## Audience
-
-CISOs, directors of engineering and CTOs at companies whose revenue runs on software. They know architecture, cloud and identity well, lead 100+ people and need uptime. A marketing review and a sales review (2026-11-26) shaped the page: lead with the identity and audit model, answer the security review on the page, give each buyer a reason, and give an evaluation path.
-
-## Sections
-
-| Order | Section | Source of truth |
-|---|---|---|
-| 1 | Hero: "AI agents on every incident, with your rights and your audit trail." Proof strip. | README, [identity](domains/identity.md), [audit](domains/audit.md), architecture.md "Scale" |
-| 2 | Tools strip | README, [audit](domains/audit.md) sinks (Splunk and Elastic through the HTTP sink) |
-| 3 | Security model: four identity cards, decoded token (`details`), audit evidence with ISO/IEC 27001:2022 controls, audit stream sample, open standards | [identity](domains/identity.md), [agents](domains/agents.md) "Untrusted data", [audit](domains/audit.md), architecture.md "Security" |
-| 4 | Budget-aware agents (HTTP 429 cooldown) | [agents](domains/agents.md), [gateway identity](domains/gateway-identity.md#http-429-cooldown) |
-| 5 | Why Mayday: one card each for the CISO, the engineering leader, the CTO | All of the above, [reporting](domains/reporting.md), [escalation](domains/escalation.md) |
-| 6 | SEV1 example, five steps (same times as the hero) | README "Example: a SEV1 with an agent" |
-| 7 | Lifecycle tabs | [alerting](domains/alerting.md), [agents](domains/agents.md), [on-call](domains/oncall.md), [reporting](domains/reporting.md) |
-| 8 | Architecture: design target, scale facts, storage modes, "Our team installs it with you" | architecture.md "Scale", [deployment.md](deployment.md) |
-| 9 | Guided evaluation in an afternoon: four steps, what we need from you, what you have at the end | [deployment.md](deployment.md), [identity](domains/identity.md), [audit](domains/audit.md) `audit-verify` |
-| 10 | Due diligence (documents in the evaluation, no links) and "Tested at every boundary" | [testing.md](testing.md), docs index |
-| 11 | FAQ (`details`) | The sources above, [api.md](api.md) |
-| 12 | Contact: "Request an evaluation" and "Contact sales" (link to `#` and show "(coming soon)" until the sales channel is decided) | Sales |
+Audience: software and IT operations. CISOs, directors of engineering and CTOs at companies whose revenue runs on software. They know architecture, cloud and identity well, lead 100+ people and need uptime. Lead with the identity and audit model, answer the security review on the page, give each buyer a reason, and give an evaluation path.
 
 Rules for claims: scale numbers are a "design target". The page sells a guided evaluation and does not invite visitors to install Mayday alone. It claims no open source license, customers, certifications, prices or SLAs.
-
-When one of these sources changes, change the page in the same commit.
 
 ## Positive use cases
 

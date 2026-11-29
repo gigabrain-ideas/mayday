@@ -24,7 +24,7 @@ The C4 diagrams (system context, containers, components, code) are in [c4.md](c4
 - Background work uses Spring executors and `@Scheduled` jobs. Built-in agent runs use a thread pool of `MAYDAY_AGENT_CONCURRENCY` threads. Push deliveries and alert triggers use virtual threads.
 - Ports and services are `suspend` functions. Blocking work (JDBC, LLM and identity-provider calls) runs on the IO dispatcher.
 - The API contract is in `proto/mayday/v1/*.proto`. Scripts and services use it through native gRPC. The web interface uses gRPC-Web through the gateway (Envoy), which turns each call into native gRPC.
-- Each port has a contract test suite. Each adapter must pass it (see [testing.md](testing.md)).
+- Each port has a contract test suite.
 - The service is stateless when it uses PostgreSQL. Sessions are signed cookies. Live events use PostgreSQL `LISTEN/NOTIFY`. You can run many replicas.
 
 ## Context map
@@ -74,22 +74,6 @@ flowchart LR
   TOOLS -- AuditedTools --> AUD
 ```
 
-| Context | Package | Responsibility | Brief |
-|---|---|---|---|
-| Incidents | `mayday.incidents` | Incident aggregate, timeline, postmortem, resolution, runbook | [incidents.md](domains/incidents.md) |
-| Alerting | `mayday.alerting` | Alert intake, deduplication, automatic incidents | [alerting.md](domains/alerting.md) |
-| Agents | `mayday.agents` | Agent configuration, LLM settings, MCP servers, runs, delegation, built-in agent, agent tools | [agents.md](domains/agents.md), [gateway-identity.md](domains/gateway-identity.md) |
-| Policy | `mayday.policy` | Scoped settings, enforcement, change requests | [policy.md](domains/policy.md) |
-| Identity and access | `mayday.identity` | Users, roles, tokens, principals, on-behalf-of, teams from identity provider groups (groups claim and SCIM 2.0) | [identity.md](domains/identity.md), [provisioning.md](domains/provisioning.md) |
-| Directory | `mayday.directory` | Projects, teams, identity provider group links | [directory.md](domains/directory.md) |
-| On-call | `mayday.oncall` | Schedules, rotations, overrides, who is on call | [oncall.md](domains/oncall.md) |
-| Escalation | `mayday.escalation` | Escalation policies, paging, acknowledgement timeouts | [escalation.md](domains/escalation.md) |
-| Runbooks | `mayday.runbooks` | Runbooks that team owners approve for agentic use on a type of alert | [runbooks.md](domains/runbooks.md) |
-| Reporting | `mayday.reporting` | Metrics over incidents and alerts | [reporting.md](domains/reporting.md) |
-| Tools | `mayday.adapters.mcp`, `ToolPolicy` in `mayday.agents` | Use cases as tools for MCP and the built-in agent | [mcp.md](domains/mcp.md) |
-| Audit | `mayday.audit` | Audit stream: every decision, token, policy and agent action, hash chain, sinks | [audit.md](domains/audit.md) |
-| Web interface | `web/` | React and shadcn-style interface | [web.md](domains/web.md) |
-
 ## Ports and adapters
 
 ```mermaid
@@ -129,29 +113,6 @@ flowchart TB
   GRPC & EDGE & MCPS -. "call records<br/>(AuditInterceptor, AuditFilter, AuditedTools)" .-> AUDS
 ```
 
-| Port | Defined in | Adapters |
-|---|---|---|
-| `*Repository` (18 ports) | each context | `MemoryStore`, `PostgresStore` |
-| `ReportSource` | `reporting` | `MemoryStore`, `PostgresStore` (streamed incident rows and alert counts) |
-| `EventPublisher`, `EventBus` | `shared` | `InProcessEventBus`, `PgEventBus` |
-| `LlmProvider`, `LlmProviderFactory` | `agents` | `LlmProviders` → `AnthropicProvider` (Messages API) or `OpenAiProvider` (Chat Completions), both on `java.net.http`; `FakeLlm` with `MAYDAY_LLM_FAKE`; tests use `ScriptedLlm` |
-| `CredentialProvider`, `CredentialProviderFactory` | `agents` | `Credentials` (static key, OAuth 2.0 / workload identity, token file); see [gateway-identity.md](domains/gateway-identity.md) |
-| `Telemetry` | `shared` | `OtelTelemetry` (OpenTelemetry); see [observability.md](observability.md) |
-| `AgentDispatcher` | `agents` | `WebhookDispatcher`; tests use `RecordingDispatcher` |
-| `ToolCatalog` | `agents` | `AgentTools` (main bean: all other catalogs, audited) over `MaydayTools` and `McpGateway`; tests add `ExtraTools` |
-| `SubjectRenderer` | `agents` | `JsonSubjectRenderer` (the run subject as JSON for the built-in agent prompt) |
-| `DelegationTokens` | `identity` | `JwtDelegationTokens` (signed on-behalf-of tokens) |
-| `AgentIdentityLookup` | `identity` | `AgentRunService` |
-| `TeamMembershipListener` | `identity` | `OnCallService` (a person who leaves a team leaves its rotations) |
-| `AlertAutomation` | `alerting` | `AgentRunService` |
-| `AlertLifecycle` | `alerting` | `EscalationService` (an alert opened, acknowledged or resolved, or raised to a person) |
-| `RunbookCoverage` | `alerting` | `AgentRunService` (the approved runbook that an automated agent follows on an alert) |
-| `IncidentAlerts` | `incidents` | `AlertService` (the alerts that a declared incident raises for its teams) |
-| `Pager` | `escalation` | `WebhookPager` when `MAYDAY_PAGING_WEBHOOK_URL` is set; with no pager the pages are recorded and not sent; tests use `RecordingPager` |
-| `AuditSink` | `audit` | `StdoutSink`, `FileSink`, `LokiSink`, `SentinelSink`, `HttpSink`; tests use `RecordingSink` |
-
-Contexts also use the primary ports of other contexts: `Directory`, `Identity`, `PolicyReader`, `Incidents`, `Alerts`, `OnCallSchedules`, `Runbooks` and `AuditTrail`.
-
 | Driving adapter | Port | Clients |
 |---|---|---|
 | gRPC services (`adapters/grpc/Services.kt`) | 9090, h2c (TLS optional) | Scripts, services, pull agents, `grpcurl` |
@@ -162,8 +123,6 @@ Contexts also use the primary ports of other contexts: `Directory`, `Identity`, 
 | Operations (Actuator) | 8080 (`/livez`, `/readyz`), 9091 | Probes, Prometheus |
 
 The front-end (nginx, `web/nginx/`) serves the web interface, its page headers and `/config.json`. It is not part of the back-end, so it stays reachable when the back-end is down.
-
-`ProtoJson` converts between protobuf messages and the `*Json` DTOs through the JSON names. A proto field has the JSON name of the DTO property (`team_ids` = `teamIds`). Thus one generic converter serves all services. A DTO carries only what a client may see, so secrets (for example token hashes and identity provider groups) never leave the server.
 
 ## Key interactions
 
@@ -277,4 +236,4 @@ Design target: 1,000 to 10,000 incidents and alerts each day. **To be confirmed.
 - Webhooks are signed with HMAC-SHA256 over the timestamp and the body.
 - The built-in agent uses the same tools as external agents. RBAC applies to each call.
 - SCIM accepts only a bearer token with the SCIM scope of an administrator. Session cookies and agents have no access. Groups of a person never leave the server.
-- Audit: every authorization decision, token event, policy change and agent action goes to the audit stream with the actor and the person an agent acts for. Records are chained with HMAC-SHA256 per instance and never contain secrets or free text. See [audit.md](domains/audit.md).
+- Audit: every authorization decision, token event, policy change and agent action goes to the audit stream with the actor and the person an agent acts for. Records are chained with HMAC-SHA256 per instance.
