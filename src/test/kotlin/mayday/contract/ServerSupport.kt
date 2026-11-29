@@ -75,7 +75,7 @@ class TestServerConfig {
     @Bean(destroyMethod = "")
     @Primary
     fun testPorts(llm: FakeLlm, dispatcher: RecordingDispatcher, auditSink: mayday.RecordingSink, pager: mayday.RecordingPager): Ports =
-        Ports.memory(MemoryStore(null)).with(llm = llm, dispatcher = dispatcher, audit = listOf(auditSink), pager = pager)
+        MemoryStore(null).ports().with(llm = llm, dispatcher = dispatcher, audit = listOf(auditSink), pager = pager)
 }
 
 /**

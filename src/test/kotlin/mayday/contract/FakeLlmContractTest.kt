@@ -101,7 +101,7 @@ class FakeLlmContractTest {
     private val app by lazy {
         App(
             AppSettings(secretKey = "test-secret", publicUrl = "http://mayday.test"),
-            Ports.memory(store).with(telemetry = telemetry, llm = fake, dispatcher = object : AgentDispatcher {
+            store.ports().with(telemetry = telemetry, llm = fake, dispatcher = object : AgentDispatcher {
                 override suspend fun dispatch(agent: AgentConfig, secret: String, payload: DispatchPayload) = Unit
             }),
         ).also { runBlocking { it.start() }; started = true }

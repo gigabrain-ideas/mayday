@@ -16,10 +16,6 @@ import mayday.adapters.credentials.Credentials
 import mayday.adapters.dispatch.WebhookDispatcher
 import mayday.adapters.llm.LlmProviders
 import mayday.adapters.telemetry.OtelTelemetry
-import mayday.adapters.memory.MemoryStore
-import mayday.adapters.postgres.PgEventBus
-import mayday.adapters.postgres.Pool
-import mayday.adapters.postgres.PostgresStore
 import mayday.agents.AuthStyle
 import mayday.agents.ClientAuth
 import mayday.agents.CredentialMode
@@ -32,11 +28,6 @@ import io.opentelemetry.api.OpenTelemetry
 import org.springframework.beans.factory.DisposableBean
 import org.springframework.boot.ApplicationRunner
 import org.springframework.boot.autoconfigure.SpringBootApplication
-import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression
-import org.springframework.boot.flyway.autoconfigure.FlywayConnectionDetails
-import org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
-import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails
-import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan
 import org.springframework.boot.runApplication
@@ -237,6 +228,10 @@ data class MaydayProperties(
         val browser: Boolean = false,
     )
 
+    init {
+        if (secretKey.isEmpty() && (database.url.isNotBlank() || oidc.issuer.isNotBlank())) throw MissingSecretKey()
+    }
+
     val baseUrl: String get() = publicUrl.trimEnd('/')
     val journalDir: Path? get() = dataDir.takeIf { it.isNotBlank() && it != "none" }?.let { Path.of(it) }
 
@@ -266,18 +261,9 @@ data class MaydayProperties(
     }
 }
 
-/** [Pool] owns the connection pools, so Spring Boot's own DataSource stays off. */
-@SpringBootApplication(exclude = [DataSourceAutoConfiguration::class])
+@SpringBootApplication
 @ConfigurationPropertiesScan
 class MaydayApplication
-
-/** MAYDAY_DATABASE_* as Spring Boot connection details. Flyway migrates `db/migration` with them before [Wiring.ports] opens the pools. */
-class DatabaseConnection(private val db: MaydayProperties.Database) : JdbcConnectionDetails, FlywayConnectionDetails {
-    override fun getJdbcUrl(): String = checkNotNull(db.jdbcUrl) { "MAYDAY_DATABASE_URL is not set" }
-    override fun getUsername(): String? = db.user.ifBlank { null }
-    override fun getPassword(): String? = db.password.ifBlank { null }
-    override fun getDriverClassName(): String = super<JdbcConnectionDetails>.getDriverClassName()
-}
 
 fun main(args: Array<String>) {
     if (args.firstOrNull() == "token-proxy") return mayday.sidecar.TokenProxy.main(args.drop(1).toTypedArray())
@@ -293,30 +279,10 @@ class Wiring {
     @Bean
     fun telemetry(openTelemetry: OpenTelemetry, props: MaydayProperties): Telemetry = OtelTelemetry(openTelemetry, props.telemetry.captureContent, keepUnrecordedTraceIds = props.telemetry.endpoint.isBlank())
 
-    @Bean
-    @ConditionalOnExpression("'\${mayday.database.url:}' != ''")
-    fun databaseConnection(props: MaydayProperties): DatabaseConnection {
-        if (props.secretKey.isEmpty()) throw MissingSecretKey()
-        return DatabaseConnection(props.database)
-    }
-
     @Bean(destroyMethod = "")
-    @DependsOnDatabaseInitialization
-    fun ports(props: MaydayProperties, telemetry: Telemetry, registry: io.micrometer.core.instrument.MeterRegistry): Ports {
-        if (props.secretKey.isEmpty() && props.oidc.issuer.isNotBlank()) throw MissingSecretKey()
+    fun ports(props: MaydayProperties, storage: Storage, telemetry: Telemetry): Ports {
         val credentials = Credentials(telemetry = telemetry)
-        return (props.database.jdbcUrl?.let { url ->
-            // Pool metrics: hikaricp_connections_* (pending = callers waiting for a connection) and the time each borrow holds a connection.
-            val hold = io.micrometer.core.instrument.Timer.builder("mayday.db.connection.hold").publishPercentileHistogram()
-                .description("Time a caller holds a pooled database connection").register(registry)
-            val metrics = com.zaxxer.hikari.metrics.micrometer.MicrometerMetricsTrackerFactory(registry)
-            val user = props.database.user.ifBlank { null }
-            val password = props.database.password.ifBlank { null }
-            val pool = Pool.of(url, user, password, props.database.pool, metrics) { hold.record(it, java.util.concurrent.TimeUnit.NANOSECONDS) }
-            val reports = Pool.of(url, user, password, props.database.reportPool, metrics, name = "mayday-reports",
-                statementTimeout = PostgresStore.REPORT_STATEMENT_TIMEOUT, acquireTimeoutMs = props.database.reportAcquireTimeout.toMillis())
-            Ports.postgres(PostgresStore(pool, reports), PgEventBus(pool))
-        } ?: Ports.memory(MemoryStore(props.journalDir))).with(
+        return storage.ports.with(
             telemetry = telemetry,
             credentials = credentials,
             llm = props.llm.fakeLlm()?.also { log.warning("MAYDAY_LLM_FAKE=${props.llm.fake}: agents use a fake LLM. Only for local runs and tests.") }

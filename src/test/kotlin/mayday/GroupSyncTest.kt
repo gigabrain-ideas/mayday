@@ -23,7 +23,7 @@ import kotlin.test.assertTrue
 
 private fun app(groups: GroupSyncSettings): App = App(
     AppSettings(secretKey = "test-secret", adminEmails = setOf("admin@example.com"), groups = groups),
-    Ports.memory(MemoryStore(null)),
+    MemoryStore(null).ports(),
 ).also { runBlocking { it.start() } }
 
 class GroupClaimTest {

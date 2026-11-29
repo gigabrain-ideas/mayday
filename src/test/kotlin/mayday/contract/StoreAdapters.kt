@@ -13,11 +13,11 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class MemoryStoreContractTest : StoreContract() {
-    override fun newPorts() = Ports.memory(MemoryStore(null))
+    override fun newPorts() = MemoryStore(null).ports()
 }
 
 class JournaledMemoryStoreContractTest : StoreContract() {
-    override fun newPorts() = Ports.memory(MemoryStore(Files.createTempDirectory("mayday")))
+    override fun newPorts() = MemoryStore(Files.createTempDirectory("mayday")).ports()
 
     @Test
     fun `data survives a restart`() = suspendTest {
@@ -35,7 +35,7 @@ class JournaledMemoryStoreContractTest : StoreContract() {
 
 /** Uses MAYDAY_TEST_DATABASE_URL when set, else one disposable PostgreSQL container per test run. Each test gets its own schema. */
 class PostgresStoreContractTest : StoreContract() {
-    override fun newPorts(): Ports = Ports.postgres(PostgresStore(TestDatabase.instance.freshSchema()), InProcessEventBus())
+    override fun newPorts(): Ports = PostgresStore(TestDatabase.instance.freshSchema()).ports(InProcessEventBus())
 }
 
 /** The connection pool reports its state to the meter registry, so dashboards show pool saturation under load. */
