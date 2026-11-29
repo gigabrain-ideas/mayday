@@ -1,5 +1,6 @@
-package mayday.agents
+package mayday.infrastructure.inmemory
 
+import mayday.agents.CredentialProvider
 
 
 /** A rotating short-lived token: each invalidate issues the next generation. */

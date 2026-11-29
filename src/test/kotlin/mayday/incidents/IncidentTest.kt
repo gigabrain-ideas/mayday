@@ -17,16 +17,22 @@ import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
+import org.springframework.beans.factory.annotation.Autowired
+import mayday.agents.AgentService
+import mayday.agents.ToolCatalog
+import mayday.alerting.AlertService
+import mayday.identity.IdentityService
+import mayday.tools.MaydayTools
 
 @ComponentTest
 class IncidentTest {
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: Fixture
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var agents: mayday.agents.AgentService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var alerts: mayday.alerting.AlertService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var identity: mayday.identity.IdentityService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var incidents: mayday.incidents.IncidentService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var maydayTools: mayday.tools.MaydayTools
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var tools: mayday.agents.ToolCatalog
+    @Autowired private lateinit var f: Fixture
+    @Autowired private lateinit var agents: AgentService
+    @Autowired private lateinit var alerts: AlertService
+    @Autowired private lateinit var identity: IdentityService
+    @Autowired private lateinit var incidents: IncidentService
+    @Autowired private lateinit var maydayTools: MaydayTools
+    @Autowired private lateinit var tools: ToolCatalog
     private val svc get() = incidents
 
     @Test

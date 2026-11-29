@@ -17,14 +17,17 @@ import mayday.incidents.IncidentStatus
 import mayday.shared.domain.model.Severity
 import mayday.shared.domain.model.Unavailable
 import mayday.suspendTest
+import org.springframework.beans.factory.annotation.Autowired
+import mayday.alerting.AlertService
+import mayday.incidents.IncidentService
 
 /** The agent is an add-on: a missing, slow or out-of-budget agent never blocks alerting or incidents. */
 @ComponentTest
 class AgentIndependenceTest {
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: Fixture
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var agents: mayday.agents.AgentService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var incidents: mayday.incidents.IncidentService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var alerts: mayday.alerting.AlertService
+    @Autowired private lateinit var f: Fixture
+    @Autowired private lateinit var agents: AgentService
+    @Autowired private lateinit var incidents: IncidentService
+    @Autowired private lateinit var alerts: AlertService
     @Test
     fun `alerting and incidents work with no agent configured`() = suspendTest {
         assertFalse(agents.internalReady())

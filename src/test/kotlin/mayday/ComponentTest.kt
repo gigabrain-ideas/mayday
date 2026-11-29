@@ -1,11 +1,29 @@
 package mayday
 
+import mayday.infrastructure.inmemory.ExtraTools
+import mayday.infrastructure.inmemory.RecordingDispatcher
+import mayday.infrastructure.inmemory.RecordingPager
+import mayday.infrastructure.inmemory.RecordingSink
+import mayday.infrastructure.inmemory.ScriptedLlm
+import mayday.infrastructure.inmemory.TestClock
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.context.annotation.Import
 import org.springframework.test.annotation.DirtiesContext
 
-/** A test of the domain services as Spring wires them, over the memory store and recording adapters. Each test gets a fresh context. */
+/** A test of the Spring Boot application without servers, over the memory store and the in-memory infrastructure. Each test gets a fresh context. */
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.RUNTIME)
-@SpringBootTest(classes = [ComponentTestConfig::class], webEnvironment = SpringBootTest.WebEnvironment.NONE, properties = ["mayday.data-dir=none"])
+@SpringBootTest(
+    webEnvironment = SpringBootTest.WebEnvironment.NONE,
+    properties = [
+        "mayday.data-dir=none",
+        "mayday.secret-key=test-secret",
+        "mayday.public-url=http://mayday.test",
+        "mayday.audit.sinks=none",
+        "spring.grpc.server.port=0",
+        "spring.grpc.server.address=127.0.0.1",
+    ],
+)
+@Import(ScriptedLlm::class, RecordingDispatcher::class, RecordingPager::class, RecordingSink::class, ExtraTools::class, TestClock::class, Fixture::class)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 annotation class ComponentTest

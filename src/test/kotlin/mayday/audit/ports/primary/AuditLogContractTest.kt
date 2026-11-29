@@ -16,7 +16,7 @@ import mayday.audit.domain.model.AuditRecord
 import mayday.audit.domain.model.AuditSettings
 import mayday.audit.ports.secondary.AuditBatch
 import mayday.audit.ports.secondary.AuditSink
-import mayday.audit.ports.secondary.RecordingSink
+import mayday.infrastructure.inmemory.RecordingSink
 import mayday.shared.domain.model.JSON
 
 /** The audit stream port: order, completeness, tamper evidence, isolation of sinks and the reads switch. */

@@ -14,11 +14,13 @@ import mayday.identity.TeamRole
 import mayday.oncall.ScheduleInput
 import mayday.oncall.ShiftUnit
 import org.springframework.test.context.TestPropertySource
+import org.springframework.beans.factory.annotation.Autowired
+import mayday.infrastructure.inmemory.RecordingPager
 
 /** The main flows of work, as a user does them in the web interface. See docs/testing.md#use-case-tests. */
 @TestPropertySource(properties = ["spring.grpc.server.inprocess.name=e2e-use-cases"])
 class UseCaseTest : BrowserContract() {
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var pager: mayday.escalation.RecordingPager
+    @Autowired private lateinit var pager: RecordingPager
 
     @Test
     fun `1 an administrator creates a team with no people`() {

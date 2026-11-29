@@ -8,13 +8,15 @@ import mayday.eventually
 import mayday.incidents.NewIncident
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
+import org.springframework.beans.factory.annotation.Autowired
+import mayday.incidents.IncidentService
 
 /** The built-in agent names a cause only with evidence. Without evidence it tells which instrumentation is necessary to find the cause. */
 @ComponentTest
 class EvidenceRulesTest {
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: Fixture
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var agents: mayday.agents.AgentService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var incidents: mayday.incidents.IncidentService
+    @Autowired private lateinit var f: Fixture
+    @Autowired private lateinit var agents: AgentService
+    @Autowired private lateinit var incidents: IncidentService
 
     private suspend fun requestFor(action: AgentAction): LlmRequest {
         f.enableLlm()

@@ -240,7 +240,10 @@ class PostgresStore(val pool: Pool, val reports: Pool = pool) : AutoCloseable {
         override suspend fun delete(id: String) { teamsT.delete(id) }
     }
 
-    val users = object : UserRepository {
+    val users: UserRepository = Users()
+
+    /** Open, so the Spring cache can proxy it. */
+    open inner class Users : UserRepository {
         private val ser = User.serializer()
         override suspend fun get(id: String) = docs(ser, "select doc from users where id = ?", id).firstOrNull()
         override suspend fun byEmail(email: String) = docs(ser, "select doc from users where email = ?", email.lowercase()).firstOrNull()
@@ -274,7 +277,10 @@ class PostgresStore(val pool: Pool, val reports: Pool = pool) : AutoCloseable {
         }
     }
 
-    val tokens = object : TokenRepository {
+    val tokens: TokenRepository = Tokens()
+
+    /** Open, so the Spring cache can proxy it. */
+    open inner class Tokens : TokenRepository {
         private val ser = ApiToken.serializer()
         override suspend fun byHash(hash: String) = docs(ser, "select doc from tokens where hash = ?", hash).firstOrNull()
         override suspend fun byOwner(kind: OwnerKind, ownerId: String) = docs(ser, "select doc from tokens where owner_kind = ? and owner_id = ?", kind.name, ownerId)
@@ -310,7 +316,10 @@ class PostgresStore(val pool: Pool, val reports: Pool = pool) : AutoCloseable {
         return w.joinToString(" and ")
     }
 
-    val incidents = object : IncidentRepository {
+    val incidents: IncidentRepository = Incidents()
+
+    /** Open, so the Spring cache can proxy it. */
+    open inner class Incidents : IncidentRepository {
         private val ser = Incident.serializer()
         override suspend fun nextNumber() = query("select nextval('incident_number')") { it.getLong(1) }.first()
         override suspend fun get(id: String) = docs(ser, "select doc from incidents where id = ?", id).firstOrNull()
@@ -365,7 +374,10 @@ class PostgresStore(val pool: Pool, val reports: Pool = pool) : AutoCloseable {
         return w.joinToString(" and ")
     }
 
-    val alerts = object : AlertRepository {
+    val alerts: AlertRepository = Alerts()
+
+    /** Open, so the Spring cache can proxy it. */
+    open inner class Alerts : AlertRepository {
         private val ser = Alert.serializer()
         override suspend fun get(id: String) = docs(ser, "select doc from alerts where id = ?", id).firstOrNull()
         override suspend fun latestByFingerprint(teamId: String, fingerprint: String) =

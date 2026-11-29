@@ -20,8 +20,10 @@ import kotlinx.serialization.json.JsonElement
 import mayday.adapters.grpc.CallThreads
 import mayday.adapters.grpc.Grpc
 import mayday.adapters.grpc.GrpcPort
-import mayday.agents.RecordingDispatcher
-import mayday.agents.ScriptedLlm
+import mayday.infrastructure.inmemory.RecordingDispatcher
+import mayday.infrastructure.inmemory.RecordingPager
+import mayday.infrastructure.inmemory.RecordingSink
+import mayday.infrastructure.inmemory.ScriptedLlm
 import mayday.directory.domain.model.Team
 import mayday.identity.OrgRole
 import mayday.identity.Principal
@@ -37,6 +39,22 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.context.annotation.Import
+import org.springframework.boot.test.web.server.LocalManagementPort
+import mayday.agents.AgentService
+import mayday.agents.RunRepository
+import mayday.alerting.AlertService
+import mayday.directory.ports.primary.Directory
+import mayday.escalation.EscalationService
+import mayday.identity.IdentityService
+import mayday.identity.UserRepository
+import mayday.incidents.IncidentRepository
+import mayday.incidents.IncidentService
+import mayday.oncall.OnCallService
+import mayday.policy.ports.primary.Policy
+import mayday.runbooks.RunbookService
+import mayday.shared.ports.secondary.EventBus
+import mayday.shared.ports.secondary.Telemetry
+import mayday.tools.MaydayTools
 
 /**
  * Starts the real Spring Boot application on random HTTP and gRPC ports with in-memory storage, a fake LLM and a recording dispatcher.
@@ -50,31 +68,32 @@ import org.springframework.context.annotation.Import
         "mayday.auth-rate-per-minute=1000000",
         "mayday.secret-key=contract-test-secret",
         "mayday.admin-emails=admin@example.com",
+        "mayday.audit.sinks=none",
         "spring.grpc.server.port=0",
         "server.address=127.0.0.1",
         "spring.grpc.server.address=127.0.0.1",
     ],
 )
-@Import(TestServerConfig::class)
+@Import(TestServerConfig::class, ScriptedLlm::class, RecordingDispatcher::class, RecordingPager::class, RecordingSink::class)
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 abstract class ServerContract {
     @LocalServerPort protected var httpPort = 0
-    @org.springframework.boot.test.web.server.LocalManagementPort protected var managementPort = 0
-    @Autowired protected lateinit var identityService: mayday.identity.IdentityService
-    @Autowired protected lateinit var agentService: mayday.agents.AgentService
-    @Autowired protected lateinit var incidentService: mayday.incidents.IncidentService
-    @Autowired protected lateinit var alertService: mayday.alerting.AlertService
-    @Autowired protected lateinit var onCallService: mayday.oncall.OnCallService
-    @Autowired protected lateinit var escalationService: mayday.escalation.EscalationService
-    @Autowired protected lateinit var runbookService: mayday.runbooks.RunbookService
-    @Autowired protected lateinit var maydayTools: mayday.tools.MaydayTools
-    @Autowired protected lateinit var userRepository: mayday.identity.UserRepository
-    @Autowired protected lateinit var runRepository: mayday.agents.RunRepository
-    @Autowired protected lateinit var incidentRepository: mayday.incidents.IncidentRepository
-    @Autowired protected lateinit var eventBus: mayday.shared.ports.secondary.EventBus
-    @Autowired protected lateinit var telemetry: mayday.shared.ports.secondary.Telemetry
-    @Autowired protected lateinit var directoryService: mayday.directory.ports.primary.Directory
-    @Autowired protected lateinit var policyService: mayday.policy.ports.primary.Policy
+    @LocalManagementPort protected var managementPort = 0
+    @Autowired protected lateinit var identityService: IdentityService
+    @Autowired protected lateinit var agentService: AgentService
+    @Autowired protected lateinit var incidentService: IncidentService
+    @Autowired protected lateinit var alertService: AlertService
+    @Autowired protected lateinit var onCallService: OnCallService
+    @Autowired protected lateinit var escalationService: EscalationService
+    @Autowired protected lateinit var runbookService: RunbookService
+    @Autowired protected lateinit var maydayTools: MaydayTools
+    @Autowired protected lateinit var userRepository: UserRepository
+    @Autowired protected lateinit var runRepository: RunRepository
+    @Autowired protected lateinit var incidentRepository: IncidentRepository
+    @Autowired protected lateinit var eventBus: EventBus
+    @Autowired protected lateinit var telemetry: Telemetry
+    @Autowired protected lateinit var directoryService: Directory
+    @Autowired protected lateinit var policyService: Policy
     @Autowired protected lateinit var llm: ScriptedLlm
     @Autowired protected lateinit var dispatcher: RecordingDispatcher
     @Autowired private lateinit var grpcPort: GrpcPort

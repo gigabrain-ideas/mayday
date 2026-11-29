@@ -2,20 +2,21 @@ package mayday.adapters.llm
 
 import io.opentelemetry.api.common.AttributeKey
 import io.opentelemetry.api.trace.StatusCode
-import io.opentelemetry.sdk.OpenTelemetrySdk
-import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter
-import io.opentelemetry.sdk.trace.SdkTracerProvider
 import io.opentelemetry.sdk.trace.data.SpanData
-import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor
 import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter
+import io.opentelemetry.sdk.trace.SdkTracerProvider
+import java.util.concurrent.TimeUnit
+import mayday.ComponentTest
+import mayday.Fixture
 import mayday.MaydayProperties
-import mayday.adapters.telemetry.OtelTelemetry
 import mayday.agents.AgentAction
+import mayday.agents.AgentService
 import mayday.agents.BudgetExhausted
 import mayday.agents.GatewayAuth
 import mayday.agents.LlmBlock
@@ -24,32 +25,23 @@ import mayday.agents.LlmInput
 import mayday.agents.LlmMessage
 import mayday.agents.LlmRequest
 import mayday.agents.LlmRole
+import mayday.agents.RunRepository
 import mayday.agents.RunStatus
 import mayday.agents.StopReason
 import mayday.agents.SubjectKind
 import mayday.eventually
+import mayday.incidents.IncidentService
 import mayday.incidents.NewIncident
+import mayday.infrastructure.inmemory.InMemorySpans
 import mayday.shared.domain.model.Severity
+import mayday.shared.ports.secondary.Telemetry
 import mayday.suspendTest
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.context.annotation.Import
 
 /** The fake LLM answers one fixed reply or refuses as HTTP 429, and a refused agent run keeps its full trace. */
-@org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods = false)
-class FakeLlmTracingConfig {
-    @org.springframework.context.annotation.Bean fun spanExporter(): InMemorySpanExporter = InMemorySpanExporter.create()
-
-    @org.springframework.context.annotation.Bean(destroyMethod = "close")
-    fun openTelemetrySdk(exporter: InMemorySpanExporter): OpenTelemetrySdk =
-        OpenTelemetrySdk.builder().setTracerProvider(SdkTracerProvider.builder().addSpanProcessor(SimpleSpanProcessor.create(exporter)).build()).build()
-
-    @org.springframework.context.annotation.Bean @org.springframework.context.annotation.Primary
-    fun otelTelemetry(sdk: OpenTelemetrySdk): mayday.shared.ports.secondary.Telemetry = OtelTelemetry(sdk)
-
-    @org.springframework.context.annotation.Bean @org.springframework.context.annotation.Primary
-    fun productionFakeLlm() = FakeLlm()
-}
-
-@mayday.ComponentTest
-@org.springframework.context.annotation.Import(FakeLlmTracingConfig::class)
+@ComponentTest
+@Import(InMemorySpans::class)
 class FakeLlmContractTest {
     private val request = LlmRequest("system", listOf(LlmMessage(LlmRole.USER, listOf(LlmBlock.Text("hi")))), emptyList())
 
@@ -94,16 +86,16 @@ class FakeLlmContractTest {
         assertEquals(false, MaydayProperties.Llm(fake = "reply", enabled = "false").environment().enabled)
     }
 
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: mayday.Fixture
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var exporter: InMemorySpanExporter
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var telemetry: mayday.shared.ports.secondary.Telemetry
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var fake: FakeLlm
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var runs: mayday.agents.RunRepository
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var identity: mayday.identity.IdentityService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var agents: mayday.agents.AgentService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var incidents: mayday.incidents.IncidentService
+    @Autowired private lateinit var f: Fixture
+    @Autowired private lateinit var exporter: InMemorySpanExporter
+    @Autowired private lateinit var tracerProvider: SdkTracerProvider
+    @Autowired private lateinit var telemetry: Telemetry
+    @Autowired private lateinit var runs: RunRepository
+    @Autowired private lateinit var agents: AgentService
+    @Autowired private lateinit var incidents: IncidentService
 
-    private fun spans(): List<SpanData> = exporter.finishedSpanItems
+    private fun spans(): List<SpanData> = flushed().finishedSpanItems
+    private fun flushed() = exporter.also { tracerProvider.forceFlush().join(5, TimeUnit.SECONDS) }
     private fun SpanData.str(key: String) = attributes.get(AttributeKey.stringKey(key))
 
     @Test
@@ -118,8 +110,8 @@ class FakeLlmContractTest {
         eventually { runs.get(ok.id)!!.status.terminal }
         assertEquals(RunStatus.SUCCEEDED, runs.get(ok.id)!!.status)
 
-        fake.mode = FakeLlm.Mode.BUDGET_EXHAUSTED
-        exporter.reset()
+        f.llm.fail(assertFailsWith<BudgetExhausted> { FakeLlm(FakeLlm.Mode.BUDGET_EXHAUSTED).complete(request) })
+        flushed().reset()
         val refused = telemetry.span("POST /analyze") { agents.trigger(member, AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
         eventually { runs.get(refused.id)!!.status.terminal }
         eventually { spans().any { it.name.startsWith("invoke_agent") } }

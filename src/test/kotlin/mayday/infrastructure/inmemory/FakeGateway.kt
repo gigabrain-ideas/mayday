@@ -1,4 +1,4 @@
-package mayday.agents
+package mayday.infrastructure.inmemory
 
 import com.sun.net.httpserver.HttpServer
 import java.net.InetSocketAddress

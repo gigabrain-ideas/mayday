@@ -33,7 +33,7 @@ import mayday.audit.domain.logic.AuditChain
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.model.AuditOutcome
 import mayday.audit.domain.model.AuditRecord
-import mayday.audit.ports.secondary.RecordingSink
+import mayday.infrastructure.inmemory.RecordingSink
 import mayday.eventually
 import mayday.identity.TokenScope
 import mayday.incidents.NewIncident
@@ -42,6 +42,7 @@ import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource
+import mayday.adapters.audit.AuditLog
 
 /**
  * The audit stream as an org admin's SIEM sees it: every API, MCP and tool call with actor and on-behalf-of,
@@ -50,7 +51,7 @@ import org.springframework.test.context.TestPropertySource
 @TestPropertySource(properties = ["spring.grpc.server.inprocess.name=audit-stream-contract"])
 class AuditStreamContractTest : ServerContract() {
     @Autowired private lateinit var sink: RecordingSink
-    @Autowired private lateinit var auditLog: mayday.adapters.audit.AuditLog
+    @Autowired private lateinit var auditLog: AuditLog
 
     private fun unique() = UUID.randomUUID().toString().take(8)
 

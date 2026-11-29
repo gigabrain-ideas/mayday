@@ -1,5 +1,6 @@
 package mayday.adapters.postgres
 
+import mayday.infrastructure.testcontainers.Postgres
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -14,11 +15,11 @@ import mayday.shared.domain.model.Unavailable
 
 /** The pool rules that keep database connections short under load (no long-running connections). */
 class PoolContractTest {
-    private val db = TestDatabase.instance
+    private val db = Postgres
 
     @Test
     fun `a statement that runs longer than the statement timeout is cancelled by the server and is unavailable`() = runBlocking {
-        Pool.of(db.jdbc, db.user, db.password, 1).use { pool ->
+        Pool.of(db.jdbcUrl, db.username, db.password, 1).use { pool ->
             val start = System.nanoTime()
             assertFailsWith<Unavailable> { pool.withConnection { c -> c.createStatement().use { it.execute("select pg_sleep(10)") } } }
             assertTrue(ms(start) < 4_500, "cancelled after ${ms(start)} ms")
@@ -27,7 +28,7 @@ class PoolContractTest {
 
     @Test
     fun `a caller that finds no free connection fails fast with unavailable`() = runBlocking {
-        Pool.of(db.jdbc, db.user, db.password, 1).use { pool ->
+        Pool.of(db.jdbcUrl, db.username, db.password, 1).use { pool ->
             coroutineScope {
                 val holder = async { pool.withConnection { c -> c.createStatement().use { it.execute("select pg_sleep(2.8)") } } }
                 delay(300)
@@ -43,7 +44,7 @@ class PoolContractTest {
     @Test
     fun `each borrow reports how long it held the connection`() = runBlocking {
         val holds = CopyOnWriteArrayList<Long>()
-        Pool.of(db.jdbc, db.user, db.password, 2, holdTimer = { holds += it }).use { pool ->
+        Pool.of(db.jdbcUrl, db.username, db.password, 2, holdTimer = { holds += it }).use { pool ->
             repeat(5) { pool.withConnection { c -> c.createStatement().use { it.execute("select 1") } } }
         }
         assertEquals(5, holds.size)
@@ -52,7 +53,7 @@ class PoolContractTest {
 
     @Test
     fun `an error in the statement itself stays the same error`() = runBlocking {
-        Pool.of(db.jdbc, db.user, db.password, 1).use { pool ->
+        Pool.of(db.jdbcUrl, db.username, db.password, 1).use { pool ->
             val e = assertFailsWith<java.sql.SQLException> { pool.withConnection { c -> c.createStatement().use { it.execute("select * from no_such_table") } } }
             assertEquals("42P01", e.sqlState)
         }
@@ -60,7 +61,7 @@ class PoolContractTest {
 
     @Test
     fun `critical work gets a connection when reads hold all the others`() = runBlocking {
-        Pool.of(db.jdbc, db.user, db.password, 5).use { pool ->
+        Pool.of(db.jdbcUrl, db.username, db.password, 5).use { pool ->
             coroutineScope {
                 val reads = List(4) { async { pool.withConnection { c -> c.createStatement().use { it.execute("select pg_sleep(2.5)") } } } }
                 delay(300)
@@ -77,8 +78,8 @@ class PoolContractTest {
     @Test
     fun `list queries keep working while every report connection is busy`() = runBlocking {
         val url = db.migratedSchema()
-        val reports = Pool.of(url, db.user, db.password, 1, statementTimeout = "15s")
-        val main = Pool.of(url, db.user, db.password, 2)
+        val reports = Pool.of(url, db.username, db.password, 1, statementTimeout = "15s")
+        val main = Pool.of(url, db.username, db.password, 2)
         val store = mayday.adapters.postgres.PostgresStore(main, reports)
         try {
             coroutineScope {

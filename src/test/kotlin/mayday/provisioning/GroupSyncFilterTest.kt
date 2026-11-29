@@ -1,0 +1,33 @@
+package mayday.provisioning
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import mayday.ComponentTest
+import mayday.directory.ports.primary.Directory
+import mayday.identity.IdentityService
+import mayday.suspendTest
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.test.context.TestPropertySource
+
+/** Only sign-in groups that match the filter create teams. */
+@ComponentTest
+@TestPropertySource(
+    properties = [
+        "mayday.admin-emails=admin@example.com",
+        "mayday.groups.auto-create=true",
+        "mayday.groups.filter=^oncall-",
+    ],
+)
+class GroupSyncFilterTest {
+    @Autowired private lateinit var identity: IdentityService
+    @Autowired private lateinit var directory: Directory
+
+    @Test
+    fun `unknown groups keep the membership and groups outside the filter create no team`() = suspendTest {
+        val u = identity.upsertSso("idp|u", "u@example.com", "U", setOf("oncall-sre", "all-staff"))
+        val team = directory.teams().single()
+        assertEquals("oncall-sre", team.slug)
+        val same = identity.upsertSso("idp|u", "u@example.com", "U", null)
+        assertEquals(u.teams, same.teams)
+    }
+}

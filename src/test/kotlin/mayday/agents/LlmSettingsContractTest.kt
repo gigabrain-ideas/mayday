@@ -5,29 +5,29 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
+import mayday.ComponentTest
+import mayday.Fixture
 import mayday.MaydayProperties
 import mayday.shared.domain.model.DomainException
 import mayday.shared.domain.model.Invalid
 import mayday.suspendTest
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.test.context.TestPropertySource
 
 /** LLM settings that the environment sets: they win over stored values, show as managed and cannot change through UpdateLlm. */
-@org.springframework.boot.test.context.TestConfiguration(proxyBeanMethods = false)
-class LlmSettingsEnvironmentConfig {
-    @org.springframework.context.annotation.Bean @org.springframework.context.annotation.Primary
-    fun settingsEnvironment() = LlmEnvironment(
-    provider = "openai",
-    model = "gateway-model",
-    apiKey = "env-secret",
-    credential = CredentialMode.STATIC,
-    headers = mapOf("x-env" to "1"),
+@ComponentTest
+@TestPropertySource(
+    properties = [
+        "mayday.llm.provider=openai",
+        "mayday.llm.model=gateway-model",
+        "mayday.llm.api-key=env-secret",
+        "mayday.llm.credential=static",
+        "mayday.llm.headers=x-env=1",
+    ],
 )
-}
-
-@mayday.ComponentTest
-@org.springframework.context.annotation.Import(LlmSettingsEnvironmentConfig::class)
 class LlmSettingsContractTest {
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: mayday.Fixture
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var agents: mayday.agents.AgentService
+    @Autowired private lateinit var f: Fixture
+    @Autowired private lateinit var agents: AgentService
     private val admin get() = f.admin
 
     @Test

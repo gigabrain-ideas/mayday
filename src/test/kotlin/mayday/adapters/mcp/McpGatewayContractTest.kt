@@ -22,7 +22,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import mayday.adapters.credentials.RecordingTelemetry
+import mayday.infrastructure.inmemory.RecordingTelemetry
 import mayday.agents.AuthStyle
 import mayday.agents.CredentialProvider
 import mayday.agents.GatewayAuth
@@ -264,7 +264,7 @@ class McpGatewayContractTest {
     @Test
     fun `HTTP 429 pauses the server without retry until Retry-After`() = suspendTest {
         val f = fake("query")
-        val clock = mayday.TestClock(Instant.parse("2026-11-20T10:00:00Z"))
+        val clock = mayday.infrastructure.inmemory.TestClock(Instant.parse("2026-11-20T10:00:00Z"))
         val tel = RecordingTelemetry()
         val gw = gateway(server(f), telemetry = tel, clock = clock)
         gw.tools(principal, true)
@@ -289,7 +289,7 @@ class McpGatewayContractTest {
     @Test
     fun `HTTP 429 without a stated cooldown pauses for 15 minutes`() = suspendTest {
         val f = fake("query")
-        val clock = mayday.TestClock(Instant.parse("2026-11-20T10:00:00Z"))
+        val clock = mayday.infrastructure.inmemory.TestClock(Instant.parse("2026-11-20T10:00:00Z"))
         val gw = gateway(server(f), clock = clock)
         gw.tools(principal, true)
         f.override = { r -> if (r.method == "tools/call") Reply(429) else null }
@@ -305,7 +305,7 @@ class McpGatewayContractTest {
     @Test
     fun `HTTP 429 uses the cooldown of the RateLimit header`() = suspendTest {
         val f = fake("query")
-        val clock = mayday.TestClock(Instant.parse("2026-11-20T10:00:00Z"))
+        val clock = mayday.infrastructure.inmemory.TestClock(Instant.parse("2026-11-20T10:00:00Z"))
         val gw = gateway(server(f), clock = clock)
         gw.tools(principal, true)
         f.override = { r -> if (r.method == "tools/call") Reply(429, mapOf("RateLimit" to "\"budget\";r=0;t=120")) else null }
@@ -343,7 +343,7 @@ class McpGatewayContractTest {
     @Test
     fun `tool list is cached for two minutes and a new identity invalidates the cache`() = suspendTest {
         val f = fake("query")
-        val clock = mayday.TestClock(Instant.parse("2026-11-20T10:00:00Z"))
+        val clock = mayday.infrastructure.inmemory.TestClock(Instant.parse("2026-11-20T10:00:00Z"))
         val tel = RecordingTelemetry()
         val gw = gateway(server(f), telemetry = tel, clock = clock)
         gw.tools(principal, true)

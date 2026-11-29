@@ -16,7 +16,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import mayday.agents.AuthStyle
-import mayday.agents.FakeGateway
+import mayday.infrastructure.inmemory.FakeGateway
 import mayday.agents.GatewayAuth
 import mayday.agents.LlmApi
 import mayday.agents.LlmBlock

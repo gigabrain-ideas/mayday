@@ -21,13 +21,16 @@ import mayday.incidents.NewIncident
 import mayday.shared.domain.model.Severity
 import mayday.shared.domain.model.Unavailable
 import mayday.suspendTest
+import org.springframework.beans.factory.annotation.Autowired
+import mayday.alerting.AlertService
+import mayday.incidents.IncidentService
 
 @ComponentTest
 class BudgetExhaustedTest {
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: Fixture
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var agents: mayday.agents.AgentService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var alerts: mayday.alerting.AlertService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var incidents: mayday.incidents.IncidentService
+    @Autowired private lateinit var f: Fixture
+    @Autowired private lateinit var agents: AgentService
+    @Autowired private lateinit var alerts: AlertService
+    @Autowired private lateinit var incidents: IncidentService
     private suspend fun incident() = incidents.declare(f.member, NewIncident("Checkout down", severity = Severity.SEV3, teamIds = listOf(f.team.id)))
 
     @Test

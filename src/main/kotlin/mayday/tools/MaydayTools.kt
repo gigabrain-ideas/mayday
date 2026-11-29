@@ -51,6 +51,7 @@ import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.JSON
 import mayday.shared.domain.model.Severity
 import java.time.Instant
+import org.springframework.context.annotation.Fallback
 
 /** Schema helpers for tool definitions. */
 object S {
@@ -84,6 +85,7 @@ private inline fun <reified E : Enum<E>> JsonObject.enum(k: String): E? = str(k)
  * calls them directly. Every call runs with the caller's principal, so RBAC is the same as in the web interface.
  */
 @Service
+@Fallback
 class MaydayTools(
     private val incidents: IncidentService,
     private val alerts: AlertService,

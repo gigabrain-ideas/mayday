@@ -1,6 +1,8 @@
 package mayday.incidents
 
 import kotlinx.serialization.Serializable
+import org.springframework.cache.annotation.CacheEvict
+import org.springframework.cache.annotation.Cacheable
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.Page
@@ -137,6 +139,9 @@ interface IncidentAlerts {
 
 data class RaisedAlert(val alertId: String, val note: String)
 
+const val INCIDENT_PAGES_CACHE = "incident-pages"
+
+/** The first page of each incident list, which every open tab reloads, is in [INCIDENT_PAGES_CACHE]. A save here evicts it. */
 interface IncidentRepository {
     /** Allocate the next monotonic incident number. Never reuses a number. */
     suspend fun nextNumber(): Long
@@ -144,9 +149,11 @@ interface IncidentRepository {
     suspend fun byNumber(number: Long): Incident?
 
     /** Optimistic concurrency: fails with Conflict when the stored version differs from [expectedVersion]. */
+    @CacheEvict(INCIDENT_PAGES_CACHE, allEntries = true)
     suspend fun save(incident: Incident, expectedVersion: Long?)
 
     /** Newest first. Cursor is opaque to callers. */
+    @Cacheable(INCIDENT_PAGES_CACHE, key = "{#filter, #limit}", condition = "#cursor == null", sync = true)
     suspend fun list(filter: IncidentFilter, cursor: String?, limit: Int): Page<Incident>
 
     /** All incidents reported in [from, to) that match the filter; used for reports. */
@@ -156,23 +163,4 @@ interface IncidentRepository {
 interface TimelineRepository {
     suspend fun append(entry: TimelineEntry)
     suspend fun list(incidentId: String): List<TimelineEntry>
-}
-
-/**
- * The incident list that every open tab reloads, from one [mayday.shared.domain.logic.ListCache]. Only the first page is cached. A save through
- * this repository clears the cache at once; an incident event from another replica clears it when it arrives.
- */
-class CachedIncidents(private val inner: IncidentRepository, events: mayday.shared.ports.secondary.EventBus, clock: java.time.Clock) : IncidentRepository by inner {
-    private val pages = mayday.shared.domain.logic.ListCache<Pair<IncidentFilter, Int>, mayday.shared.domain.model.Page<Incident>>(clock)
-
-    init {
-        events.subscribe { e -> if (e.type.startsWith("incident.") || e.type == mayday.shared.ports.secondary.EventBus.RESYNC) pages.invalidate() }
-    }
-
-    override suspend fun save(incident: Incident, expectedVersion: Long?) {
-        try { inner.save(incident, expectedVersion) } finally { pages.invalidate() }
-    }
-
-    override suspend fun list(filter: IncidentFilter, cursor: String?, limit: Int) =
-        if (cursor != null) inner.list(filter, cursor, limit) else pages.get(filter to limit) { inner.list(filter, null, limit) }
 }

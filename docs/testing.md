@@ -57,7 +57,7 @@ flowchart LR
 | `AuthenticationOutageTest` | `SecurityTest.kt` | A database outage during sign-in is `unavailable`, never `unauthenticated`; a session of a deleted user is `unauthenticated` |
 | `ProtoMappersContractTest` | `contract/ProtoMappersContractTest.kt` | The direct mappers for alerts, incidents, their pages and events give the same protobuf as `ProtoJson` for thousands of random values, and a fully filled value sets every field of the message |
 | `AlertTest` (list item) | `DomainTest.kt` | Alert events carry the list row: only allow-listed fields, title cut, at most 1 KB |
-| `ListCacheTest`, `IntakePriorityTest` | `DomainTest.kt` | One load serves concurrent callers; a change during a load is never served from it; entries expire; alert intake runs as critical work |
+| `IntakePriorityTest` | `DomainTest.kt` | Alert intake runs as critical work |
 | `AuthRateLimitTest` | `SecurityTest.kt` | `X-Forwarded-For` counts only behind a trusted proxy (rightmost untrusted hop); a client over its sign-in budget is refused until its bucket refills |
 | `PolicyReplicaTest` | `DomainTest.kt` | Two instances on one store and event bus: direct changes and approved change requests clear the settings cache of the other instance |
 | `PolicyTest`, `IncidentTest`, `AlertTest`, `IdentityTest`, `AgentTest` | `DomainTest.kt` | The rules in each product brief, including negative cases |
@@ -65,7 +65,7 @@ flowchart LR
 | Alert count | `StoreContract`, `GrpcContractTest` | `count` is exact with every filter and beyond one page (130 firing alerts); `CountAlerts` follows ingest and acknowledge, needs authentication, and refuses an unknown team |
 | `EscalationTest` | `EscalationTest.kt` | Policy RBAC (owners vs members), validation, administrator limit on the delay, one default per team, paging the person on call and overrides, next level after the delay, repeat and exhaustion, severity threshold, a level that reaches nobody, "Escalate now", reopen, policy deletion, parallel ticks send each page once |
 | `RunbookTest` | `RunbookTest.kt` | Runbook RBAC (members draft, team owners approve as a person in the version they read, agents and delegated tokens cannot), a change needs a new approval, validation, match (team, draft, revoked, most specific), the built-in agent follows a runbook and resolves alone, an automated resolve with no runbook keeps paging until a person or the monitoring source confirms, incident close by an automated agent, coverage rules (same agent, active run, still approved, `resolve_alert` allowed), tools outside the runbook are refused and page a person, `raise_to_human`, a failed run raises once |
-| `GroupClaimTest`, `GroupSyncTest`, `ProvisioningTest` | `GroupSyncTest.kt` | Groups claim parsing (list, nested path, string, missing claim, overage), automatic teams with filter and owner suffix, reconcile rules, manual changes locked by links, rotation exit on group loss, SCIM groups and users |
+| `GroupClaimTest`, `ProvisioningTest` | `GroupSyncTest.kt` | Groups claim parsing (list, nested path, string, missing claim, overage), automatic teams with filter and owner suffix, reconcile rules, manual changes locked by links, rotation exit on group loss, SCIM groups and users |
 | `DelegationLimitsTest`, `UntrustedSubjectDataTest`, `AlertIngestScopeTest`, `AgentAdminExchangeTest`, `AgentAdminOptInResetTest` | `SecurityTest.kt` | Delegated run tokens have no ADMIN scope and stop when the run is finished; token exchange keeps ADMIN only with the organization setting and the user's opt-in, agents cannot opt in for the user, and turning the organization setting off clears every opt-in; alert content reaches the model only as untrusted data, apart from the task; ingest-only tokens send alerts only for the teams of their owner |
 | `AgentIndependenceTest`, `BudgetExhaustedTest`, `GatewaySettingsTest` | `AgentGatewayTest.kt` | Alerts and incidents work with no agent, a hanging agent or a failing agent; 429 makes one call and pauses the agent; settings and identity headers |
 | `TracingTest`, `TracingServerTest` | `TracingTest.kt` | Agent run trace tree and stored trace ID; a run started in a request continues the request trace; agent triggers are children of `alert.ingest`; domain events carry the publishing span; server spans for HTTP, gRPC and gRPC-Web on the PostgreSQL store (calls resume on IO threads); no export without an endpoint; every MCP method is a span, `_meta.traceparent` continues the caller trace, MCP over HTTP reaches the domain span |
@@ -81,15 +81,13 @@ Test doubles (`TestSupport.kt`): `FakeLlm` (scripted tool calls and answers), `R
 make test
 ```
 
-`make test` needs a running Docker engine. `OidcGroupSyncContractTest` starts one Keycloak container. `PostgresStoreContractTest` starts one disposable PostgreSQL container per test run with [Testcontainers](https://java.testcontainers.org/). Each test uses its own schema and closes its pool. The container stops when the run ends.
+`make test` needs a running Docker engine. `OidcGroupSyncContractTest` starts one Keycloak container. `PostgresStoreContractTest` starts one disposable PostgreSQL container per test run with [Testcontainers](https://java.testcontainers.org/). The container stops when the run ends.
 
 | Variable | Effect |
 |---|---|
-| `MAYDAY_TEST_DATABASE_URL`, `MAYDAY_TEST_DATABASE_USER`, `MAYDAY_TEST_DATABASE_PASSWORD` | Use this disposable database. No container starts. |
-| `MAYDAY_TEST_POSTGRES_IMAGE` | Container image (default `postgres:18-alpine`, same as `compose.yaml`) |
 | `MAYDAY_TEST_KEYCLOAK_IMAGE` | Container image for `OidcGroupSyncContractTest` (default `quay.io/keycloak/keycloak:26.0.7`). The realm is `src/test/resources/keycloak/mayday-realm.json`. |
 
-Without Docker and without `MAYDAY_TEST_DATABASE_URL`, `PostgresStoreContractTest` fails. The contract is not optional.
+Without Docker, `PostgresStoreContractTest` fails. The contract is not optional.
 
 GitHub Actions runs `./gradlew test` on Temurin 25 for each pull request to `main` and each push to `main` (`.github/workflows/test.yml`). A push with many commits gives one run on the last commit. A new commit on a pull request stops the older run of that pull request. The runner has Docker, so the PostgreSQL and Keycloak containers start there too. When a test fails, the HTML report is attached to the run as `test-reports`. Start a run by hand from the Actions tab with "Run workflow".
 

@@ -8,27 +8,26 @@ import mayday.ComponentTest
 import mayday.Fixture
 import mayday.shared.domain.model.Invalid
 import mayday.suspendTest
-import org.springframework.boot.test.context.TestConfiguration
-import org.springframework.context.annotation.Bean
-import org.springframework.context.annotation.Import
-import org.springframework.context.annotation.Primary
-
-@TestConfiguration(proxyBeanMethods = false)
-class GatewayEnvironmentConfig {
-    @Bean @Primary
-    fun gatewayEnvironment() = LlmEnvironment(
-        provider = "openai", baseUrl = "https://ai-gateway.example.com/openai/v1", enabled = true,
-        credential = CredentialMode.OAUTH2, tokenUrl = "https://idp.example.com/oauth2/token",
-        clientId = "client", assertionFile = "/var/run/secrets/mayday/workload-identity/token",
-        scope = "ai-gateway.invoke", headers = mapOf("x-company-agent-id" to "agent-7"),
-    )
-}
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.test.context.TestPropertySource
 
 @ComponentTest
-@Import(GatewayEnvironmentConfig::class)
+@TestPropertySource(
+    properties = [
+        "mayday.llm.provider=openai",
+        "mayday.llm.base-url=https://ai-gateway.example.com/openai/v1",
+        "mayday.llm.enabled=true",
+        "mayday.llm.credential=oauth2",
+        "mayday.llm.token-url=https://idp.example.com/oauth2/token",
+        "mayday.llm.client-id=client",
+        "mayday.llm.assertion-file=/var/run/secrets/mayday/workload-identity/token",
+        "mayday.llm.scope=ai-gateway.invoke",
+        "mayday.llm.headers=x-company-agent-id=agent-7",
+    ],
+)
 class LlmEnvironmentTest {
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: Fixture
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var agents: mayday.agents.AgentService
+    @Autowired private lateinit var f: Fixture
+    @Autowired private lateinit var agents: AgentService
 
     @Test
     fun `environment settings override stored settings and lock them`() = suspendTest {

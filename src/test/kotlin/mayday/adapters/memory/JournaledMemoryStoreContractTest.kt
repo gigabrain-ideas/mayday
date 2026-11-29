@@ -3,13 +3,20 @@ package mayday.adapters.memory
 import java.nio.file.Files
 import kotlin.test.Test
 import kotlin.test.assertEquals
-import mayday.ports
+import mayday.ComponentTest
 import mayday.shared.domain.model.Ids
 import mayday.shared.ports.secondary.StoreContract
 import mayday.suspendTest
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
 
+@ComponentTest
 class JournaledMemoryStoreContractTest : StoreContract() {
-    override fun newPorts() = MemoryStore(Files.createTempDirectory("mayday")).ports()
+    companion object {
+        @JvmStatic
+        @DynamicPropertySource
+        fun journal(registry: DynamicPropertyRegistry) = registry.add("mayday.data-dir") { Files.createTempDirectory("mayday").toString() }
+    }
 
     @Test
     fun `data survives a restart`() = suspendTest {

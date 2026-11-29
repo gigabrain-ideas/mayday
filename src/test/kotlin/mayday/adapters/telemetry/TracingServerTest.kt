@@ -2,7 +2,6 @@ package mayday.adapters.telemetry
 
 import io.grpc.ManagedChannelBuilder
 import io.grpc.Metadata
-import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter
 import io.opentelemetry.sdk.trace.data.SpanData
 import java.net.URI
 import java.net.http.HttpClient
@@ -15,6 +14,9 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.put
+import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter
+import io.opentelemetry.sdk.trace.SdkTracerProvider
+import java.util.concurrent.TimeUnit
 import mayday.adapters.grpc.Grpc
 import mayday.adapters.grpc.GrpcPort
 import mayday.api.v1.DeclareIncidentRequest
@@ -23,30 +25,31 @@ import mayday.eventually
 import mayday.identity.OrgRole
 import mayday.identity.TokenScope
 import mayday.identity.User
+import mayday.infrastructure.inmemory.InMemorySpans
+import mayday.infrastructure.testcontainers.PostgresTest
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Severity
 import mayday.shared.ports.secondary.Telemetry
+import mayday.TestServerConfig
 import mayday.suspendTest
 import org.junit.jupiter.api.TestInstance
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.boot.test.context.TestConfiguration
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.context.ApplicationContext
-import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Import
+import mayday.directory.ports.primary.Directory
+import mayday.identity.IdentityService
+import mayday.identity.UserRepository
+import mayday.policy.ports.primary.Policy
 
-@TestConfiguration(proxyBeanMethods = false)
-class TracingServerConfig {
-    @Bean fun spanExporter(): InMemorySpanExporter = InMemorySpanExporter.create()
-    @Bean fun tracingGrpcPort() = GrpcPort()
-
-}
-
-/** The real Spring application: server spans for HTTP and gRPC, domain spans below them, no OTLP export without an endpoint. */
+/**
+ * The real Spring application: server spans for HTTP and gRPC, domain spans below them, no OTLP export without an endpoint.
+ * PostgreSQL, as in production: its calls resume on IO threads, so the span must live in the coroutine context.
+ */
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = [
@@ -59,28 +62,18 @@ class TracingServerConfig {
         "management.opentelemetry.tracing.export.schedule-delay=10ms",
     ],
 )
-@Import(TracingServerConfig::class)
+@Import(TestServerConfig::class, InMemorySpans::class)
+@PostgresTest
 @TestInstance(TestInstance.Lifecycle.PER_CLASS)
 class TracingServerTest {
-    companion object {
-        /** PostgreSQL, as in production: its calls resume on IO threads, so the span must live in the coroutine context. */
-        @JvmStatic
-        @org.springframework.test.context.DynamicPropertySource
-        fun database(registry: org.springframework.test.context.DynamicPropertyRegistry) {
-            val db = mayday.adapters.postgres.TestDatabase.instance
-            registry.add("mayday.database.url") { db.migratedSchema() }
-            registry.add("mayday.database.user") { db.user ?: "" }
-            registry.add("mayday.database.password") { db.password ?: "" }
-        }
-    }
-
     @LocalServerPort private var httpPort = 0
-    @Autowired private lateinit var identity: mayday.identity.IdentityService
-    @Autowired private lateinit var users: mayday.identity.UserRepository
+    @Autowired private lateinit var identity: IdentityService
+    @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var telemetry: Telemetry
-    @Autowired private lateinit var directory: mayday.directory.ports.primary.Directory
-    @Autowired private lateinit var policy: mayday.policy.ports.primary.Policy
+    @Autowired private lateinit var directory: Directory
+    @Autowired private lateinit var policy: Policy
     @Autowired private lateinit var exporter: InMemorySpanExporter
+    @Autowired private lateinit var tracerProvider: SdkTracerProvider
     @Autowired private lateinit var grpcPort: GrpcPort
     @Autowired private lateinit var context: ApplicationContext
 
@@ -93,14 +86,15 @@ class TracingServerTest {
         }
     }
 
-    private fun spans() = exporter.finishedSpanItems
+    private fun spans(): List<SpanData> = flushed().finishedSpanItems
+    private fun flushed() = exporter.also { tracerProvider.forceFlush().join(5, TimeUnit.SECONDS) }
     private fun parentOf(s: SpanData) = spans().single { it.spanId == s.parentSpanId && it.traceId == s.traceId }
 
     @Test
     fun `without an OTLP endpoint nothing is exported over the network`() {
         val otlp = context.beanDefinitionNames.mapNotNull { context.getType(it)?.name }.filter { Regex("Otlp\\w*(Exporter|MeterRegistry)$").containsMatchIn(it) }
         assertEquals(emptyList(), otlp)
-        assertTrue(context.getBean(Telemetry::class.java) is OtelTelemetry)
+        assertTrue(telemetry is OtelTelemetry)
         assertTrue(telemetry is OtelTelemetry)
     }
 

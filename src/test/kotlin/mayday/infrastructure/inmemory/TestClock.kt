@@ -1,8 +1,12 @@
-package mayday
+package mayday.infrastructure.inmemory
 
+import org.springframework.boot.test.context.TestComponent
+import org.springframework.context.annotation.Primary
 import java.time.Instant
 
 /** A clock that tests move by hand. */
+@TestComponent
+@Primary
 class TestClock(@Volatile var at: Instant = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS)) : java.time.Clock() {
     override fun instant(): Instant = at
     override fun getZone(): java.time.ZoneId = java.time.ZoneOffset.UTC

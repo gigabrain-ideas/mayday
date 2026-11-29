@@ -13,15 +13,19 @@ import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
 import mayday.shared.domain.model.Forbidden
 import mayday.suspendTest
+import org.springframework.beans.factory.annotation.Autowired
+import mayday.agents.AgentService
+import mayday.alerting.AlertService
+import mayday.incidents.IncidentService
 
 /** Token exchange keeps the admin scope only when the organization allows it and the administrator turned it on for themselves. */
 @ComponentTest
 class AgentAdminExchangeTest {
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: Fixture
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var agents: mayday.agents.AgentService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var alerts: mayday.alerting.AlertService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var identity: mayday.identity.IdentityService
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var incidents: mayday.incidents.IncidentService
+    @Autowired private lateinit var f: Fixture
+    @Autowired private lateinit var agents: AgentService
+    @Autowired private lateinit var alerts: AlertService
+    @Autowired private lateinit var identity: IdentityService
+    @Autowired private lateinit var incidents: IncidentService
 
     private suspend fun agent() = identity.authenticate(
         agents.create(f.admin, AgentInput("Bot", delivery = mayday.agents.Delivery.PULL, actions = setOf(AgentAction.ANALYZE))).token!!.secret)

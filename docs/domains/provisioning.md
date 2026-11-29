@@ -112,4 +112,4 @@ Group sync records `team_roles.synced` (teams added, removed and changed) and `t
 
 ## Rebuild checklist
 
-Pass `GroupClaimTest`, `GroupSyncTest`, `ProvisioningTest`, `TeamMembersTest`, `ScimContractTest`, `OidcGroupSyncContractTest` (Keycloak container), the group part of `StoreContract`, and the group-link parts of `GrpcContractTest` and `ProtoJsonContractTest`.
+Pass `GroupClaimTest`, `ProvisioningTest`, `TeamMembersTest`, `ScimContractTest`, `OidcGroupSyncContractTest` (Keycloak container), the group part of `StoreContract`, and the group-link parts of `GrpcContractTest` and `ProtoJsonContractTest`.
