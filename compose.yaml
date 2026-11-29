@@ -61,8 +61,8 @@ services:
       MAYDAY_OIDC_ISSUER: http://localhost:8081/realms/mayday
 
   # Envoy: the address of the web interface. Same filters as the sidecar of the Mayday pods in Kubernetes (gRPC-Web,
-  # Keycloak token check, RBAC); locally it also splits the paths: Mayday paths to Mayday on the host ports 8082 and 9090
-  # (the Mayday container or a Mayday on the host), all other paths to the front-end. See local/envoy/envoy.yaml.
+  # Keycloak token check, RBAC); locally it also splits the paths: Mayday paths to the Mayday container, or to a Mayday
+  # on the host ports 8082 and 9090 when the container does not run, all other paths to the front-end. See local/envoy/envoy.yaml.
   gateway:
     image: envoyproxy/envoy:distroless-v1.40.2
     command: ["-c", "/etc/envoy/envoy.yaml"]

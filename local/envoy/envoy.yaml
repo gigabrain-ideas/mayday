@@ -1,7 +1,7 @@
 # Envoy of the local stack (compose.yaml, service "gateway") at http://localhost:8080.
 # Same filters as the sidecar of each Mayday pod in Kubernetes (deploy/helm/mayday/files/envoy.yaml): gRPC-Web, Keycloak token check, RBAC.
 # Locally it also does the path split of the ingress: Mayday paths to Mayday, all other paths to the front-end container.
-# Local differences: plain HTTP on localhost, Mayday on the host ports 8082 (HTTP) and 9090 (gRPC), Keycloak of compose.yaml.
+# Local differences: plain HTTP on localhost, the Mayday container first and a Mayday on the host ports 8082 and 9090 as fallback, Keycloak of compose.yaml.
 static_resources:
   listeners:
     - name: web
@@ -116,24 +116,34 @@ static_resources:
                   - name: envoy.filters.http.router
                     typed_config: { "@type": type.googleapis.com/envoy.extensions.filters.http.router.v3.Router }
   clusters:
+    # Mayday: the container of compose.yaml first (priority 0), a Mayday on the host as fallback (priority 1: make stack, the IDE).
+    # Health checks select the live one. Docker Desktop resolves the host name to IPv4 and IPv6; compose publishes Mayday on IPv4 loopback.
     - name: mayday_http
       type: STRICT_DNS
+      dns_lookup_family: V4_PREFERRED
       connect_timeout: 2s
       per_connection_buffer_limit_bytes: 32768
+      health_checks: [{ timeout: 1s, interval: 2s, unhealthy_threshold: 1, healthy_threshold: 1, http_health_check: { path: /readyz } }]
       load_assignment:
         cluster_name: mayday_http
-        endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: host.docker.internal, port_value: 8082 } } } }] }]
+        endpoints:
+          - { priority: 0, lb_endpoints: [{ endpoint: { address: { socket_address: { address: mayday, port_value: 8080 } } } }] }
+          - { priority: 1, lb_endpoints: [{ endpoint: { address: { socket_address: { address: host.docker.internal, port_value: 8082 } } } }] }
     - name: mayday_grpc
       type: STRICT_DNS
+      dns_lookup_family: V4_PREFERRED
       connect_timeout: 2s
       per_connection_buffer_limit_bytes: 32768
+      health_checks: [{ timeout: 1s, interval: 2s, unhealthy_threshold: 1, healthy_threshold: 1, grpc_health_check: {} }]
       typed_extension_protocol_options:
         envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
           "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
           explicit_http_config: { http2_protocol_options: {} }
       load_assignment:
         cluster_name: mayday_grpc
-        endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: host.docker.internal, port_value: 9090 } } } }] }]
+        endpoints:
+          - { priority: 0, lb_endpoints: [{ endpoint: { address: { socket_address: { address: mayday, port_value: 9090 } } } }] }
+          - { priority: 1, lb_endpoints: [{ endpoint: { address: { socket_address: { address: host.docker.internal, port_value: 9090 } } } }] }
     - name: frontend
       type: STRICT_DNS
       connect_timeout: 2s

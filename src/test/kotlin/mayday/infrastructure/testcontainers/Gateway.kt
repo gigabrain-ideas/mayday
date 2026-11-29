@@ -10,7 +10,8 @@ import java.nio.file.Path
 
 /**
  * Envoy of the local stack (local/envoy/envoy.yaml) in front of a test server on this machine, with a [Frontend] for [dist].
- * Only the addresses change: the issuer and signing keys of the test [Keycloak], and the upstreams through the Testcontainers host tunnel.
+ * Only the addresses change: the issuer and signing keys of the test [Keycloak], and the host fallback through the Testcontainers host tunnel.
+ * The Mayday container of compose.yaml does not exist here, so every call proves that the gateway falls back to a Mayday on the host.
  */
 class Gateway(httpPort: Int, grpcPort: Int, dist: Path) : AutoCloseable {
     private val frontend = Frontend(dist, Keycloak.issuer)
