@@ -69,6 +69,7 @@ class IdentityService(
         if (claims.serviceAccount) agentOf(claims.client)?.let { agent ->
             return Principal(Actor(ActorKind.AGENT, agent.id, agent.name), null, agent.role, claims.scopes)
         }
+        claims.integrationClient?.let { return Principal.integration(it) }
         claims.delegationId?.let { return delegated(claims, it) }
         val user = account(claims)
         val agent = agentOf(claims.client) ?: return principalForUser(user, claims.scopes).copy(credential = claims.credential)

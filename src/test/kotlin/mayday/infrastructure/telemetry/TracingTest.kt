@@ -72,6 +72,11 @@ class TracingTest {
     private fun flushed() = exporter.also { tracerProvider.forceFlush().join(5, TimeUnit.SECONDS) }
     private fun named(name: String) = spans().single { it.name == name }
     private fun SpanData.str(key: String) = attributes.get(AttributeKey.stringKey(key))
+    /** The export is asynchronous: wait for the span instead of reading the exporter once. */
+    private suspend fun awaitSpan(match: (SpanData) -> Boolean): SpanData {
+        eventually { spans().any(match) }
+        return spans().single(match)
+    }
     private fun children(parent: SpanData) = spans().filter { it.parentSpanId == parent.spanId && it.traceId == parent.traceId }
 
     @Test
@@ -142,7 +147,7 @@ class TracingTest {
 
         val viewer = f.viewer
         runCatching { incidents.declare(viewer, NewIncident("No", severity = Severity.SEV3, teamIds = listOf(team.id))) }
-        val denied = spans().last { it.name == "incident.declare" }
+        val denied = awaitSpan { it.name == "incident.declare" && it.str("mayday.incident.id") == null }
         assertEquals(StatusCode.ERROR, denied.status.statusCode)
         assertEquals("forbidden", denied.str("error.type"))
     }

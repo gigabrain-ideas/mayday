@@ -22,6 +22,7 @@ enum ActorKind {
   ACTOR_KIND_USER = 1;
   ACTOR_KIND_AGENT = 2;
   ACTOR_KIND_SYSTEM = 3;
+  ACTOR_KIND_INTEGRATION = 4;
 }
 
 message Actor {

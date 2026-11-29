@@ -6,7 +6,7 @@ import kotlin.random.Random
 
 /**
  * The simulated "Acme Shop": a few services with request, error and latency metrics, a job queue and sign-in failures.
- * Scenarios change the fault values; [tick] turns them into counters, which Alloy scrapes from `/metrics` like the metrics of
+ * Scenarios change the fault values; [tick] turns them into counters, which Prometheus scrapes from `/metrics` like the metrics of
  * a real application. The shop's own Grafana rules ([GrafanaSetup], folder "Acme Shop") fire on them.
  */
 class Shop(private val rnd: Random = Random.Default) {

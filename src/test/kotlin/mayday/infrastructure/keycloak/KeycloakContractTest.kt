@@ -52,12 +52,19 @@ class KeycloakContractTest {
     }
 
     @Test
-    fun `a client credentials token is a service account of its client`() {
+    fun `a client credentials token with only the alert scope is an integration of its client`() {
         val c = read(Keycloak.clientToken("alertmanager"))
         assertTrue(c.serviceAccount)
         assertEquals("alertmanager", c.client)
         assertEquals(setOf(TokenScope.ALERTS_INGEST), c.scopes)
-        assertEquals("alertmanager@example.com", c.email)
+        assertEquals("alertmanager", c.integrationClient)
+    }
+
+    @Test
+    fun `an agent service account with more scopes is no integration`() {
+        val c = read(Keycloak.clientToken("agent-bot"))
+        assertTrue(c.serviceAccount)
+        assertNull(c.integrationClient)
     }
 
     @Test

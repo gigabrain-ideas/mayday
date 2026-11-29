@@ -373,8 +373,9 @@ class RunbookTest {
         val alert = fire()
         val run = autoRun()
         assertEquals(RunStatus.FAILED, run.status)
-        eventually { f.store.runs.get(run.id)!!.raisedAt != null }
-        assertEquals(1, alerts.get(f.viewer, alert.id).updates.count { it.text.startsWith("Raised to a person") })
+        val raised: suspend () -> Int = { alerts.get(f.viewer, alert.id).updates.count { it.text.startsWith("Raised to a person") } }
+        eventually { f.store.runs.get(run.id)!!.raisedAt != null && raised() > 0 }
+        assertEquals(1, raised())
     }
 
     @Test

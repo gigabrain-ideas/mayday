@@ -1,0 +1,37 @@
+# Prometheus of grafana/otel-lgtm (replaces the image's prometheus.yaml). OTLP metrics arrive from the collector of the image.
+# Scrapes: Mayday, and any container with the labels dev.local.metrics.port=<port> (and dev.local.metrics.path, default /metrics).
+global:
+  scrape_native_histograms: true
+otlp:
+  keep_identifying_resource_attributes: true
+  promote_resource_attributes: [service.instance.id, service.name, service.namespace, service.version, deployment.environment]
+storage:
+  tsdb:
+    out_of_order_time_window: 10m
+
+scrape_configs:
+  # The Mayday container, or a Mayday on the host (IDE, make local). Metrics are on the management port.
+  - job_name: mayday
+    scrape_interval: 5s
+    scrape_timeout: 4s
+    metrics_path: /metrics
+    static_configs:
+      - targets: ["mayday:9091", "host.docker.internal:9091"]
+
+  - job_name: containers
+    scrape_interval: 5s
+    scrape_timeout: 4s
+    docker_sd_configs:
+      - host: unix:///var/run/docker.sock
+    relabel_configs:
+      - source_labels: [__meta_docker_container_label_dev_local_metrics_port]
+        regex: .+
+        action: keep
+      - source_labels: [__meta_docker_port_private]
+        target_label: __meta_docker_container_label_dev_local_metrics_port
+        action: keepequal
+      - source_labels: [__meta_docker_container_label_dev_local_metrics_path]
+        regex: (.+)
+        target_label: __metrics_path__
+      - source_labels: [__meta_docker_container_label_com_docker_compose_service]
+        target_label: job

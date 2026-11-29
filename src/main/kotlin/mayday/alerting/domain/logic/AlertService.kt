@@ -79,7 +79,7 @@ class AlertService(
         }
     }
 
-    /** A token with only ALERTS_INGEST sends alerts for the teams of its owner. Agent tokens and administrators are not limited. */
+    /** A personal token with only ALERTS_INGEST sends alerts for the teams of its owner. Agents, integrations and administrators are not limited. */
     private fun requireIngestTeam(by: Principal, teamId: String, projectId: String?) {
         val u = by.user ?: return
         if (u.orgRole == OrgRole.ADMIN || u.teams.containsKey(teamId) || (projectId != null && projectId in u.projectAdmin)) return

@@ -24,16 +24,14 @@ flowchart LR
   end
   subgraph stack["local stack (root compose.yaml)"]
     PG[(PostgreSQL)]
-    A[Alloy] --> MI[Mimir] & TE[Tempo]
-    A --> LO[Loki]
-    G[Grafana]
+    A["lgtm: Collector, Prometheus,<br/>Tempo, Loki, Grafana"]
     M[Mayday]
   end
   H -->|"plain SQL, one transaction"| PG
-  S -->|"/metrics (label dev.local.metrics.port)"| A
+  A -->|"scrape /metrics (label dev.local.metrics.port)"| S
   S -->|"OTLP traces"| A
-  S -->|"Grafana API: folder, rules, dashboard"| G
-  G -->|"Alertmanager webhook"| M
+  S -->|"Grafana API: folder, rules, dashboard"| A
+  A -->|"Alertmanager webhook"| M
   S -->|"POST /api/v1/alerts"| M
   S -->|"LoadGen users"| M
 ```
@@ -49,7 +47,7 @@ flowchart LR
   - rule group `acme-shop` (interval 30 s): `AcmeCheckoutLatencyHigh` (SEV2, checkout), `AcmePaymentErrors` (SEV1, billing), `AcmeQueueBacklog` (SEV3, billing), `AcmeLoginFailures` (SEV2, identity). Each rule has a `team` label, which Mayday's intake needs, and `app: acme-shop`;
   - dashboard "Acme Shop" (`acme-shop`): requests, error ratio, p95 by service, queue and failed sign-ins, the rules, failing traces.
   The rules are editable in Grafana (no provenance). Alerts reach Mayday through Grafana's notification policy.
-- **Metrics and logs** reach the stack through generic container labels (`dev.local.metrics.port: "8090"`, `dev.local.logs: "true"`); the stack has no shop-specific config.
+- **Metrics** reach the stack through a generic container label (`dev.local.metrics.port: "8090"`); the stack has no shop-specific config.
 - **History** (`acme-shop history`) writes Mayday's tables with plain SQL, in Mayday's row format (a JSON document plus indexed columns). Mayday does not take in past data, so the shop does not use Mayday's API for it.
   - It waits up to 3 minutes for Mayday's schema and the teams of Mayday's demo data (checkout, billing, sre, identity), because Mayday creates them when it starts.
   - Idempotent: fixed ids, all rows in one transaction. When its first incident is there, it writes nothing.
@@ -87,8 +85,8 @@ flowchart LR
 |---|---|---|
 | `ACME_MAYDAY_URL` | `http://mayday:8080` | Mayday for alerts and load. Mayday in the IDE: `http://host.docker.internal:8080` |
 | `ACME_TOKEN_URL`, `ACME_CLIENT_ID`, `ACME_CLIENT_SECRET` | Keycloak token endpoint, `acme-shop`, `acme-shop-secret` | Client credentials for direct alerts |
-| `ACME_GRAFANA_URL`, `ACME_GRAFANA_TOKEN` | `http://grafana:3000`, none (anonymous admin) | Grafana API for the shop's content; empty URL: deploy nothing |
-| `ACME_OTLP_ENDPOINT` | `http://alloy:4318` | Traces |
+| `ACME_GRAFANA_URL`, `ACME_GRAFANA_TOKEN` | `http://lgtm:3000`, none (anonymous admin) | Grafana API for the shop's content; empty URL: deploy nothing |
+| `ACME_OTLP_ENDPOINT` | `http://lgtm:4318` | Traces |
 | `ACME_MAYDAY_METRICS_URL` | `http://mayday:9091/metrics` | Server cost per user in the load output |
 | `ACME_BENCHMARK_PROBE` | `http://host.docker.internal:18080/readyz` | A running benchmark blocks demo load |
 | `ACME_DATABASE_URL`, `_USER`, `_PASSWORD` | Mayday's PostgreSQL | History |

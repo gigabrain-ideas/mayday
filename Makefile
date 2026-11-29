@@ -74,8 +74,8 @@ local/local.env:
 
 stack: local/local.env
 	-docker compose stop mayday
-	MAYDAY_SCRAPE_TARGET=host.docker.internal:9091 MAYDAY_ALERT_WEBHOOK_URL=http://host.docker.internal:8082/api/v1/integrations/alertmanager \
-		docker compose up -d --build --no-deps keycloak postgres frontend gateway alloy tempo loki mimir grafana
+	MAYDAY_ALERT_WEBHOOK_URL=http://host.docker.internal:8082/api/v1/integrations/alertmanager \
+		docker compose up -d --build --no-deps keycloak postgres postgres-exporter frontend gateway lgtm
 
 # Mayday from the jar with the settings of src/main/resources/application-local.yaml and the credentials of local/local.env, on the stack above.
 local: build stack
