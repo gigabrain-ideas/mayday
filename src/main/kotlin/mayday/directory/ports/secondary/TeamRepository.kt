@@ -1,0 +1,11 @@
+package mayday.directory.ports.secondary
+
+import mayday.directory.domain.model.Team
+
+interface TeamRepository {
+    suspend fun get(id: String): Team?
+    suspend fun bySlug(slug: String): Team?
+    suspend fun list(): List<Team>
+    suspend fun save(team: Team)
+    suspend fun delete(id: String)
+}

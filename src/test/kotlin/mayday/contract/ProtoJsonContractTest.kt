@@ -158,7 +158,7 @@ class ProtoJsonContractTest {
 
     @Test
     fun `team keeps its group links and team members carry the managed flag`() {
-        val t = mayday.directory.Team("t1", "sre", "SRE", "p1", "d", t0, setOf("g1"), setOf("g1-owners"))
+        val t = mayday.directory.domain.model.Team("t1", "sre", "SRE", "p1", "d", t0, setOf("g1"), setOf("g1-owners"))
         assertEquals(t, roundTrip(t, mayday.api.v1.Team.newBuilder()))
         val m = mayday.identity.TeamMember("u1", "Ann", "ann@example.com", TeamRole.ADMIN, true, false)
         assertEquals(m, roundTrip(m, mayday.api.v1.TeamMember.newBuilder()))
@@ -361,7 +361,7 @@ class ProtoJsonContractTest {
         serializer<mayday.escalation.EscalationTarget>() to mayday.api.v1.EscalationTarget.getDescriptor(),
         serializer<mayday.escalation.Escalation>() to mayday.api.v1.Escalation.getDescriptor(),
         serializer<mayday.escalation.EscalationPage>() to mayday.api.v1.EscalationPage.getDescriptor(),
-        serializer<mayday.directory.Team>() to mayday.api.v1.Team.getDescriptor(),
+        serializer<mayday.directory.domain.model.Team>() to mayday.api.v1.Team.getDescriptor(),
         serializer<mayday.identity.TeamMember>() to mayday.api.v1.TeamMember.getDescriptor(),
     )
 

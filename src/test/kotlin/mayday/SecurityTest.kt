@@ -229,7 +229,7 @@ class AuthenticationOutageTest {
         base.projects, base.teams, users, base.tokens, base.settings, base.changeRequests, base.incidents, base.timeline, base.alerts,
         base.agents, base.runs, base.mcpServers, base.config, base.schedules, base.overrides, base.escalationPolicies, base.escalations,
         base.groups, base.runbooks, base.events,
-    ))
+    ), mayday.directory.domain.logic.DirectoryService(base.projects, base.teams, base.clock))
     private val sessions = mayday.adapters.auth.Sessions(app.signer, java.time.Duration.ofHours(1), false)
     private val auth = mayday.adapters.auth.Authenticator(app.identity, null, sessions, false, "http://localhost")
 

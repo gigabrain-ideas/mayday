@@ -546,6 +546,7 @@ class PolicyReplicaTest {
     private val replica = App(
         AppSettings(secretKey = "test-secret", publicUrl = "http://mayday.test"),
         f.store.ports(f.events).with(llm = f.llm, dispatcher = f.dispatcher),
+        mayday.directory.domain.logic.DirectoryService(f.store.projects, f.store.teams, f.clock),
     )
 
     @Test
@@ -581,7 +582,7 @@ class IntakePriorityTest {
         val app = App(AppSettings(secretKey = "test-secret"), Ports(
             b.projects, b.teams, b.users, b.tokens, b.settings, b.changeRequests, b.incidents, b.timeline, alerts,
             b.agents, b.runs, b.mcpServers, b.config, b.schedules, b.overrides, b.escalationPolicies, b.escalations, b.groups, b.runbooks, b.events,
-        ))
+        ), mayday.directory.domain.logic.DirectoryService(b.projects, b.teams, b.clock))
         app.start()
         app.directory.createTeam("Checkout", "checkout", null)
         val admin = mayday.identity.User(mayday.shared.domain.model.Ids.new(), "admin@example.com", "admin", mayday.identity.OrgRole.ADMIN, emptyMap(), createdAt = java.time.Instant.now())

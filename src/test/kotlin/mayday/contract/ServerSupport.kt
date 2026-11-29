@@ -13,7 +13,7 @@ import mayday.Ports
 import mayday.RecordingDispatcher
 import mayday.adapters.grpc.Grpc
 import mayday.adapters.memory.MemoryStore
-import mayday.directory.Team
+import mayday.directory.domain.model.Team
 import mayday.identity.OrgRole
 import mayday.identity.Principal
 import mayday.identity.TeamRole

@@ -100,6 +100,7 @@ class TracingTest {
         store.ports().with(telemetry = telemetry, llm = llm, credentials = mayday.adapters.credentials.Credentials(), dispatcher = object : AgentDispatcher {
             override suspend fun dispatch(agent: AgentConfig, secret: String, payload: DispatchPayload) = Unit
         }),
+        mayday.directory.domain.logic.DirectoryService(store.projects, store.teams, java.time.Clock.systemUTC()),
     )
     private val team = runBlocking {
         app.start()

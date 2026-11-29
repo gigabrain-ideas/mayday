@@ -21,10 +21,9 @@ import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
-private fun app(groups: GroupSyncSettings): App = App(
-    AppSettings(secretKey = "test-secret", adminEmails = setOf("admin@example.com"), groups = groups),
-    MemoryStore(null).ports(),
-).also { runBlocking { it.start() } }
+private fun app(groups: GroupSyncSettings): App = MemoryStore(null).ports().let {
+    App(AppSettings(secretKey = "test-secret", adminEmails = setOf("admin@example.com"), groups = groups), it, mayday.directory.domain.logic.DirectoryService(it.projects, it.teams, it.clock))
+}.also { runBlocking { it.start() } }
 
 class GroupClaimTest {
     private fun claims(json: String) = JSON.parseToJsonElement(json).jsonObject

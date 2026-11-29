@@ -16,7 +16,7 @@ import mayday.agents.ToolCatalog
 import mayday.agents.ToolOutcome
 import mayday.agents.ToolSpec
 import mayday.agents.DEFAULT_COOLDOWN
-import mayday.directory.slugify
+import mayday.directory.domain.model.slugify
 import mayday.identity.Principal
 import java.time.Clock
 import mayday.shared.domain.logic.SecretBox

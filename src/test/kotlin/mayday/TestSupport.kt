@@ -125,6 +125,7 @@ class Fixture(
     val app = App(
         AppSettings(secretKey = "test-secret", publicUrl = "http://mayday.test", llm = llmEnv),
         store.ports(events).with(llm = llm, dispatcher = dispatcher, credentials = mayday.adapters.credentials.Credentials(), audit = listOf(auditSink), clock = clock, pager = pager),
+        mayday.directory.domain.logic.DirectoryService(store.projects, store.teams, clock),
     ).also { a -> if (extraTools.isNotEmpty()) a.tools = mayday.tools.CompositeCatalog(listOf(a.tools) + extraTools) }
     val project = runBlocking { app.start(); app.directory.createProject("Payments", "payments") }
     val team = runBlocking { app.directory.createTeam("Checkout", "checkout", project.id) }

@@ -6,8 +6,8 @@ import mayday.alerting.AlertLifecycle
 import mayday.alerting.AlertRepository
 import mayday.alerting.AlertStatus
 import mayday.alerting.waitsForHuman
-import mayday.directory.DirectoryService
-import mayday.directory.Team
+import mayday.directory.ports.primary.Directory
+import mayday.directory.domain.model.Team
 import mayday.identity.Access
 import mayday.identity.Principal
 import mayday.identity.UserRepository
@@ -146,7 +146,7 @@ class EscalationService(
     private val alerts: AlertRepository,
     private val onCall: OnCallService,
     private val users: UserRepository,
-    private val directory: DirectoryService,
+    private val directory: Directory,
     private val settings: PolicyReader,
     private val events: EventPublisher,
     private val clock: Clock,
