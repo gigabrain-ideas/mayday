@@ -70,7 +70,6 @@ Rules for migrations that are safe to roll back:
 | `MAYDAY_ADMIN_EMAILS` | – | These users become administrators at first login. The first user is always an administrator. |
 | `ANTHROPIC_API_KEY` | – | Fallback for `MAYDAY_LLM_API_KEY` |
 | `MAYDAY_DEMO` | false | Sample data when the store is empty. It does not turn on dev login. |
-| `MAYDAY_DEMO_ALERT_TOKEN` | – | Demo mode only: saves this value (`mdy_…`, 24+ characters) as an `alerts_ingest` token of the demo administrator, for a local monitoring stack. See [observability.md](observability.md#authentication-of-the-alert-webhook) |
 | `MAYDAY_SESSION_HOURS` | 12 | Session lifetime |
 | `MAYDAY_MAX_STREAMS_PER_PRINCIPAL` | 10 | Live event streams of one user or token per instance (one per browser tab) |
 | `MAYDAY_LIVE_PING_INTERVAL` | 25s | Interval of the `ping` event on each live stream (`25s`, `300ms`; a number without a unit is seconds). Each ping checks the credentials again. Keep it below the stream idle timeout of Envoy (75 s) and of your load balancer. |

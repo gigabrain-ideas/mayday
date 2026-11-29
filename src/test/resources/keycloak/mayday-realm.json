@@ -396,11 +396,7 @@
   {
    "username": "service-account-alertmanager",
    "enabled": true,
-   "serviceAccountClientId": "alertmanager",
-   "email": "alertmanager@example.com",
-   "emailVerified": true,
-   "firstName": "alertmanager",
-   "lastName": "integration"
+   "serviceAccountClientId": "alertmanager"
   },
   {
    "username": "service-account-agent-bot",

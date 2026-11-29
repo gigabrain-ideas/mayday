@@ -14,12 +14,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mayday.adapters.telemetry.BrowserTraces
 import mayday.alerting.domain.model.AlertFilter
-import mayday.identity.domain.model.OrgRole
-import mayday.identity.domain.model.TeamRole
-import mayday.identity.domain.model.User
-import mayday.shared.domain.model.Ids
 import mayday.infrastructure.testcontainers.Keycloak
-import java.time.Instant
 import mayday.shared.domain.model.Severity
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
@@ -115,27 +110,36 @@ class LocalMonitoringContractTest : ServerContract() {
     }
 
     @Test
-    fun `the Alertmanager service account sends a Grafana alert to the intake`() = runBlocking {
-        userRepository.save(User(Ids.new(), "alertmanager@example.com", "Alertmanager", OrgRole.MEMBER, mapOf(team.id to TeamRole.MEMBER), createdAt = Instant.now()))
-        val secret = Keycloak.clientToken("alertmanager")
-
-        // Body of a Grafana webhook contact point.
-        val grafana = """
-            {"receiver":"mayday","status":"firing","orgId":1,"state":"alerting","title":"[FIRING:1] HighHttpErrorRate","message":"",
-             "groupKey":"{}:{}","truncatedAlerts":0,"version":"1","externalURL":"http://localhost:3000/","groupLabels":{},"commonLabels":{},"commonAnnotations":{},
-             "alerts":[{"status":"firing","labels":{"alertname":"HighHttpErrorRate","severity":"high","team":"checkout","grafana_folder":"Mayday"},
-               "annotations":{"summary":"More than 5% of HTTP requests fail","description":"5xx ratio is 0.12"},
-               "startsAt":"2026-11-28T10:00:00Z","endsAt":"0001-01-01T00:00:00Z","generatorURL":"http://localhost:3000/alerting/grafana/abc/view",
-               "fingerprint":"8f2c1d6a3b4e5f60","silenceURL":"http://localhost:3000/alerting/silence/new","dashboardURL":"","panelURL":"",
-               "values":{"A":0.12},"valueString":"[ var='A' value=0.12 ]"}]}
-        """.trimIndent()
-        val r = send("POST", "/api/v1/integrations/alertmanager", grafana, mapOf("Authorization" to "Bearer $secret"))
+    fun `the Alertmanager integration sends a Grafana alert to the intake of any team`() = runBlocking {
+        val r = send("POST", "/api/v1/integrations/alertmanager", grafana("HighHttpErrorRate", team.slug, "More than 5% of HTTP requests fail"), alertmanager)
         assertEquals(200, r.statusCode(), r.body())
         assertEquals(1, json(r).jsonObject["created"]!!.jsonPrimitive.int)
-        val alert = alertService.list(principal("admin"), AlertFilter(), null, 100).items.single { it.fingerprint.isNotBlank() && it.title == "More than 5% of HTTP requests fail" }
+        val alert = alertService.list(principal("admin"), AlertFilter(), null, 100).items.single { it.title == "More than 5% of HTTP requests fail" }
         assertEquals(team.id, alert.teamId)
         assertEquals(Severity.SEV2, alert.severity)
         assertEquals("http://localhost:3000/alerting/grafana/abc/view", alert.externalUrl)
     }
 
+    @Test
+    fun `the integration reaches every team and gets no account`() = runBlocking {
+        val accounts = userRepository.count()
+        for (t in listOf(team, other)) {
+            val r = send("POST", "/api/v1/alerts", """{"title":"Probe for ${t.slug}","team":"${t.slug}","severity":"SEV3","source":"grafana"}""", alertmanager)
+            assertEquals(201, r.statusCode(), r.body())
+        }
+        assertEquals(accounts, userRepository.count(), "an integration is no person")
+    }
+
+    private val alertmanager get() = mapOf("Authorization" to "Bearer ${Keycloak.clientToken("alertmanager")}")
+
+    /** Body of a Grafana webhook contact point with one firing alert. */
+    private fun grafana(rule: String, team: String, summary: String) = """
+        {"receiver":"mayday","status":"firing","orgId":1,"state":"alerting","title":"[FIRING:1] $rule","message":"",
+         "groupKey":"{}:{}","truncatedAlerts":0,"version":"1","externalURL":"http://localhost:3000/","groupLabels":{},"commonLabels":{},"commonAnnotations":{},
+         "alerts":[{"status":"firing","labels":{"alertname":"$rule","severity":"high","team":"$team","grafana_folder":"Mayday"},
+           "annotations":{"summary":"$summary","description":"5xx ratio is 0.12"},
+           "startsAt":"2026-11-28T10:00:00Z","endsAt":"0001-01-01T00:00:00Z","generatorURL":"http://localhost:3000/alerting/grafana/abc/view",
+           "fingerprint":"8f2c1d6a3b4e5f60","silenceURL":"http://localhost:3000/alerting/silence/new","dashboardURL":"","panelURL":"",
+           "values":{"A":0.12},"valueString":"[ var='A' value=0.12 ]"}]}
+    """.trimIndent()
 }

@@ -374,21 +374,13 @@
    "id": "e052071c-8132-52d5-886e-87872ff065ea",
    "username": "service-account-alertmanager",
    "enabled": true,
-   "serviceAccountClientId": "alertmanager",
-   "email": "alertmanager@example.com",
-   "emailVerified": true,
-   "firstName": "alertmanager",
-   "lastName": "integration"
+   "serviceAccountClientId": "alertmanager"
   },
   {
    "id": "6f8e5896-97bf-5624-ba31-c72039ecf335",
    "username": "service-account-acme-shop",
    "enabled": true,
-   "serviceAccountClientId": "acme-shop",
-   "email": "acme-shop@example.com",
-   "emailVerified": true,
-   "firstName": "acme-shop",
-   "lastName": "integration"
+   "serviceAccountClientId": "acme-shop"
   },
   {
    "id": "6a96769a-eded-5400-9cd1-dfa3866a5ed9",

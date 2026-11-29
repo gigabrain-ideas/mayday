@@ -32,6 +32,7 @@ fun Principal.audit(credential: String? = null) = AuditActor(
         ActorKind.USER -> user?.auditParty() ?: AuditParty("user", actor.id, actor.name)
         ActorKind.AGENT -> AuditParty("agent", actor.id, actor.name)
         ActorKind.SYSTEM -> AuditParty.system
+        ActorKind.INTEGRATION -> AuditParty("integration", actor.id, actor.name)
     },
     onBehalfOf = if (isDelegated) user?.auditParty() else null,
     role = role.name,

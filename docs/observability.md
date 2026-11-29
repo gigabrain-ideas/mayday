@@ -215,16 +215,25 @@ Grafana reads everything from files at start. Change a file and restart the stac
 
 ### Authentication of the alert webhook
 
-With `MAYDAY_DEMO=true`, `MAYDAY_DEMO_ALERT_TOKEN` is saved as an API token of the demo administrator with only the `alerts_ingest` scope. Grafana sends it as a bearer token. The value must start with `mdy_` and have 24 or more characters; `make` writes a random value to `local/local.env`. Without demo mode Mayday ignores the variable and logs a warning. In production, create an `alerts_ingest` token in Mayday and put it in the contact point of your Grafana.
+Grafana is an integration. It gets a token from Keycloak with the client credentials grant of the client `alertmanager` (`MAYDAY_ALERT_CLIENT_ID`, `MAYDAY_ALERT_CLIENT_SECRET` in `local/local.env`) and sends it as a bearer token. Acme Shop does the same with the client `acme-shop`.
+
+A client credentials token with only the scope `mayday.alerts` is an integration in Mayday:
+
+- It is a machine identity with the name of its OAuth client. Mayday creates no account for it, and audit records show the actor type `integration`.
+- It sends alerts for any team. It cannot read or change other data.
+- The identity provider decides which clients are integrations: only clients that have the scope `mayday.alerts` get it. Disable the client in Keycloak to stop the integration.
+- A personal API token with only `alerts_ingest` still sends alerts only for the teams of its owner.
+- A service account with more scopes (for example SCIM) is no integration and keeps its account.
+
+In production, make one confidential client for each integration in your identity provider: client credentials grant only, the scope `mayday.alerts` only, audience `mayday`, short token lifetime. Use `private_key_jwt` instead of a client secret where the integration supports it.
 
 ### Settings
 
-The Mayday settings for local runs are in the Spring profile `local` (`src/main/resources/application-local.yaml`): PostgreSQL, the OTLP endpoint, the Loki audit sink, latency histograms, browser spans, demo data and dev sign-in, the demo alert token, the fake LLM and the Grafana trace link. All use `localhost`. The Mayday container of `compose.yaml` turns the profile on (`SPRING_PROFILES_ACTIVE=local`) and sets only the container host names (`postgres`, `keycloak`, `lgtm`). A Mayday on the host (an IDE, `make local`) needs `SPRING_PROFILES_ACTIVE=local` and the credentials of `local/local.env`, which `make` creates; `make stack` starts the stack for it. Each value can still be changed with its environment variable.
+The Mayday settings for local runs are in the Spring profile `local` (`src/main/resources/application-local.yaml`): PostgreSQL, the OTLP endpoint, the Loki audit sink, latency histograms, browser spans, demo data and dev sign-in, the fake LLM and the Grafana trace link. All use `localhost`. The Mayday container of `compose.yaml` turns the profile on (`SPRING_PROFILES_ACTIVE=local`) and sets only the container host names (`postgres`, `keycloak`, `lgtm`). A Mayday on the host (an IDE, `make local`) needs `SPRING_PROFILES_ACTIVE=local` and the credentials of `local/local.env`, which `make` creates; `make stack` starts the stack for it. Each value can still be changed with its environment variable.
 
 | Variable (compose) | Default | Use |
 |---|---|---|
 | `MAYDAY_ALERT_WEBHOOK_URL` | `http://mayday:8080/api/v1/integrations/alertmanager` | `make stack` sets `http://host.docker.internal:8080/api/v1/integrations/alertmanager`. |
-| `MAYDAY_DEMO_ALERT_TOKEN` | random, in `local/local.env` | Shared by Mayday, Grafana and Acme Shop. |
 | `MAYDAY_POSTGRES_PORT` | `5432` | Host port of PostgreSQL (127.0.0.1 only). Loki is on 127.0.0.1:3100. |
 | `MAYDAY_LLM_FAKE`, `MAYDAY_LLM_FAKE_LATENCY`, `ANTHROPIC_API_KEY`, `MAYDAY_SECRET_KEY` | from the profile | Passed from the shell when set. |
 
@@ -244,7 +253,8 @@ Positive:
 Negative:
 
 - A rule has no `team` label: Mayday refuses the alert (`invalid`) and Grafana shows the delivery error in the contact point.
-- `MAYDAY_DEMO=false`: Mayday does not save the demo token, the webhook answers 401, and Grafana shows the error.
+- The secret of the client `alertmanager` is wrong: Keycloak gives no token, and Grafana shows the error in the contact point.
+- A client gets the scopes `mayday.alerts` and `mayday.read`: it is no integration, Mayday links it to an account, and it sends alerts only for the teams of that account.
 - `MAYDAY_LLM_FAKE=` (empty) and no LLM provider is set: the agent panels and `AgentRunsFailing` stay empty.
 - A third app listens on port 9091 of the host: Prometheus scrapes it as job `mayday`.
 

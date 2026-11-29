@@ -138,7 +138,7 @@ sequenceDiagram
   participant AG as AgentRunService
   participant LLM as LLM provider
   participant T as MaydayTools
-  Src->>API: POST /api/v1/alerts (token with alerts_ingest)
+  Src->>API: POST /api/v1/alerts (integration token, scope mayday.alerts)
   API->>AL: ingest(signal)
   AL->>AL: deduplicate by fingerprint
   AL->>POL: alerts.auto_incident_min_severity
