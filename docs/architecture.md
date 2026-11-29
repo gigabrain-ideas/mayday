@@ -155,11 +155,13 @@ Contexts also use the primary ports of other contexts: `Directory`, `Identity`, 
 | Driving adapter | Port | Clients |
 |---|---|---|
 | gRPC services (`adapters/grpc/Services.kt`) | 9090, h2c (TLS optional) | Scripts, services, pull agents, `grpcurl` |
-| gRPC-Web gateway (Envoy, `local/envoy/envoy.yaml`, Helm `files/envoy.yaml`) | Gateway 8080, `/mayday.v1.<Service>/<Method>` | The web interface. The Envoy gRPC-Web filter turns each call into a native gRPC call to port 9090, so interceptors and authentication are the same. The gateway passes all other paths to port 8080. It runs in its own pods. |
+| Envoy (`local/envoy/envoy.yaml`, Helm `files/envoy.yaml`) | 8443 mTLS (Helm), 8080 (local); `/mayday.v1.<Service>/<Method>` | The web interface. The gRPC-Web filter turns each call into a native gRPC call to port 9090, so interceptors and authentication are the same. Envoy checks the Keycloak token and applies RBAC first. It passes the HTTP API to port 8080. In Kubernetes it is a sidecar in each Mayday pod. |
 | HTTP edges (`adapters/http/Edges.kt`) | 8080 | Browser sign-in, RFC 8693 token exchange, alert intake for monitoring tools |
 | MCP server (`/mcp`) | 8080 | External agents |
 | SCIM 2.0 (`adapters/scim/ScimEndpoints.kt`) | 8080, `/scim/v2` | Identity providers (Entra ID, Okta, any SCIM client) |
-| Static files and operations (`adapters/http/Web.kt`, Actuator) | 8080 | Browsers, probes, Prometheus |
+| Operations (Actuator) | 8080 (`/livez`, `/readyz`), 9091 | Probes, Prometheus |
+
+The front-end (nginx, `web/nginx/`) serves the web interface, its page headers and `/config.json`. It is not part of the back-end, so it stays reachable when the back-end is down.
 
 `ProtoJson` converts between protobuf messages and the `*Json` DTOs through the JSON names. A proto field has the JSON name of the DTO property (`team_ids` = `teamIds`). Thus one generic converter serves all services. A DTO carries only what a client may see, so secrets (for example token hashes and identity provider groups) never leave the server.
 
@@ -261,7 +263,7 @@ Design target: 1,000 to 10,000 incidents and alerts each day. **To be confirmed.
 - List queries use keyset pagination (`number` for incidents, `(first_seen_at, id)` for alerts) and indexes.
 - Report queries stream rows with a server-side cursor and a statement timeout of 15 s. They do not load all rows into memory. **To be changed:** the cursor holds a connection for the whole report; reports move to SQL aggregates.
 - Writes use optimistic concurrency (`version`) instead of locks. Pull agents claim runs with `FOR UPDATE SKIP LOCKED`.
-- Static assets have content hashes and immutable cache headers. HTTP responses above 1 KiB use gzip. gRPC messages are binary protobuf.
+- Static assets of the front-end have content hashes and immutable cache headers. HTTP responses above 1 KiB use gzip. gRPC messages are binary protobuf.
 - Settings resolution uses an in-memory cache. A `setting.changed` event clears it on all replicas.
 
 ## Security
@@ -270,7 +272,7 @@ Design target: 1,000 to 10,000 incidents and alerts each day. **To be confirmed.
 - Prompt injection: the built-in agent gets alert and incident data as untrusted JSON in `<subject_data>`, apart from the task text.
 - gRPC authentication: metadata `authorization: Bearer <token>`. Browsers send the same header with gRPC-Web, and the gateway passes it on. One interceptor reads the credentials. Each service resolves the principal and applies RBAC.
 - CSRF: gRPC-Web requests need the content type `application/grpc-web+proto`. A cross-site page cannot send it without a CORS preflight, and the gateway and Mayday allow no cross-origin requests. Cookie sessions on the HTTP edges need the `X-Requested-With: mayday` header for changes.
-- Native gRPC is plaintext h2c by default. Use TLS at the ingress, or set `spring.grpc.server.ssl.*`.
+- Native gRPC is plaintext h2c by default. In Kubernetes it listens on 127.0.0.1 and Envoy ends mTLS. Elsewhere set `spring.grpc.server.ssl.*`.
 - Secrets at rest (LLM key, webhook secrets, MCP credentials) use AES-256-GCM with a key from `MAYDAY_SECRET_KEY`.
 - Webhooks are signed with HMAC-SHA256 over the timestamp and the body.
 - The built-in agent uses the same tools as external agents. RBAC applies to each call.

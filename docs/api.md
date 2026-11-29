@@ -4,7 +4,7 @@ The API contract is protobuf: `proto/mayday/v1/*.proto`, package `mayday.v1`. Gr
 
 | Port | Protocol | Use |
 |---|---|---|
-| 9090 (`MAYDAY_GRPC_PORT`) | gRPC over HTTP/2, plaintext h2c. TLS with `spring.grpc.server.ssl.*` or at the ingress. | Scripts, services, pull agents, `grpcurl` |
+| 9090 (`MAYDAY_GRPC_PORT`) | gRPC over HTTP/2, plaintext h2c. TLS with `spring.grpc.server.ssl.*` or at Envoy (Helm). | Scripts, services, pull agents, `grpcurl` |
 | 8080 (`PORT`) | The HTTP endpoints below | MCP clients, monitoring tools, webhooks, the gateway |
 | 8080 of the gateway (Envoy) | gRPC-Web at `/mayday.v1.<Service>/<Method>` (to 9090), all other paths (to Mayday's 8080) | Web interface; the public address |
 
@@ -115,7 +115,6 @@ HTTP edges return the body `{"error": "<code>", "message": "<text for people>"}`
 |---|---|
 | `GET /auth/login?redirect=`, `GET /auth/callback` | OIDC flow with PKCE. Sets the session cookie. The groups claim updates team membership. |
 | `/scim/v2/Users`, `/scim/v2/Groups`, `/scim/v2/ServiceProviderConfig`, `/scim/v2/ResourceTypes`, `/scim/v2/Schemas` | SCIM 2.0 (RFC 7644) for identity providers. Errors use the SCIM error schema. See [provisioning.md](domains/provisioning.md) |
-| `POST /auth/dev-login` `{email, name?}`, `GET /auth/dev-login?email=&redirect=` | Development sign-in (`MAYDAY_DEV_LOGIN=true`) |
 | `POST /auth/logout` | Clears the session. Response: `{"logoutUrl": "..."}` |
 | `POST /oauth/token` | RFC 8693 token exchange (below) |
 | `POST /mcp` | MCP server, see [domains/mcp.md](domains/mcp.md). `GET /mcp` answers 405. |

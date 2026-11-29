@@ -24,7 +24,7 @@ spec:
       annotations:
         checksum/config: {{ toJson .Values | sha256sum }}
         checksum/envoy: {{ include (print $.Template.BasePath "/envoy-configmap.yaml") . | sha256sum }}
-        # Metrics are on the management port. The Service and the Ingress do not expose it.
+        # Metrics are on the management port. The Service and the HTTPRoute do not expose it.
         prometheus.io/scrape: "true"
         prometheus.io/port: "9091"
         prometheus.io/path: /metrics

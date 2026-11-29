@@ -1,13 +1,14 @@
 # Web interface
 
-Directory: `web/`. Stack: React, TypeScript, Vite, Tailwind CSS, shadcn-style components on Radix primitives, Lucide icons. The server serves the built files from the classpath (`static/`, copied from `web/dist` at `bootJar`) or from `MAYDAY_WEB_DIR`.
+Directory: `web/`. Stack: React, TypeScript, Vite, Tailwind CSS, shadcn-style components on Radix primitives, Lucide icons. The front-end image (nginx, Dockerfile target `frontend`, config in `web/nginx/`) serves the built files (`web/dist`), the page headers (CSP, frame and referrer rules) and `/config.json`.
 
 ## Back-end access
 
-- The interface talks to the back end with gRPC-Web on the same origin (`/mayday.v1.<Service>/<Method>`). The gateway (Envoy) at the public address turns each call into native gRPC. See [api.md](../api.md#grpc-web).
+- The interface talks to the back end with gRPC-Web on the same origin (`/mayday.v1.<Service>/<Method>`). Envoy turns each call into native gRPC. See [api.md](../api.md#grpc-web).
 - `npm run gen` generates typed clients from `../proto` into `src/gen` (buf). The Docker and Makefile builds run it, so `proto/` must be next to `web/`.
 - A generic converter maps protobuf messages to the domain JSON shape and back: field names are the same, enum prefixes are removed (`SEVERITY_SEV1` → `SEV1`), timestamps become ISO-8601 strings. Pages use the domain types and do not know protobuf.
-- Authentication: the session cookie. gRPC-Web needs no `X-Requested-With` header, because its content type forces a CORS preflight. Sign-in and sign-out use the HTTP endpoints `/auth/login`, `/auth/dev-login` and `/auth/logout`.
+- Start: the interface loads `/config.json` (issuer, client ID, scope) from the front-end, signs in with Keycloak (OIDC with PKCE) and calls `AuthService.GetMe`. A 401 shows the sign-in. Any other error shows "Mayday is unavailable. Trying again…" and the interface tries again until the back-end answers.
+- Authentication: the Keycloak access token in the `authorization` header of each call.
 - Errors: the client reads `mayday-error-code` from the trailers and shows the status message.
 - Tracing (`src/lib/telemetry.ts`): every page gives a trace (`page.load <route>`, then `page.view <route>`, child of the click that opened it); incident and alert pages add `mayday.incident.key` or `mayday.alert.id`. Clicks and form submits open root spans, and a live event opens a span below the server span that published it (`Event.traceparent`). Each gRPC-Web and HTTP call except the live stream records a CLIENT span below the open span and sends a `traceparent` header. Uncaught errors are spans too. Batches go to `POST /telemetry/v1/traces`; a 404 answer (tracing off) stops recording. See [observability.md](../observability.md#browser-traces).
 

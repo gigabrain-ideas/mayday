@@ -66,7 +66,7 @@ app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
 app.kubernetes.io/managed-by: {{ .Release.Service }}
 {{- end -}}
 
-{{/* TLS of the Envoy sidecar (tls.crt, tls.key, ca.crt: the CA of the ingress client certificate). */}}
+{{/* TLS of the Envoy sidecar (tls.crt, tls.key, ca.crt: the CA of the client certificate of the Gateway). */}}
 {{- define "mayday.envoyTlsSecret" -}}
 {{ .Values.envoy.tls.secretName | default (printf "%s-envoy-tls" (include "mayday.fullname" .)) }}
 {{- end }}
