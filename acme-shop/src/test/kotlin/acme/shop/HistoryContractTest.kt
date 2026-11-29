@@ -47,7 +47,10 @@ class HistoryContractTest {
 
     /** Mayday on [url] with its demo data (teams, people), as the local stack starts it. */
     private fun mayday(url: String): App = 
-        PostgresStore(Pool.of(url.also { Flyway.configure().dataSource(it, db.username, db.password).load().migrate() }, db.username, db.password, 4)).ports(InProcessEventBus()).let { App(AppSettings(secretKey = "acme-history-test"), it, mayday.directory.domain.logic.DirectoryService(it.projects, it.teams, it.clock)) }.also { runBlocking { Demo.seed(it) } }
+        PostgresStore(Pool.of(url.also { Flyway.configure().dataSource(it, db.username, db.password).load().migrate() }, db.username, db.password, 4)).ports(InProcessEventBus()).let { ports ->
+            val directory = mayday.directory.domain.logic.DirectoryService(ports.projects, ports.teams, ports.clock)
+            App(AppSettings(secretKey = "acme-history-test"), ports, directory).also { runBlocking { Demo.seed(it, directory) } }
+        }
 
     private suspend fun <T> all(page: suspend (String?) -> Page<T>): List<T> {
         val out = ArrayList<T>(); var cursor: String? = null
