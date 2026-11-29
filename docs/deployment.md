@@ -180,7 +180,7 @@ make up
 
 Both open http://localhost:8080 with sample data and email sign-in.
 
-`docker compose` also starts a monitoring stack: Grafana on http://localhost:3000 with Tempo (traces), Mimir (metrics), Loki (logs) and Alloy (collector, OTLP on ports 4317 and 4318). The dashboard "Mayday performance" and the alert rules are provisioned, and Grafana sends its alerts to Mayday. A run in the interface links to its trace in Grafana. See [observability.md](observability.md#local-monitoring-stack).
+`docker compose` also starts a monitoring stack in one `grafana/otel-lgtm` container: Grafana on http://localhost:3000 with Tempo (traces), Prometheus (metrics), Loki (logs) and an OpenTelemetry Collector (OTLP on ports 4317 and 4318). The dashboard "Mayday performance" and the alert rules are provisioned, and Grafana sends its alerts to Mayday. A run in the interface links to its trace in Grafana. See [observability.md](observability.md#local-monitoring-stack).
 
 Local settings are in the Spring profile `local` (`src/main/resources/application-local.yaml`). To run Mayday from an IDE on the same PostgreSQL, gateway and stack, run `make stack`, then start `mayday.MaydayApplicationKt` with `SPRING_PROFILES_ACTIVE=local` and the variables of `local/local.env` (or `make local`). `make` creates `local/local.env` once per machine with the credentials of the local stack and a random secret key; git ignores it. Configuration files hold no credentials: a deployment gives them as environment variables from its secret store. Do not use this profile in production: it turns on demo data, dev sign-in and the fake LLM.
 

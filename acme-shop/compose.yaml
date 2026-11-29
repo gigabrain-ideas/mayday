@@ -1,6 +1,6 @@
 # Acme Shop on the local stack of Mayday (the root compose.yaml includes this file). Control page: http://localhost:8090
-# It connects to the stack only as an outside application does: Mayday's alert intake and PostgreSQL (history), Alloy (OTLP traces,
-# and the generic scrape labels below), Grafana's HTTP API (its own folder, rules and dashboard). Paths are relative to this folder.
+# It connects to the stack only as an outside application does: Mayday's alert intake and PostgreSQL (history), the lgtm container: OTLP traces,
+# Prometheus with the generic scrape labels below, Grafana's HTTP API (its own folder, rules and dashboard). Paths are relative to this folder.
 
 x-acme-image: &acme-image
   build: { context: .., dockerfile: acme-shop/Dockerfile }
@@ -23,13 +23,12 @@ services:
       - "8090:8090"
     labels:
       dev.local.metrics.port: "8090"
-      dev.local.logs: "true"
     environment:
       ACME_MAYDAY_URL: ${ACME_MAYDAY_URL:-http://mayday:8080}
       ACME_TOKEN_URL: ${ACME_TOKEN_URL:-http://keycloak:8081/realms/mayday/protocol/openid-connect/token}
       ACME_CLIENT_SECRET: ${ACME_CLIENT_SECRET:-acme-shop-secret}
       ACME_MAYDAY_METRICS_URL: ${ACME_MAYDAY_METRICS_URL:-http://mayday:9091/metrics}
-      ACME_OTLP_ENDPOINT: http://alloy:4318
-      ACME_GRAFANA_URL: http://grafana:3000
+      ACME_OTLP_ENDPOINT: http://lgtm:4318
+      ACME_GRAFANA_URL: http://lgtm:3000
       ACME_BENCHMARK_PROBE: http://host.docker.internal:18080/readyz   # a running `make load` benchmark of Mayday
     extra_hosts: ["host.docker.internal:host-gateway"]

@@ -150,29 +150,34 @@ Negative:
 
 `make up` starts Mayday, PostgreSQL and a monitoring stack. Everything runs on the machine of the developer. Use it to explore traces, watch dashboards during load tests and try alert rules. Grafana sends its alerts to Mayday, so an alert rule opens a Mayday alert like in production.
 
-| Component | Image | Port on the host | Job |
-|---|---|---|---|
-| Grafana | `grafana/grafana` | 3000 | Dashboards, Explore, alert rules. No sign-in (anonymous administrator). |
-| Alloy | `grafana/alloy` | 12345 (pipeline UI), 4317 and 4318 (OTLP) | Collector. Receives OTLP, scrapes `/metrics` of Mayday every 5 s, reads PostgreSQL statistics, reads container logs. Other local apps join with container labels: `dev.local.metrics.port` (and `dev.local.metrics.path`) for a scrape, `dev.local.logs=true` for logs. |
-| Tempo | `grafana/tempo` | – | Traces. Makes span metrics and the service graph and writes them to Mimir. |
-| Mimir | `grafana/mimir` | – | Metrics, with exemplars. |
-| Loki | `grafana/loki` | – | Logs and the audit stream. |
+One container, `grafana/otel-lgtm`, holds the monitoring stack (service `lgtm`):
 
-The stack's configuration is in `local/observability/` (local only). Mayday's dashboard, alert rules and contact point are in `deploy/grafana/`; the local Grafana mounts them, and production Grafana uses the same files. Data stays in Docker volumes for 72 hours. `docker compose down -v` deletes it.
+| Component | Port on the host | Job |
+|---|---|---|
+| Grafana | 3000 | Dashboards, Explore, alert rules. No sign-in (anonymous administrator). |
+| OpenTelemetry Collector | 4317 and 4318 (OTLP) | Receives OTLP traces, metrics and logs. |
+| Prometheus | – | Metrics, with exemplars. Scrapes `/metrics` of Mayday every 5 s (the container `mayday:9091` and a Mayday on the host, `host.docker.internal:9091`; the target that does not run shows as down). Other local apps join with container labels: `dev.local.metrics.port` (and `dev.local.metrics.path`). |
+| Tempo | – | Traces. Makes span metrics and the service graph and writes them to Prometheus. |
+| Loki | 3100 (local address only) | OTLP logs and the audit stream. |
+
+The service `postgres-exporter` gives the PostgreSQL statistics (`pg_stat_*`). Port 9090 of Prometheus stays in the container, because native gRPC of Mayday uses it.
+
+The stack's configuration is in `local/observability/` (local only): `prometheus.yaml` (scrapes) and `grafana/` (data sources, dashboard provider). Compose mounts them over the files of the image. Mayday's dashboard, alert rules and contact point are in `deploy/grafana/`; the local Grafana mounts them, and production Grafana uses the same files. Data stays in the Docker volume `lgtm`. `docker compose down -v` deletes it.
 
 ```mermaid
 flowchart LR
   B["Browser<br/>mayday-web"] -- "OTLP/JSON<br/>/telemetry/v1/traces" --> M["Mayday"]
-  M -- "OTLP traces" --> A["Alloy"]
-  A -- "scrape /metrics (5 s)" --> M
-  A -- "pg_stat_*" --> P[("PostgreSQL")]
-  A -- "container logs" --> D["Docker"]
-  M -- "audit stream" --> L[("Loki")]
-  A --> T[("Tempo")]
-  A --> MI[("Mimir")]
-  A --> L
-  T -- "span metrics, service graph" --> MI
-  G["Grafana"] --> T & MI & L
+  subgraph LGTM["lgtm (grafana/otel-lgtm)"]
+    C["Collector"] --> T[("Tempo")]
+    C --> PR[("Prometheus")]
+    C --> L[("Loki")]
+    T -- "span metrics, service graph" --> PR
+    G["Grafana"] --> T & PR & L
+  end
+  M -- "OTLP traces" --> C
+  PR -- "scrape /metrics (5 s)" --> M
+  PR -- "scrape" --> E["postgres-exporter"] -- "pg_stat_*" --> P[("PostgreSQL")]
+  M -- "audit stream" --> L
   G -- "alert webhook (Bearer token)" --> M
 ```
 
@@ -181,15 +186,15 @@ flowchart LR
 | Signal | Source | Where |
 |---|---|---|
 | Traces | Mayday (`mayday`), web interface (`mayday-web`), any OTLP client on `localhost:4318` | Tempo. A run in Mayday links to its trace in Grafana (`MAYDAY_TRACE_URL_TEMPLATE`). |
-| Metrics | `/metrics` of Mayday (job `mayday`), PostgreSQL (job `integrations/postgres`), span metrics (`traces_spanmetrics_*`) and service graph (`traces_service_graph_*`) from Tempo | Mimir. Latency histograms are on (`MAYDAY_METRICS_HISTOGRAMS=true`). |
-| Logs | Containers with the label `dev.local.logs=true` (Mayday, PostgreSQL, other local apps). Mayday writes ECS JSON (`LOGGING_STRUCTURED_FORMAT_CONSOLE=ecs`). | Loki, label `service_name`, `level`. A line with a trace id (`traceId` in the MDC) gets the structured metadata `trace_id` and a link to the trace. |
+| Metrics | `/metrics` of Mayday (job `mayday`), PostgreSQL (job `postgres-exporter`), span metrics (`traces_spanmetrics_*`) and service graph (`traces_service_graph_*`) from Tempo | Prometheus, data source uid `mimir`. Latency histograms are on (`MAYDAY_METRICS_HISTOGRAMS=true`). |
+| Logs | Any OTLP client on `localhost:4318`. The stack does not collect container logs: use `docker compose logs`. | Loki, label `service_name`. A record with a trace id links to the trace. |
 | Audit | Loki sink of the audit stream | Loki, `service_name="mayday-audit"` |
 
 ### Provisioned content
 
-Grafana reads everything from files at start. Change a file and restart Grafana (`docker compose restart grafana`); dashboards reload within 10 s.
+Grafana reads everything from files at start. Change a file and restart the stack (`docker compose restart lgtm`); dashboards reload within 10 s.
 
-- Data sources (`local/observability/grafana/provisioning/datasources/`): Mimir (default, exemplars link to Tempo), Loki (trace id links to Tempo), Tempo (links to logs and to span metrics, service graph).
+- Data sources (`local/observability/grafana/datasources.yaml`): Prometheus (uid `mimir`, default, exemplars link to Tempo), Loki (trace id links to Tempo), Tempo (links to logs and to span metrics, service graph).
 - Dashboard **Mayday performance** (`deploy/grafana/dashboards/mayday-performance.json`, also the home page): overview (throughput, errors, p95, live connections, pool use, CPU), requests by route, domain operations from span metrics, browser spans, slow traces, service graph, logs, JVM, database pool, PostgreSQL, audit stream. Save a changed dashboard with **Export → Save to file** into `deploy/grafana/dashboards/`; every JSON file there is loaded.
 - Alert rules (`deploy/grafana/alerting/rules.yaml`, folder Mayday):
 
@@ -214,11 +219,10 @@ With `MAYDAY_DEMO=true`, `MAYDAY_DEMO_ALERT_TOKEN` is saved as an API token of t
 
 ### Settings
 
-The Mayday settings for local runs are in the Spring profile `local` (`src/main/resources/application-local.yaml`): PostgreSQL, the OTLP endpoint, the Loki audit sink, latency histograms, browser spans, demo data and dev sign-in, the demo alert token, the fake LLM and the Grafana trace link. All use `localhost`. The Mayday container of `compose.yaml` turns the profile on (`SPRING_PROFILES_ACTIVE=local`) and sets only the container host names (`postgres`, `alloy`, `loki`) and JSON logs. A Mayday on the host (an IDE, `make local`) needs `SPRING_PROFILES_ACTIVE=local` and the credentials of `local/local.env`, which `make` creates; `make stack` starts the stack for it. Each value can still be changed with its environment variable.
+The Mayday settings for local runs are in the Spring profile `local` (`src/main/resources/application-local.yaml`): PostgreSQL, the OTLP endpoint, the Loki audit sink, latency histograms, browser spans, demo data and dev sign-in, the demo alert token, the fake LLM and the Grafana trace link. All use `localhost`. The Mayday container of `compose.yaml` turns the profile on (`SPRING_PROFILES_ACTIVE=local`) and sets only the container host names (`postgres`, `keycloak`, `lgtm`). A Mayday on the host (an IDE, `make local`) needs `SPRING_PROFILES_ACTIVE=local` and the credentials of `local/local.env`, which `make` creates; `make stack` starts the stack for it. Each value can still be changed with its environment variable.
 
 | Variable (compose) | Default | Use |
 |---|---|---|
-| `MAYDAY_SCRAPE_TARGET` | `mayday:9091` | Metrics on the management port. `make stack` sets `host.docker.internal:9091` for a Mayday on the host. |
 | `MAYDAY_ALERT_WEBHOOK_URL` | `http://mayday:8080/api/v1/integrations/alertmanager` | `make stack` sets `http://host.docker.internal:8080/api/v1/integrations/alertmanager`. |
 | `MAYDAY_DEMO_ALERT_TOKEN` | random, in `local/local.env` | Shared by Mayday, Grafana and Acme Shop. |
 | `MAYDAY_POSTGRES_PORT` | `5432` | Host port of PostgreSQL (127.0.0.1 only). Loki is on 127.0.0.1:3100. |
@@ -235,14 +239,14 @@ Positive:
 - A developer writes a new alert rule in `rules.yaml` with a `team` label, restarts Grafana and sees the alert in Mayday.
 - The `local` profile starts Mayday with the fake LLM (`MAYDAY_LLM_FAKE=reply`, 800 ms per call). A developer clicks Analyze on an incident: one trace shows the click, the run, the `chat` spans and the page reloads, at no LLM cost.
 - `MAYDAY_LLM_FAKE=budget-exhausted docker compose up -d mayday`: each run fails as after HTTP 429. The trace keeps the click, the run (`error.type=budget_exhausted`) and the failed `chat` span, and the agent panels show the failure.
-- A developer runs `make stack` and starts Mayday in the IDE with `SPRING_PROFILES_ACTIVE=local`. Mayday uses the PostgreSQL of the stack, and its traces, metrics, logs and alerts appear in Grafana as with the container.
+- A developer runs `make stack` and starts Mayday in the IDE with `SPRING_PROFILES_ACTIVE=local`. Mayday uses the PostgreSQL of the stack, and its traces, metrics and alerts appear in Grafana as with the container.
 
 Negative:
 
 - A rule has no `team` label: Mayday refuses the alert (`invalid`) and Grafana shows the delivery error in the contact point.
 - `MAYDAY_DEMO=false`: Mayday does not save the demo token, the webhook answers 401, and Grafana shows the error.
 - `MAYDAY_LLM_FAKE=` (empty) and no LLM provider is set: the agent panels and `AgentRunsFailing` stay empty.
-- Mayday runs on the host and `MAYDAY_SCRAPE_TARGET` is not changed: `MaydayDown` fires, because nothing answers on `mayday:9091`.
+- A third app listens on port 9091 of the host: Prometheus scrapes it as job `mayday`.
 
 ## Sampling at scale
 

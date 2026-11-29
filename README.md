@@ -66,7 +66,7 @@ Open http://localhost:8080 and sign in as `admin@example.com` (sample data and e
 | 4317, 4318 | OTLP (gRPC, HTTP) for your own services and load generators |
 | 5432, 3100 | PostgreSQL (`mayday`/`mayday`, database `mayday`; `MAYDAY_POSTGRES_PORT` when the port is in use) and Loki, on 127.0.0.1 only, for a Mayday in your IDE |
 
-The monitoring stack (Grafana, Tempo, Mimir, Loki, Alloy) runs next to Mayday. Use it for load tests and to try alert rules. See [docs/observability.md](docs/observability.md#local-monitoring-stack).
+The monitoring stack (one `grafana/otel-lgtm` container: Grafana, Prometheus, Tempo, Loki, OpenTelemetry Collector) runs next to Mayday. Use it for load tests and to try alert rules. See [docs/observability.md](docs/observability.md#local-monitoring-stack).
 
 ### Run locally with traces, metrics and logs
 
