@@ -11,7 +11,7 @@ import mayday.audit.AuditOutcome
 import mayday.audit.AuditRecord
 import mayday.audit.AuditSettings
 import mayday.audit.AuditSink
-import mayday.shared.JSON
+import mayday.shared.domain.model.JSON
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
@@ -177,7 +177,7 @@ class AuditLogContractTest {
     /** Token hashes and the audit chain store lowercase hex; a changed encoding would break every stored hash. */
     @Test
     fun `hashes are lowercase hex of the digest`() {
-        kotlin.test.assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", mayday.shared.Crypto.sha256Hex("abc"))
-        kotlin.test.assertEquals("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843", mayday.shared.Crypto.hmacHex("Jefe", "what do ya want for nothing?"))
+        kotlin.test.assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", mayday.shared.domain.logic.Crypto.sha256Hex("abc"))
+        kotlin.test.assertEquals("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843", mayday.shared.domain.logic.Crypto.hmacHex("Jefe", "what do ya want for nothing?"))
     }
 }

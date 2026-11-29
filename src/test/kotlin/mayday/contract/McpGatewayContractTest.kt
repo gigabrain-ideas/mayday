@@ -18,13 +18,13 @@ import mayday.agents.McpServerConfig
 import mayday.agents.McpServerRepository
 import mayday.identity.OrgRole
 import mayday.identity.Principal
-import mayday.shared.Actor
-import mayday.shared.Clock
-import mayday.shared.JSON
-import mayday.shared.SecretBox
-import mayday.shared.SpanKind
-import mayday.shared.SpanScope
-import mayday.shared.Telemetry
+import mayday.shared.domain.model.Actor
+import java.time.Clock
+import mayday.shared.domain.model.JSON
+import mayday.shared.domain.logic.SecretBox
+import mayday.shared.ports.secondary.SpanKind
+import mayday.shared.ports.secondary.SpanScope
+import mayday.shared.ports.secondary.Telemetry
 import mayday.suspendTest
 import java.net.InetSocketAddress
 import java.time.Duration
@@ -132,11 +132,6 @@ class McpGatewayContractTest {
         override fun propagationHeaders() = mapOf("traceparent" to "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01")
     }
 
-    private class MutableClock(var now: Instant = Instant.parse("2026-11-20T10:00:00Z")) : Clock {
-        override fun now() = now
-        fun advance(d: Duration) { now = now.plus(d) }
-    }
-
     private val box = SecretBox("test-master-key".toByteArray())
     private val principal = Principal(Actor.system, null, OrgRole.ADMIN, emptySet())
     private val fakes = mutableListOf<FakeMcp>()
@@ -157,7 +152,7 @@ class McpGatewayContractTest {
         GatewayAuth(AuthStyle.BEARER, token, mapOf("x-company-agent-id" to agentId, "x-tenant" to "acme"))
     }
 
-    private fun gateway(vararg servers: McpServerConfig, telemetry: Telemetry = Telemetry.noop, clock: Clock = Clock.system) =
+    private fun gateway(vararg servers: McpServerConfig, telemetry: Telemetry = Telemetry.noop, clock: Clock = Clock.systemUTC()) =
         McpGateway(Repo(*servers), box, identity, telemetry, clock)
 
     @Test
@@ -269,7 +264,7 @@ class McpGatewayContractTest {
     @Test
     fun `HTTP 429 pauses the server without retry until Retry-After`() = suspendTest {
         val f = fake("query")
-        val clock = MutableClock()
+        val clock = mayday.TestClock(Instant.parse("2026-11-20T10:00:00Z"))
         val tel = RecordingTelemetry()
         val gw = gateway(server(f), telemetry = tel, clock = clock)
         gw.tools(principal, true)
@@ -294,7 +289,7 @@ class McpGatewayContractTest {
     @Test
     fun `HTTP 429 without a stated cooldown pauses for 15 minutes`() = suspendTest {
         val f = fake("query")
-        val clock = MutableClock()
+        val clock = mayday.TestClock(Instant.parse("2026-11-20T10:00:00Z"))
         val gw = gateway(server(f), clock = clock)
         gw.tools(principal, true)
         f.override = { r -> if (r.method == "tools/call") Reply(429) else null }
@@ -310,7 +305,7 @@ class McpGatewayContractTest {
     @Test
     fun `HTTP 429 uses the cooldown of the RateLimit header`() = suspendTest {
         val f = fake("query")
-        val clock = MutableClock()
+        val clock = mayday.TestClock(Instant.parse("2026-11-20T10:00:00Z"))
         val gw = gateway(server(f), clock = clock)
         gw.tools(principal, true)
         f.override = { r -> if (r.method == "tools/call") Reply(429, mapOf("RateLimit" to "\"budget\";r=0;t=120")) else null }
@@ -348,7 +343,7 @@ class McpGatewayContractTest {
     @Test
     fun `tool list is cached for two minutes and a new identity invalidates the cache`() = suspendTest {
         val f = fake("query")
-        val clock = MutableClock()
+        val clock = mayday.TestClock(Instant.parse("2026-11-20T10:00:00Z"))
         val tel = RecordingTelemetry()
         val gw = gateway(server(f), telemetry = tel, clock = clock)
         gw.tools(principal, true)

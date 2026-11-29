@@ -14,16 +14,16 @@ import mayday.identity.UserRepository
 import mayday.oncall.OnCallService
 import mayday.policy.Keys
 import mayday.policy.PolicyReader
-import mayday.shared.Clock
-import mayday.shared.Conflict
-import mayday.shared.DomainEvent
-import mayday.shared.EventPublisher
-import mayday.shared.Forbidden
-import mayday.shared.Ids
-import mayday.shared.Invalid
-import mayday.shared.NotFound
-import mayday.shared.Severity
-import mayday.shared.Ts
+import java.time.Clock
+import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.model.DomainEvent
+import mayday.shared.ports.secondary.EventPublisher
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.Invalid
+import mayday.shared.domain.model.NotFound
+import mayday.shared.domain.model.Severity
+import mayday.shared.domain.model.Ts
 import java.time.Duration
 import java.util.logging.Level
 import java.util.logging.Logger
@@ -167,7 +167,7 @@ class EscalationService(
     suspend fun create(by: Principal, input: EscalationPolicyInput): EscalationPolicy {
         val team = directory.team(input.teamId)
         requireOwner(by, team)
-        val now = clock.now()
+        val now = clock.instant()
         val p = validated(EscalationPolicy(Ids.new(), team.id, input.name.trim(), input.description.trim(), input.levels, input.repeat, input.teamDefault, now, now))
         policies.save(p, null)
         if (p.teamDefault) clearOtherDefaults(p)
@@ -180,7 +180,7 @@ class EscalationService(
         requireOwner(by, directory.team(cur.teamId))
         if (expectedVersion != null && expectedVersion != cur.version) throw Conflict("The escalation policy changed. Reload and try again.")
         val p = validated(cur.copy(name = input.name.trim(), description = input.description.trim(), levels = input.levels, repeat = input.repeat,
-            teamDefault = input.teamDefault, updatedAt = clock.now(), version = cur.version + 1))
+            teamDefault = input.teamDefault, updatedAt = clock.instant(), version = cur.version + 1))
         policies.save(p, cur.version)
         if (p.teamDefault) clearOtherDefaults(p)
         changed(p.teamId, p.id)
@@ -238,10 +238,10 @@ class EscalationService(
     }
 
     /** Pages the next level of every due escalation. Returns the number of escalations handled. */
-    suspend fun tick(): Int = kotlinx.coroutines.withContext(mayday.shared.CriticalWork) { tickCritical() }
+    suspend fun tick(): Int = kotlinx.coroutines.withContext(mayday.shared.domain.model.CriticalWork) { tickCritical() }
 
     private suspend fun tickCritical(): Int {
-        val due = escalations.claimDue(clock.now(), TICK_BATCH, CLAIM_LEASE)
+        val due = escalations.claimDue(clock.instant(), TICK_BATCH, CLAIM_LEASE)
         for (e in due) {
             runCatching {
                 val alert = alerts.get(e.id)
@@ -257,13 +257,13 @@ class EscalationService(
     }
 
     private suspend fun begin(alert: Alert, policy: EscalationPolicy, cur: Escalation?, manual: Boolean): Escalation? {
-        val now = clock.now()
+        val now = clock.instant()
         val base = Escalation(alert.id, alert.teamId, policy.id, EscalationStatus.ACTIVE, 0, 0, null, cur?.pages.orEmpty(), now, now, (cur?.version ?: 0) + 1)
         return pageLevel(base, cur?.version, alert, policy, manual)
     }
 
     private suspend fun advance(cur: Escalation, alert: Alert, policy: EscalationPolicy, manual: Boolean): Escalation? {
-        val now = clock.now()
+        val now = clock.instant()
         var level = cur.level + 1
         var cycle = cur.cycle
         if (level >= policy.levels.size) {
@@ -281,7 +281,7 @@ class EscalationService(
 
     /** Saves the page first, then delivers it. A conflict means another instance paged this level: nothing is sent. */
     private suspend fun pageLevel(next: Escalation, expectedVersion: Long?, alert: Alert, policy: EscalationPolicy, manual: Boolean): Escalation? {
-        val now = clock.now()
+        val now = clock.instant()
         val lvl = policy.levels[next.level]
         val recipients = resolve(lvl.targets, now)
         val page = EscalationPage(now, next.level + 1, next.cycle, recipients.map { it.id }, manual)
@@ -299,7 +299,7 @@ class EscalationService(
         } catch (e: Exception) {
             log.log(Level.WARNING, "Page of alert ${alert.id} (level ${page.level}) was not delivered", e)
             val failed = markFailed(alert.id, page) ?: saved
-            events.publish(DomainEvent("alert.page_failed", alert.id, clock.now(), listOf(alert.teamId),
+            events.publish(DomainEvent("alert.page_failed", alert.id, clock.instant(), listOf(alert.teamId),
                 mapOf("level" to page.level.toString(), "cycle" to page.cycle.toString(), "reason" to e.javaClass.simpleName)))
             return failed
         }
@@ -333,7 +333,7 @@ class EscalationService(
         repeat(3) {
             val cur = escalations.get(alertId) ?: return
             if (cur.status != EscalationStatus.ACTIVE) return
-            if (trySave(cur.copy(status = status, nextAt = null, updatedAt = clock.now(), version = cur.version + 1), cur.version)) return
+            if (trySave(cur.copy(status = status, nextAt = null, updatedAt = clock.instant(), version = cur.version + 1), cur.version)) return
         }
     }
 
@@ -349,7 +349,7 @@ class EscalationService(
     private suspend fun clearOtherDefaults(p: EscalationPolicy) {
         for (o in policies.byTeam(p.teamId)) {
             if (o.id == p.id || !o.teamDefault) continue
-            runCatching { policies.save(o.copy(teamDefault = false, updatedAt = clock.now(), version = o.version + 1), o.version) }
+            runCatching { policies.save(o.copy(teamDefault = false, updatedAt = clock.instant(), version = o.version + 1), o.version) }
         }
     }
 
@@ -383,5 +383,5 @@ class EscalationService(
     }
 
     private suspend fun changed(teamId: String, policyId: String) =
-        events.publish(DomainEvent("escalation.changed", policyId, clock.now(), listOf(teamId)))
+        events.publish(DomainEvent("escalation.changed", policyId, clock.instant(), listOf(teamId)))
 }

@@ -19,8 +19,8 @@ import mayday.identity.OrgRole
 import mayday.identity.Principal
 import mayday.identity.TeamRole
 import mayday.identity.User
-import mayday.shared.Ids
-import mayday.shared.InProcessEventBus
+import mayday.shared.domain.model.Ids
+import mayday.adapters.memory.InProcessEventBus
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
 
@@ -91,8 +91,10 @@ class RecordingSink : mayday.audit.AuditSink {
 }
 
 /** A clock that tests move by hand. */
-class TestClock(@Volatile var at: Instant = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS)) : mayday.shared.Clock {
-    override fun now(): Instant = at
+class TestClock(@Volatile var at: Instant = Instant.now().truncatedTo(java.time.temporal.ChronoUnit.SECONDS)) : java.time.Clock() {
+    override fun instant(): Instant = at
+    override fun getZone(): java.time.ZoneId = java.time.ZoneOffset.UTC
+    override fun withZone(zone: java.time.ZoneId): java.time.Clock = this
     fun advance(d: java.time.Duration) { at = at.plus(d) }
 }
 
@@ -113,7 +115,7 @@ class Fixture(
     llmEnv: mayday.agents.LlmEnvironment = mayday.agents.LlmEnvironment(),
     extraTools: List<mayday.agents.ToolCatalog> = emptyList(),
     val auditSink: RecordingSink = RecordingSink(),
-    val clock: mayday.shared.Clock = mayday.shared.Clock.system,
+    val clock: java.time.Clock = java.time.Clock.systemUTC(),
     val pager: RecordingPager = RecordingPager(),
 ) {
     val llm = FakeLlm()

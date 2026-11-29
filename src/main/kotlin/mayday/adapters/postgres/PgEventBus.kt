@@ -4,11 +4,11 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import mayday.shared.DomainEvent
-import mayday.shared.EventBus
-import mayday.shared.Ids
-import mayday.shared.InProcessEventBus
-import mayday.shared.JSON
+import mayday.shared.domain.model.DomainEvent
+import mayday.shared.ports.secondary.EventBus
+import mayday.shared.domain.model.Ids
+import mayday.adapters.memory.InProcessEventBus
+import mayday.shared.domain.model.JSON
 import org.postgresql.PGConnection
 import java.util.logging.Logger
 

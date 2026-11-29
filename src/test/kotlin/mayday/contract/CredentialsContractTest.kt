@@ -10,9 +10,9 @@ import mayday.agents.CredentialMode
 import mayday.agents.CredentialSpec
 import mayday.agents.GatewayError
 import mayday.agents.OAuthGrant
-import mayday.shared.SpanKind
-import mayday.shared.SpanScope
-import mayday.shared.Telemetry
+import mayday.shared.ports.secondary.SpanKind
+import mayday.shared.ports.secondary.SpanScope
+import mayday.shared.ports.secondary.Telemetry
 import mayday.suspendTest
 import java.net.InetSocketAddress
 import java.net.URLDecoder

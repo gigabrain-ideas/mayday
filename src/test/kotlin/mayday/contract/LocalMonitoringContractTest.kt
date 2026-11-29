@@ -9,7 +9,7 @@ import mayday.Demo
 import mayday.adapters.telemetry.BrowserTraces
 import mayday.alerting.AlertFilter
 import mayday.identity.TokenScope
-import mayday.shared.Severity
+import mayday.shared.domain.model.Severity
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import org.springframework.test.context.TestPropertySource

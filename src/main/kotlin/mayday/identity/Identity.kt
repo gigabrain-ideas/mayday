@@ -16,19 +16,19 @@ import mayday.directory.TeamRepository
 import mayday.policy.Keys
 import mayday.policy.OrgSettingListener
 import mayday.policy.PolicyReader
-import mayday.shared.Actor
-import mayday.shared.ActorKind
-import mayday.shared.Clock
-import mayday.shared.Conflict
-import mayday.shared.Crypto
-import mayday.shared.Forbidden
-import mayday.shared.Ids
-import mayday.shared.Invalid
-import mayday.shared.NotFound
-import mayday.shared.Page
-import mayday.shared.TokenSigner
-import mayday.shared.Ts
-import mayday.shared.Unauthenticated
+import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.ActorKind
+import java.time.Clock
+import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.logic.Crypto
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.Invalid
+import mayday.shared.domain.model.NotFound
+import mayday.shared.domain.model.Page
+import mayday.shared.domain.logic.TokenSigner
+import mayday.shared.domain.model.Ts
+import mayday.shared.domain.model.Unauthenticated
 import java.time.Duration
 
 @Serializable
@@ -265,7 +265,7 @@ class IdentityService(
             existing.copy(externalId = externalId, email = normalized, name = name.ifBlank { existing.name })
         } else {
             val role = if (normalized in bootstrapAdmins || users.count() == 0L) OrgRole.ADMIN else OrgRole.MEMBER
-            User(Ids.new(), normalized, name.ifBlank { normalized.substringBefore('@') }, role, externalId = externalId, createdAt = clock.now())
+            User(Ids.new(), normalized, name.ifBlank { normalized.substringBefore('@') }, role, externalId = externalId, createdAt = clock.instant())
         }
         if (user.disabled) throw Forbidden("This account is disabled")
         users.save(user)
@@ -282,7 +282,7 @@ class IdentityService(
         val normalized = email.trim().lowercase()
         if (!normalized.contains('@')) throw Invalid("A valid email is required")
         if (users.byEmail(normalized) != null) throw Conflict("A user with this email exists")
-        return User(Ids.new(), normalized, name.ifBlank { normalized.substringBefore('@') }, role, createdAt = clock.now())
+        return User(Ids.new(), normalized, name.ifBlank { normalized.substringBefore('@') }, role, createdAt = clock.instant())
             .also {
                 users.save(it)
                 audit.record(AuditCategory.IDENTITY, "user.created", by.audit(), it.target(), mapOf("email" to it.email, "role" to it.orgRole.name))
@@ -395,8 +395,8 @@ class IdentityService(
             hash = Crypto.sha256Hex(secret),
             prefix = secret.take(10),
             scopes = scopes,
-            createdAt = clock.now(),
-            expiresAt = ttl?.let { clock.now().plus(it) },
+            createdAt = clock.instant(),
+            expiresAt = ttl?.let { clock.instant().plus(it) },
         )
         tokens.save(token)
         return IssuedToken(token, secret)
@@ -415,7 +415,7 @@ class IdentityService(
 
     private suspend fun authenticateApiToken(secret: String): Principal {
         val t = tokens.byHash(Crypto.sha256Hex(secret)) ?: throw Unauthenticated("Invalid token")
-        if (t.expiresAt?.isBefore(clock.now()) == true) throw Unauthenticated("Token expired")
+        if (t.expiresAt?.isBefore(clock.instant()) == true) throw Unauthenticated("Token expired")
         return when (t.ownerKind) {
             OwnerKind.USER -> {
                 val u = users.get(t.ownerId) ?: throw Unauthenticated("Invalid token")
@@ -434,11 +434,11 @@ class IdentityService(
     suspend fun delegate(user: User, agent: AgentIdentity, runId: String?, ttl: Duration, scopes: Set<TokenScope>): String =
         sign(user, agent, runId, ttl, scopes).also {
             audit.record(AuditCategory.TOKEN, "token.delegated", AuditActor(AuditParty("agent", agent.id, agent.name), user.auditParty(), runId = runId),
-                AuditTarget("user", user.id, user.name), mapOf("scopes" to scopes.lowercase(), "expiresAt" to clock.now().plus(ttl).toString()))
+                AuditTarget("user", user.id, user.name), mapOf("scopes" to scopes.lowercase(), "expiresAt" to clock.instant().plus(ttl).toString()))
         }
 
     private fun sign(user: User, agent: AgentIdentity, runId: String?, ttl: Duration, scopes: Set<TokenScope>): String {
-        val now = clock.now()
+        val now = clock.instant()
         return signer.sign(buildJsonObject {
             put("iss", "mayday")
             put("typ", "obo")
@@ -460,7 +460,7 @@ class IdentityService(
         val scopes = (if (agentAdminAllowed(user)) subject.scopes else subject.scopes - TokenScope.ADMIN) - TokenScope.SCIM
         return sign(user, agent, null, ttl, scopes).also {
             audit.record(AuditCategory.TOKEN, "token.exchanged", actor.audit().copy(onBehalfOf = user.auditParty()), AuditTarget("user", user.id, user.name),
-                mapOf("scopes" to scopes.lowercase(), "adminKept" to (TokenScope.ADMIN in scopes).toString(), "expiresAt" to clock.now().plus(ttl).toString()))
+                mapOf("scopes" to scopes.lowercase(), "adminKept" to (TokenScope.ADMIN in scopes).toString(), "expiresAt" to clock.instant().plus(ttl).toString()))
         }
     }
 
@@ -498,7 +498,7 @@ class IdentityService(
         val claims = signer.verify(token) ?: return null
         if (claims["typ"]?.jsonPrimitive?.content != "obo") return null
         val exp = claims["exp"]?.jsonPrimitive?.long ?: return null
-        if (exp < clock.now().epochSecond) throw Unauthenticated("Token expired")
+        if (exp < clock.instant().epochSecond) throw Unauthenticated("Token expired")
         val user = users.get(claims["sub"]!!.jsonPrimitive.content) ?: return null
         if (user.disabled) throw Forbidden("This account is disabled")
         val actorSub = (claims["act"] as? kotlinx.serialization.json.JsonObject)?.get("sub")?.jsonPrimitive?.content ?: return null

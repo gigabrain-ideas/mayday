@@ -125,8 +125,8 @@ class UseCaseTest : BrowserContract() {
     fun `7 an agent acknowledges an alert and a person still acknowledges it`() {
         val title = unique("Queue backlog grows")
         val alert = runBlocking {
-            val a = app.alerts.ingest(principal("admin"), mayday.alerting.AlertSignal(title, mayday.shared.Severity.SEV3, "checkout", source = "prometheus")).alert
-            val agent = mayday.identity.Principal(mayday.shared.Actor(mayday.shared.ActorKind.AGENT, "mayday", "Mayday agent"), null,
+            val a = app.alerts.ingest(principal("admin"), mayday.alerting.AlertSignal(title, mayday.shared.domain.model.Severity.SEV3, "checkout", source = "prometheus")).alert
+            val agent = mayday.identity.Principal(mayday.shared.domain.model.Actor(mayday.shared.domain.model.ActorKind.AGENT, "mayday", "Mayday agent"), null,
                 mayday.identity.OrgRole.MEMBER, setOf(mayday.identity.TokenScope.READ, mayday.identity.TokenScope.WRITE), "run-e2e")
             app.alerts.acknowledge(agent, a.id)
         }
@@ -164,14 +164,14 @@ class UseCaseTest : BrowserContract() {
         try {
             assertThat(blocked).hasCount(0)
 
-            val agent = mayday.shared.Actor(mayday.shared.ActorKind.AGENT, "mayday", "Mayday agent")
+            val agent = mayday.shared.domain.model.Actor(mayday.shared.domain.model.ActorKind.AGENT, "mayday", "Mayday agent")
             val agentPrincipal = mayday.identity.Principal(agent, null, mayday.identity.OrgRole.MEMBER, setOf(mayday.identity.TokenScope.READ, mayday.identity.TokenScope.WRITE), "run-e2e")
             val (covered, other) = runBlocking {
                 val rb = app.runbooks.list(principal("viewer"), "checkout").single { it.title == title }
-                suspend fun fire(t: String, src: String) = app.alerts.ingest(principal("admin"), mayday.alerting.AlertSignal(t, mayday.shared.Severity.SEV3, "checkout", source = src)).alert
+                suspend fun fire(t: String, src: String) = app.alerts.ingest(principal("admin"), mayday.alerting.AlertSignal(t, mayday.shared.domain.model.Severity.SEV3, "checkout", source = src)).alert
                 val covered = fire(unique("Disk 95% on db-1"), source)
-                app.ports.runs.save(mayday.agents.AgentRun(mayday.shared.Ids.new(), "mayday", "Mayday agent", mayday.agents.AgentAction.ANALYZE, mayday.agents.SubjectKind.ALERT,
-                    covered.id, covered.title, mayday.agents.RunStatus.RUNNING, mayday.agents.RunTrigger.AUTO, mayday.shared.Actor.system, createdAt = Instant.now(),
+                app.ports.runs.save(mayday.agents.AgentRun(mayday.shared.domain.model.Ids.new(), "mayday", "Mayday agent", mayday.agents.AgentAction.ANALYZE, mayday.agents.SubjectKind.ALERT,
+                    covered.id, covered.title, mayday.agents.RunStatus.RUNNING, mayday.agents.RunTrigger.AUTO, mayday.shared.domain.model.Actor.system, createdAt = Instant.now(),
                     alertId = covered.id, runbookId = rb.id), null)
                 app.alerts.resolve(agentPrincipal, covered.id, "Old logs deleted. Disk at 40%.")
                 val other = fire(unique("Latency high on api"), "grafana")
@@ -199,10 +199,10 @@ class UseCaseTest : BrowserContract() {
         val late = unique("zzz-late").replace(' ', '-') + "@example.com"
         val title = unique("Payments time out")
         runBlocking {
-            repeat(501) { app.ports.users.save(mayday.identity.User(mayday.shared.Ids.new(), "zz-bulk-${unique("$it").replace(' ', '-')}@example.com", "Bulk $it", createdAt = Instant.now())) }
-            val person = mayday.identity.User(mayday.shared.Ids.new(), late, "Zed Late", createdAt = Instant.now())
+            repeat(501) { app.ports.users.save(mayday.identity.User(mayday.shared.domain.model.Ids.new(), "zz-bulk-${unique("$it").replace(' ', '-')}@example.com", "Bulk $it", createdAt = Instant.now())) }
+            val person = mayday.identity.User(mayday.shared.domain.model.Ids.new(), late, "Zed Late", createdAt = Instant.now())
             app.ports.users.save(person)
-            app.incidents.declare(principal("admin"), mayday.incidents.NewIncident(title, severity = mayday.shared.Severity.SEV3, teamIds = listOf(team.id), commanderId = person.id))
+            app.incidents.declare(principal("admin"), mayday.incidents.NewIncident(title, severity = mayday.shared.domain.model.Severity.SEV3, teamIds = listOf(team.id), commanderId = person.id))
         }
         signIn()
         page.navigate("/incidents")
@@ -217,7 +217,7 @@ class UseCaseTest : BrowserContract() {
 
     @Test
     fun `10 the firing badge follows new alerts and no tab asks the server for the count`() {
-        fun fire() = runBlocking { app.alerts.ingest(principal("admin"), mayday.alerting.AlertSignal(unique("CPU high"), mayday.shared.Severity.SEV4, "checkout")) }
+        fun fire() = runBlocking { app.alerts.ingest(principal("admin"), mayday.alerting.AlertSignal(unique("CPU high"), mayday.shared.domain.model.Severity.SEV4, "checkout")) }
         fire()
         signIn()
         val badge = page.locator("aside span[aria-label$=' firing']")
@@ -241,7 +241,7 @@ class UseCaseTest : BrowserContract() {
         runBlocking {
             val inc = app.incidents.list(principal("admin"), mayday.incidents.IncidentFilter(query = title), null, 1).items.single()
             app.ports.incidents.save(inc.copy(title = renamed, version = inc.version + 1), inc.version)
-            app.ports.events.publish(mayday.shared.DomainEvent(mayday.shared.EventBus.RESYNC, "", Instant.now()))
+            app.ports.events.publish(mayday.shared.domain.model.DomainEvent(mayday.shared.ports.secondary.EventBus.RESYNC, "", Instant.now()))
         }
 
         assertThat(page.getByRole(AriaRole.HEADING, Page.GetByRoleOptions().setName(renamed))).isVisible()
@@ -255,7 +255,7 @@ class UseCaseTest : BrowserContract() {
                 levels = List(2) { mayday.escalation.EscalationLevel(5, listOf(mayday.escalation.EscalationTarget(mayday.escalation.TargetKind.USER, userOf("lead").id))) }))
         }
         try {
-            val alert = runBlocking { app.alerts.ingest(principal("admin"), mayday.alerting.AlertSignal(unique("Payments 500s"), mayday.shared.Severity.SEV2, "checkout")).alert }
+            val alert = runBlocking { app.alerts.ingest(principal("admin"), mayday.alerting.AlertSignal(unique("Payments 500s"), mayday.shared.domain.model.Severity.SEV2, "checkout")).alert }
             signIn()
             page.navigate("/alerts/${alert.id}")
             val escalation = card("Escalation")
@@ -290,7 +290,7 @@ class UseCaseTest : BrowserContract() {
 
     @Test
     fun `14 a responder keeps the typed update when posting it fails`() {
-        val alert = runBlocking { app.alerts.ingest(principal("admin"), mayday.alerting.AlertSignal(unique("Cache misses"), mayday.shared.Severity.SEV4, "checkout")).alert }
+        val alert = runBlocking { app.alerts.ingest(principal("admin"), mayday.alerting.AlertSignal(unique("Cache misses"), mayday.shared.domain.model.Severity.SEV4, "checkout")).alert }
         signIn()
         page.navigate("/alerts/${alert.id}")
         page.route("**/mayday.v1.AlertService/AddAlertUpdate") { it.fulfill(com.microsoft.playwright.Route.FulfillOptions().setStatus(503)) }
@@ -305,7 +305,7 @@ class UseCaseTest : BrowserContract() {
     @Test
     fun `15 a failed load of more incidents shows the error`() {
         val prefix = unique("Batch job late").replace(' ', '-')
-        runBlocking { repeat(51) { app.incidents.declare(principal("admin"), mayday.incidents.NewIncident("$prefix $it", severity = mayday.shared.Severity.SEV4, teamIds = listOf(team.id))) } }
+        runBlocking { repeat(51) { app.incidents.declare(principal("admin"), mayday.incidents.NewIncident("$prefix $it", severity = mayday.shared.domain.model.Severity.SEV4, teamIds = listOf(team.id))) } }
         signIn()
         page.navigate("/incidents?q=$prefix")
         val more = button("Load more")
@@ -356,9 +356,9 @@ class UseCaseTest : BrowserContract() {
     fun `18 a run link in the agent settings opens the alert inside the app`() {
         val title = unique("Memory leak on api")
         val alert = runBlocking {
-            val a = app.alerts.ingest(principal("admin"), mayday.alerting.AlertSignal(title, mayday.shared.Severity.SEV4, "checkout")).alert
-            app.ports.runs.save(mayday.agents.AgentRun(mayday.shared.Ids.new(), "mayday", "Mayday agent", mayday.agents.AgentAction.ANALYZE, mayday.agents.SubjectKind.ALERT,
-                a.id, a.title, mayday.agents.RunStatus.SUCCEEDED, mayday.agents.RunTrigger.AUTO, mayday.shared.Actor.system, createdAt = Instant.now(), alertId = a.id), null)
+            val a = app.alerts.ingest(principal("admin"), mayday.alerting.AlertSignal(title, mayday.shared.domain.model.Severity.SEV4, "checkout")).alert
+            app.ports.runs.save(mayday.agents.AgentRun(mayday.shared.domain.model.Ids.new(), "mayday", "Mayday agent", mayday.agents.AgentAction.ANALYZE, mayday.agents.SubjectKind.ALERT,
+                a.id, a.title, mayday.agents.RunStatus.SUCCEEDED, mayday.agents.RunTrigger.AUTO, mayday.shared.domain.model.Actor.system, createdAt = Instant.now(), alertId = a.id), null)
             a
         }
         signIn()
@@ -380,7 +380,7 @@ class UseCaseTest : BrowserContract() {
         val lists = java.util.concurrent.atomic.AtomicInteger()
         page.onRequest { if (it.url().endsWith("/ListAlerts") || it.url().endsWith("/ListIncidents")) lists.incrementAndGet() }
         val title = unique("Queue backlog")
-        val alert = runBlocking { app.alerts.ingest(principal("admin"), mayday.alerting.AlertSignal(title, mayday.shared.Severity.SEV4, "checkout")).alert }
+        val alert = runBlocking { app.alerts.ingest(principal("admin"), mayday.alerting.AlertSignal(title, mayday.shared.domain.model.Severity.SEV4, "checkout")).alert }
         assertThat(page.getByText(title)).isVisible()
         runBlocking { app.alerts.acknowledge(principal("admin"), alert.id) }
         assertThat(page.locator("tr").filter(Locator.FilterOptions().setHasText(title)).getByText("Acknowledged", Locator.GetByTextOptions().setExact(false))).isVisible()
@@ -393,7 +393,7 @@ class UseCaseTest : BrowserContract() {
         page.waitForTimeout(800.0)
         lists.set(0)
         val incident = unique("Payments slow")
-        runBlocking { app.incidents.declare(principal("admin"), mayday.incidents.NewIncident(incident, severity = mayday.shared.Severity.SEV3, teamIds = listOf(team.id))) }
+        runBlocking { app.incidents.declare(principal("admin"), mayday.incidents.NewIncident(incident, severity = mayday.shared.domain.model.Severity.SEV3, teamIds = listOf(team.id))) }
         assertThat(page.getByText(incident)).isVisible()
         assertEquals(0, lists.get(), "the lists patched themselves from the events")
     }
@@ -401,7 +401,7 @@ class UseCaseTest : BrowserContract() {
     @Test
     fun `20 a responder types 2 characters of a name and picks the commander from the suggestions`() {
         val email = unique("quinn").replace(' ', '-') + "@example.com"
-        runBlocking { app.ports.users.save(mayday.identity.User(mayday.shared.Ids.new(), email, "Quinn Commander", createdAt = Instant.now())) }
+        runBlocking { app.ports.users.save(mayday.identity.User(mayday.shared.domain.model.Ids.new(), email, "Quinn Commander", createdAt = Instant.now())) }
         signIn()
         declareIncident(unique("Search is down"), "Checkout")
         val commander = card("Details").getByRole(AriaRole.COMBOBOX, Locator.GetByRoleOptions().setName("Commander"))

@@ -14,22 +14,22 @@ import mayday.incidents.IncidentService
 import mayday.incidents.NewIncident
 import mayday.policy.Keys
 import mayday.policy.PolicyReader
-import mayday.shared.Actor
-import mayday.shared.ActorKind
-import mayday.shared.Clock
-import mayday.shared.Conflict
-import mayday.shared.Crypto
-import mayday.shared.DomainEvent
-import mayday.shared.EventPublisher
-import mayday.shared.Forbidden
-import mayday.shared.Ids
-import mayday.shared.Invalid
-import mayday.shared.NotFound
-import mayday.shared.Page
-import mayday.shared.Severity
-import mayday.shared.SpanScope
-import mayday.shared.Telemetry
-import mayday.shared.Ts
+import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.ActorKind
+import java.time.Clock
+import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.logic.Crypto
+import mayday.shared.domain.model.DomainEvent
+import mayday.shared.ports.secondary.EventPublisher
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.Invalid
+import mayday.shared.domain.model.NotFound
+import mayday.shared.domain.model.Page
+import mayday.shared.domain.model.Severity
+import mayday.shared.ports.secondary.SpanScope
+import mayday.shared.ports.secondary.Telemetry
+import mayday.shared.domain.model.Ts
 import kotlinx.coroutines.delay
 import java.time.Duration
 import kotlin.random.Random
@@ -170,7 +170,7 @@ class AlertService(
 
     suspend fun count(by: Principal, filter: AlertFilter): Long = Access.requireRead(by).let { alerts.count(filter) }
 
-    suspend fun ingest(by: Principal, signal: AlertSignal): IngestResult = kotlinx.coroutines.withContext(mayday.shared.CriticalWork) {
+    suspend fun ingest(by: Principal, signal: AlertSignal): IngestResult = kotlinx.coroutines.withContext(mayday.shared.domain.model.CriticalWork) {
         telemetry.span("alert.ingest", mapOf("mayday.alert.source" to signal.source, "mayday.alert.severity" to signal.severity.name, "mayday.alert.status" to signal.status.name)) { span ->
             ingest(by, signal, span).also { r ->
                 span.set("mayday.alert.id", r.alert.id)
@@ -208,7 +208,7 @@ class AlertService(
     }
 
     private suspend fun attempt(signal: AlertSignal, teamId: String, span: SpanScope): IngestResult {
-        val now = clock.now()
+        val now = clock.instant()
         val fp = signal.fingerprint?.takeIf { it.isNotBlank() } ?: fingerprint(signal.source, signal.title, teamId, signal.labels)
         val window = Duration.ofMinutes(policy.int(Keys.ALERT_DEDUP_MINUTES, listOf(teamId)).toLong())
         val latest = alerts.latestByFingerprint(teamId, fp)
@@ -317,7 +317,7 @@ class AlertService(
         }
 
     private suspend fun raiseOne(incident: Incident, teamId: String, actor: Actor): RaisedAlert {
-        val now = clock.now()
+        val now = clock.instant()
         val team = directory.team(teamId).name
         val a = Alert(
             id = Ids.new(),
@@ -340,7 +340,7 @@ class AlertService(
     override suspend fun withdraw(alertIds: List<String>, actor: Actor) {
         for (id in alertIds) {
             val a = alerts.get(id)?.takeIf { it.source == INCIDENT_SOURCE && it.status != AlertStatus.RESOLVED } ?: continue
-            val now = clock.now()
+            val now = clock.instant()
             alerts.save(a.copy(status = AlertStatus.RESOLVED, resolvedAt = now, version = a.version + 1,
                 updates = a.updates + AlertUpdate(now, actor, "Withdrawn: the incident update that raised this alert did not save.")), a.version)
         }
@@ -399,7 +399,7 @@ class AlertService(
         val next = cur.copy(
             status = if (cur.status == AlertStatus.RESOLVED) AlertStatus.RESOLVED else AlertStatus.ACKNOWLEDGED,
             acknowledgedBy = actor,
-            updates = cur.updates + AlertUpdate(clock.now(), actor, "Acknowledged."),
+            updates = cur.updates + AlertUpdate(clock.instant(), actor, "Acknowledged."),
             version = cur.version + 1,
         )
         alerts.save(next, cur.version)
@@ -423,7 +423,7 @@ class AlertService(
      * Otherwise the alert is RESOLVED, but paging goes on until a person acknowledges or the monitoring source resolves it.
      */
     private suspend fun resolveInternal(cur: Alert, actor: Actor, text: String): Alert {
-        val now = clock.now()
+        val now = clock.instant()
         val runbook = if (actor.automated) runCatching { coverage.runbookFor(cur, actor) }.getOrNull() else null
         val waiting = actor.automated && runbook == null && cur.acknowledgedBy?.automated != false
         val notes = buildList {
@@ -448,7 +448,7 @@ class AlertService(
 
     /** A person or the monitoring source confirms a resolve that waits for a person. Paging stops. */
     private suspend fun confirmResolve(cur: Alert, actor: Actor, text: String): Alert {
-        val next = cur.copy(resolvedBy = actor, updates = cur.updates + AlertUpdate(clock.now(), actor, text), version = cur.version + 1)
+        val next = cur.copy(resolvedBy = actor, updates = cur.updates + AlertUpdate(clock.instant(), actor, text), version = cur.version + 1)
         alerts.save(next, cur.version)
         publish("alert.updated", next)
         runCatching { lifecycle.closed(next) }
@@ -464,7 +464,7 @@ class AlertService(
             val cur = alerts.get(id) ?: return null
             val next = cur.copy(
                 resolvedUnderRunbook = null,
-                updates = cur.updates + AlertUpdate(clock.now(), agent, "Raised to a person: ${reason.take(1000)}"),
+                updates = cur.updates + AlertUpdate(clock.instant(), agent, "Raised to a person: ${reason.take(1000)}"),
                 version = cur.version + 1,
             )
             try {
@@ -484,7 +484,7 @@ class AlertService(
         Access.requireWrite(by)
         if (text.isBlank()) throw Invalid("Text is required")
         val cur = get(by, id)
-        val next = cur.copy(updates = cur.updates + AlertUpdate(clock.now(), by.actor, text.trim()), version = cur.version + 1)
+        val next = cur.copy(updates = cur.updates + AlertUpdate(clock.instant(), by.actor, text.trim()), version = cur.version + 1)
         alerts.save(next, cur.version)
         next.incidentId?.let { incidentTimeline(it, by.actor, "Alert update (${next.title}): ${text.trim()}") }
         publish("alert.updated", next)
@@ -511,8 +511,8 @@ class AlertService(
     /** "firing" is the number of firing alerts after the change: one count here, so open browsers need not each ask for it. */
     private suspend fun publish(type: String, a: Alert) {
         val firing = alerts.count(AlertFilter(statuses = setOf(AlertStatus.FIRING)))
-        events.publish(DomainEvent(type, a.id, clock.now(), listOf(a.teamId), mapOf("severity" to a.severity.name, "status" to a.status.name, "firing" to firing.toString()),
-            mayday.shared.listItem("id" to a.id, "title" to a.title, "severity" to a.severity.name, "status" to a.status.name, "teamId" to a.teamId,
+        events.publish(DomainEvent(type, a.id, clock.instant(), listOf(a.teamId), mapOf("severity" to a.severity.name, "status" to a.status.name, "firing" to firing.toString()),
+            mayday.shared.domain.model.listItem("id" to a.id, "title" to a.title, "severity" to a.severity.name, "status" to a.status.name, "teamId" to a.teamId,
                 "source" to a.source, "count" to a.count.toString(), "firstSeenAt" to a.firstSeenAt.toString(), "lastSeenAt" to a.lastSeenAt.toString(),
                 "incidentId" to a.incidentId)))
     }
@@ -547,15 +547,15 @@ internal class RepeatThrottle(private val interval: Duration, private val maxKey
 }
 
 /**
- * The alert list that every open tab reloads, from one [mayday.shared.ListCache]. Only the first page is cached. A save through this
+ * The alert list that every open tab reloads, from one [mayday.shared.domain.logic.ListCache]. Only the first page is cached. A save through this
  * repository marks it stale at once; an alert event from another replica does when it arrives. Counts are not cached: each event
  * announces the exact number of firing alerts after its change.
  */
-class CachedAlerts(private val inner: AlertRepository, events: mayday.shared.EventBus, clock: mayday.shared.Clock) : AlertRepository by inner {
-    private val pages = mayday.shared.ListCache<Pair<AlertFilter, Int>, Page<Alert>>(clock)
+class CachedAlerts(private val inner: AlertRepository, events: mayday.shared.ports.secondary.EventBus, clock: java.time.Clock) : AlertRepository by inner {
+    private val pages = mayday.shared.domain.logic.ListCache<Pair<AlertFilter, Int>, Page<Alert>>(clock)
 
     init {
-        events.subscribe { e -> if ((e.type.startsWith("alert.") && e.type !in ESCALATION_EVENTS) || e.type == mayday.shared.EventBus.RESYNC) clear() }
+        events.subscribe { e -> if ((e.type.startsWith("alert.") && e.type !in ESCALATION_EVENTS) || e.type == mayday.shared.ports.secondary.EventBus.RESYNC) clear() }
     }
 
     private fun clear() = pages.invalidate()

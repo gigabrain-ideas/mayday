@@ -4,10 +4,10 @@ import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import mayday.identity.OrgRole
 import mayday.identity.Principal
-import mayday.shared.Actor
-import mayday.shared.SecretBox
-import mayday.shared.Severity
-import mayday.shared.Ts
+import mayday.shared.domain.model.Actor
+import mayday.shared.domain.logic.SecretBox
+import mayday.shared.domain.model.Severity
+import mayday.shared.domain.model.Ts
 
 @Serializable
 enum class AgentKind { INTERNAL, EXTERNAL }

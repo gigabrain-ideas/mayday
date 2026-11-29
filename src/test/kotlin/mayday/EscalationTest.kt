@@ -19,11 +19,11 @@ import mayday.oncall.ShiftUnit
 import mayday.policy.Enforcement
 import mayday.policy.Keys
 import mayday.policy.Scope
-import mayday.shared.Conflict
-import mayday.shared.Forbidden
-import mayday.shared.Invalid
-import mayday.shared.NotFound
-import mayday.shared.Severity
+import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Invalid
+import mayday.shared.domain.model.NotFound
+import mayday.shared.domain.model.Severity
 import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -36,7 +36,7 @@ class EscalationTest {
     private val clock = TestClock()
     private val f = Fixture(clock = clock)
     private val esc = f.app.escalation
-    private val now get() = clock.now()
+    private val now get() = clock.instant()
 
     private suspend fun primary() = f.app.onCall.create(f.lead, ScheduleInput(f.team.id, "Primary", "UTC", now.minus(Duration.ofDays(1)), 1, ShiftUnit.WEEKS,
         listOf(f.teamAdminUser.id, f.memberUser.id)))
@@ -88,7 +88,7 @@ class EscalationTest {
         val levels = { m: Int -> listOf(EscalationLevel(m, listOf(user(f.memberUser.id)))) }
         assertFailsWith<Invalid> { esc.create(f.lead, EscalationPolicyInput(f.team.id, "Slow", levels = levels(20))) }
         esc.create(f.lead, EscalationPolicyInput(f.team.id, "Fast", levels = levels(10)))
-        assertFailsWith<mayday.shared.DomainException> { f.app.policy.set(f.lead, Scope.TEAM, f.team.id, Keys.ESCALATION_MAX_ACK_MINUTES, "60", Enforcement.NONE) }
+        assertFailsWith<mayday.shared.domain.model.DomainException> { f.app.policy.set(f.lead, Scope.TEAM, f.team.id, Keys.ESCALATION_MAX_ACK_MINUTES, "60", Enforcement.NONE) }
     }
 
     @Test
@@ -101,7 +101,7 @@ class EscalationTest {
         assertEquals(b.id, esc.policies(f.viewer, f.team.id).first().id)
     }
 
-    private val automaticAgent = mayday.identity.Principal(mayday.shared.Actor(mayday.shared.ActorKind.AGENT, "mayday", "Mayday agent"), null,
+    private val automaticAgent = mayday.identity.Principal(mayday.shared.domain.model.Actor(mayday.shared.domain.model.ActorKind.AGENT, "mayday", "Mayday agent"), null,
         mayday.identity.OrgRole.MEMBER, setOf(mayday.identity.TokenScope.READ, mayday.identity.TokenScope.WRITE), "run-1")
 
     @Test
@@ -123,7 +123,7 @@ class EscalationTest {
     fun `an agent that acts for a person acknowledges for that person`() = suspendTest {
         twoLevels()
         val alert = fire()
-        val forPerson = mayday.identity.Principal(mayday.shared.Actor(mayday.shared.ActorKind.AGENT, "mayday", "Mayday agent", onBehalfOf = f.memberUser.id),
+        val forPerson = mayday.identity.Principal(mayday.shared.domain.model.Actor(mayday.shared.domain.model.ActorKind.AGENT, "mayday", "Mayday agent", onBehalfOf = f.memberUser.id),
             f.memberUser, mayday.identity.OrgRole.MEMBER, mayday.identity.Principal.DELEGATED, "run-2")
         f.app.alerts.acknowledge(forPerson, alert.id)
         assertEquals(EscalationStatus.ACKNOWLEDGED, esc.escalation(f.viewer, alert.id).status)
@@ -331,7 +331,7 @@ class EscalationTest {
     @Test
     fun `a page that the pager cannot deliver is marked failed and announced`() = suspendTest {
         twoLevels()
-        val events = java.util.concurrent.CopyOnWriteArrayList<mayday.shared.DomainEvent>()
+        val events = java.util.concurrent.CopyOnWriteArrayList<mayday.shared.domain.model.DomainEvent>()
         f.events.subscribe { events += it }
         f.pager.fail = true
         val a = fire()

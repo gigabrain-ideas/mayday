@@ -20,9 +20,9 @@ import kotlinx.coroutines.withContext
 import mayday.adapters.telemetry.MaydaySampler
 import mayday.adapters.telemetry.OtelTelemetry
 import mayday.adapters.telemetry.TelemetryConfiguration
-import mayday.shared.Forbidden
-import mayday.shared.SpanKind
-import mayday.shared.Telemetry
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.ports.secondary.SpanKind
+import mayday.shared.ports.secondary.Telemetry
 import mayday.suspendTest
 import org.junit.jupiter.api.AfterEach
 import kotlin.test.Test
@@ -217,11 +217,11 @@ class TelemetryContractTest {
 
     @Test
     fun `published events carry the traceparent of the current span`() = suspendTest {
-        val got = java.util.concurrent.CopyOnWriteArrayList<mayday.shared.DomainEvent>()
-        val bus = mayday.shared.TracedEventBus(mayday.shared.InProcessEventBus().also { b -> b.subscribe { got += it } }, telemetry)
-        bus.publish(mayday.shared.DomainEvent("outside", "s", java.time.Instant.now()))
-        telemetry.span("publisher") { bus.publish(mayday.shared.DomainEvent("inside", "s", java.time.Instant.now())) }
-        bus.publish(mayday.shared.DomainEvent("kept", "s", java.time.Instant.now(), traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"))
+        val got = java.util.concurrent.CopyOnWriteArrayList<mayday.shared.domain.model.DomainEvent>()
+        val bus = mayday.shared.domain.logic.TracedEventBus(mayday.adapters.memory.InProcessEventBus().also { b -> b.subscribe { got += it } }, telemetry)
+        bus.publish(mayday.shared.domain.model.DomainEvent("outside", "s", java.time.Instant.now()))
+        telemetry.span("publisher") { bus.publish(mayday.shared.domain.model.DomainEvent("inside", "s", java.time.Instant.now())) }
+        bus.publish(mayday.shared.domain.model.DomainEvent("kept", "s", java.time.Instant.now(), traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"))
         val p = span("publisher")
         assertEquals("", got.single { it.type == "outside" }.traceparent)
         assertEquals("00-${p.traceId}-${p.spanId}", got.single { it.type == "inside" }.traceparent.substringBeforeLast('-'))

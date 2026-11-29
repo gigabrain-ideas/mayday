@@ -23,7 +23,7 @@ import mayday.audit.AuditOutcome
 import mayday.audit.AuditParty
 import mayday.audit.AuditSettings
 import mayday.audit.AuditSink
-import mayday.shared.JSON
+import mayday.shared.domain.model.JSON
 import org.junit.jupiter.api.AfterEach
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream

@@ -15,10 +15,10 @@ import io.opentelemetry.extension.kotlin.asContextElement
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.withContext
 import mayday.VERSION
-import mayday.shared.DomainException
-import mayday.shared.SpanKind
-import mayday.shared.SpanScope
-import mayday.shared.Telemetry
+import mayday.shared.domain.model.DomainException
+import mayday.shared.ports.secondary.SpanKind
+import mayday.shared.ports.secondary.SpanScope
+import mayday.shared.ports.secondary.Telemetry
 import io.opentelemetry.api.trace.SpanKind as OtelKind
 
 /**

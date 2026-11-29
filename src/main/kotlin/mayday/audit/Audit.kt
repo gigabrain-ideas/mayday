@@ -3,7 +3,7 @@ package mayday.audit
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.serialization.SerialName
 import kotlinx.serialization.Serializable
-import mayday.shared.Ts
+import mayday.shared.domain.model.Ts
 import java.time.Instant
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext

@@ -28,10 +28,10 @@ import mayday.incidents.IncidentStatus
 import mayday.incidents.TimelineEntry
 import mayday.policy.Scope
 import mayday.policy.SettingValue
-import mayday.shared.Actor
-import mayday.shared.Conflict
-import mayday.shared.Ids
-import mayday.shared.Severity
+import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.Severity
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import kotlin.test.AfterTest
@@ -435,14 +435,14 @@ abstract class StoreContract {
     fun `runbooks round trip by team with their match and approval and enforce optimistic concurrency`() = suspendTest {
         fun rb(team: String) = mayday.runbooks.Runbook(Ids.new(), team, "Disk full", "1. Delete old logs.",
             mayday.runbooks.AlertMatch("prometheus", mapOf("service" to "db"), "disk-*"), listOf("resolve_alert"),
-            createdBy = mayday.shared.Actor.system, createdAt = now, updatedAt = now)
+            createdBy = mayday.shared.domain.model.Actor.system, createdAt = now, updatedAt = now)
         val a = rb("t1")
         p.runbooks.save(a, null)
         p.runbooks.save(rb("t2"), null)
         assertEquals(a, p.runbooks.get(a.id))
         assertEquals(listOf(a), p.runbooks.byTeam("t1"))
         assertFailsWith<Conflict> { p.runbooks.save(a, null) }
-        val approved = a.copy(status = mayday.runbooks.RunbookStatus.APPROVED, approvedBy = mayday.shared.Actor(mayday.shared.ActorKind.USER, "u1", "Ana"),
+        val approved = a.copy(status = mayday.runbooks.RunbookStatus.APPROVED, approvedBy = mayday.shared.domain.model.Actor(mayday.shared.domain.model.ActorKind.USER, "u1", "Ana"),
             approvedAt = now, version = 2)
         p.runbooks.save(approved, 1)
         assertFailsWith<Conflict> { p.runbooks.save(a.copy(title = "stale", version = 2), 1) }
@@ -453,13 +453,13 @@ abstract class StoreContract {
 
     @Test
     fun `alerts and runs keep who resolved and the runbook`() = suspendTest {
-        val agent = mayday.shared.Actor(mayday.shared.ActorKind.AGENT, "mayday", "Mayday agent")
-        val alert = mayday.alerting.Alert(Ids.new(), "fp-${Ids.new()}", "prometheus", "Disk", severity = mayday.shared.Severity.SEV2,
+        val agent = mayday.shared.domain.model.Actor(mayday.shared.domain.model.ActorKind.AGENT, "mayday", "Mayday agent")
+        val alert = mayday.alerting.Alert(Ids.new(), "fp-${Ids.new()}", "prometheus", "Disk", severity = mayday.shared.domain.model.Severity.SEV2,
             status = mayday.alerting.AlertStatus.RESOLVED, teamId = "t1", firstSeenAt = now, lastSeenAt = now, resolvedAt = now, resolvedBy = agent, resolvedUnderRunbook = "rb1")
         p.alerts.save(alert, null)
         assertEquals(alert, p.alerts.get(alert.id))
         val run = mayday.agents.AgentRun(Ids.new(), "mayday", "Mayday agent", mayday.agents.AgentAction.ANALYZE, mayday.agents.SubjectKind.ALERT, alert.id, "Disk",
-            trigger = mayday.agents.RunTrigger.AUTO, requestedBy = mayday.shared.Actor.system, createdAt = now, alertId = alert.id, runbookId = "rb1",
+            trigger = mayday.agents.RunTrigger.AUTO, requestedBy = mayday.shared.domain.model.Actor.system, createdAt = now, alertId = alert.id, runbookId = "rb1",
             runbookTitle = "Disk full", raisedAt = now)
         p.runs.save(run, null)
         assertEquals(run, p.runs.get(run.id))

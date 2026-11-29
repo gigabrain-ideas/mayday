@@ -16,8 +16,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
 import mayday.agents.ToolOutcome
-import mayday.shared.JSON
-import mayday.shared.SpanScope
+import mayday.shared.domain.model.JSON
+import mayday.shared.ports.secondary.SpanScope
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest

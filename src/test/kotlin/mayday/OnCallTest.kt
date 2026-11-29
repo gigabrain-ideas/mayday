@@ -6,9 +6,9 @@ import mayday.oncall.Rotation
 import mayday.oncall.Schedule
 import mayday.oncall.ScheduleInput
 import mayday.oncall.ShiftUnit
-import mayday.shared.Conflict
-import mayday.shared.Forbidden
-import mayday.shared.Invalid
+import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Invalid
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime

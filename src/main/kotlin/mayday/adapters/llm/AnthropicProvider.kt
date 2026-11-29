@@ -21,7 +21,7 @@ import mayday.agents.LlmResponse
 import mayday.agents.LlmRole
 import mayday.agents.LlmUsage
 import mayday.agents.StopReason
-import mayday.shared.Telemetry
+import mayday.shared.ports.secondary.Telemetry
 import java.net.URI
 import java.net.http.HttpClient
 

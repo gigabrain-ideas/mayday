@@ -19,13 +19,13 @@ import mayday.identity.TeamRole
 import mayday.identity.TokenScope
 import mayday.identity.User
 import mayday.identity.UserRepository
-import mayday.shared.Clock
-import mayday.shared.Conflict
-import mayday.shared.Forbidden
-import mayday.shared.Ids
-import mayday.shared.Invalid
-import mayday.shared.NotFound
-import mayday.shared.Ts
+import java.time.Clock
+import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.Invalid
+import mayday.shared.domain.model.NotFound
+import mayday.shared.domain.model.Ts
 
 /** A group that a SCIM client provisioned. [key] links it to teams: the externalId (Entra: object id) or else the display name. */
 @Serializable
@@ -213,7 +213,7 @@ class ProvisioningService(
         if (users.byEmail(email) != null) throw Conflict("A user with this email exists")
         val role = if (email in bootstrapAdmins) OrgRole.ADMIN else OrgRole.MEMBER
         val u = User(Ids.new(), email, input.name.ifBlank { email.substringBefore('@') }, role, disabled = !input.active,
-            createdAt = clock.now(), scimExternalId = input.externalId?.ifBlank { null })
+            createdAt = clock.instant(), scimExternalId = input.externalId?.ifBlank { null })
         users.save(u)
         return u
     }
@@ -263,7 +263,7 @@ class ProvisioningService(
     suspend fun createGroup(by: Principal, displayName: String, externalId: String?, memberIds: Set<String>): DirectoryGroup {
         requireScim(by)
         if (displayName.isBlank()) throw Invalid("displayName is required")
-        val now = clock.now()
+        val now = clock.instant()
         val g = DirectoryGroup(Ids.new(), displayName.trim(), externalId?.trim()?.ifEmpty { null }, now, now)
         if (groups.list().any { it.key == g.key }) throw Conflict("A group with this key exists")
         groups.save(g)
@@ -277,7 +277,7 @@ class ProvisioningService(
         requireScim(by)
         val g = groups.get(id) ?: throw NotFound("Group")
         if (displayName.isBlank()) throw Invalid("displayName is required")
-        val next = g.copy(displayName = displayName.trim(), externalId = externalId?.trim()?.ifEmpty { null }, updatedAt = clock.now())
+        val next = g.copy(displayName = displayName.trim(), externalId = externalId?.trim()?.ifEmpty { null }, updatedAt = clock.instant())
         if (next.key != g.key) {
             if (groups.list().any { it.id != g.id && it.key == next.key }) throw Conflict("A group with this key exists")
             for (u in members(g)) users.save(u.copy(scimGroups = u.scimGroups - g.key + next.key))

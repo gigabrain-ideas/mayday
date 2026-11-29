@@ -20,10 +20,10 @@ import mayday.identity.Principal
 import mayday.identity.User
 import mayday.provisioning.DirectoryGroup
 import mayday.provisioning.ProvisionedUser
-import mayday.shared.DomainException
-import mayday.shared.Invalid
-import mayday.shared.JSON
-import mayday.shared.Unauthenticated
+import mayday.shared.domain.model.DomainException
+import mayday.shared.domain.model.Invalid
+import mayday.shared.domain.model.JSON
+import mayday.shared.domain.model.Unauthenticated
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType

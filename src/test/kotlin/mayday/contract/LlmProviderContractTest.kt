@@ -34,7 +34,7 @@ import mayday.agents.LlmRequest
 import mayday.agents.LlmRole
 import mayday.agents.StopReason
 import mayday.agents.ToolSpec
-import mayday.shared.Telemetry
+import mayday.shared.ports.secondary.Telemetry
 import mayday.suspendTest
 import java.net.InetSocketAddress
 import java.net.ServerSocket

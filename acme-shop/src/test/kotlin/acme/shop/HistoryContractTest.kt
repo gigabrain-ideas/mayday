@@ -11,8 +11,8 @@ import mayday.alerting.AlertStatus
 import mayday.incidents.IncidentFilter
 import mayday.incidents.IncidentStatus
 import mayday.reporting.ReportQuery
-import mayday.shared.InProcessEventBus
-import mayday.shared.Page
+import mayday.adapters.memory.InProcessEventBus
+import mayday.shared.domain.model.Page
 import org.flywaydb.core.Flyway
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.TestInstance

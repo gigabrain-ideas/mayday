@@ -4,22 +4,22 @@ import kotlinx.serialization.Serializable
 import mayday.directory.DirectoryService
 import mayday.identity.Access
 import mayday.identity.Principal
-import mayday.shared.Actor
-import mayday.shared.Clock
-import mayday.shared.DomainEvent
-import mayday.shared.DomainException
-import mayday.shared.EventPublisher
+import mayday.shared.domain.model.Actor
+import java.time.Clock
+import mayday.shared.domain.model.DomainEvent
+import mayday.shared.domain.model.DomainException
+import mayday.shared.ports.secondary.EventPublisher
 import mayday.audit.AuditCategory
 import mayday.audit.AuditTarget
 import mayday.audit.AuditTrail
 import mayday.audit.record
 import mayday.identity.audit
-import mayday.shared.Forbidden
-import mayday.shared.Ids
-import mayday.shared.Invalid
-import mayday.shared.NotFound
-import mayday.shared.Severity
-import mayday.shared.Ts
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.Invalid
+import mayday.shared.domain.model.NotFound
+import mayday.shared.domain.model.Severity
+import mayday.shared.domain.model.Ts
 
 @Serializable
 enum class Scope { ORG, PROJECT, TEAM }
@@ -208,7 +208,7 @@ class PolicyService(
 
     private suspend fun index(): Map<String, SettingValue> {
         val g = generation.get()
-        val now = clock.now()
+        val now = clock.instant()
         cache?.takeIf { it.generation == g && it.readAt.plus(CACHE_TTL).isAfter(now) }?.let { return it.values }
         return settings.all().associateBy { it.id }.also { cache = Snapshot(g, it, now) }
     }
@@ -272,7 +272,7 @@ class PolicyService(
         val levels = chain(scope, id).dropLast(1)
         val parent = resolve(def, levels, index())
         if (!Access.isAdmin(by)) checkConstraint(def, parent, normalized)
-        val sv = SettingValue(scope, id, key, normalized, enforcement, exception = false, updatedBy = by.actor, updatedAt = clock.now())
+        val sv = SettingValue(scope, id, key, normalized, enforcement, exception = false, updatedBy = by.actor, updatedAt = clock.instant())
         val before = index()[sv.id]
         settings.save(sv)
         audit.record(AuditCategory.POLICY, "setting.set", by.audit(), AuditTarget("setting", sv.id, key), buildMap {
@@ -280,7 +280,7 @@ class PolicyService(
             before?.let { put("previous", it.value); put("previousEnforcement", it.enforcement.name) }
         }, teamsOf(scope, id))
         invalidate()
-        events.publish(DomainEvent("setting.changed", sv.id, clock.now(), data = mapOf("key" to key)))
+        events.publish(DomainEvent("setting.changed", sv.id, clock.instant(), data = mapOf("key" to key)))
         if (scope == Scope.ORG) listener.orgSettingChanged(key)
         return sv
     }
@@ -295,7 +295,7 @@ class PolicyService(
         audit.record(AuditCategory.POLICY, "setting.removed", by.audit(), AuditTarget("setting", existing.id, key),
             mapOf("scope" to scope.name, "scopeId" to id, "key" to key, "previous" to existing.value, "previousEnforcement" to existing.enforcement.name), teamsOf(scope, id))
         invalidate()
-        events.publish(DomainEvent("setting.changed", existing.id, clock.now(), data = mapOf("key" to key)))
+        events.publish(DomainEvent("setting.changed", existing.id, clock.instant(), data = mapOf("key" to key)))
         if (scope == Scope.ORG) listener.orgSettingChanged(key)
     }
 
@@ -304,11 +304,11 @@ class PolicyService(
         val def = SettingCatalog.def(key)
         val id = normalizeScopeId(scope, scopeId)
         if (scope !in def.scopes) throw Invalid("'$key' cannot be set at ${scope.name.lowercase()} level")
-        val cr = ChangeRequest(Ids.new(), scope, id, key, validate(def, proposed), reason.trim(), requestedBy = by.actor, createdAt = clock.now())
+        val cr = ChangeRequest(Ids.new(), scope, id, key, validate(def, proposed), reason.trim(), requestedBy = by.actor, createdAt = clock.instant())
         requests.save(cr)
         audit.record(AuditCategory.POLICY, "change_request.created", by.audit(), AuditTarget("change_request", cr.id, key),
             mapOf("scope" to scope.name, "scopeId" to id, "key" to key, "proposed" to cr.proposedValue), teamsOf(scope, id))
-        events.publish(DomainEvent("change_request.created", cr.id, clock.now()))
+        events.publish(DomainEvent("change_request.created", cr.id, clock.instant()))
         return cr
     }
 
@@ -319,22 +319,22 @@ class PolicyService(
         val cr = requests.get(id) ?: throw NotFound("Change request")
         if (cr.status != ChangeRequestStatus.PENDING) throw Invalid("This request is already decided")
         if (approve) {
-            val sv = SettingValue(cr.scope, cr.scopeId, cr.key, cr.proposedValue, Enforcement.NONE, exception = true, updatedBy = by.actor, updatedAt = clock.now())
+            val sv = SettingValue(cr.scope, cr.scopeId, cr.key, cr.proposedValue, Enforcement.NONE, exception = true, updatedBy = by.actor, updatedAt = clock.instant())
             settings.save(sv)
             invalidate()
-            events.publish(DomainEvent("setting.changed", sv.id, clock.now(), data = mapOf("key" to cr.key)))
+            events.publish(DomainEvent("setting.changed", sv.id, clock.instant(), data = mapOf("key" to cr.key)))
             if (cr.scope == Scope.ORG) listener.orgSettingChanged(cr.key)
         }
         val decided = cr.copy(
             status = if (approve) ChangeRequestStatus.APPROVED else ChangeRequestStatus.REJECTED,
-            decidedBy = by.actor, decidedAt = clock.now(), decisionNote = note.trim(),
+            decidedBy = by.actor, decidedAt = clock.instant(), decisionNote = note.trim(),
         )
         requests.save(decided)
         audit.record(AuditCategory.POLICY, if (approve) "change_request.approved" else "change_request.rejected", by.audit(),
             AuditTarget("change_request", cr.id, cr.key),
             mapOf("scope" to cr.scope.name, "scopeId" to cr.scopeId, "key" to cr.key, "proposed" to cr.proposedValue, "requestedBy" to cr.requestedBy.id),
             teamsOf(cr.scope, cr.scopeId))
-        events.publish(DomainEvent("change_request.decided", cr.id, clock.now()))
+        events.publish(DomainEvent("change_request.decided", cr.id, clock.instant()))
         return decided
     }
 

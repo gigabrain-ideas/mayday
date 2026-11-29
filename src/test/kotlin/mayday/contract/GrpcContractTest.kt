@@ -949,7 +949,7 @@ class GrpcContractTest : ServerContract() {
 
     @Test
     fun `one user can hold at most ten live streams and others are not affected`() = suspendTest {
-        val u = mayday.identity.User(mayday.shared.Ids.new(), "tabs-${unique()}@example.com", "Tabs", mayday.identity.OrgRole.VIEWER, emptyMap(), createdAt = java.time.Instant.now())
+        val u = mayday.identity.User(mayday.shared.domain.model.Ids.new(), "tabs-${unique()}@example.com", "Tabs", mayday.identity.OrgRole.VIEWER, emptyMap(), createdAt = java.time.Instant.now())
         app.ports.users.save(u)
         val secret = app.identity.issueToken(app.identity.principalForUser(u), "tabs", DTokenScope.entries.toSet(), null).secret
         val opened = List(10) { CompletableDeferred<Unit>() }
@@ -964,7 +964,7 @@ class GrpcContractTest : ServerContract() {
 
     @Test
     fun `the stream of a user who is disabled ends at the next ping`() = suspendTest {
-        val u = mayday.identity.User(mayday.shared.Ids.new(), "leaver-${unique()}@example.com", "Leaver", mayday.identity.OrgRole.VIEWER, emptyMap(), createdAt = java.time.Instant.now())
+        val u = mayday.identity.User(mayday.shared.domain.model.Ids.new(), "leaver-${unique()}@example.com", "Leaver", mayday.identity.OrgRole.VIEWER, emptyMap(), createdAt = java.time.Instant.now())
         app.ports.users.save(u)
         val secret = app.identity.issueToken(app.identity.principalForUser(u), "stream", DTokenScope.entries.toSet(), null).secret
         val first = CompletableDeferred<Unit>()

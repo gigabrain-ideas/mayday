@@ -17,8 +17,8 @@ import mayday.agents.GatewayError
 import mayday.agents.OAuthGrant
 import mayday.agents.RESERVED_TOKEN_PARAMS
 import mayday.agents.StaticCredential
-import mayday.shared.SpanKind
-import mayday.shared.Telemetry
+import mayday.shared.ports.secondary.SpanKind
+import mayday.shared.ports.secondary.Telemetry
 import java.io.IOException
 import java.net.URI
 import java.net.URLEncoder

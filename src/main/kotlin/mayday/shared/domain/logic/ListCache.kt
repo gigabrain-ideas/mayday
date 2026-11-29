@@ -1,6 +1,7 @@
-package mayday.shared
+package mayday.shared.domain.logic
 
 import kotlinx.coroutines.CompletableDeferred
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.concurrent.ConcurrentHashMap
@@ -26,7 +27,7 @@ class ListCache<K : Any, V>(
     private val generation = AtomicLong()
 
     suspend fun get(key: K, load: suspend () -> V): V {
-        val now = clock.now()
+        val now = clock.instant()
         val g = generation.get()
         entries[key]?.takeIf { it.generation == g && it.at.plus(ttl).isAfter(now) }?.let { return it.value }
         while (true) {

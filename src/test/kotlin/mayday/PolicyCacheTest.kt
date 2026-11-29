@@ -11,9 +11,9 @@ import mayday.policy.PolicyService
 import mayday.policy.Scope
 import mayday.policy.SettingRepository
 import mayday.policy.SettingValue
-import mayday.shared.Actor
-import mayday.shared.Clock
-import mayday.shared.InProcessEventBus
+import mayday.shared.domain.model.Actor
+import java.time.Clock
+import mayday.adapters.memory.InProcessEventBus
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -37,7 +37,7 @@ class PolicyCacheTest {
     @Test
     fun `a change that arrives during a read is not lost`() = suspendTest {
         val repo = SlowFirstRead()
-        val policy = PolicyService(repo, store.changeRequests, DirectoryService(store.projects, store.teams, Clock.system), InProcessEventBus(), Clock.system)
+        val policy = PolicyService(repo, store.changeRequests, DirectoryService(store.projects, store.teams, Clock.systemUTC()), InProcessEventBus(), Clock.systemUTC())
         val read = async(Dispatchers.IO) { policy.bool(Keys.AGENT_AUTO_REMEDIATION, emptyList()) }
         repo.reading.await()
         store.settings.save(SettingValue(Scope.ORG, ORG_ID, Keys.AGENT_AUTO_REMEDIATION, "true", updatedBy = Actor.system, updatedAt = Instant.now()))

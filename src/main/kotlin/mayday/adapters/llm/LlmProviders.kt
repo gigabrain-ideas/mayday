@@ -5,7 +5,7 @@ import mayday.agents.LlmApi
 import mayday.agents.LlmConfig
 import mayday.agents.LlmProvider
 import mayday.agents.LlmProviderFactory
-import mayday.shared.Telemetry
+import mayday.shared.ports.secondary.Telemetry
 
 /** Selects the adapter for the configured API protocol. Without telemetry no trace context goes to the gateway. */
 object LlmProviders : LlmProviderFactory by TracedLlmProviders(Telemetry.noop, RetryPolicy.DEFAULT) {

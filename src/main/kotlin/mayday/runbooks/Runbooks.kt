@@ -10,16 +10,16 @@ import mayday.directory.DirectoryService
 import mayday.identity.Access
 import mayday.identity.Principal
 import mayday.identity.audit
-import mayday.shared.Actor
-import mayday.shared.Clock
-import mayday.shared.Conflict
-import mayday.shared.DomainEvent
-import mayday.shared.EventPublisher
-import mayday.shared.Forbidden
-import mayday.shared.Ids
-import mayday.shared.Invalid
-import mayday.shared.NotFound
-import mayday.shared.Ts
+import mayday.shared.domain.model.Actor
+import java.time.Clock
+import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.model.DomainEvent
+import mayday.shared.ports.secondary.EventPublisher
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.Invalid
+import mayday.shared.domain.model.NotFound
+import mayday.shared.domain.model.Ts
 
 @Serializable
 enum class RunbookStatus { DRAFT, APPROVED, REVOKED }
@@ -115,7 +115,7 @@ class RunbookService(
     suspend fun create(by: Principal, input: RunbookInput): Runbook {
         Access.requireWrite(by)
         val team = directory.team(input.teamId)
-        val now = clock.now()
+        val now = clock.instant()
         val rb = validated(Runbook(Ids.new(), team.id, input.title.trim(), input.body.trim(), input.match.trimmed(), input.allowedTools.map { it.trim() }.distinct(),
             createdBy = by.actor, createdAt = now, updatedAt = now))
         runbooks.save(rb, null)
@@ -131,7 +131,7 @@ class RunbookService(
         if (expectedVersion != null && expectedVersion != cur.version) throw Conflict("The runbook changed. Reload and try again.")
         val next = validated(cur.copy(title = input.title.trim(), body = input.body.trim(), match = input.match.trimmed(),
             allowedTools = input.allowedTools.map { it.trim() }.distinct(), status = RunbookStatus.DRAFT, approvedBy = null, approvedAt = null,
-            updatedAt = clock.now(), version = cur.version + 1))
+            updatedAt = clock.instant(), version = cur.version + 1))
         runbooks.save(next, cur.version)
         changed("runbook.updated", by, next)
         return next
@@ -147,7 +147,7 @@ class RunbookService(
         if (by.user == null || by.isAgent) throw Forbidden("Only a person can approve a runbook for agentic use")
         if (expectedVersion != cur.version) throw Conflict("The runbook changed. Read it again before you approve it.")
         if (cur.approved) throw Conflict("The runbook is already approved")
-        val now = clock.now()
+        val now = clock.instant()
         val next = cur.copy(status = RunbookStatus.APPROVED, approvedBy = by.actor, approvedAt = now, revokedBy = null, revokedAt = null,
             updatedAt = now, version = cur.version + 1)
         runbooks.save(next, cur.version)
@@ -159,7 +159,7 @@ class RunbookService(
         val cur = runbooks.get(id) ?: throw NotFound("Runbook")
         requireOwner(by, cur.teamId)
         if (!cur.approved) throw Conflict("The runbook is not approved")
-        val now = clock.now()
+        val now = clock.instant()
         val next = cur.copy(status = RunbookStatus.REVOKED, revokedBy = by.actor, revokedAt = now, updatedAt = now, version = cur.version + 1)
         runbooks.save(next, cur.version)
         changed("runbook.revoked", by, next)
@@ -195,6 +195,6 @@ class RunbookService(
     private suspend fun changed(type: String, by: Principal, rb: Runbook) {
         audit.record(AuditCategory.AGENT, type, by.audit(), AuditTarget("runbook", rb.id, rb.title),
             mapOf("team" to rb.teamId, "status" to rb.status.name, "version" to rb.version.toString(), "tools" to rb.allowedTools.joinToString(",")), listOf(rb.teamId))
-        events.publish(DomainEvent(type, rb.id, clock.now(), listOf(rb.teamId), mapOf("status" to rb.status.name)))
+        events.publish(DomainEvent(type, rb.id, clock.instant(), listOf(rb.teamId), mapOf("status" to rb.status.name)))
     }
 }

@@ -9,10 +9,10 @@ import mayday.incidents.NewIncident
 import mayday.policy.Enforcement
 import mayday.policy.Keys
 import mayday.policy.Scope
-import mayday.shared.Conflict
-import mayday.shared.Forbidden
-import mayday.shared.Severity
-import mayday.shared.Unauthenticated
+import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Severity
+import mayday.shared.domain.model.Unauthenticated
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith

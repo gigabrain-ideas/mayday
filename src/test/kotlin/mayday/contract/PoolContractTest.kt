@@ -6,7 +6,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import mayday.adapters.postgres.Pool
-import mayday.shared.Unavailable
+import mayday.shared.domain.model.Unavailable
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -67,7 +67,7 @@ class PoolContractTest {
                 delay(300)
                 assertFailsWith<Unavailable> { pool.withConnection { } }
                 val start = System.nanoTime()
-                kotlinx.coroutines.withContext(mayday.shared.CriticalWork) { pool.withConnection { c -> c.createStatement().use { it.execute("select 1") } } }
+                kotlinx.coroutines.withContext(mayday.shared.domain.model.CriticalWork) { pool.withConnection { c -> c.createStatement().use { it.execute("select 1") } } }
                 assertTrue(ms(start) < 500, "critical work waited ${ms(start)} ms")
                 reads.awaitAll()
             }

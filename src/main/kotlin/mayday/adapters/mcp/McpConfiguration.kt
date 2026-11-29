@@ -3,7 +3,7 @@ package mayday.adapters.mcp
 import mayday.App
 import mayday.VERSION
 import mayday.agents.RemoteToolsFactory
-import mayday.shared.Telemetry
+import mayday.shared.ports.secondary.Telemetry
 import mayday.tools.AuditedCatalog
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration

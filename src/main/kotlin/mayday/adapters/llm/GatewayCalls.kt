@@ -17,7 +17,7 @@ import kotlinx.serialization.json.JsonPrimitive
 import mayday.agents.BudgetExhausted
 import mayday.agents.GatewayAuth
 import mayday.agents.GatewayError
-import mayday.shared.Telemetry
+import mayday.shared.ports.secondary.Telemetry
 import java.net.SocketTimeoutException
 import java.net.http.HttpConnectTimeoutException
 import java.net.http.HttpTimeoutException

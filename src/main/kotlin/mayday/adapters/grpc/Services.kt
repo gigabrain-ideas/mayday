@@ -23,10 +23,10 @@ import mayday.App
 import mayday.adapters.auth.Authenticator
 import mayday.api.v1.*
 import mayday.identity.Access
-import mayday.shared.DomainEvent
-import mayday.shared.EventBus
-import mayday.shared.Forbidden
-import mayday.shared.Invalid
+import mayday.shared.domain.model.DomainEvent
+import mayday.shared.ports.secondary.EventBus
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Invalid
 import org.springframework.grpc.server.service.GrpcService
 import java.time.Duration
 import java.time.Instant
@@ -43,7 +43,7 @@ import mayday.incidents.IncidentStatus as DIncidentStatus
 import mayday.policy.ChangeRequestStatus as DChangeRequestStatus
 import mayday.policy.Enforcement as DEnforcement
 import mayday.policy.Scope as DScope
-import mayday.shared.Severity as DSeverity
+import mayday.shared.domain.model.Severity as DSeverity
 
 private val EMPTY: Empty = Empty.getDefaultInstance()
 
@@ -561,7 +561,7 @@ class EventGrpc(
         val mine = byPrincipal.computeIfAbsent(caller.actor.id) { AtomicInteger() }
         if (mine.incrementAndGet() > perPrincipal) {
             mine.decrementAndGet()
-            throw mayday.shared.ResourceExhausted("Too many open live streams for one user. Close some tabs.")
+            throw mayday.shared.domain.model.ResourceExhausted("Too many open live streams for one user. Close some tabs.")
         }
         val sink = Sink(request)
         sinks += sink

@@ -11,7 +11,7 @@ import io.grpc.Status
 import kotlinx.serialization.SerializationException
 import mayday.adapters.auth.Authenticator
 import mayday.identity.Principal
-import mayday.shared.DomainException
+import mayday.shared.domain.model.DomainException
 import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order
 import org.springframework.grpc.server.GlobalServerInterceptor
@@ -75,7 +75,7 @@ class ErrorInterceptor : ServerInterceptor {
         if (status.isOk) return status
         val domain = when (val cause = status.cause) {
             is DomainException -> cause
-            is SerializationException -> mayday.shared.Invalid(cause.message ?: "Invalid request")
+            is SerializationException -> mayday.shared.domain.model.Invalid(cause.message ?: "Invalid request")
             else -> null
         }
         if (domain != null) {
