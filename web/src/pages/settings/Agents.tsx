@@ -99,7 +99,6 @@ export function AgentsPage() {
         {creds && (
           <DialogContent title={`Credentials for ${creds.agent.name}`} description="Give these to the agent. They are shown once.">
             <div className="space-y-4">
-              {creds.token && <SecretOnce label="Agent identity token (Bearer, for MCP and the API)" value={creds.token.secret} />}
               {creds.signingSecret && creds.agent.delivery === "PUSH" && <SecretOnce label="Webhook signing secret" value={creds.signingSecret} />}
               <p className="text-[12px] text-muted-foreground">
                 Push agents receive POST requests with the header X-Mayday-Signature: sha256=HMAC(secret, timestamp + "." + body). Pull agents call
@@ -130,7 +129,7 @@ function AgentForm({ draft, isNew, onChange, onSave }: { draft: Draft; isNew: bo
           </Field>
         </div>
         <Field label="Description"><Input value={draft.description} onChange={(e) => onChange({ ...draft, description: e.target.value })} /></Field>
-        {!internal && (
+        {!internal && (<>
           <div className="grid gap-3 sm:grid-cols-[160px_1fr]">
             <Field label="Delivery">
               <NativeSelect value={draft.delivery} onChange={(e) => onChange({ ...draft, delivery: e.target.value as Draft["delivery"] })}>
@@ -139,7 +138,10 @@ function AgentForm({ draft, isNew, onChange, onSave }: { draft: Draft; isNew: bo
             </Field>
             {draft.delivery === "PUSH" && <Field label="Endpoint URL"><Input type="url" value={draft.endpointUrl ?? ""} onChange={(e) => onChange({ ...draft, endpointUrl: e.target.value })} placeholder="https://agent.internal/mayday" required /></Field>}
           </div>
-        )}
+          <Field label="Keycloak client ID" hint="The service account of this client acts as the agent. Tokens it exchanges act for a person.">
+            <Input value={draft.clientId ?? ""} onChange={(e) => onChange({ ...draft, clientId: e.target.value })} placeholder="acme-agent" required />
+          </Field>
+        </>)}
         <Field label="Actions">
           <div className="flex flex-wrap gap-3">
             {AGENT_ACTIONS.map((a) => (
@@ -436,8 +438,7 @@ export function McpPage() {
   }
 }`}</pre>
         <p className="mt-3 text-[12px] text-muted-foreground">
-          Use a personal API token to act as yourself, an agent identity token to act as the agent, or a delegated token from a run (or from
-          POST /oauth/token with token exchange) to act on behalf of a person. A JWT access token from your SSO provider also works.
+          Use a Keycloak access token. A service account token of the agent client acts as the agent. The delegated token of a run acts on behalf of the person who started it.
         </p>
       </Card>
       <Card>

@@ -2,7 +2,8 @@ import { lazy, StrictMode, Suspense, useCallback, useEffect, useState } from "re
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
 import "./index.css";
-import { rpc, type ApiError, type Me } from "@/lib/api";
+import { ApiError, rpc, type Me } from "@/lib/api";
+import { completeSignIn, configure, type AuthConfig } from "@/lib/oidc";
 import { reconnectDelay } from "@/lib/hooks";
 import { SessionProvider } from "@/lib/session";
 import { ToastProvider } from "@/lib/toast";
@@ -31,8 +32,8 @@ function Root() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   // Only "unauthenticated" shows sign-in. Other errors (server restart, overload) keep the spinner and try again later.
   const loadMe = useCallback(() => {
-    const load = (attempt: number): Promise<void> => rpc.auth.getMe<Me>().then(setMe).catch((e: ApiError) => {
-      if (e.status === 401) setMe(null);
+    const load = (attempt: number): Promise<void> => rpc.auth.getAuthConfig<AuthConfig>().then(configure).then(completeSignIn).then(() => rpc.auth.getMe<Me>()).then(setMe).catch((e: unknown) => {
+      if (!(e instanceof ApiError) || e.status === 401) setMe(null);
       else setTimeout(() => load(attempt + 1), reconnectDelay(attempt));
     });
     return load(0);
@@ -45,7 +46,7 @@ function Root() {
   }, [loadMe]);
 
   if (me === undefined) return <div className="flex h-screen items-center justify-center"><Spinner /></div>;
-  if (me === null) return <LoginPage onLogin={loadMe} />;
+  if (me === null) return <LoginPage />;
   return (
     <SessionProvider me={me} onLogout={() => setMe(null)} onReloadMe={loadMe}>
       <Layout>

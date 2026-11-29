@@ -3,7 +3,7 @@ import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/common";
 import { PoliciesPage, ChangeRequestsPage } from "./Policies";
-import { DirectoryPage, UsersPage, TokensPage } from "./Directory";
+import { DirectoryPage, UsersPage } from "./Directory";
 import { AgentsPage, LlmPage, McpPage } from "./Agents";
 import { AuditPage } from "./Audit";
 
@@ -17,7 +17,6 @@ export function SettingsPage() {
     { to: "mcp", label: "MCP" },
     { to: "directory", label: "Teams & projects" },
     { to: "users", label: "Users" },
-    { to: "tokens", label: "API tokens" },
     { to: "audit", label: "Audit", admin: true },
   ].filter((t) => !t.admin || isAdmin);
   return (
@@ -41,7 +40,6 @@ export function SettingsPage() {
         <Route path="mcp" element={<McpPage />} />
         <Route path="directory" element={<DirectoryPage />} />
         <Route path="users" element={<UsersPage />} />
-        <Route path="tokens" element={<TokensPage />} />
         <Route path="audit" element={<AuditPage />} />
       </Routes>
     </>

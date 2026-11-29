@@ -1,10 +1,10 @@
 import { useState } from "react";
-import { Copy, KeyRound, Link2, Plus, Trash2, Users } from "lucide-react";
-import { items, rpc, type ApiToken, type IssuedToken, type OrgRole, type Page, type Team, type TeamRole, type TokenScope, type User } from "@/lib/api";
+import { Copy, Link2, Plus, Trash2, Users } from "lucide-react";
+import { rpc, type OrgRole, type Page, type Team, type TeamRole, type User } from "@/lib/api";
 import { useQuery } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
-import { ago, titleCase } from "@/lib/utils";
+import { titleCase } from "@/lib/utils";
 import { Badge, Button, Card, CardHeader, Dialog, DialogContent, Empty, Field, Input, NativeSelect, Spinner, Switch, Table, Td, Th } from "@/components/ui";
 
 export function DirectoryPage() {
@@ -112,6 +112,7 @@ export function UsersPage() {
   };
   return (
     <div className="space-y-4">
+      <AgentAdminCard />
       <div className="flex flex-wrap gap-2">
         <Input value={q} onChange={(e) => setQ(e.target.value)} placeholder="Search by name or email" className="w-72" />
         {isAdmin && (
@@ -192,67 +193,6 @@ export function SecretOnce({ label, value }: { label: string; value: string }) {
         <Button variant="outline" size="icon" aria-label="Copy" onClick={() => navigator.clipboard.writeText(value).then(() => toast.show("Copied."))}><Copy /></Button>
       </div>
     </Field>
-  );
-}
-
-export function TokensPage() {
-  const { isAdmin } = useSession();
-  const toast = useToast();
-  const { data, reload } = useQuery(() => items(rpc.users.listTokens<Page<ApiToken>>()), []);
-  const [form, setForm] = useState({ name: "", scopes: ["READ"] as TokenScope[], ttlDays: "90" });
-  const [issued, setIssued] = useState<IssuedToken | null>(null);
-  const all: TokenScope[] = ["READ", "WRITE", "ALERTS_INGEST", ...(isAdmin ? ["ADMIN", "SCIM"] as TokenScope[] : [])];
-  return (
-    <div className="grid gap-5 xl:grid-cols-[1fr_380px]">
-      <Card>
-        <CardHeader title="Your API tokens" />
-        {!data ? <div className="flex justify-center p-10"><Spinner /></div> : data.length === 0 ? (
-          <Empty icon={<KeyRound />} title="No tokens">Tokens let scripts, alert sources and MCP clients act as you.</Empty>
-        ) : (
-          <div className="divide-y">
-            {data.map((t) => (
-              <div key={t.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
-                <div className="flex-1">
-                  <div>{t.name} <code className="text-muted-foreground">{t.prefix}…</code></div>
-                  <div className="text-[12px] text-muted-foreground">created {ago(t.createdAt)}{t.expiresAt ? ` · expires ${new Date(t.expiresAt).toLocaleDateString()}` : " · no expiry"}</div>
-                </div>
-                <div className="flex gap-1">{t.scopes.map((s) => <Badge key={s} tone="outline">{s}</Badge>)}</div>
-                <Button variant="ghost" size="icon" aria-label="Revoke" onClick={() => toast.undoable(`Token ${t.name} will be revoked.`, () => rpc.users.revokeToken({ id: t.id }).then(reload))}><Trash2 /></Button>
-              </div>
-            ))}
-          </div>
-        )}
-      </Card>
-      <Card className="p-4">
-        <form className="space-y-4" onSubmit={async (e) => {
-          e.preventDefault();
-          try {
-            setIssued(await rpc.users.issueToken<IssuedToken>({ name: form.name, scopes: form.scopes, ttlDays: form.ttlDays ? Number(form.ttlDays) : undefined }));
-            setForm({ ...form, name: "" });
-            reload();
-          } catch (err) { toast.error(err); }
-        }}>
-          <div className="eyebrow">New token</div>
-          <Field label="Name"><Input value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} placeholder="Prometheus Alertmanager" required /></Field>
-          <Field label="Scopes">
-            <div className="flex flex-wrap gap-3">
-              {all.map((s) => (
-                <label key={s} className="flex items-center gap-1.5">
-                  <input type="checkbox" checked={form.scopes.includes(s)} onChange={(e) => setForm({ ...form, scopes: e.target.checked ? [...form.scopes, s] : form.scopes.filter((x) => x !== s) })} className="accent-current" />
-                  {s.toLowerCase().replace("_", " ")}
-                </label>
-              ))}
-            </div>
-          </Field>
-          <Field label="Expires after (days)" hint="Empty means no expiry.">
-            <Input type="number" min={1} value={form.ttlDays} onChange={(e) => setForm({ ...form, ttlDays: e.target.value })} />
-          </Field>
-          <Button type="submit" className="w-full"><KeyRound /> Create token</Button>
-          {issued && <SecretOnce label="New token" value={issued.secret} />}
-        </form>
-      </Card>
-      {isAdmin && <AgentAdminCard />}
-    </div>
   );
 }
 

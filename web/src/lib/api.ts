@@ -15,6 +15,7 @@ import { OnCallService } from "@/gen/mayday/v1/oncall_pb";
 import { PolicyService } from "@/gen/mayday/v1/policy_pb";
 import { ReportService } from "@/gen/mayday/v1/reporting_pb";
 import { RunbookService } from "@/gen/mayday/v1/runbooks_pb";
+import { accessToken } from "@/lib/oidc";
 import { tracedFetch } from "@/lib/telemetry";
 
 export type Severity = "SEV1" | "SEV2" | "SEV3" | "SEV4" | "SEV5";
@@ -104,11 +105,9 @@ export interface AgentTrigger { event: "ALERT_CREATED"; minSeverity: Severity; t
 export interface AgentConfig {
   id: string; name: string; description: string; kind: "INTERNAL" | "EXTERNAL"; delivery: "PUSH" | "PULL"; endpointUrl?: string;
   secretSealed: string; actions: AgentAction[]; triggers: AgentTrigger[]; role: OrgRole; enabled: boolean; instructions: string;
-  createdAt: string; updatedAt: string;
+  createdAt: string; updatedAt: string; clientId?: string;
 }
-export interface ApiToken { id: string; name: string; ownerKind: string; ownerId: string; prefix: string; scopes: TokenScope[]; createdAt: string; expiresAt?: string }
-export interface IssuedToken { token: ApiToken; secret: string }
-export interface AgentCredentials { agent: AgentConfig; token?: IssuedToken; signingSecret?: string }
+export interface AgentCredentials { agent: AgentConfig; signingSecret?: string }
 export interface AgentRun {
   id: string; agentId: string; agentName: string; action: AgentAction; subjectKind: "INCIDENT" | "ALERT"; subjectId: string;
   subjectLabel: string; status: RunStatus; trigger: "AUTO" | "MANUAL"; requestedBy: Actor; onBehalfOf?: string; prompt: string;
@@ -159,7 +158,6 @@ export interface Report {
   byDay: { day: string; bySeverity: Record<Severity, number>; alerts: number }[];
   longest: { key: string; title: string; severity: Severity; status: string; durationMinutes?: number; teamIds: string[] }[];
 }
-export interface AuthConfig { sso: boolean; devLogin: boolean; ssoName: string }
 
 export class ApiError extends Error {
   constructor(public status: number, public code: string, message: string) {
@@ -169,7 +167,12 @@ export class ApiError extends Error {
 
 const transport = createGrpcWebTransport({
   baseUrl: window.location.origin,
-  fetch: (input, init) => tracedFetch(input, { ...init, credentials: "same-origin" }),
+  fetch: (input, init) => tracedFetch(input, init),
+  interceptors: [(next) => async (req) => {
+    const token = await accessToken();
+    if (token) req.header.set("Authorization", `Bearer ${token}`);
+    return next(req);
+  }],
 });
 
 const PASSTHROUGH = new Set(["google.protobuf.Struct", "google.protobuf.Value", "google.protobuf.ListValue"]);
@@ -323,19 +326,3 @@ export async function* subscribeEvents(signal: AbortSignal, filter: { types: str
   }
 }
 
-async function http<T>(path: string, body?: unknown): Promise<T> {
-  const res = await tracedFetch(path, {
-    method: "POST", credentials: "same-origin",
-    headers: { "Content-Type": "application/json", "X-Requested-With": "mayday" },
-    body: JSON.stringify(body ?? {}),
-  });
-  const text = await res.text();
-  const data = text ? JSON.parse(text) : undefined;
-  if (!res.ok) throw new ApiError(res.status, data?.error ?? "error", data?.message ?? res.statusText);
-  return data as T;
-}
-
-export const auth = {
-  devLogin: (email: string, name = "") => http<User>("/auth/dev-login", { email, name }),
-  logout: () => http<{ logoutUrl: string }>("/auth/logout"),
-};

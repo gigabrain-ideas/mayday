@@ -1,6 +1,7 @@
 package mayday.adapters.http
 
 import mayday.MaydayProperties
+import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerProperties
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.io.ClassPathResource
 import org.springframework.core.io.FileSystemResource
@@ -15,6 +16,7 @@ import org.springframework.web.server.ServerWebExchange
 import org.springframework.web.server.WebFilter
 import org.springframework.web.server.WebFilterChain
 import reactor.core.publisher.Mono
+import java.net.URI
 import java.nio.file.Path
 import java.util.concurrent.TimeUnit
 
@@ -34,7 +36,9 @@ class StaticFiles(private val props: MaydayProperties) : WebFluxConfigurer {
 
 /** Security headers, and the single-page-app fallback: unknown GET paths without a file extension get index.html. */
 @Component
-class WebFilters(private val static: StaticFiles) : WebFilter {
+class WebFilters(private val static: StaticFiles, jwt: OAuth2ResourceServerProperties) : WebFilter {
+    /** The browser calls the token endpoint of the issuer for sign-in and renewal. */
+    private val issuer = jwt.jwt.issuerUri?.let { URI.create(it).resolve("/").toString().trimEnd('/') }.orEmpty()
     private val reserved = listOf("/api/", "/mcp", "/scim/", "/mayday.v1.", "/telemetry/", "/healthz", "/livez", "/readyz", "/metrics", "/grpc.")
 
     override fun filter(exchange: ServerWebExchange, chain: WebFilterChain): Mono<Void> {
@@ -44,7 +48,7 @@ class WebFilters(private val static: StaticFiles) : WebFilter {
         h.set("Referrer-Policy", "same-origin")
         val api = reserved.any { path.startsWith(it) }
         if (!api) {
-            h.set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self'; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
+            h.set("Content-Security-Policy", "default-src 'self'; img-src 'self' data: blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' $issuer; frame-ancestors 'none'; base-uri 'none'; form-action 'self'")
             h.set("X-Frame-Options", "DENY")
         }
         val get = exchange.request.method == HttpMethod.GET || exchange.request.method == HttpMethod.HEAD
