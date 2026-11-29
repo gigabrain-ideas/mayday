@@ -4,7 +4,6 @@ import kotlinx.coroutines.runBlocking
 import mayday.App
 import mayday.AppSettings
 import mayday.Demo
-import mayday.Ports
 import mayday.adapters.postgres.Pool
 import mayday.adapters.postgres.PostgresStore
 import mayday.alerting.AlertFilter
@@ -14,6 +13,7 @@ import mayday.incidents.IncidentStatus
 import mayday.reporting.ReportQuery
 import mayday.shared.InProcessEventBus
 import mayday.shared.Page
+import org.flywaydb.core.Flyway
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.TestInstance
 import org.testcontainers.postgresql.PostgreSQLContainer
@@ -47,7 +47,7 @@ class HistoryContractTest {
 
     /** Mayday on [url] with its demo data (teams, people), as the local stack starts it. */
     private fun mayday(url: String): App = App(AppSettings(secretKey = "acme-history-test"),
-        Ports.postgres(PostgresStore(Pool.of(url, db.username, db.password, 4)), InProcessEventBus())).also { runBlocking { Demo.seed(it) } }
+        PostgresStore(Pool.of(url.also { Flyway.configure().dataSource(it, db.username, db.password).load().migrate() }, db.username, db.password, 4)).ports(InProcessEventBus())).also { runBlocking { Demo.seed(it) } }
 
     private suspend fun <T> all(page: suspend (String?) -> Page<T>): List<T> {
         val out = ArrayList<T>(); var cursor: String? = null

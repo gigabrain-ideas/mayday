@@ -46,5 +46,10 @@ application {
 
 tasks.test {
     useJUnitPlatform()
+    // Mayday's resources (its schema migrations), which the classes variant leaves out.
+    classpath += configurations.testRuntimeClasspath.get().incoming.artifactView {
+        componentFilter { it is ProjectComponentIdentifier }
+        attributes { attribute(LibraryElements.LIBRARY_ELEMENTS_ATTRIBUTE, objects.named(LibraryElements.RESOURCES)) }
+    }.files
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
