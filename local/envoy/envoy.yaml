@@ -43,8 +43,11 @@ static_resources:
                           route: { cluster: mayday_http, timeout: 0s }
                         - match: { path: /mcp }
                           route: { cluster: mayday_http, timeout: 0s }
+                        # The web interface is public: RBAC applies to the Mayday paths only.
                         - match: { prefix: / }
                           route: { cluster: frontend }
+                          typed_per_filter_config:
+                            envoy.filters.http.rbac: { "@type": type.googleapis.com/envoy.config.route.v3.FilterConfig, disabled: true }
                 http_filters:
                   - name: envoy.filters.http.grpc_web
                     typed_config: { "@type": type.googleapis.com/envoy.extensions.filters.http.grpc_web.v3.GrpcWeb }

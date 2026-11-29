@@ -22,8 +22,8 @@ spring:
   mvc.async.request-timeout: -1
   grpc.server:
     port: ${MAYDAY_GRPC_PORT:9090}
-    # MAYDAY_HOST=127.0.0.1 behind a sidecar (Helm): HTTP and gRPC only on localhost. The management port listens on all interfaces.
-  address: ${MAYDAY_HOST:0.0.0.0}
+    # MAYDAY_HOST=127.0.0.1 behind a sidecar (Helm): HTTP and gRPC only on localhost.
+    address: ${MAYDAY_HOST:0.0.0.0}
     shutdown.grace-period: 10s
     # Native connections: one client cannot keep a connection, or a dead peer, for ever.
     keepalive:
@@ -50,8 +50,9 @@ server:
     accept-count: 1000
 
 management:
-  # /metrics and /healthz are on their own port, outside the public ingress. /livez and /readyz stay on the HTTP port too.
+  # /metrics and /healthz are on their own port and address, outside the public route. /livez and /readyz stay on the HTTP port too.
   server.port: ${MAYDAY_MANAGEMENT_PORT:9091}
+  server.address: ${MAYDAY_MANAGEMENT_HOST:0.0.0.0}
   endpoints.web:
     base-path: /
     exposure.include: health,prometheus
