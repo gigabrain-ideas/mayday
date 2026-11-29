@@ -60,7 +60,7 @@ The first user, and every email in `MAYDAY_ADMIN_EMAILS`, becomes an administrat
 
 ## Identity cache
 
-Every authenticated call reads its user and, for a token, the token row. The application keeps these rows for at most 5 seconds (`CachedUsers`, `CachedTokens`), shared by every service of the replica. It caches rows only, never a principal or a refusal: the disabled check, scopes and expiry run on every call. A write in the same replica clears the row at once; a write on another replica shows after at most 5 seconds. So a revocation takes effect in at most 5 seconds everywhere, and a live stream ends at its next ping (25 seconds).
+Every authenticated call reads its user and, for a token, the token row. The application keeps these rows for at most 5 seconds, shared by every service of the replica. It caches rows only, never a principal or a refusal: the disabled check, scopes and expiry run on every call. A write in the same replica clears the row at once; a write on another replica shows after at most 5 seconds. So a revocation takes effect in at most 5 seconds everywhere, and a live stream ends at its next ping (25 seconds).
 
 ## Access rules (`Access`)
 

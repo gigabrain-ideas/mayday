@@ -36,7 +36,7 @@ Alerting takes signals from monitoring tools, removes duplicates, opens incident
 - When the service is overloaded, intake answers 503 with `Retry-After`, never a 4xx, so monitoring tools retry instead of dropping the alert.
 - An Alertmanager request carries at most 1,000 alerts; a larger one is refused whole with 413.
 - Each `alert.created` and `alert.updated` event carries the list row (`item`: id, title cut to 200 characters, severity, status, team, source, count, first and last seen, incident); no description or labels. Open lists patch themselves from it.
-- The first page of each alert list comes from one shared cache (`CachedAlerts`). A save clears it at once; an alert event from another replica clears it when it arrives; an entry lives at most 30 seconds.
+- The first page of each alert list comes from one shared cache. A save clears it at once; an alert event from another replica clears it when it arrives; an entry lives at most 30 seconds.
 
 ## Interfaces
 
