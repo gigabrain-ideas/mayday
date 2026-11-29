@@ -15,6 +15,7 @@ import kotlinx.serialization.serializer
 import mayday.App
 import mayday.adapters.auth.Authenticator
 import mayday.adapters.auth.Sessions
+import mayday.adapters.mcp.McpServer
 import mayday.alerting.AlertSignal
 import mayday.alerting.AlertStatus
 import mayday.identity.Principal
@@ -141,7 +142,7 @@ class AuthEndpoints(private val auth: Authenticator) {
 
 /** MCP server (Streamable HTTP, JSON responses) and alert intake for monitoring systems. */
 @RestController
-class IntegrationEndpoints(private val app: App, private val auth: Authenticator) {
+class IntegrationEndpoints(private val app: App, private val auth: Authenticator, private val mcpServer: McpServer) {
     private suspend fun principal(authorization: String?, cookie: String?, requestedWith: String?): Principal =
         auth.principalForHttp(authorization, cookie, mutating = true, requestedWith = requestedWith)
 
@@ -154,7 +155,7 @@ class IntegrationEndpoints(private val app: App, private val auth: Authenticator
     ): ResponseEntity<String> {
         val p = principal(authorization, cookie, requestedWith)
         val msg = runCatching { JSON.parseToJsonElement(body.orEmpty()) }.getOrElse { throw Invalid("Parse error") }
-        val out = app.mcp.handle(p, msg) ?: return ResponseEntity.accepted().build()
+        val out = mcpServer.handle(p, msg) ?: return ResponseEntity.accepted().build()
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(JSON.encodeToString(JsonElement.serializer(), out))
     }
 

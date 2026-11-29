@@ -122,7 +122,7 @@ class Fixture(
     val store = MemoryStore(null)
     val app = App(
         AppSettings(secretKey = "test-secret", publicUrl = "http://mayday.test", llm = llmEnv),
-        store.ports(events).with(llm = llm, dispatcher = dispatcher, audit = listOf(auditSink), clock = clock, pager = pager),
+        store.ports(events).with(llm = llm, dispatcher = dispatcher, credentials = mayday.adapters.credentials.Credentials(), audit = listOf(auditSink), clock = clock, pager = pager),
     ).also { a -> if (extraTools.isNotEmpty()) a.tools = mayday.tools.CompositeCatalog(listOf(a.tools) + extraTools) }
     val project = runBlocking { app.start(); app.directory.createProject("Payments", "payments") }
     val team = runBlocking { app.directory.createTeam("Checkout", "checkout", project.id) }

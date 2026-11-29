@@ -23,6 +23,7 @@ import mayday.agents.LlmApi
 import mayday.agents.LlmEnvironment
 import mayday.agents.OAuthGrant
 import mayday.agents.RESERVED_TOKEN_PARAMS
+import mayday.agents.RemoteToolsFactory
 import mayday.shared.Telemetry
 import io.opentelemetry.api.OpenTelemetry
 import org.springframework.beans.factory.DisposableBean
@@ -280,7 +281,7 @@ class Wiring {
     fun telemetry(openTelemetry: OpenTelemetry, props: MaydayProperties): Telemetry = OtelTelemetry(openTelemetry, props.telemetry.captureContent, keepUnrecordedTraceIds = props.telemetry.endpoint.isBlank())
 
     @Bean(destroyMethod = "")
-    fun ports(props: MaydayProperties, storage: Storage, telemetry: Telemetry): Ports {
+    fun ports(props: MaydayProperties, storage: Storage, telemetry: Telemetry, remoteTools: RemoteToolsFactory): Ports {
         val credentials = Credentials(telemetry = telemetry)
         return storage.ports.with(
             telemetry = telemetry,
@@ -290,6 +291,7 @@ class Wiring {
             dispatcher = WebhookDispatcher(telemetry = telemetry),
             audit = props.audit.sinkConfig().build(credentials),
             pager = props.paging.pager(),
+            remoteTools = remoteTools,
         )
     }
 

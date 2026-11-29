@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonObject
 import mayday.identity.OrgRole
 import mayday.identity.Principal
 import mayday.shared.Actor
+import mayday.shared.SecretBox
 import mayday.shared.Severity
 import mayday.shared.Ts
 
@@ -218,6 +219,10 @@ interface LlmProvider {
 
 fun interface LlmProviderFactory {
     fun create(config: LlmConfig, auth: GatewayAuth): LlmProvider
+
+    companion object {
+        val none = LlmProviderFactory { _, _ -> error("No LLM adapter is configured") }
+    }
 }
 
 // ---- Tools port ----
@@ -229,6 +234,22 @@ data class ToolOutcome(val content: String, val isError: Boolean = false, val co
 interface ToolCatalog {
     suspend fun tools(principal: Principal, internal: Boolean): List<ToolSpec>
     suspend fun call(principal: Principal, name: String, args: JsonObject, internal: Boolean): ToolOutcome
+
+    companion object {
+        val none = object : ToolCatalog {
+            override suspend fun tools(principal: Principal, internal: Boolean) = emptyList<ToolSpec>()
+            override suspend fun call(principal: Principal, name: String, args: JsonObject, internal: Boolean) = ToolOutcome("Unknown tool '$name'", true, "not_found")
+        }
+    }
+}
+
+/** Tools of the remote MCP servers in [servers]. Each request carries the agent identity headers from [identity]. */
+fun interface RemoteToolsFactory {
+    fun create(servers: McpServerRepository, box: SecretBox, identity: suspend () -> GatewayAuth): ToolCatalog
+
+    companion object {
+        val none = RemoteToolsFactory { _, _, _ -> ToolCatalog.none }
+    }
 }
 
 // ---- Push delivery port ----
@@ -246,4 +267,10 @@ data class DispatchPayload(
 interface AgentDispatcher {
     /** Deliver a run to a push agent. Throws on a delivery failure. */
     suspend fun dispatch(agent: AgentConfig, secret: String, payload: DispatchPayload)
+
+    companion object {
+        val none = object : AgentDispatcher {
+            override suspend fun dispatch(agent: AgentConfig, secret: String, payload: DispatchPayload) = error("No dispatch adapter is configured")
+        }
+    }
 }

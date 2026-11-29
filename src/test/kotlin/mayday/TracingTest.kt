@@ -97,7 +97,7 @@ class TracingTest {
     private val store = MemoryStore(null)
     private val app = App(
         AppSettings(secretKey = "test-secret", publicUrl = "http://mayday.test"),
-        store.ports().with(telemetry = telemetry, llm = llm, dispatcher = object : AgentDispatcher {
+        store.ports().with(telemetry = telemetry, llm = llm, credentials = mayday.adapters.credentials.Credentials(), dispatcher = object : AgentDispatcher {
             override suspend fun dispatch(agent: AgentConfig, secret: String, payload: DispatchPayload) = Unit
         }),
     )
@@ -298,7 +298,7 @@ class TracingServerConfig {
     /** PostgreSQL, as in production: its calls resume on IO threads, so the span must live in the coroutine context. */
     @Bean(destroyMethod = "")
     @org.springframework.context.annotation.Primary
-    fun tracingPorts(telemetry: Telemetry): Ports = mayday.adapters.postgres.PostgresStore(mayday.contract.TestDatabase.instance.freshSchema()).ports(InProcessEventBus(), ).with(telemetry = telemetry)
+    fun tracingPorts(telemetry: Telemetry): Ports = mayday.adapters.postgres.PostgresStore(mayday.contract.TestDatabase.instance.freshSchema()).ports(InProcessEventBus()).with(telemetry = telemetry)
 }
 
 /** The real Spring application: server spans for HTTP and gRPC, domain spans below them, no OTLP export without an endpoint. */
