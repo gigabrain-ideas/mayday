@@ -1,5 +1,6 @@
 package mayday.adapters.http
 
+import mayday.identity.domain.model.Principal
 import mayday.infrastructure.json.AlertSignalJson
 import mayday.infrastructure.json.toDomain
 import mayday.infrastructure.json.toJson
@@ -13,9 +14,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.serializer
 import mayday.adapters.mcp.McpServer
-import mayday.adapters.security.Callers
 import org.springframework.security.core.annotation.AuthenticationPrincipal
-import org.springframework.security.oauth2.jwt.Jwt
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.model.AlertStatus
 import mayday.shared.domain.model.DomainException
@@ -61,15 +60,14 @@ private val REJECTED = setOf("invalid", "not_found", "forbidden")
 
 /** MCP server (Streamable HTTP, JSON responses) and alert intake for monitoring systems. */
 @RestController
-class IntegrationEndpoints(private val alerts: Alerts, private val callers: Callers, private val mcpServer: McpServer) {
+class IntegrationEndpoints(private val alerts: Alerts, private val mcpServer: McpServer) {
     @PostMapping("/mcp")
     suspend fun mcp(
         @RequestBody(required = false) body: String?,
-        @AuthenticationPrincipal jwt: Jwt?,
+        @AuthenticationPrincipal principal: Principal,
     ): ResponseEntity<String> {
-        val p = callers.of(jwt)
         val msg = runCatching { JSON.parseToJsonElement(body.orEmpty()) }.getOrElse { throw Invalid("Parse error") }
-        val out = mcpServer.handle(p, msg) ?: return ResponseEntity.accepted().build()
+        val out = mcpServer.handle(principal, msg) ?: return ResponseEntity.accepted().build()
         return ResponseEntity.ok().contentType(MediaType.APPLICATION_JSON).body(JSON.encodeToString(JsonElement.serializer(), out))
     }
 
@@ -80,9 +78,9 @@ class IntegrationEndpoints(private val alerts: Alerts, private val callers: Call
     @PostMapping("/api/v1/alerts")
     suspend fun ingest(
         @RequestBody(required = false) body: String?,
-        @AuthenticationPrincipal jwt: Jwt?,
+        @AuthenticationPrincipal principal: Principal,
     ): ResponseEntity<String> {
-        val res = alerts.ingest(callers.of(jwt), decode<AlertSignalJson>(body).toDomain())
+        val res = alerts.ingest(principal, decode<AlertSignalJson>(body).toDomain())
         return json(res.toJson(), if (res.created) HttpStatus.CREATED else HttpStatus.OK)
     }
 
@@ -91,9 +89,8 @@ class IntegrationEndpoints(private val alerts: Alerts, private val callers: Call
     suspend fun alertmanager(
         @RequestBody(required = false) body: String?,
         @RequestParam(required = false) team: String?,
-        @AuthenticationPrincipal jwt: Jwt?,
+        @AuthenticationPrincipal principal: Principal,
     ): ResponseEntity<String> {
-        val p = callers.of(jwt)
         val root = runCatching { JSON.parseToJsonElement(body.orEmpty()).jsonObject }.getOrElse { throw Invalid("Invalid JSON") }
         val batch = (root["alerts"] as? JsonArray).orEmpty()
         if (batch.size > MAX_BATCH) throw org.springframework.web.server.ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "At most $MAX_BATCH alerts in one request")
@@ -102,7 +99,7 @@ class IntegrationEndpoints(private val alerts: Alerts, private val callers: Call
         var first: DomainException? = null
         batch.forEachIndexed { i, el ->
             try {
-                val res = alerts.ingest(p, alertmanagerSignal(el, team))
+                val res = alerts.ingest(principal, alertmanagerSignal(el, team))
                 if (res.created) created++ else updated++
             } catch (e: DomainException) {
                 if (e.code !in REJECTED) throw e

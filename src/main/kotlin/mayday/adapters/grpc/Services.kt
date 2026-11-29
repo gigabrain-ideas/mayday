@@ -33,7 +33,6 @@ import mayday.oncall.ports.primary.OnCallSchedules
 import mayday.identity.ports.primary.Provisioning
 import mayday.reporting.ports.primary.Reports
 import mayday.runbooks.ports.primary.Runbooks
-import mayday.adapters.security.Callers
 import mayday.MaydayProperties
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerProperties
 import org.springframework.beans.factory.ObjectProvider
@@ -99,7 +98,6 @@ private fun String.orNull() = takeIf { it.isNotBlank() }
 
 @GrpcService
 class AuthGrpc(
-    private val auth: Callers,
     private val agents: Agents,
     private val identity: Identity,
     private val props: GrpcApiProperties,
@@ -110,23 +108,23 @@ class AuthGrpc(
         AuthConfig.newBuilder().setIssuer(resourceServer.ifAvailable?.jwt?.issuerUri.orEmpty()).setClientId(mayday.webClientId).setScope(WEB_SCOPE).build()
 
     override suspend fun getMe(request: Empty): Me {
-        val p = auth.caller()
+        val p = caller()
         val u = p.user ?: throw Forbidden("Agent identities have no profile; use WhoAmI")
         return MeView(u.toJson(), p.actor.kind.name, p.scopes, agents.internalReady(), props.traceUrlTemplate.trim(), identity.agentAdminOrgAllowed()).into(Me.newBuilder()).build()
     }
 
     override suspend fun whoAmI(request: Empty): WhoAmIResponse {
-        val p = auth.caller()
+        val p = caller()
         return WhoAmIResponse.newBuilder().setActor(p.actor.name).setKind(p.actor.kind.name).setRole(p.role.name)
             .setOnBehalfOf(p.user?.email ?: "").setScopes(p.scopes.joinToString(" ")).build()
     }
 }
 
 @GrpcService
-class UserGrpc(private val auth: Callers, private val identity: Identity) : UserServiceGrpcKt.UserServiceCoroutineImplBase() {
+class UserGrpc(private val identity: Identity) : UserServiceGrpcKt.UserServiceCoroutineImplBase() {
 
     override suspend fun listUsers(request: ListUsersRequest): UserPage {
-        val caller = auth.caller()
+        val caller = caller()
         Access.requireRead(caller)
         if (request.idsCount > 0) return UserPage.newBuilder().addAllItems(identity.byIds(request.idsList).map { it.toJson().into(User.newBuilder()).build() }).build()
         val q = if (request.hasQ()) request.q else null
@@ -137,10 +135,10 @@ class UserGrpc(private val auth: Callers, private val identity: Identity) : User
     }
 
     override suspend fun createUser(request: CreateUserRequest): User =
-        identity.createUser(auth.caller(), request.email, request.name, request.role.toDomain<OrgRole>() ?: OrgRole.MEMBER).toJson().into(User.newBuilder()).build()
+        identity.createUser(caller(), request.email, request.name, request.role.toDomain<OrgRole>() ?: OrgRole.MEMBER).toJson().into(User.newBuilder()).build()
 
     override suspend fun updateUser(request: UpdateUserRequest): User = identity.updateUser(
-        auth.caller(), request.id,
+        caller(), request.id,
         name = if (request.hasName()) request.name else null,
         role = request.role.toDomain<OrgRole>(),
         teamsUpdate = if (request.replaceTeams) request.teamsMap.mapValues { it.value.toDomain<TeamRole>() ?: throw Invalid("Team role is required") } else null,
@@ -149,14 +147,14 @@ class UserGrpc(private val auth: Callers, private val identity: Identity) : User
     ).toJson().into(User.newBuilder()).build()
 
     override suspend fun setAgentAdmin(request: SetAgentAdminRequest): User =
-        identity.setAgentAdmin(auth.caller(), request.allow).toJson().into(User.newBuilder()).build()
+        identity.setAgentAdmin(caller(), request.allow).toJson().into(User.newBuilder()).build()
 }
 
 @GrpcService
-class DirectoryGrpc(private val auth: Callers, private val identity: Identity, private val provisioning: Provisioning, private val directory: Directory) : DirectoryServiceGrpcKt.DirectoryServiceCoroutineImplBase() {
-    private suspend fun admin() = Access.requireAdmin(auth.caller())
+class DirectoryGrpc(private val identity: Identity, private val provisioning: Provisioning, private val directory: Directory) : DirectoryServiceGrpcKt.DirectoryServiceCoroutineImplBase() {
+    private suspend fun admin() = Access.requireAdmin(caller())
     override suspend fun listProjects(request: Empty): Projects {
-        Access.requireRead(auth.caller())
+        Access.requireRead(caller())
         return directory.projects().map { it.toJson() }.itemsInto(Projects.newBuilder()).build()
     }
 
@@ -173,7 +171,7 @@ class DirectoryGrpc(private val auth: Callers, private val identity: Identity, p
     override suspend fun deleteProject(request: IdRequest): Empty = EMPTY.also { admin(); directory.deleteProject(request.id) }
 
     override suspend fun listTeams(request: Empty): Teams {
-        Access.requireRead(auth.caller())
+        Access.requireRead(caller())
         return directory.teams().map { it.toJson() }.itemsInto(Teams.newBuilder()).build()
     }
 
@@ -194,80 +192,80 @@ class DirectoryGrpc(private val auth: Callers, private val identity: Identity, p
     }
 
     private suspend fun linkGroups(id: String, request: SaveTeamRequest) =
-        provisioning.linkTeam(auth.caller(), id, request.memberGroupsList.toSet(), request.ownerGroupsList.toSet())
+        provisioning.linkTeam(caller(), id, request.memberGroupsList.toSet(), request.ownerGroupsList.toSet())
 
     override suspend fun deleteTeam(request: IdRequest): Empty = EMPTY.also { admin(); directory.deleteTeam(request.id) }
 
     override suspend fun listTeamMembers(request: IdRequest): TeamMembers =
-        identity.teamMembers(auth.caller(), request.id).map { it.toJson() }.itemsInto(TeamMembers.newBuilder()).build()
+        identity.teamMembers(caller(), request.id).map { it.toJson() }.itemsInto(TeamMembers.newBuilder()).build()
 
     override suspend fun setTeamMember(request: SetTeamMemberRequest): Empty = EMPTY.also {
-        identity.setTeamMember(auth.caller(), request.teamId, request.userId, request.role.toDomain<TeamRole>())
+        identity.setTeamMember(caller(), request.teamId, request.userId, request.role.toDomain<TeamRole>())
     }
 }
 
 @GrpcService
-class OnCallGrpc(private val auth: Callers, private val onCall: OnCallSchedules) : OnCallServiceGrpcKt.OnCallServiceCoroutineImplBase() {
+class OnCallGrpc(private val onCall: OnCallSchedules) : OnCallServiceGrpcKt.OnCallServiceCoroutineImplBase() {
 
     override suspend fun listSchedules(request: ListSchedulesRequest): Schedules =
-        onCall.schedules(auth.caller(), if (request.hasTeamId()) request.teamId.orNull() else null).map { it.toJson() }.itemsInto(Schedules.newBuilder()).build()
+        onCall.schedules(caller(), if (request.hasTeamId()) request.teamId.orNull() else null).map { it.toJson() }.itemsInto(Schedules.newBuilder()).build()
 
-    override suspend fun getSchedule(request: IdRequest): Schedule = onCall.schedule(auth.caller(), request.id).toJson().into(Schedule.newBuilder()).build()
+    override suspend fun getSchedule(request: IdRequest): Schedule = onCall.schedule(caller(), request.id).toJson().into(Schedule.newBuilder()).build()
 
     override suspend fun createSchedule(request: SaveScheduleRequest): Schedule =
-        onCall.create(auth.caller(), request.decode<ScheduleInputJson>().toDomain()).toJson().into(Schedule.newBuilder()).build()
+        onCall.create(caller(), request.decode<ScheduleInputJson>().toDomain()).toJson().into(Schedule.newBuilder()).build()
 
     override suspend fun updateSchedule(request: SaveScheduleRequest): Schedule = onCall.update(
-        auth.caller(), request.id, request.decode<ScheduleInputJson>().toDomain(), if (request.hasVersion()) request.version else null,
+        caller(), request.id, request.decode<ScheduleInputJson>().toDomain(), if (request.hasVersion()) request.version else null,
     ).toJson().into(Schedule.newBuilder()).build()
 
-    override suspend fun deleteSchedule(request: IdRequest): Empty = EMPTY.also { onCall.delete(auth.caller(), request.id) }
+    override suspend fun deleteSchedule(request: IdRequest): Empty = EMPTY.also { onCall.delete(caller(), request.id) }
 
     override suspend fun listOverrides(request: WindowRequest): ScheduleOverrides =
-        onCall.overrides(auth.caller(), request.scheduleId, from(request), to(request)).map { it.toJson() }.itemsInto(ScheduleOverrides.newBuilder()).build()
+        onCall.overrides(caller(), request.scheduleId, from(request), to(request)).map { it.toJson() }.itemsInto(ScheduleOverrides.newBuilder()).build()
 
     override suspend fun createOverride(request: CreateOverrideRequest): ScheduleOverride =
-        onCall.createOverride(auth.caller(), request.decode<OverrideInputJson>().toDomain()).toJson().into(ScheduleOverride.newBuilder()).build()
+        onCall.createOverride(caller(), request.decode<OverrideInputJson>().toDomain()).toJson().into(ScheduleOverride.newBuilder()).build()
 
-    override suspend fun deleteOverride(request: IdRequest): Empty = EMPTY.also { onCall.deleteOverride(auth.caller(), request.id) }
+    override suspend fun deleteOverride(request: IdRequest): Empty = EMPTY.also { onCall.deleteOverride(caller(), request.id) }
 
     override suspend fun listShifts(request: WindowRequest): Shifts =
-        onCall.shifts(auth.caller(), request.scheduleId, from(request), to(request)).map { it.toJson() }.itemsInto(Shifts.newBuilder()).build()
+        onCall.shifts(caller(), request.scheduleId, from(request), to(request)).map { it.toJson() }.itemsInto(Shifts.newBuilder()).build()
 
     override suspend fun getOnCall(request: GetOnCallRequest): OnCalls =
-        onCall.onCall(auth.caller(), request.teamIdsList, request.at.instant(request.hasAt())).map { it.toJson() }.itemsInto(OnCalls.newBuilder()).build()
+        onCall.onCall(caller(), request.teamIdsList, request.at.instant(request.hasAt())).map { it.toJson() }.itemsInto(OnCalls.newBuilder()).build()
 
     private fun from(r: WindowRequest) = r.from.instant(r.hasFrom()) ?: throw Invalid("'from' is required")
     private fun to(r: WindowRequest) = r.to.instant(r.hasTo()) ?: throw Invalid("'to' is required")
 }
 
 @GrpcService
-class EscalationGrpc(private val auth: Callers, private val escalation: Escalations) : EscalationServiceGrpcKt.EscalationServiceCoroutineImplBase() {
+class EscalationGrpc(private val escalation: Escalations) : EscalationServiceGrpcKt.EscalationServiceCoroutineImplBase() {
 
     override suspend fun listPolicies(request: ListEscalationPoliciesRequest): EscalationPolicies =
-        escalation.policies(auth.caller(), request.teamId).map { it.toJson() }.itemsInto(EscalationPolicies.newBuilder()).build()
+        escalation.policies(caller(), request.teamId).map { it.toJson() }.itemsInto(EscalationPolicies.newBuilder()).build()
 
-    override suspend fun getPolicy(request: IdRequest): EscalationPolicy = escalation.policy(auth.caller(), request.id).toJson().into(EscalationPolicy.newBuilder()).build()
+    override suspend fun getPolicy(request: IdRequest): EscalationPolicy = escalation.policy(caller(), request.id).toJson().into(EscalationPolicy.newBuilder()).build()
 
     override suspend fun createPolicy(request: SaveEscalationPolicyRequest): EscalationPolicy =
-        escalation.create(auth.caller(), request.decode<EscalationPolicyInputJson>().toDomain()).toJson().into(EscalationPolicy.newBuilder()).build()
+        escalation.create(caller(), request.decode<EscalationPolicyInputJson>().toDomain()).toJson().into(EscalationPolicy.newBuilder()).build()
 
     override suspend fun updatePolicy(request: SaveEscalationPolicyRequest): EscalationPolicy = escalation.update(
-        auth.caller(), request.id, request.decode<EscalationPolicyInputJson>().toDomain(), if (request.hasVersion()) request.version else null,
+        caller(), request.id, request.decode<EscalationPolicyInputJson>().toDomain(), if (request.hasVersion()) request.version else null,
     ).toJson().into(EscalationPolicy.newBuilder()).build()
 
-    override suspend fun deletePolicy(request: IdRequest): Empty = EMPTY.also { escalation.delete(auth.caller(), request.id) }
+    override suspend fun deletePolicy(request: IdRequest): Empty = EMPTY.also { escalation.delete(caller(), request.id) }
 
-    override suspend fun getEscalation(request: IdRequest): Escalation = escalation.escalation(auth.caller(), request.id).toJson().into(Escalation.newBuilder()).build()
+    override suspend fun getEscalation(request: IdRequest): Escalation = escalation.escalation(caller(), request.id).toJson().into(Escalation.newBuilder()).build()
 
-    override suspend fun escalateNow(request: IdRequest): Escalation = escalation.escalateNow(auth.caller(), request.id).toJson().into(Escalation.newBuilder()).build()
+    override suspend fun escalateNow(request: IdRequest): Escalation = escalation.escalateNow(caller(), request.id).toJson().into(Escalation.newBuilder()).build()
 }
 
 @GrpcService
-class IncidentGrpc(private val auth: Callers, private val incidents: Incidents, private val directory: Directory) : IncidentServiceGrpcKt.IncidentServiceCoroutineImplBase() {
+class IncidentGrpc(private val incidents: Incidents, private val directory: Directory) : IncidentServiceGrpcKt.IncidentServiceCoroutineImplBase() {
 
     override suspend fun listIncidents(request: ListIncidentsRequest): IncidentPage {
-        val p = auth.caller()
+        val p = caller()
         val filter = IncidentFilter(
             statuses = if (request.open) IncidentStatus.entries.filter { it.open }.toSet()
             else request.statusList.mapNotNull { it.toDomain<IncidentStatus>() }.toSet(),
@@ -282,9 +280,9 @@ class IncidentGrpc(private val auth: Callers, private val incidents: Incidents, 
     }
 
     override suspend fun declareIncident(request: DeclareIncidentRequest): Incident =
-        ProtoMappers.incident(incidents.declare(auth.caller(), request.decode<NewIncidentJson>().toDomain()))
+        ProtoMappers.incident(incidents.declare(caller(), request.decode<NewIncidentJson>().toDomain()))
 
-    override suspend fun getIncident(request: IncidentRef): Incident = ProtoMappers.incident(incidents.get(auth.caller(), request.ref))
+    override suspend fun getIncident(request: IncidentRef): Incident = ProtoMappers.incident(incidents.get(caller(), request.ref))
 
     override suspend fun updateIncident(request: UpdateIncidentRequest): Incident {
         val m = request.patch
@@ -302,38 +300,38 @@ class IncidentGrpc(private val auth: Callers, private val incidents: Incidents, 
             postmortemRequired = if (m.hasPostmortemRequired()) m.postmortemRequired else null,
             version = if (m.hasVersion()) m.version else null,
         )
-        return ProtoMappers.incident(incidents.update(auth.caller(), request.ref, patch))
+        return ProtoMappers.incident(incidents.update(caller(), request.ref, patch))
     }
 
     override suspend fun listTimeline(request: IncidentRef): TimelineEntries =
-        incidents.timeline(auth.caller(), request.ref).map { it.toJson() }.itemsInto(TimelineEntries.newBuilder()).build()
+        incidents.timeline(caller(), request.ref).map { it.toJson() }.itemsInto(TimelineEntries.newBuilder()).build()
 
     override suspend fun addTimelineEntry(request: AddTimelineEntryRequest): TimelineEntry =
-        incidents.addEntry(auth.caller(), request.ref, request.text, at = request.at.instant(request.hasAt())).toJson().into(TimelineEntry.newBuilder()).build()
+        incidents.addEntry(caller(), request.ref, request.text, at = request.at.instant(request.hasAt())).toJson().into(TimelineEntry.newBuilder()).build()
 
     override suspend fun savePostmortem(request: SavePostmortemRequest): Incident {
         if (!request.hasPostmortem()) throw Invalid("postmortem is required")
-        return ProtoMappers.incident(incidents.savePostmortem(auth.caller(), request.ref, request.postmortem.decode<PostmortemJson>().toDomain()))
+        return ProtoMappers.incident(incidents.savePostmortem(caller(), request.ref, request.postmortem.decode<PostmortemJson>().toDomain()))
     }
 
     override suspend fun saveResolution(request: SaveResolutionRequest): Incident =
-        ProtoMappers.incident(incidents.saveResolution(auth.caller(), request.ref, request.notes))
+        ProtoMappers.incident(incidents.saveResolution(caller(), request.ref, request.notes))
 
     override suspend fun saveRunbook(request: SaveRunbookRequest): Incident =
-        ProtoMappers.incident(incidents.saveRunbook(auth.caller(), request.ref, request.title, request.body))
+        ProtoMappers.incident(incidents.saveRunbook(caller(), request.ref, request.title, request.body))
 }
 
 @GrpcService
-class AlertGrpc(private val auth: Callers, private val alerts: Alerts, private val directory: Directory) : AlertServiceGrpcKt.AlertServiceCoroutineImplBase() {
+class AlertGrpc(private val alerts: Alerts, private val directory: Directory) : AlertServiceGrpcKt.AlertServiceCoroutineImplBase() {
 
     override suspend fun listAlerts(request: ListAlertsRequest): AlertPage {
-        val p = auth.caller()
+        val p = caller()
         return alerts.list(p, filter(request), if (request.hasCursor()) request.cursor else null, request.limit.orDefault(50))
             .let(ProtoMappers::alertPage)
     }
 
     override suspend fun countAlerts(request: ListAlertsRequest): AlertCount {
-        val p = auth.caller()
+        val p = caller()
         return AlertCount.newBuilder().setCount(alerts.count(p, filter(request))).build()
     }
 
@@ -348,35 +346,35 @@ class AlertGrpc(private val auth: Callers, private val alerts: Alerts, private v
 
     override suspend fun ingestAlert(request: AlertSignal): IngestResult {
         val signal = request.decode<AlertSignalJson>().toDomain().let { it.copy(source = it.source.ifBlank { "api" }) }
-        return alerts.ingest(auth.caller(), signal).toJson().into(IngestResult.newBuilder()).build()
+        return alerts.ingest(caller(), signal).toJson().into(IngestResult.newBuilder()).build()
     }
 
-    override suspend fun getAlert(request: IdRequest): Alert = ProtoMappers.alert(alerts.get(auth.caller(), request.id))
+    override suspend fun getAlert(request: IdRequest): Alert = ProtoMappers.alert(alerts.get(caller(), request.id))
 
-    override suspend fun acknowledgeAlert(request: IdRequest): Alert = ProtoMappers.alert(alerts.acknowledge(auth.caller(), request.id))
+    override suspend fun acknowledgeAlert(request: IdRequest): Alert = ProtoMappers.alert(alerts.acknowledge(caller(), request.id))
 
-    override suspend fun resolveAlert(request: AlertTextRequest): Alert = ProtoMappers.alert(alerts.resolve(auth.caller(), request.id, request.text))
+    override suspend fun resolveAlert(request: AlertTextRequest): Alert = ProtoMappers.alert(alerts.resolve(caller(), request.id, request.text))
 
-    override suspend fun addAlertUpdate(request: AlertTextRequest): Alert = ProtoMappers.alert(alerts.addUpdate(auth.caller(), request.id, request.text))
+    override suspend fun addAlertUpdate(request: AlertTextRequest): Alert = ProtoMappers.alert(alerts.addUpdate(caller(), request.id, request.text))
 
-    override suspend fun linkAlert(request: LinkAlertRequest): Alert = ProtoMappers.alert(alerts.linkIncident(auth.caller(), request.id, request.incident))
+    override suspend fun linkAlert(request: LinkAlertRequest): Alert = ProtoMappers.alert(alerts.linkIncident(caller(), request.id, request.incident))
 }
 
 @GrpcService
-class ReportGrpc(private val auth: Callers, private val reports: Reports) : ReportServiceGrpcKt.ReportServiceCoroutineImplBase() {
+class ReportGrpc(private val reports: Reports) : ReportServiceGrpcKt.ReportServiceCoroutineImplBase() {
     override suspend fun getReport(request: ReportRequest): Report {
         val to = request.to.instant(request.hasTo()) ?: Instant.now()
         val from = request.from.instant(request.hasFrom()) ?: to.minus(30, ChronoUnit.DAYS)
         val query = ReportQuery(request.teamList, from, to, request.severityList.mapNotNull { it.toDomain<Severity>() })
-        return ProtoMappers.report(reports.report(auth.caller(), query))
+        return ProtoMappers.report(reports.report(caller(), query))
     }
 }
 
 @GrpcService
-class PolicyGrpc(private val auth: Callers, private val policy: DomainPolicy, private val directory: Directory) : PolicyServiceGrpcKt.PolicyServiceCoroutineImplBase() {
+class PolicyGrpc(private val policy: DomainPolicy, private val directory: Directory) : PolicyServiceGrpcKt.PolicyServiceCoroutineImplBase() {
 
     override suspend fun getSettings(request: GetSettingsRequest): SettingsView {
-        Access.requireRead(auth.caller())
+        Access.requireRead(caller())
         val scope = request.scope.toDomain<Scope>() ?: Scope.ORG
         val id = when (scope) {
             Scope.ORG -> ORG_ID
@@ -389,79 +387,79 @@ class PolicyGrpc(private val auth: Callers, private val policy: DomainPolicy, pr
     override suspend fun setSetting(request: SetSettingRequest): SettingValue {
         val scope = request.scope.toDomain<Scope>() ?: throw Invalid("scope is required")
         val enforcement = request.enforcement.toDomain<Enforcement>() ?: Enforcement.NONE
-        return policy.set(auth.caller(), scope, request.scopeId.ifBlank { ORG_ID }, request.key, request.value, enforcement)
+        return policy.set(caller(), scope, request.scopeId.ifBlank { ORG_ID }, request.key, request.value, enforcement)
             .toJson().into(SettingValue.newBuilder()).build()
     }
 
     override suspend fun clearSetting(request: ClearSettingRequest): Empty {
         val scope = request.scope.toDomain<Scope>() ?: throw Invalid("scope is required")
         if (request.key.isBlank()) throw Invalid("key is required")
-        policy.clear(auth.caller(), scope, request.scopeId.ifBlank { ORG_ID }, request.key)
+        policy.clear(caller(), scope, request.scopeId.ifBlank { ORG_ID }, request.key)
         return EMPTY
     }
 
     override suspend fun listChangeRequests(request: ListChangeRequestsRequest): ChangeRequests {
-        Access.requireRead(auth.caller())
+        Access.requireRead(caller())
         return policy.changeRequests(request.status.toDomain<ChangeRequestStatus>()).map { it.toJson() }.itemsInto(ChangeRequests.newBuilder()).build()
     }
 
     override suspend fun requestChange(request: RequestChangeRequest): ChangeRequest {
         val scope = request.scope.toDomain<Scope>() ?: throw Invalid("scope is required")
-        return policy.requestChange(auth.caller(), scope, request.scopeId.ifBlank { ORG_ID }, request.key, request.value, request.reason)
+        return policy.requestChange(caller(), scope, request.scopeId.ifBlank { ORG_ID }, request.key, request.value, request.reason)
             .toJson().into(ChangeRequest.newBuilder()).build()
     }
 
     override suspend fun decideChange(request: DecideChangeRequest): ChangeRequest =
-        policy.decide(auth.caller(), request.id, request.approve, request.note).toJson().into(ChangeRequest.newBuilder()).build()
+        policy.decide(caller(), request.id, request.approve, request.note).toJson().into(ChangeRequest.newBuilder()).build()
 }
 
 @GrpcService
-class AgentGrpc(private val auth: Callers, private val agents: Agents, private val llm: LlmSettings, private val mcp: McpServers) : AgentServiceGrpcKt.AgentServiceCoroutineImplBase() {
+class AgentGrpc(private val agents: Agents, private val llm: LlmSettings, private val mcp: McpServers) : AgentServiceGrpcKt.AgentServiceCoroutineImplBase() {
 
-    override suspend fun listAgents(request: Empty): AgentConfigs = agents.list(auth.caller()).map { it.toJson() }.itemsInto(AgentConfigs.newBuilder()).build()
+    override suspend fun listAgents(request: Empty): AgentConfigs = agents.list(caller()).map { it.toJson() }.itemsInto(AgentConfigs.newBuilder()).build()
 
     override suspend fun listEligibleAgents(request: EligibleAgentsRequest): AgentConfigs {
-        Access.requireRead(auth.caller())
+        Access.requireRead(caller())
         val action = request.action.toDomain<AgentAction>() ?: throw Invalid("action is required")
         return agents.eligible(action).map { it.toJson() }.itemsInto(AgentConfigs.newBuilder()).build()
     }
 
-    override suspend fun getAgent(request: IdRequest): AgentConfig = agents.get(auth.caller(), request.id).toJson().into(AgentConfig.newBuilder()).build()
+    override suspend fun getAgent(request: IdRequest): AgentConfig = agents.get(caller(), request.id).toJson().into(AgentConfig.newBuilder()).build()
 
     override suspend fun createAgent(request: AgentInput): AgentCredentials =
-        agents.create(auth.caller(), request.decode<AgentInputJson>().toDomain()).toJson().into(AgentCredentials.newBuilder()).build()
+        agents.create(caller(), request.decode<AgentInputJson>().toDomain()).toJson().into(AgentCredentials.newBuilder()).build()
 
     override suspend fun updateAgent(request: UpdateAgentRequest): AgentConfig =
-        agents.update(auth.caller(), request.id, request.agent.decode<AgentInputJson>().toDomain()).toJson().into(AgentConfig.newBuilder()).build()
+        agents.update(caller(), request.id, request.agent.decode<AgentInputJson>().toDomain()).toJson().into(AgentConfig.newBuilder()).build()
 
-    override suspend fun deleteAgent(request: IdRequest): Empty = EMPTY.also { agents.delete(auth.caller(), request.id) }
+    override suspend fun deleteAgent(request: IdRequest): Empty = EMPTY.also { agents.delete(caller(), request.id) }
 
     override suspend fun rotateAgentCredentials(request: IdRequest): AgentCredentials =
-        agents.rotateCredentials(auth.caller(), request.id).toJson().into(AgentCredentials.newBuilder()).build()
+        agents.rotateCredentials(caller(), request.id).toJson().into(AgentCredentials.newBuilder()).build()
 
-    override suspend fun getLlm(request: Empty): LlmView = llm.llm(auth.caller()).toJson().into(LlmView.newBuilder()).build()
+    override suspend fun getLlm(request: Empty): LlmView = llm.llm(caller()).toJson().into(LlmView.newBuilder()).build()
 
     override suspend fun updateLlm(request: LlmInput): LlmView {
         val input = request.decode<LlmInputJson>().toDomain().copy(
             headers = request.headersMap.takeIf { request.replaceHeaders },
             tokenParams = request.tokenParamsMap.takeIf { request.replaceTokenParams },
         )
-        return llm.updateLlm(auth.caller(), input).toJson().into(LlmView.newBuilder()).build()
+        return llm.updateLlm(caller(), input).toJson().into(LlmView.newBuilder()).build()
     }
 
-    override suspend fun listMcpServers(request: Empty): McpServerViews = mcp.mcpServers(auth.caller()).map { it.toJson() }.itemsInto(McpServerViews.newBuilder()).build()
+    override suspend fun listMcpServers(request: Empty): McpServerViews = mcp.mcpServers(caller()).map { it.toJson() }.itemsInto(McpServerViews.newBuilder()).build()
 
     override suspend fun saveMcpServer(request: SaveMcpServerRequest): McpServerView =
-        mcp.saveMcpServer(auth.caller(), request.id.orNull(), request.decode<McpServerInputJson>().toDomain()).toJson().into(McpServerView.newBuilder()).build()
+        mcp.saveMcpServer(caller(), request.id.orNull(), request.decode<McpServerInputJson>().toDomain()).toJson().into(McpServerView.newBuilder()).build()
 
-    override suspend fun deleteMcpServer(request: IdRequest): Empty = EMPTY.also { mcp.deleteMcpServer(auth.caller(), request.id) }
+    override suspend fun deleteMcpServer(request: IdRequest): Empty = EMPTY.also { mcp.deleteMcpServer(caller(), request.id) }
 }
 
 @GrpcService
-class AgentRunGrpc(private val auth: Callers, private val agents: DomainAgentRuns, private val incidents: Incidents) : AgentRunServiceGrpcKt.AgentRunServiceCoroutineImplBase() {
+class AgentRunGrpc(private val agents: DomainAgentRuns, private val incidents: Incidents) : AgentRunServiceGrpcKt.AgentRunServiceCoroutineImplBase() {
 
     override suspend fun listRuns(request: ListRunsRequest): AgentRuns {
-        val p = auth.caller()
+        val p = caller()
         val runs = when (request.subjectKind.toDomain<SubjectKind>()) {
             SubjectKind.INCIDENT -> agents.runsFor(p, incidents.get(p, request.subjectRef).id)
             SubjectKind.ALERT -> agents.runsFor(p, request.subjectRef)
@@ -470,30 +468,30 @@ class AgentRunGrpc(private val auth: Callers, private val agents: DomainAgentRun
         return runs.map { it.toJson() }.itemsInto(AgentRuns.newBuilder()).build()
     }
 
-    override suspend fun getRun(request: IdRequest): AgentRun = agents.run(auth.caller(), request.id).toJson().into(AgentRun.newBuilder()).build()
+    override suspend fun getRun(request: IdRequest): AgentRun = agents.run(caller(), request.id).toJson().into(AgentRun.newBuilder()).build()
 
     override suspend fun startRun(request: StartRunRequest): AgentRun {
         val action = request.action.toDomain<AgentAction>() ?: throw Invalid("action is required")
         val kind = request.subjectKind.toDomain<SubjectKind>() ?: throw Invalid("subject_kind is required")
         val agentId = if (request.hasAgentId()) request.agentId else null
-        return agents.trigger(auth.caller(), action, kind, request.subjectRef, agentId, request.prompt).toJson().into(AgentRun.newBuilder()).build()
+        return agents.trigger(caller(), action, kind, request.subjectRef, agentId, request.prompt).toJson().into(AgentRun.newBuilder()).build()
     }
 
-    override suspend fun cancelRun(request: IdRequest): AgentRun = agents.cancel(auth.caller(), request.id).toJson().into(AgentRun.newBuilder()).build()
+    override suspend fun cancelRun(request: IdRequest): AgentRun = agents.cancel(caller(), request.id).toJson().into(AgentRun.newBuilder()).build()
 
     override suspend fun claimRuns(request: ClaimRunsRequest): ClaimedRuns =
-        agents.claim(auth.caller(), request.limit.orDefault(5)).map { it.toJson() }.itemsInto(ClaimedRuns.newBuilder()).build()
+        agents.claim(caller(), request.limit.orDefault(5)).map { it.toJson() }.itemsInto(ClaimedRuns.newBuilder()).build()
 
     override suspend fun reportProgress(request: RunProgressRequest): AgentRun =
-        agents.progress(auth.caller(), request.id, request.text).toJson().into(AgentRun.newBuilder()).build()
+        agents.progress(caller(), request.id, request.text).toJson().into(AgentRun.newBuilder()).build()
 
     override suspend fun completeRun(request: CompleteRunRequest): AgentRun =
-        agents.complete(auth.caller(), request.id, request.success, request.output, request.error).toJson().into(AgentRun.newBuilder()).build()
+        agents.complete(caller(), request.id, request.success, request.output, request.error).toJson().into(AgentRun.newBuilder()).build()
 
-    override suspend fun approveRun(request: IdRequest): AgentRun = agents.approve(auth.caller(), request.id).toJson().into(AgentRun.newBuilder()).build()
+    override suspend fun approveRun(request: IdRequest): AgentRun = agents.approve(caller(), request.id).toJson().into(AgentRun.newBuilder()).build()
 
     override suspend fun rejectRun(request: RejectRunRequest): AgentRun =
-        agents.reject(auth.caller(), request.id, request.reason).toJson().into(AgentRun.newBuilder()).build()
+        agents.reject(caller(), request.id, request.reason).toJson().into(AgentRun.newBuilder()).build()
 }
 
 @Serializable private data class AuditStatusView(
@@ -503,7 +501,7 @@ class AgentRunGrpc(private val auth: Callers, private val agents: DomainAgentRun
 @Serializable private data class SinkStatsView(val name: String, val delivered: Long, val failures: Long, val dropped: Long, val pending: Long, val lastError: String?)
 
 @GrpcService
-class AuditGrpc(private val auth: Callers, private val auditLog: AuditLog, registry: MeterRegistry) : AuditServiceGrpcKt.AuditServiceCoroutineImplBase() {
+class AuditGrpc(private val auditLog: AuditLog, registry: MeterRegistry) : AuditServiceGrpcKt.AuditServiceCoroutineImplBase() {
     init {
         Gauge.builder("mayday.audit.accepted", auditLog) { it.stats().accepted.toDouble() }.register(registry)
         Gauge.builder("mayday.audit.dropped", auditLog) { it.stats().securityDropped.toDouble() }.tag("lane", "security").register(registry)
@@ -519,7 +517,7 @@ class AuditGrpc(private val auth: Callers, private val auditLog: AuditLog, regis
     }
 
     override suspend fun getAuditStatus(request: Empty): AuditStatus {
-        Access.requireAdmin(auth.caller())
+        Access.requireAdmin(caller())
         val s = auditLog.stats()
         return AuditStatusView(AUDIT_SCHEMA, auditLog.instance, auditLog.reads, s.accepted, s.dropped, s.sinks.map { SinkStatsView(it.name, it.delivered, it.failures, it.dropped, it.pending, it.lastError) })
             .into(AuditStatus.newBuilder()).build()
@@ -534,7 +532,6 @@ class AuditGrpc(private val auth: Callers, private val auditLog: AuditLog, regis
  */
 @GrpcService
 class EventGrpc(
-    private val auth: Callers,
     events: EventBus,
     props: GrpcApiProperties,
     registry: MeterRegistry,
@@ -582,8 +579,7 @@ class EventGrpc(
     }
 
     override fun subscribe(request: SubscribeRequest): Flow<Event> = flow {
-        val authorization = Grpc.AUTHORIZATION_HEADER.get()
-        val caller = auth.caller()
+        val caller = caller()
         Access.requireRead(caller)
         val mine = byPrincipal.computeIfAbsent(caller.actor.id) { AtomicInteger() }
         if (mine.incrementAndGet() > perPrincipal) {
@@ -600,17 +596,17 @@ class EventGrpc(
                     RESYNC_EVENT
                 } else e
             }
-            emitAll(merge(events, heartbeat(authorization)))
+            emitAll(merge(events, heartbeat()))
         } finally {
             sinks -= sink
             if (mine.decrementAndGet() <= 0) byPrincipal.remove(caller.actor.id, mine)
         }
     }
 
-    private fun heartbeat(authorization: String?): Flow<Event> = flow {
+    private fun heartbeat(): Flow<Event> = flow {
         while (true) {
             delay(pingMillis)
-            Access.requireRead(auth.of(authorization))
+            Access.requireRead(caller())
             emit(ping())
         }
     }
@@ -625,22 +621,22 @@ class EventGrpc(
 }
 
 @GrpcService
-class RunbookGrpc(private val auth: Callers, private val runbooks: Runbooks) : RunbookServiceGrpcKt.RunbookServiceCoroutineImplBase() {
+class RunbookGrpc(private val runbooks: Runbooks) : RunbookServiceGrpcKt.RunbookServiceCoroutineImplBase() {
 
     override suspend fun listRunbooks(request: ListRunbooksRequest): AgentRunbooks =
-        runbooks.list(auth.caller(), request.teamId).map { it.toJson() }.itemsInto(AgentRunbooks.newBuilder()).build()
+        runbooks.list(caller(), request.teamId).map { it.toJson() }.itemsInto(AgentRunbooks.newBuilder()).build()
 
-    override suspend fun getRunbook(request: IdRequest): AgentRunbook = runbooks.get(auth.caller(), request.id).toJson().into(AgentRunbook.newBuilder()).build()
+    override suspend fun getRunbook(request: IdRequest): AgentRunbook = runbooks.get(caller(), request.id).toJson().into(AgentRunbook.newBuilder()).build()
 
     override suspend fun saveRunbook(request: SaveAgentRunbookRequest): AgentRunbook {
         val input = request.decode<RunbookInputJson>().toDomain()
-        val rb = if (request.id.isBlank()) runbooks.create(auth.caller(), input)
-        else runbooks.update(auth.caller(), request.id, input, if (request.hasVersion()) request.version else null)
+        val rb = if (request.id.isBlank()) runbooks.create(caller(), input)
+        else runbooks.update(caller(), request.id, input, if (request.hasVersion()) request.version else null)
         return rb.toJson().into(AgentRunbook.newBuilder()).build()
     }
 
     override suspend fun approveRunbook(request: ApproveRunbookRequest): AgentRunbook =
-        runbooks.approve(auth.caller(), request.id, request.version).toJson().into(AgentRunbook.newBuilder()).build()
+        runbooks.approve(caller(), request.id, request.version).toJson().into(AgentRunbook.newBuilder()).build()
 
-    override suspend fun revokeRunbook(request: IdRequest): AgentRunbook = runbooks.revoke(auth.caller(), request.id).toJson().into(AgentRunbook.newBuilder()).build()
+    override suspend fun revokeRunbook(request: IdRequest): AgentRunbook = runbooks.revoke(caller(), request.id).toJson().into(AgentRunbook.newBuilder()).build()
 }

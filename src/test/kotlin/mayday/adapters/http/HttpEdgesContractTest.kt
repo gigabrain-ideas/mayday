@@ -316,7 +316,8 @@ class HttpEdgesContractTest : ServerContract() {
         assertTrue(r.headers().firstValue("Content-Security-Policy").get().contains("frame-ancestors 'none'"))
 
         assertEquals(404, send("GET", "/no-such-file.js").statusCode())
-        val api = send("GET", "/api/v1/nothing")
+        assertEquals(401, send("GET", "/api/v1/nothing").statusCode())
+        val api = send("GET", "/api/v1/nothing", headers = bearerHeader(token("member")))
         assertEquals(404, api.statusCode())
         assertNull(api.headers().firstValue("Content-Security-Policy").orElse(null))
         assertEquals("nosniff", api.headers().firstValue("X-Content-Type-Options").get())

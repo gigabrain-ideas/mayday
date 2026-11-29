@@ -1,10 +1,9 @@
 package mayday.adapters.telemetry
 
+import mayday.identity.domain.model.Principal
 import kotlinx.coroutines.future.await
 import mayday.MaydayProperties
-import mayday.adapters.security.Callers
 import org.springframework.security.core.annotation.AuthenticationPrincipal
-import org.springframework.security.oauth2.jwt.Jwt
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.model.Unavailable
@@ -28,7 +27,7 @@ import mayday.infrastructure.telemetry.TelemetryConfiguration
  * own origin (CSP connect-src 'self'), so it cannot send to the collector itself. Signed-in users only. See docs/observability.md.
  */
 @RestController
-class BrowserTraces(props: MaydayProperties, private val callers: Callers) {
+class BrowserTraces(props: MaydayProperties) {
     private val target: URI? = props.telemetry.takeIf { it.browser && it.endpoint.isNotBlank() }
         ?.let { URI(TelemetryConfiguration.signalUrl(it.endpoint, true, "traces")) }
     private val client: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build()
@@ -37,9 +36,8 @@ class BrowserTraces(props: MaydayProperties, private val callers: Callers) {
     suspend fun traces(
         @RequestBody(required = false) body: ByteArray?,
         @RequestHeader(HttpHeaders.CONTENT_TYPE, required = false) contentType: String?,
-        @AuthenticationPrincipal jwt: Jwt?,
+        @AuthenticationPrincipal principal: Principal,
     ): ResponseEntity<String> {
-        callers.of(jwt)
         val url = target ?: throw NotFound("Browser tracing")
         val type = contentType?.substringBefore(';')?.trim()?.lowercase()
         if (type != "application/json" && type != "application/x-protobuf") throw Invalid("Send OTLP as application/json or application/x-protobuf")

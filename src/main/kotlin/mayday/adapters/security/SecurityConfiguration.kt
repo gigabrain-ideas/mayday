@@ -5,6 +5,7 @@ import org.springframework.beans.factory.ObjectProvider
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.http.HttpHeaders
+import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.security.config.annotation.web.reactive.EnableWebFluxSecurity
@@ -21,14 +22,15 @@ import reactor.core.publisher.Mono
 
 /**
  * Mayday is a stateless OAuth 2.0 resource server: each request carries a Keycloak access token
- * (`spring.security.oauth2.resourceserver.jwt.*`). The domain decides access, so every path is open to the filter chain.
+ * (`spring.security.oauth2.resourceserver.jwt.*`). [SignIn] turns the token into the Mayday principal; the API paths need one.
+ * The domain decides what the principal may do.
  * gRPC-Web calls go to the gRPC server, which checks the token itself and answers with a gRPC status.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableWebFluxSecurity
 class SecurityConfiguration {
     @Bean
-    fun securityWebFilterChain(http: ServerHttpSecurity, decoder: ObjectProvider<ReactiveJwtDecoder>): SecurityWebFilterChain = http {
+    fun securityWebFilterChain(http: ServerHttpSecurity, decoder: ObjectProvider<ReactiveJwtDecoder>, signIn: SignIn): SecurityWebFilterChain = http {
         securityMatcher(NegatedServerWebExchangeMatcher(pathMatchers("/mayday.v1.*/*")))
         csrf { disable() }
         httpBasic { disable() }
@@ -37,9 +39,14 @@ class SecurityConfiguration {
         headers { disable() }
         requestCache { requestCache = NoOpServerRequestCache.getInstance() }
         securityContextRepository = NoOpServerSecurityContextRepository.getInstance()
-        authorizeExchange { authorize(anyExchange, permitAll) }
+        authorizeExchange {
+            authorize(pathMatchers("/api/**", "/scim/**", "/telemetry/**"), authenticated)
+            authorize(pathMatchers(HttpMethod.POST, "/mcp"), authenticated)
+            authorize(anyExchange, permitAll)
+        }
+        exceptionHandling { authenticationEntryPoint = unauthenticated() }
         if (decoder.ifAvailable != null) oauth2ResourceServer {
-            jwt { }
+            jwt { jwtAuthenticationConverter = signIn }
             authenticationEntryPoint = unauthenticated()
         }
     }

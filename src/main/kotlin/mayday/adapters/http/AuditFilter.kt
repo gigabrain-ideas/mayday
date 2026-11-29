@@ -1,6 +1,9 @@
 package mayday.adapters.http
 
+import kotlinx.coroutines.reactor.awaitSingleOrNull
 import kotlinx.coroutines.withContext
+import mayday.adapters.security.CallerAuthentication
+import org.springframework.security.core.Authentication
 import mayday.audit.domain.model.AuditActor
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.model.AuditContext
@@ -18,8 +21,8 @@ import mayday.audit.ports.primary.AuditTrail
 import mayday.shared.ports.secondary.Telemetry
 
 /**
- * Records each request to the HTTP API (MCP transport, alert intake, sign-in, token exchange, SCIM) with the caller and
- * the result. gRPC-Web calls are not recorded here: the gRPC audit interceptor records them.
+ * Records each request to the HTTP API (MCP transport, alert intake, SCIM) with the caller that Spring Security
+ * signed in and the result. gRPC-Web calls are not recorded here: the gRPC audit interceptor records them.
  */
 @Component
 class AuditFilter(private val audit: AuditTrail, private val telemetry: Telemetry) : CoWebFilter() {
@@ -40,6 +43,7 @@ class AuditFilter(private val audit: AuditTrail, private val telemetry: Telemetr
         ))
         val traceId = telemetry.currentTraceId().ifEmpty { null }
         var failed = false
+        ctx.caller = exchange.getPrincipal<Authentication>().awaitSingleOrNull()?.let { (it as? CallerAuthentication)?.audit() }
         try {
             withContext(ctx) { chain.filter(exchange) }
         } catch (e: Exception) {
