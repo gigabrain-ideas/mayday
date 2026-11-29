@@ -5,7 +5,7 @@ metadata:
   name: {{ include "mayday.fullname" . }}
   labels: {{- include "mayday.labels" . | nindent 4 }}
   annotations:
-    # The web interface gets live updates over a gRPC-Web stream: keep connections open and unbuffered.
+    # All traffic goes to the gRPC-Web gateway. The web interface gets live updates over a gRPC-Web stream: keep connections open and unbuffered.
     nginx.ingress.kubernetes.io/proxy-read-timeout: "3600"
     nginx.ingress.kubernetes.io/proxy-buffering: "off"
     {{- with .Values.ingress.annotations }}
@@ -25,7 +25,7 @@ spec:
           - path: /
             pathType: Prefix
             backend:
-              service: { name: {{ include "mayday.fullname" . }}, port: { name: http } }
+              service: { name: {{ include "mayday.fullname" . }}-gateway, port: { name: http } }
 {{- end }}
 {{- if and .Values.grpc.enabled .Values.grpc.ingress.enabled }}
 ---

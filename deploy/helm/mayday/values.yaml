@@ -146,12 +146,34 @@ persistence:
 
 service:
   type: ClusterIP
-  port: 80                    # web interface, gRPC-Web, MCP, alert intake
-  grpcPort: 9090              # native gRPC (h2c)
+  port: 80                    # HTTP of Mayday: web interface, MCP, alert intake, SCIM
+  grpcPort: 9090              # native gRPC (h2c); the gateway and in-cluster clients use it
 
-# Native gRPC for scripts and services. Browsers use gRPC-Web on the HTTP port and need no extra setup.
+# gRPC-Web gateway (Envoy) in its own pods. The ingress sends all traffic to it: gRPC-Web calls of the web interface become
+# native gRPC; the gateway passes all other paths to Mayday's HTTP port.
+gateway:
+  image:
+    repository: envoyproxy/envoy
+    tag: distroless-v1.40.2
+    pullPolicy: IfNotPresent
+  replicaCount: 2
+  trustedProxyHops: 1         # proxies in front of the gateway (the ingress controller) whose X-Forwarded-For it trusts
+  service:
+    type: ClusterIP
+    port: 80
+  resources:
+    requests: { cpu: 100m, memory: 64Mi }
+    limits: { memory: 256Mi }
+  podDisruptionBudget:
+    enabled: true
+    minAvailable: 1
+  nodeSelector: {}
+  tolerations: []
+  affinity: {}
+
+# Native gRPC for scripts and services from outside the cluster. Browsers use the gateway.
 grpc:
-  enabled: true
+  enabled: true               # allows the native gRPC ingress below
   ingress:
     enabled: false            # needs an ingress controller with gRPC support and TLS (HTTP/2)
     host: grpc.mayday.example.com

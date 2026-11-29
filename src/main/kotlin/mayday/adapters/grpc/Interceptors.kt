@@ -9,14 +9,15 @@ import io.grpc.Status
 import kotlinx.serialization.SerializationException
 import io.grpc.kotlin.CoroutineContextServerInterceptor
 import kotlinx.coroutines.currentCoroutineContext
-import kotlinx.coroutines.reactor.awaitSingle
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import mayday.adapters.security.SignIn
 import mayday.audit.domain.model.AuditActor
-import mayday.audit.domain.model.AuditContext
+import mayday.audit.domain.model.auditContext
 import mayday.shared.domain.model.Unauthenticated
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.security.oauth2.jwt.JwtException
-import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder
+import org.springframework.security.oauth2.jwt.JwtDecoder
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 import mayday.identity.domain.model.Principal
@@ -59,18 +60,19 @@ suspend fun caller(): Principal = currentCoroutineContext()[Caller]?.invoke() ?:
 @Component
 @GlobalServerInterceptor
 @Order(Ordered.HIGHEST_PRECEDENCE + 22)
-class CallerInterceptor(private val signIn: SignIn, private val decoder: ObjectProvider<ReactiveJwtDecoder>) : CoroutineContextServerInterceptor() {
+class CallerInterceptor(private val signIn: SignIn, private val decoder: ObjectProvider<JwtDecoder>) : CoroutineContextServerInterceptor() {
     override fun coroutineContext(call: ServerCall<*, *>, headers: Metadata): CoroutineContext {
         val authorization = headers.get(Grpc.AUTHORIZATION)
         return Caller { authenticate(authorization) }
     }
 
     private suspend fun authenticate(authorization: String?): Principal {
-        val audit = currentCoroutineContext()[AuditContext]
+        val audit = auditContext()
         audit?.caller = AuditActor.anonymous.copy(credential = "access_token")
         val token = authorization?.takeIf { it.startsWith("Bearer ", ignoreCase = true) }?.substring(7)?.trim() ?: throw Unauthenticated()
         val jwt = try {
-            (decoder.ifAvailable ?: throw Unauthenticated("Sign-in is not configured")).decode(token).awaitSingle()
+            val d = decoder.ifAvailable ?: throw Unauthenticated("Sign-in is not configured")
+            withContext(Dispatchers.IO) { d.decode(token) }
         } catch (e: JwtException) {
             throw Unauthenticated("Invalid token")
         }

@@ -3,12 +3,12 @@ GRADLE := $(shell [ -x ./gradlew ] && echo ./gradlew || echo gradle)
 # The web build generates its gRPC-Web client from ../proto, so Docker mounts the repository root.
 NPM_DOCKER := docker run --rm -v "$(CURDIR)":/src -w /src/web node:24-alpine npm
 GRADLE_DOCKER := docker run --rm -v "$(CURDIR)":/src -v mayday-gradle:/home/gradle/.gradle -w /src gradle:9-jdk25 gradle --no-daemon
-JAVA_DOCKER := docker run --rm -it -p 8080:8080 -p 9090:9090 -v "$(CURDIR)/build/libs":/opt/mayday -e MAYDAY_DATA_DIR -e MAYDAY_DEMO -e SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI -e SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI --add-host=host.docker.internal:host-gateway eclipse-temurin:25-jre-alpine java
+JAVA_DOCKER := docker run --rm -it -p 8082:8082 -p 9090:9090 -e MAYDAY_PORT -e MAYDAY_PUBLIC_URL -v "$(CURDIR)/build/libs":/opt/mayday -e MAYDAY_DATA_DIR -e MAYDAY_DEMO -e SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI -e SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI --add-host=host.docker.internal:host-gateway eclipse-temurin:25-jre-alpine java
 HAVE_NODE := $(shell command -v npm 2>/dev/null)
 HAVE_JAVA := $(shell command -v java 2>/dev/null)
 JAR := build/libs/mayday.jar
 
-.PHONY: web build test e2e run demo keycloak stack local image up down clean site-check load
+.PHONY: web build test e2e run demo keycloak gateway stack local image up down clean site-check load
 
 web:
 ifdef HAVE_NODE
@@ -35,28 +35,33 @@ endif
 e2e: web
 	MAYDAY_E2E_HEADED=$(if $(filter 1 true yes,$(HEADED)),true,false) MAYDAY_E2E_SLOWMO=$(SLOWMO) $(GRADLE) e2e
 
-run: build
+# Mayday on the host listens on 8082; the gateway serves the web interface at http://localhost:8080.
+run: build gateway
 ifdef HAVE_JAVA
-	java -jar $(JAR)
+	MAYDAY_PORT=8082 MAYDAY_PUBLIC_URL=http://localhost:8080 java -jar $(JAR)
 else
-	$(JAVA_DOCKER) -jar /opt/mayday/mayday.jar
+	MAYDAY_PORT=8082 MAYDAY_PUBLIC_URL=http://localhost:8080 $(JAVA_DOCKER) -jar /opt/mayday/mayday.jar
 endif
 
 # Keycloak of compose.yaml (realm local/keycloak/) at http://localhost:8081. Users sign in as admin, ana, sam, lee or vic with "<user>-password".
 keycloak: local/local.env
 	docker compose up -d --wait --no-deps keycloak
 
+# gRPC-Web gateway of compose.yaml (local/envoy/envoy.yaml) at http://localhost:8080, in front of a Mayday on the host ports 8082 and 9090.
+gateway:
+	docker compose up -d --no-deps gateway
+
 ISSUER := http://localhost:8081/realms/mayday
 
-demo: build keycloak
+demo: build keycloak gateway
 ifdef HAVE_JAVA
-	MAYDAY_DEMO=true MAYDAY_DATA_DIR=none SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=$(ISSUER) java -jar $(JAR)
+	MAYDAY_PORT=8082 MAYDAY_PUBLIC_URL=http://localhost:8080 MAYDAY_DEMO=true MAYDAY_DATA_DIR=none SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=$(ISSUER) java -jar $(JAR)
 else
-	MAYDAY_DEMO=true MAYDAY_DATA_DIR=none SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=$(ISSUER) \
+	MAYDAY_PORT=8082 MAYDAY_PUBLIC_URL=http://localhost:8080 MAYDAY_DEMO=true MAYDAY_DATA_DIR=none SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=$(ISSUER) \
 		SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI=http://host.docker.internal:8081/realms/mayday/protocol/openid-connect/certs $(JAVA_DOCKER) -jar /opt/mayday/mayday.jar
 endif
 
-# PostgreSQL and the monitoring stack for a Mayday on this machine (IDE or `make local`). The Mayday container stops: port 8080 is for the host.
+# PostgreSQL, the gateway and the monitoring stack for a Mayday on this machine (IDE or `make local`, HTTP port 8082). The Mayday container stops.
 # Credentials of the local stack, created once on this machine with a random secret key. Never commit it (.gitignore).
 local/local.env:
 	@printf "%s\n" "# Credentials of the local stack on this machine. Created by make. Never commit this file." \
@@ -67,8 +72,8 @@ local/local.env:
 
 stack: local/local.env
 	-docker compose stop mayday
-	MAYDAY_SCRAPE_TARGET=host.docker.internal:9091 MAYDAY_ALERT_WEBHOOK_URL=http://host.docker.internal:8080/api/v1/integrations/alertmanager \
-		docker compose up -d --no-deps keycloak postgres alloy tempo loki mimir grafana
+	MAYDAY_SCRAPE_TARGET=host.docker.internal:9091 MAYDAY_ALERT_WEBHOOK_URL=http://host.docker.internal:8082/api/v1/integrations/alertmanager \
+		docker compose up -d --no-deps keycloak postgres gateway alloy tempo loki mimir grafana
 
 # Mayday from the jar with the settings of src/main/resources/application-local.yaml and the credentials of local/local.env, on the stack above.
 local: build stack

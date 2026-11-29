@@ -42,7 +42,7 @@ import mayday.alerting.domain.model.AlertSignal
 import mayday.identity.domain.model.OrgRole
 
 /** Plain HTTP edges: browser sign-in, token exchange, MCP, alert intake, static files and operations endpoints. */
-@TestPropertySource(properties = ["spring.grpc.server.inprocess.name=http-edges-contract"])
+@TestPropertySource(properties = ["mayday.test.context=http-edges-contract"])
 class HttpEdgesContractTest : ServerContract() {
     private fun unique() = UUID.randomUUID().toString().take(8)
     private fun bearerHeader(secret: String) = mapOf("Authorization" to "Bearer $secret")

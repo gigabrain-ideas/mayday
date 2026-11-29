@@ -7,18 +7,21 @@ spring:
   # Mayday signs in nobody itself: Boot must not create a user with a generated password.
   autoconfigure.exclude:
     - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
-    - org.springframework.boot.security.autoconfigure.ReactiveUserDetailsServiceAutoConfiguration
+    - org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
     # The gRPC services resolve the caller from the Authorization metadata themselves; GetAuthConfig needs no credentials.
     - org.springframework.boot.grpc.server.autoconfigure.security.GrpcServerSecurityAutoConfiguration
     - org.springframework.boot.grpc.server.autoconfigure.security.GrpcServerOAuth2ResourceServerAutoConfiguration
   # Sign-in: Mayday is an OAuth 2.0 resource server of the identity provider (Keycloak). docs/deployment.md lists the variables.
   # Set SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI to turn it on. Token exchange for agent runs uses the client registration "keycloak".
   security.oauth2.resourceserver.jwt.audiences: ${MAYDAY_OIDC_AUDIENCE:mayday}
-  # Largest request body that Mayday buffers (alert intake, MCP, gRPC-Web). Spring Boot 4 key; spring.codec.* is no longer read.
-  http.codecs.max-in-memory-size: ${MAYDAY_MAX_BODY_SIZE:4MB}
+  # Tomcat runs each request on a virtual thread. A waiting call holds a virtual thread, not a platform thread.
+  threads.virtual.enabled: true
+  # Suspend handlers get the thread context of their request (trace, audit) through Micrometer context propagation.
+  reactor.context-propagation: auto
+  # Suspend handlers run as async requests. The domain and its clients set their own time limits.
+  mvc.async.request-timeout: -1
   grpc.server:
     port: ${MAYDAY_GRPC_PORT:9090}
-    inprocess.name: mayday-inprocess
     shutdown.grace-period: 10s
     # Native connections: one client cannot keep a connection, or a dead peer, for ever.
     keepalive:
@@ -37,10 +40,12 @@ server:
   compression:
     enabled: true
     min-response-size: 1KB
-  # A connection that sends nothing for 75 s closes (live streams send a ping every 25 s). Slow clients cannot hold sockets for ever.
-  netty:
-    idle-timeout: 75s
+  # A keep-alive connection that sends nothing for 75 s closes. Slow clients cannot hold sockets for ever.
+  tomcat:
     connection-timeout: 10s
+    keep-alive-timeout: 75s
+    max-connections: 100000
+    accept-count: 1000
 
 management:
   # /metrics and /healthz are on their own port, outside the public ingress. /livez and /readyz stay on the HTTP port too.
@@ -56,6 +61,8 @@ management:
     add-additional-paths: true
   # Traces: OTLP export only when an endpoint is set (MAYDAY_OTEL_ENDPOINT or OTEL_EXPORTER_OTLP_*). See docs/observability.md.
   tracing.sampling.probability: ${MAYDAY_OTEL_SAMPLING:1.0}
+  # Spring Security spans add nothing per request: domain spans are children of the HTTP server span.
+  observations.enable.spring.security: false
   opentelemetry.tracing.export.otlp.transport: ${MAYDAY_OTEL_TRANSPORT:http}
   # Metrics: Prometheus at /metrics. OTLP push only when MAYDAY_OTEL_METRICS=true or OTEL_METRICS_EXPORTER=otlp.
   otlp.metrics.export.enabled: ${MAYDAY_OTEL_METRICS:false}
@@ -75,6 +82,7 @@ mayday:
   groups:
     claim: groups
   web-client-id: mayday-web
+  max-body-size: 4MB
   # Internal agent. A set value overrides the admin UI and is shown read-only there.
   llm:
     api-key: ${ANTHROPIC_API_KEY:}

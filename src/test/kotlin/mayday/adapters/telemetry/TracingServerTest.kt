@@ -2,7 +2,9 @@ package mayday.adapters.telemetry
 
 import io.grpc.ManagedChannelBuilder
 import io.grpc.Metadata
+import io.opentelemetry.api.trace.SpanKind
 import io.opentelemetry.sdk.trace.data.SpanData
+import java.nio.ByteBuffer
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -19,6 +21,7 @@ import io.opentelemetry.sdk.trace.SdkTracerProvider
 import java.util.concurrent.TimeUnit
 import mayday.adapters.grpc.Grpc
 import mayday.adapters.grpc.GrpcPort
+import mayday.infrastructure.testcontainers.Gateway
 import mayday.api.v1.DeclareIncidentRequest
 import mayday.api.v1.IncidentServiceGrpcKt
 import mayday.eventually
@@ -60,9 +63,9 @@ import mayday.api.v1.Severity as SeverityProto
         "mayday.data-dir=none",
         "mayday.secret-key=tracing-test-secret",
         "spring.grpc.server.port=0",
+        "mayday.test.context=tracing-test",
         "server.address=127.0.0.1",
         "spring.grpc.server.address=127.0.0.1",
-        "spring.grpc.server.inprocess.name=tracing-test",
         "management.opentelemetry.tracing.export.schedule-delay=10ms",
     ],
 )
@@ -115,7 +118,7 @@ class TracingServerTest {
         eventually { spans().any { it.name == "alert.ingest" } }
         val ingest = spans().last { it.name == "alert.ingest" }
         eventually { spans().any { it.spanId == ingest.parentSpanId } }
-        assertEquals(io.opentelemetry.api.trace.SpanKind.SERVER, parentOf(ingest).kind)
+        assertEquals(SpanKind.SERVER, parentOf(ingest).kind)
     }
 
     @Test
@@ -136,7 +139,7 @@ class TracingServerTest {
         val tool = parentOf(declare)
         assertEquals("tools/call create_incident", tool.name)
         eventually { spans().any { it.spanId == tool.parentSpanId } }
-        assertEquals(io.opentelemetry.api.trace.SpanKind.SERVER, parentOf(tool).kind)
+        assertEquals(SpanKind.SERVER, parentOf(tool).kind)
     }
 
     @Test
@@ -154,21 +157,30 @@ class TracingServerTest {
         val declare = spans().last { it.name == "incident.declare" }
         eventually { spans().any { it.spanId == declare.parentSpanId } }
         val server = parentOf(declare)
-        assertEquals(io.opentelemetry.api.trace.SpanKind.SERVER, server.kind)
+        assertEquals(SpanKind.SERVER, server.kind)
         assertTrue(server.name.contains("DeclareIncident"), server.name)
     }
 
     @Test
-    fun `a gRPC-Web call is an HTTP server span with the gRPC server span and the domain span below it`() = suspendTest {
+    fun `a gRPC-Web call through the gateway continues the browser trace to the gRPC server span and the domain span`() = suspendTest {
+        val trace = Ids.new()
         val msg = DeclareIncidentRequest.newBuilder().setTitle("Traced web").setSeverity(SeverityProto.SEVERITY_SEV4).addTeamIds("checkout").build().toByteArray()
-        val body = java.nio.ByteBuffer.allocate(5 + msg.size).put(0).putInt(msg.size).put(msg).array()
-        val r = HttpClient.newHttpClient().send(
-            HttpRequest.newBuilder(URI("http://127.0.0.1:$httpPort/mayday.v1.IncidentService/DeclareIncident"))
-                .header("Authorization", "Bearer $token").header("Content-Type", "application/grpc-web+proto")
-                .POST(HttpRequest.BodyPublishers.ofByteArray(body)).build(),
-            HttpResponse.BodyHandlers.ofByteArray(),
-        )
-        assertEquals(200, r.statusCode())
-        eventually { spans().any { it.name == "incident.declare" && it.traceId != "" && spans().count { s -> s.traceId == it.traceId && s.kind == io.opentelemetry.api.trace.SpanKind.SERVER } >= 2 } }
+        val body = ByteBuffer.allocate(5 + msg.size).put(0).putInt(msg.size).put(msg).array()
+        Gateway(httpPort, grpcPort.port).use { gateway ->
+            val r = HttpClient.newHttpClient().send(
+                HttpRequest.newBuilder(URI("${gateway.url}/mayday.v1.IncidentService/DeclareIncident"))
+                    .header("Authorization", "Bearer $token").header("Content-Type", "application/grpc-web+proto")
+                    .header("traceparent", "00-$trace-00f067aa0ba902b7-01")
+                    .POST(HttpRequest.BodyPublishers.ofByteArray(body)).build(),
+                HttpResponse.BodyHandlers.ofByteArray(),
+            )
+            assertEquals(200, r.statusCode())
+        }
+        eventually { spans().any { it.name == "incident.declare" && it.traceId == trace } }
+        val declare = spans().single { it.name == "incident.declare" && it.traceId == trace }
+        eventually { spans().any { it.spanId == declare.parentSpanId } }
+        val server = parentOf(declare)
+        assertEquals(SpanKind.SERVER, server.kind)
+        assertTrue(server.name.contains("DeclareIncident"), server.name)
     }
 }

@@ -23,6 +23,9 @@ import java.time.Instant
 import mayday.shared.domain.model.Severity
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
+import org.springframework.http.server.observation.ServerRequestObservationContext
+import org.springframework.mock.web.MockHttpServletRequest
+import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.test.context.TestPropertySource
 import org.springframework.beans.factory.annotation.Autowired
 import mayday.infrastructure.telemetry.TelemetryConfiguration
@@ -31,7 +34,7 @@ import mayday.infrastructure.telemetry.TelemetryConfiguration
  * The local monitoring stack (compose.yaml): the web interface sends its spans through Mayday to the collector, and
  * Grafana alerting sends alerts to the Alertmanager intake with the token of its service account.
  */
-@TestPropertySource(properties = ["spring.grpc.server.inprocess.name=local-monitoring-contract", "mayday.telemetry.browser=true"])
+@TestPropertySource(properties = ["mayday.test.context=local-monitoring-contract", "mayday.telemetry.browser=true"])
 class LocalMonitoringContractTest : ServerContract() {
     class Received(val path: String, val contentType: String?, val body: ByteArray)
 
@@ -106,9 +109,7 @@ class LocalMonitoringContractTest : ServerContract() {
     @Test
     fun `probes, scrapes and the relay make no server spans`() {
         val quiet = TelemetryConfiguration().quietPaths()
-        fun traced(path: String) = quiet.test("http.server.requests", org.springframework.http.server.reactive.observation.ServerRequestObservationContext(
-            org.springframework.mock.http.server.reactive.MockServerHttpRequest.post(path).build(),
-            org.springframework.mock.http.server.reactive.MockServerHttpResponse(), emptyMap()))
+        fun traced(path: String) = quiet.test("http.server.requests", ServerRequestObservationContext(MockHttpServletRequest("POST", path), MockHttpServletResponse()))
         for (p in listOf("/metrics", "/livez", "/readyz", "/healthz", BrowserTraces.PATH)) assertFalse(traced(p), p)
         for (p in listOf("/api/v1/alerts", "/mcp", "/mayday.v1.IncidentService/ListIncidents", "/metricsx")) assertTrue(traced(p), p)
     }

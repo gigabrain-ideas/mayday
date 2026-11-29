@@ -37,7 +37,7 @@ import mayday.identity.domain.model.User as DomainUser
 
 /** Native gRPC contract: status codes, trailers and payloads that clients and agents rely on. */
 @TestPropertySource(properties = [
-    "spring.grpc.server.inprocess.name=grpc-contract",
+    "mayday.test.context=grpc-contract",
     "mayday.trace-url-template=https://traces.example.com/trace/{traceId}",
     "mayday.live-ping-interval=300ms",
 ])

@@ -4,7 +4,7 @@ Directory: `web/`. Stack: React, TypeScript, Vite, Tailwind CSS, shadcn-style co
 
 ## Back-end access
 
-- The interface talks to the back end with gRPC-Web on the same origin (`/mayday.v1.<Service>/<Method>`, port 8080). See [api.md](../api.md#grpc-web).
+- The interface talks to the back end with gRPC-Web on the same origin (`/mayday.v1.<Service>/<Method>`). The gateway (Envoy) at the public address turns each call into native gRPC. See [api.md](../api.md#grpc-web).
 - `npm run gen` generates typed clients from `../proto` into `src/gen` (buf). The Docker and Makefile builds run it, so `proto/` must be next to `web/`.
 - A generic converter maps protobuf messages to the domain JSON shape and back: field names are the same, enum prefixes are removed (`SEVERITY_SEV1` → `SEV1`), timestamps become ISO-8601 strings. Pages use the domain types and do not know protobuf.
 - Authentication: the session cookie. gRPC-Web needs no `X-Requested-With` header, because its content type forces a CORS preflight. Sign-in and sign-out use the HTTP endpoints `/auth/login`, `/auth/dev-login` and `/auth/logout`.
@@ -77,4 +77,4 @@ From [PRODUCT.md](../../PRODUCT.md), then [Ztyle](https://izzardry.github.io/zty
 
 ## Rebuild checklist
 
-`npm run build` (it runs `npm run gen` first) must pass type checking. The server side of the browser protocol is in `GrpcWebContractTest`. The main flows in the browser are in `UseCaseTest` (`make e2e`). Do not edit `src/gen`; change `proto/` and generate again.
+`npm run build` (it runs `npm run gen` first) must pass type checking. The browser protocol through the gateway is in `GatewayContractTest`. The main flows in the browser are in `UseCaseTest` (`make e2e`). Do not edit `src/gen`; change `proto/` and generate again.

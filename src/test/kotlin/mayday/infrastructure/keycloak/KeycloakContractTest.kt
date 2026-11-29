@@ -1,6 +1,5 @@
 package mayday.infrastructure.keycloak
 
-import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.runBlocking
 import mayday.identity.domain.model.Credential
 import mayday.identity.domain.model.TokenScope
@@ -9,7 +8,7 @@ import mayday.infrastructure.testcontainers.KeycloakTest
 import mayday.shared.domain.model.Forbidden
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
-import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder
+import org.springframework.security.oauth2.jwt.JwtDecoder
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -20,15 +19,15 @@ import kotlin.test.assertTrue
 /** The identity provider adapter against a real Keycloak: claims of real access tokens and standard token exchange. */
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.NONE,
-    properties = ["mayday.data-dir=none", "mayday.audit.sinks=none", "spring.grpc.server.port=0", "spring.grpc.server.inprocess.name=keycloak-contract"],
+    properties = ["mayday.data-dir=none", "mayday.audit.sinks=none", "spring.grpc.server.port=0"],
 )
 @KeycloakTest
 class KeycloakContractTest {
-    @Autowired lateinit var decoder: ReactiveJwtDecoder
+    @Autowired lateinit var decoder: JwtDecoder
     @Autowired lateinit var claims: KeycloakClaims
     @Autowired lateinit var delegations: KeycloakDelegationTokens
 
-    private fun read(token: String) = runBlocking { claims.of(decoder.decode(token).awaitSingle()) }
+    private fun read(token: String) = runBlocking { claims.of(decoder.decode(token)) }
 
     @Test
     fun `a person's token names the account, the verified email, the groups and the scopes`() {

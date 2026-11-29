@@ -5,7 +5,8 @@ The API contract is protobuf: `proto/mayday/v1/*.proto`, package `mayday.v1`. Gr
 | Port | Protocol | Use |
 |---|---|---|
 | 9090 (`MAYDAY_GRPC_PORT`) | gRPC over HTTP/2, plaintext h2c. TLS with `spring.grpc.server.ssl.*` or at the ingress. | Scripts, services, pull agents, `grpcurl` |
-| 8080 (`PORT`) | gRPC-Web at `/mayday.v1.<Service>/<Method>`, and the HTTP endpoints below | Web interface, MCP clients, monitoring tools, webhooks |
+| 8080 (`PORT`) | The HTTP endpoints below | MCP clients, monitoring tools, webhooks, the gateway |
+| 8080 of the gateway (Envoy) | gRPC-Web at `/mayday.v1.<Service>/<Method>` (to 9090), all other paths (to Mayday's 8080) | Web interface; the public address |
 
 gRPC reflection and the standard gRPC health service (`grpc.health.v1.Health`) are on. The gRPC server uses the Spring gRPC properties `spring.grpc.server.*` (port, TLS, keepalive, connection age). The API settings are in [deployment.md](deployment.md#configuration).
 
@@ -37,7 +38,7 @@ Conventions (`common.proto`):
 
 ## Authentication
 
-gRPC and gRPC-Web read the credentials from the metadata (HTTP headers):
+gRPC reads the credentials from the metadata (HTTP headers). gRPC-Web calls arrive through the gateway with the same headers:
 
 | Method | Metadata | Use |
 |---|---|---|
@@ -102,10 +103,11 @@ HTTP edges return the body `{"error": "<code>", "message": "<text for people>"}`
 
 ## gRPC-Web
 
-- Path: `POST /mayday.v1.<Service>/<Method>` on port 8080. Content type `application/grpc-web` or `application/grpc-web+proto` (binary). Other content types (for example `application/grpc-web-text`) are not supported.
-- Unary and server-streaming calls. The response is a stream of length-prefixed frames. The last frame has the trailers (`grpc-status`, `grpc-message`, `mayday-error-code`).
-- The bridge forwards each call through an in-process channel to the gRPC server. Thus browsers and native clients use the same services, interceptors and authentication.
-- No proxy (Envoy) is necessary. A reverse proxy must not buffer responses, because `EventService.Subscribe` is a long stream.
+- Mayday serves native gRPC only. The gateway (Envoy with its gRPC-Web filter, in its own pods) translates gRPC-Web for browsers. Thus browsers and native clients use the same services, interceptors and authentication.
+- Path: `POST /mayday.v1.<Service>/<Method>` on the gateway. The gateway routes requests with a content type that starts with `application/grpc-web` to the gRPC port. All other requests go to the HTTP port.
+- Unary and server-streaming calls. The response is a stream of length-prefixed frames. The status (`grpc-status`, `grpc-message`, `mayday-error-code`) is in the last frame, or in the response headers when the call fails before a message.
+- An unknown method answers `UNIMPLEMENTED` (12).
+- A reverse proxy in front of the gateway must not buffer responses, because `EventService.Subscribe` is a long stream.
 
 ## HTTP endpoints
 

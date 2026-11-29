@@ -25,21 +25,21 @@ class StartupContractTest {
 
     @Test
     fun `a database without a secret key does not start`() =
-        assertRefused("spring.grpc.server.inprocess.name=startup-db", "mayday.database.url=postgresql://127.0.0.1:1/mayday", "mayday.secret-key=")
+        assertRefused("mayday.database.url=postgresql://127.0.0.1:1/mayday", "mayday.secret-key=")
 
     private val db = Postgres
 
     private fun flyway(schema: String, url: String, vararg locations: String) =
         Flyway.configure().dataSource(url, db.username, db.password).schemas(schema).locations("classpath:db/migration", *locations).load()
 
-    private fun startOn(schema: String, url: String, name: String) = start("spring.grpc.server.inprocess.name=$name", "spring.flyway.schemas=$schema",
+    private fun startOn(schema: String, url: String) = start("spring.flyway.schemas=$schema",
         "mayday.database.url=$url", "mayday.database.user=${db.username}", "mayday.database.password=${db.password}",
         "mayday.secret-key=startup-test-key").close()
 
     @Test
     fun `a database gets the schema migrations on start`() {
         val (schema, url) = db.newSchema()
-        startOn(schema, url, "startup-flyway")
+        startOn(schema, url)
         assertEquals("2", flyway(schema, url).info().current().version.version)
     }
 
@@ -47,7 +47,7 @@ class StartupContractTest {
     fun `the previous release starts on a schema that the next release migrated`() {
         val (schema, url) = db.newSchema()
         flyway(schema, url, "classpath:db/next").migrate()
-        startOn(schema, url, "startup-flyway-rollback")
+        startOn(schema, url)
         assertEquals("3", flyway(schema, url).info().current().version.version)
     }
 
@@ -62,12 +62,12 @@ class StartupContractTest {
 
     @Test
     fun `a laptop with no database starts with the development key`() {
-        start("spring.grpc.server.inprocess.name=startup-laptop", "mayday.secret-key=").close()
+        start("mayday.secret-key=").close()
     }
 
     @Test
     fun `without a trace endpoint spans are not recorded but keep valid trace ids`() {
-        start("spring.grpc.server.inprocess.name=startup-tracing").use { ctx ->
+        start().use { ctx ->
             val span = ctx.getBean(io.opentelemetry.api.OpenTelemetry::class.java).getTracer("test").spanBuilder("probe").startSpan()
             assertTrue(!span.isRecording, "a span with no exporter is recorded")
             assertTrue(span.spanContext.isValid, "audit records and agent runs need a valid trace id")

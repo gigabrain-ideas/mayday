@@ -15,6 +15,7 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import java.nio.file.Path
 import java.time.Duration
+import org.springframework.util.unit.DataSize
 import java.util.logging.Logger
 import mayday.adapters.demo.Demo
 import mayday.audit.domain.model.AuditSettings
@@ -41,6 +42,8 @@ data class MaydayProperties(
     val webDir: String = "",
     /** The public OAuth client of the web interface (authorization code flow with PKCE). */
     val webClientId: String = "mayday-web",
+    /** Largest HTTP request body. A larger body answers 413. */
+    val maxBodySize: DataSize,
     val agentConcurrency: Int,
     val telemetry: TelemetrySettings,
     val groups: Groups = Groups(),

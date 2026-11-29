@@ -1,6 +1,6 @@
 package mayday.adapters.security
 
-import kotlinx.coroutines.reactor.mono
+import kotlinx.coroutines.runBlocking
 import mayday.identity.domain.logic.audit
 import mayday.identity.domain.model.Principal
 import mayday.identity.ports.primary.Identity
@@ -12,7 +12,6 @@ import org.springframework.security.authentication.BadCredentialsException
 import org.springframework.security.core.GrantedAuthority
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.stereotype.Component
-import reactor.core.publisher.Mono
 
 /** A caller that Spring Security authenticated: the verified token and the principal that identity signed in. */
 class CallerAuthentication(private val caller: Principal, private val token: Jwt, val credential: String) :
@@ -24,10 +23,13 @@ class CallerAuthentication(private val caller: Principal, private val token: Jwt
     fun audit() = caller.audit(credential)
 }
 
-/** Signs in the caller of a verified Keycloak token. Spring Security calls it for HTTP; the gRPC caller interceptor for gRPC. */
+/**
+ * Signs in the caller of a verified Keycloak token. Spring Security calls it for HTTP on the virtual thread of the request;
+ * the gRPC caller interceptor calls [of] for gRPC.
+ */
 @Component
-class SignIn(private val identity: Identity, private val claims: KeycloakClaims) : Converter<Jwt, Mono<AbstractAuthenticationToken>> {
-    override fun convert(jwt: Jwt): Mono<AbstractAuthenticationToken> = mono {
+class SignIn(private val identity: Identity, private val claims: KeycloakClaims) : Converter<Jwt, AbstractAuthenticationToken> {
+    override fun convert(jwt: Jwt): AbstractAuthenticationToken = runBlocking {
         try {
             of(jwt)
         } catch (e: Unauthenticated) {

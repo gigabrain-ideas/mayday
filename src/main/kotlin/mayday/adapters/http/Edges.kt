@@ -32,7 +32,10 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.bind.annotation.RestControllerAdvice
-import org.springframework.web.server.ServerWebExchange
+import jakarta.servlet.http.HttpServletRequest
+import org.springframework.http.converter.HttpMessageNotReadableException
+import org.springframework.web.ErrorResponse
+import org.springframework.web.server.ResponseStatusException
 import java.util.logging.Level
 import java.util.logging.Logger
 import mayday.alerting.ports.primary.Alerts
@@ -93,7 +96,7 @@ class IntegrationEndpoints(private val alerts: Alerts, private val mcpServer: Mc
     ): ResponseEntity<String> {
         val root = runCatching { JSON.parseToJsonElement(body.orEmpty()).jsonObject }.getOrElse { throw Invalid("Invalid JSON") }
         val batch = (root["alerts"] as? JsonArray).orEmpty()
-        if (batch.size > MAX_BATCH) throw org.springframework.web.server.ResponseStatusException(HttpStatus.PAYLOAD_TOO_LARGE, "At most $MAX_BATCH alerts in one request")
+        if (batch.size > MAX_BATCH) throw ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, "At most $MAX_BATCH alerts in one request")
         var created = 0; var updated = 0
         val errors = ArrayList<BatchError>()
         var first: DomainException? = null
@@ -145,30 +148,28 @@ class HttpErrors {
     private val log = Logger.getLogger("mayday.http")
 
     @ExceptionHandler(DomainException::class)
-    fun domain(e: DomainException, exchange: ServerWebExchange): ResponseEntity<String> {
-        exchange.attributes[AuditFilter.REASON] = e.code
+    fun domain(e: DomainException, request: HttpServletRequest): ResponseEntity<String> {
+        request.setAttribute(AuditFilter.REASON, e.code)
         val r = ResponseEntity.status(statusOf(e.code)).contentType(MediaType.APPLICATION_JSON)
         // Overload is temporary: monitoring tools retry the alert instead of dropping it.
         if (e.code == "unavailable" || e.code == "resource_exhausted") r.header(HttpHeaders.RETRY_AFTER, RETRY_AFTER_SECONDS)
         return r.body(errorBody(e.code, e.message ?: e.code))
     }
 
-    @ExceptionHandler(org.springframework.web.server.ServerWebInputException::class)
-    fun input(e: org.springframework.web.server.ServerWebInputException): ResponseEntity<String> = ResponseEntity.badRequest()
-        .contentType(MediaType.APPLICATION_JSON).body(errorBody("invalid", e.reason ?: "Invalid request"))
-
-    @ExceptionHandler(org.springframework.web.server.UnsupportedMediaTypeStatusException::class)
-    fun mediaType(e: org.springframework.web.server.UnsupportedMediaTypeStatusException): ResponseEntity<String> =
-        ResponseEntity.status(HttpStatus.UNSUPPORTED_MEDIA_TYPE).contentType(MediaType.APPLICATION_JSON).body(errorBody("invalid", "Unsupported content type"))
-
-    @ExceptionHandler(org.springframework.web.server.ResponseStatusException::class)
-    fun status(e: org.springframework.web.server.ResponseStatusException): ResponseEntity<String> {
-        val code = codeOf(e.statusCode.value())
-        return ResponseEntity.status(e.statusCode).contentType(MediaType.APPLICATION_JSON).body(errorBody(code, e.reason ?: code))
+    /** Spring MVC errors: unknown path or file, wrong method or content type, missing parameter, a body over the limit. */
+    private fun web(e: ErrorResponse): ResponseEntity<String> {
+        val code = if (e.statusCode.value() == 415) "invalid" else codeOf(e.statusCode.value())
+        val message = (e as? ResponseStatusException)?.reason ?: e.body.detail ?: code
+        return ResponseEntity.status(e.statusCode).contentType(MediaType.APPLICATION_JSON).body(errorBody(code, message))
     }
+
+    @ExceptionHandler(HttpMessageNotReadableException::class)
+    fun unreadable(e: HttpMessageNotReadableException): ResponseEntity<String> =
+        (e.cause as? ErrorResponse)?.let { web(it) } ?: ResponseEntity.badRequest().contentType(MediaType.APPLICATION_JSON).body(errorBody("invalid", "Invalid request"))
 
     @ExceptionHandler(Exception::class)
     fun other(e: Exception): ResponseEntity<String> {
+        if (e is ErrorResponse) return web(e)
         log.log(Level.SEVERE, "Request failed", e)
         return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).contentType(MediaType.APPLICATION_JSON)
             .body(errorBody("internal", "Something went wrong. The error is logged."))

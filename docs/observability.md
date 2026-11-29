@@ -10,14 +10,14 @@ For development and load tests, `make up` starts a full monitoring stack next to
 
 - The domain uses the `Telemetry` port (`mayday.shared.ports.secondary.Telemetry`). It has no OpenTelemetry types.
 - `infrastructure/telemetry/OtelTelemetry` implements the port with the OpenTelemetry API. The span is current in the coroutine context (`asContextElement()`), so it stays the parent across `delay`, `withContext` and dispatcher changes.
-- `infrastructure/telemetry/TelemetryConfiguration` adds Mayday settings to Spring Boot's OpenTelemetry auto-configuration (`spring-boot-starter-opentelemetry`): sampler, resource attributes, `MAYDAY_OTEL_ENDPOINT`, the global SDK instance and Reactor context propagation.
+- `infrastructure/telemetry/TelemetryConfiguration` adds Mayday settings to Spring Boot's OpenTelemetry auto-configuration (`spring-boot-starter-opentelemetry`): sampler, resource attributes, `MAYDAY_OTEL_ENDPOINT`, and the global SDK instance.
 - `TelemetryConfiguration` declares the `Telemetry` bean. Spring injects it into the services, the webhook dispatcher, the credentials and the LLM adapters.
-- Spring observations make the server spans for HTTP, gRPC-Web (HTTP span) and native gRPC. Domain spans of a request are children of its server span.
-- `adapters/telemetry/ServerSpanContext` (a `CoWebFilter`) puts the HTTP server span into the coroutine context of each request. Without it, a suspend handler that resumes on another thread (after a PostgreSQL call on the IO dispatcher) loses the span, and its domain spans start new traces.
+- Spring observations make the server spans for HTTP and gRPC (also the gRPC-Web calls of browsers, which arrive as gRPC through the gateway). Spring Security makes no spans (`management.observations.enable.spring.security=false`). Domain spans of a request are children of its server span.
+- Spring context propagation (`spring.reactor.context-propagation: auto`) gives each suspend handler the HTTP server span and the `AuditContext` of its request (`AuditContextAccessor`). Without it, a suspend handler that resumes on another thread (after a PostgreSQL call on the IO dispatcher) loses the span, and its domain spans start new traces.
 - One action is one trace. Work that outlives the request (agent triggers, agent runs, webhook dispatch) is launched with `Telemetry.propagate()` and continues the trace as child spans. Each domain event carries the `traceparent` of the span that published it (`TracedEventBus`), and the browser continues that trace for the reloads that the event causes.
 - A failed block sets the span status to ERROR, records the exception and sets `error.type` (the domain error code, for example `forbidden`, or the exception class). A cancelled coroutine is not an error: the span gets `mayday.cancelled=true`.
 - Span names have low cardinality. Ids are attributes, not names. Agent names and tool names come from configuration and are few.
-- gRPC-Web calls share one route. The bridge sets the method path (`/mayday.v1.<Service>/<Method>`, a fixed set) as the route, so the server span and the `uri` tag of `http_server_requests` name the method.
+- The gateway forwards the `traceparent` header of the browser, so a gRPC server span continues the browser trace.
 - Probes, metric scrapes and the browser relay (`/metrics`, `/healthz`, `/livez`, `/readyz`, `/telemetry/`) make no server spans and no `http_server_requests` samples. They run every few seconds and tell nothing about the requests of users.
 
 ## Spans

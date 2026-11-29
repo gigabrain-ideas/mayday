@@ -108,7 +108,7 @@ variable "ingress_tls_secret" {
   default = ""
 }
 variable "grpc_enabled" {
-  description = "Expose native gRPC (port 9090) in the service. Browsers use gRPC-Web on the HTTP port."
+  description = "Allow the native gRPC ingress (port 9090) for clients outside the cluster. Browsers use the gRPC-Web gateway."
   type        = bool
   default     = true
 }

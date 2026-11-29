@@ -1,5 +1,6 @@
 package mayday.audit.domain.model
 
+import kotlinx.coroutines.currentCoroutineContext
 import java.time.Instant
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
@@ -100,12 +101,19 @@ data class AuditRecord(
 )
 
 /**
- * Request facts that driving adapters put in the coroutine context. The authenticator sets [caller] when it resolves
- * the credentials, so the adapter can record the request also when the service refuses it.
+ * Request facts that driving adapters put in the coroutine context or, for thread-bound entry points, in [current].
+ * The authenticator sets [caller] when it resolves the credentials, so the adapter can record the request also when
+ * the service refuses it.
  */
 class AuditContext(val source: AuditSource) : AbstractCoroutineContextElement(Key) {
-    companion object Key : CoroutineContext.Key<AuditContext>
+    companion object Key : CoroutineContext.Key<AuditContext> {
+        /** The context of the request on this thread. Context propagation restores it when a coroutine resumes. */
+        val current = ThreadLocal<AuditContext>()
+    }
 
     @Volatile var caller: AuditActor? = null
 }
+
+/** The [AuditContext] of the current request. */
+suspend fun auditContext(): AuditContext? = currentCoroutineContext()[AuditContext] ?: AuditContext.current.get()
 

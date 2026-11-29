@@ -1,7 +1,7 @@
 package mayday.infrastructure.keycloak
 
-import kotlinx.coroutines.reactor.awaitSingle
-import kotlinx.coroutines.reactor.awaitSingleOrNull
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import mayday.identity.domain.model.Credential
 import mayday.identity.domain.model.Delegation
 import mayday.identity.domain.model.TokenScope
@@ -10,12 +10,12 @@ import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Unavailable
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.security.oauth2.client.endpoint.TokenExchangeGrantRequest
-import org.springframework.security.oauth2.client.endpoint.WebClientReactiveTokenExchangeTokenResponseClient
+import org.springframework.security.oauth2.client.endpoint.RestClientTokenExchangeTokenResponseClient
 import org.springframework.security.oauth2.client.registration.ClientRegistration
-import org.springframework.security.oauth2.client.registration.ReactiveClientRegistrationRepository
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository
 import org.springframework.security.oauth2.core.OAuth2AccessToken
 import org.springframework.security.oauth2.core.OAuth2AuthorizationException
-import org.springframework.security.oauth2.jwt.ReactiveJwtDecoder
+import org.springframework.security.oauth2.jwt.JwtDecoder
 import org.springframework.stereotype.Component
 
 /**
@@ -25,13 +25,13 @@ import org.springframework.stereotype.Component
  */
 @Component
 class KeycloakDelegationTokens(
-    private val registrations: ObjectProvider<ReactiveClientRegistrationRepository>,
-    private val decoder: ObjectProvider<ReactiveJwtDecoder>,
+    private val registrations: ObjectProvider<ClientRegistrationRepository>,
+    private val decoder: ObjectProvider<JwtDecoder>,
 ) : DelegationTokens {
-    private val client = WebClientReactiveTokenExchangeTokenResponseClient()
+    private val client = RestClientTokenExchangeTokenResponseClient()
 
-    override suspend fun exchange(subject: Credential, scopes: Set<TokenScope>): Delegation {
-        val registration = registrations.ifAvailable?.findByRegistrationId(REGISTRATION)?.awaitSingleOrNull()
+    override suspend fun exchange(subject: Credential, scopes: Set<TokenScope>): Delegation = withContext(Dispatchers.IO) {
+        val registration = registrations.ifAvailable?.findByRegistrationId(REGISTRATION)
             ?: throw Unavailable("Token exchange is not configured. Set the client registration '$REGISTRATION'.")
         val request = TokenExchangeGrantRequest(
             ClientRegistration.withClientRegistration(registration).scope(KeycloakScopes.names(scopes)).build(),
@@ -39,12 +39,12 @@ class KeycloakDelegationTokens(
             null,
         )
         val token = try {
-            client.getTokenResponse(request).awaitSingle().accessToken
+            client.getTokenResponse(request).accessToken
         } catch (e: OAuth2AuthorizationException) {
             throw Forbidden("The identity provider refused the delegation: ${e.error.errorCode}")
         }
-        val jwt = decoder.getObject().decode(token.tokenValue).awaitSingle()
-        return Delegation(jwt.id ?: throw Unavailable("The identity provider issued a token without an id"), token.tokenValue, token.expiresAt)
+        val jwt = decoder.getObject().decode(token.tokenValue)
+        Delegation(jwt.id ?: throw Unavailable("The identity provider issued a token without an id"), token.tokenValue, token.expiresAt)
     }
 
     companion object {

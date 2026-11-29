@@ -54,3 +54,14 @@ app.kubernetes.io/instance: {{ .Release.Name }}
 {{- end -}}
 
 {{- define "mayday.workloadTokenPath" -}}/var/run/secrets/mayday/workload-identity/token{{- end -}}
+{{- define "mayday.gatewaySelector" -}}
+app.kubernetes.io/name: {{ .Chart.Name }}-gateway
+app.kubernetes.io/instance: {{ .Release.Name }}
+{{- end -}}
+{{- define "mayday.gatewayLabels" -}}
+{{ include "mayday.gatewaySelector" . }}
+app.kubernetes.io/component: gateway
+app.kubernetes.io/part-of: {{ .Chart.Name }}
+app.kubernetes.io/version: {{ .Chart.AppVersion | quote }}
+app.kubernetes.io/managed-by: {{ .Release.Service }}
+{{- end -}}

@@ -63,8 +63,8 @@ import mayday.infrastructure.testcontainers.KeycloakTest
 
 /**
  * Starts the real Spring Boot application on random HTTP and gRPC ports with in-memory storage, a fake LLM and a recording dispatcher.
+ * Each subclass sets its own mayday.test.context with @TestPropertySource, so cached contexts (and their in-memory stores) do not collide.
  * Callers sign in with access tokens of the [Keycloak] realm: its users admin, lead, member and viewer are the seeded accounts.
- * Each subclass sets its own spring.grpc.server.inprocess.name with @TestPropertySource, so cached contexts do not collide.
  */
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
@@ -103,7 +103,7 @@ abstract class ServerContract {
     @Autowired protected lateinit var policyService: Policy
     @Autowired protected lateinit var llm: ScriptedLlm
     @Autowired protected lateinit var dispatcher: RecordingDispatcher
-    @Autowired private lateinit var grpcPort: GrpcPort
+    @Autowired protected lateinit var grpcPort: GrpcPort
     @Autowired protected lateinit var callThreads: CallThreads
 
     protected val http: HttpClient = HttpClient.newBuilder().connectTimeout(java.time.Duration.ofSeconds(5)).build()

@@ -6,6 +6,7 @@ import com.google.protobuf.Empty
 import io.grpc.Status
 import java.util.UUID
 import kotlin.test.Test
+import org.springframework.test.context.TestPropertySource
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
@@ -44,7 +45,6 @@ import mayday.policy.domain.model.Keys
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.test.context.TestPropertySource
 import mayday.infrastructure.audit.AuditLog
 import mayday.api.v1.EventServiceGrpcKt
 import mayday.api.v1.IdRequest
@@ -56,7 +56,7 @@ import mayday.policy.domain.model.Scope as DomainScope
  * The audit stream as an org admin's SIEM sees it: every API, MCP and tool call with actor and on-behalf-of,
  * token, policy and opt-in events, and a hash chain that verifies end to end.
  */
-@TestPropertySource(properties = ["spring.grpc.server.inprocess.name=audit-stream-contract"])
+@TestPropertySource(properties = ["mayday.test.context=audit-stream-contract"])
 class AuditStreamContractTest : ServerContract() {
     @Autowired private lateinit var sink: RecordingSink
     @Autowired private lateinit var auditLog: AuditLog
@@ -182,26 +182,15 @@ class AuditStreamContractTest : ServerContract() {
     }
 
     @Test
-    fun `gRPC-Web calls are recorded with the browser address and user agent`() = suspendTest {
-        val r = send("POST", "/mayday.v1.AuthService/WhoAmI", "\u0000\u0000\u0000\u0000\u0000", mapOf(
-            "Authorization" to "Bearer ${token("viewer")}", "User-Agent" to "Browser/1", "X-Forwarded-For" to "203.0.113.9",
-        ), contentType = "application/grpc-web+proto")
-        assertEquals(200, r.statusCode())
-        val rec = await("grpc-web WhoAmI") { it.action == "grpc:AuthService/WhoAmI" && it.source.channel == "grpc-web" && it.actor.email == "viewer@example.com" }
-        assertEquals("127.0.0.1", rec.source.ip)
-        assertEquals("203.0.113.9", rec.source.forwardedFor)
-        assertEquals("Browser/1", rec.source.userAgent)
-    }
-
-    @Test
-    fun `network gRPC clients cannot spoof the gRPC-Web source headers`() = suspendTest {
+    fun `gRPC calls through the gateway are recorded with the peer, the forwarded address and the user agent`() = suspendTest {
         val md = auth("viewer").apply {
-            put(io.grpc.Metadata.Key.of("x-mayday-channel", io.grpc.Metadata.ASCII_STRING_MARSHALLER), "grpc-web")
-            put(io.grpc.Metadata.Key.of("x-mayday-client-ip", io.grpc.Metadata.ASCII_STRING_MARSHALLER), "10.9.9.9")
+            put(io.grpc.Metadata.Key.of("x-forwarded-for", io.grpc.Metadata.ASCII_STRING_MARSHALLER), "203.0.113.9")
         }
         AuthServiceGrpcKt.AuthServiceCoroutineStub(channel).whoAmI(Empty.getDefaultInstance(), md)
-        val rec = await("spoofed WhoAmI") { it.action == "grpc:AuthService/WhoAmI" && it.source.channel == "grpc" && it.actor.email == "viewer@example.com" }
+        val rec = await("forwarded WhoAmI") { it.action == "grpc:AuthService/WhoAmI" && it.source.forwardedFor == "203.0.113.9" && it.actor.email == "viewer@example.com" }
+        assertEquals("grpc", rec.source.channel)
         assertEquals("127.0.0.1", rec.source.ip)
+        assertTrue(rec.source.userAgent.orEmpty().contains("grpc-java"), rec.source.userAgent)
     }
 
     @Test
