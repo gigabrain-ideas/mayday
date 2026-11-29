@@ -287,14 +287,6 @@ class HttpEdgesContractTest : ServerContract() {
         assertEquals(AlertStatus.FIRING, alertService.get(principal("viewer"), id).status)
     }
 
-    @Test
-    fun `request bodies up to the configured 4 MB reach the endpoint`() {
-        val big = """{"title":"Large payload ${unique()}","team":"checkout","description":"${"x".repeat(1024 * 1024)}"}"""
-        assertEquals(201, send("POST", "/api/v1/alerts", big, bearerHeader(token("member"))).statusCode(), "a 1 MB alert is below the limit")
-        val tooBig = """{"title":"Too large","team":"checkout","description":"${"x".repeat(5 * 1024 * 1024)}"}"""
-        assertEquals(413, send("POST", "/api/v1/alerts", tooBig, bearerHeader(token("member"))).statusCode())
-    }
-
     // ---- static files and operations ----
 
     @Test

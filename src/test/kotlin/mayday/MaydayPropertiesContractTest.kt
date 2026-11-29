@@ -1,7 +1,6 @@
 package mayday
 
 import java.time.Duration
-import org.springframework.util.unit.DataSize
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -67,7 +66,6 @@ class MaydayPropertiesContractTest {
             "MAYDAY_ADMIN_EMAILS" to "a@example.com",
             "MAYDAY_GROUPS_CLAIM" to "roles",
             "MAYDAY_WEB_CLIENT_ID" to "web",
-            "MAYDAY_MAX_BODY_SIZE" to "8MB",
             "MAYDAY_GROUPS_AUTO_CREATE" to "true",
             "MAYDAY_GROUPS_FILTER" to "^sre-",
             "MAYDAY_GROUPS_OWNER_SUFFIX" to "-owners",
@@ -146,7 +144,6 @@ class MaydayPropertiesContractTest {
             ),
             webDir = "/web",
             webClientId = "web",
-            maxBodySize = DataSize.ofMegabytes(8),
             agentConcurrency = 4,
             telemetry = MaydayProperties.TelemetrySettings("http://otel:4318", "prod", captureContent = true, sampleAgentRuns = false, browser = true),
             groups = MaydayProperties.Groups(true, "^sre-", "-owners", "roles"),

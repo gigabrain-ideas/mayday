@@ -82,7 +82,6 @@ mayday:
   groups:
     claim: groups
   web-client-id: mayday-web
-  max-body-size: 4MB
   # Internal agent. A set value overrides the admin UI and is shown read-only there.
   llm:
     api-key: ${ANTHROPIC_API_KEY:}
