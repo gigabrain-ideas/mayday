@@ -97,7 +97,7 @@ flowchart LR
 ## Run
 
 ```bash
-docker compose up -d --build        # from the repository root: Mayday, the stack and Acme Shop
+make up        # from the repository root: Mayday, the stack and Acme Shop
 ```
 
 ```bash
@@ -112,7 +112,7 @@ Tests (needs Docker for PostgreSQL): `./gradlew -p acme-shop test`. Image: `dock
 
 ## Positive use cases
 
-- A sales engineer runs `docker compose up` and shows Mayday with 60 days of Acme Shop history: reports with response times, closed incidents with the alerts that opened them.
+- A sales engineer runs `make up` and shows Mayday with 60 days of Acme Shop history: reports with response times, closed incidents with the alerts that opened them.
 - They start "Payment provider outage". Sentry and CloudWatch alerts arrive at once and open incidents; about 2 minutes later Grafana's `AcmePaymentErrors` joins. The alert's link opens the failing request in Tempo, and the "Acme Shop" dashboard shows the errors.
 - They start "Flapping disk alert" and show one alert that reopens instead of a stream of new ones.
 - They start "Alert storm" and show that Mayday's own Grafana rule tells SRE about the storm: Mayday monitors Mayday.

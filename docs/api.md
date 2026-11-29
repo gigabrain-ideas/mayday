@@ -7,7 +7,7 @@ The API contract is protobuf: `proto/mayday/v1/*.proto`, package `mayday.v1`. Gr
 | 9090 (`MAYDAY_GRPC_PORT`) | gRPC over HTTP/2, plaintext h2c. TLS with `spring.grpc.server.ssl.*` or at the ingress. | Scripts, services, pull agents, `grpcurl` |
 | 8080 (`PORT`) | gRPC-Web at `/mayday.v1.<Service>/<Method>`, and the HTTP endpoints below | Web interface, MCP clients, monitoring tools, webhooks |
 
-gRPC reflection and the standard gRPC health service (`grpc.health.v1.Health`) are on.
+gRPC reflection and the standard gRPC health service (`grpc.health.v1.Health`) are on. The gRPC server uses the Spring gRPC properties `spring.grpc.server.*` (port, TLS, keepalive, connection age). The API settings are in [deployment.md](deployment.md#configuration).
 
 ## Services
 
@@ -26,7 +26,7 @@ gRPC reflection and the standard gRPC health service (`grpc.health.v1.Health`) a
 | `agents.proto` | `AgentService` | `ListAgents`, `ListEligibleAgents`, `GetAgent`, `CreateAgent`, `UpdateAgent`, `DeleteAgent`, `RotateAgentCredentials` (secrets in the response only), `GetLlm`, `UpdateLlm`, `ListMcpServers`, `SaveMcpServer`, `DeleteMcpServer` |
 | `agents.proto` | `AgentRunService` | `ListRuns`, `GetRun`, `StartRun`, `CancelRun`, `ClaimRuns`, `ReportProgress`, `CompleteRun`, `ApproveRun`, `RejectRun` |
 | `audit.proto` | `AuditService` | `GetAuditStatus` (administrators): instance, reads switch, accepted and lost records, per sink delivered, pending, failures, lost and last error. See [audit.md](domains/audit.md) |
-| `events.proto` | `EventService` | `Subscribe` (server stream): `incident.*`, `alert.*` (`alert.created` and `alert.updated` carry `firing`, the number of firing alerts after the change), `agent_run.updated`, `setting.changed`, `oncall.changed`, `escalation.changed`, `runbook.*`, `alert.paged`, `alert.page_failed`, `alert.escalation_exhausted`, `events.resync` (live updates may have missed events: reload), and `ping` every 25 seconds. `alert.created`, `alert.updated`, `incident.created` and `incident.updated` carry `item`: the changed row as lists show it (an allow-list of list fields, at most 1 KB, never descriptions or labels). Each event has `traceparent`, the W3C trace context of the span that published it (empty when tracing is off); a client continues that trace for the work the event causes. `SubscribeRequest.types` (exact types or prefixes such as `runbook.*`) and `subject_ids` limit the stream to the events a client needs; empty means all. The filter saves work and is no access rule. One user or token holds at most `MAYDAY_MAX_STREAMS_PER_PRINCIPAL` streams on one replica (then `RESOURCE_EXHAUSTED`). |
+| `events.proto` | `EventService` | `Subscribe` (server stream): `incident.*`, `alert.*` (`alert.created` and `alert.updated` carry `firing`, the number of firing alerts after the change), `agent_run.updated`, `setting.changed`, `oncall.changed`, `escalation.changed`, `runbook.*`, `alert.paged`, `alert.page_failed`, `alert.escalation_exhausted`, `events.resync` (live updates may have missed events: reload), and `ping` every 25 seconds (`MAYDAY_LIVE_PING_INTERVAL`). `alert.created`, `alert.updated`, `incident.created` and `incident.updated` carry `item`: the changed row as lists show it (an allow-list of list fields, at most 1 KB, never descriptions or labels). Each event has `traceparent`, the W3C trace context of the span that published it (empty when tracing is off); a client continues that trace for the work the event causes. `SubscribeRequest.types` (exact types or prefixes such as `runbook.*`) and `subject_ids` limit the stream to the events a client needs; empty means all. The filter saves work and is no access rule. One user or token holds at most `MAYDAY_MAX_STREAMS_PER_PRINCIPAL` streams on one replica (then `RESOURCE_EXHAUSTED`). |
 
 Conventions (`common.proto`):
 
@@ -62,7 +62,7 @@ gRPC calls return a status code. The trailer `mayday-error-code` has the domain 
 | `invalid` | `INVALID_ARGUMENT` | 400 | Bad input |
 | `not_found` | `NOT_FOUND` | 404 | Unknown resource |
 | `conflict` | `ABORTED` | 409 | Stale `version` or duplicate |
-| `unavailable` | `UNAVAILABLE` | 503 | A dependency is not configured (for example no LLM provider), the agent is paused after HTTP 429, or too many live streams |
+| `unavailable` | `UNAVAILABLE` | 503 | A dependency is not configured (for example no LLM provider), or the agent is paused after HTTP 429 |
 | `resource_exhausted` | `RESOURCE_EXHAUSTED` | 429 | The AI gateway refused a call because the agent budget or rate limit is used up. Do not retry before the pause ends. |
 | (unexpected error) | `INTERNAL` | 500 | The details are in the server log only |
 

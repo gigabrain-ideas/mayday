@@ -20,7 +20,6 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.serialization.Serializable
 import mayday.App
-import mayday.MaydayProperties
 import mayday.adapters.auth.Authenticator
 import mayday.api.v1.*
 import mayday.identity.Access
@@ -28,8 +27,7 @@ import mayday.shared.DomainEvent
 import mayday.shared.EventBus
 import mayday.shared.Forbidden
 import mayday.shared.Invalid
-import mayday.shared.Unavailable
-import org.springframework.stereotype.Service
+import org.springframework.grpc.server.service.GrpcService
 import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -60,8 +58,8 @@ private fun String.orNull() = takeIf { it.isNotBlank() }
     val raw: List<mayday.policy.SettingValue>,
 )
 
-@Service
-class AuthGrpc(private val auth: Authenticator, private val app: App, private val props: MaydayProperties) : AuthServiceGrpcKt.AuthServiceCoroutineImplBase() {
+@GrpcService
+class AuthGrpc(private val auth: Authenticator, private val app: App, private val props: GrpcApiProperties) : AuthServiceGrpcKt.AuthServiceCoroutineImplBase() {
     override suspend fun getAuthConfig(request: Empty): AuthConfig =
         AuthConfig.newBuilder().setSso(auth.oidc != null).setDevLogin(auth.devLogin).setSsoName("Single sign-on").build()
 
@@ -78,7 +76,7 @@ class AuthGrpc(private val auth: Authenticator, private val app: App, private va
     }
 }
 
-@Service
+@GrpcService
 class UserGrpc(private val auth: Authenticator, private val app: App) : UserServiceGrpcKt.UserServiceCoroutineImplBase() {
     private val identity get() = app.identity
 
@@ -120,7 +118,7 @@ class UserGrpc(private val auth: Authenticator, private val app: App) : UserServ
         identity.setAgentAdmin(auth.caller(), request.allow).into(User.newBuilder()).build()
 }
 
-@Service
+@GrpcService
 class DirectoryGrpc(private val auth: Authenticator, private val app: App) : DirectoryServiceGrpcKt.DirectoryServiceCoroutineImplBase() {
     private val directory get() = app.directory
     private suspend fun admin() = Access.requireAdmin(auth.caller())
@@ -176,7 +174,7 @@ class DirectoryGrpc(private val auth: Authenticator, private val app: App) : Dir
     }
 }
 
-@Service
+@GrpcService
 class OnCallGrpc(private val auth: Authenticator, private val app: App) : OnCallServiceGrpcKt.OnCallServiceCoroutineImplBase() {
     private val onCall get() = app.onCall
 
@@ -212,7 +210,7 @@ class OnCallGrpc(private val auth: Authenticator, private val app: App) : OnCall
     private fun to(r: WindowRequest) = r.to.instant(r.hasTo()) ?: throw Invalid("'to' is required")
 }
 
-@Service
+@GrpcService
 class EscalationGrpc(private val auth: Authenticator, private val app: App) : EscalationServiceGrpcKt.EscalationServiceCoroutineImplBase() {
     private val escalation get() = app.escalation
 
@@ -235,7 +233,7 @@ class EscalationGrpc(private val auth: Authenticator, private val app: App) : Es
     override suspend fun escalateNow(request: IdRequest): Escalation = escalation.escalateNow(auth.caller(), request.id).into(Escalation.newBuilder()).build()
 }
 
-@Service
+@GrpcService
 class IncidentGrpc(private val auth: Authenticator, private val app: App) : IncidentServiceGrpcKt.IncidentServiceCoroutineImplBase() {
     private val incidents get() = app.incidents
 
@@ -296,7 +294,7 @@ class IncidentGrpc(private val auth: Authenticator, private val app: App) : Inci
         ProtoMappers.incident(incidents.saveRunbook(auth.caller(), request.ref, request.title, request.body))
 }
 
-@Service
+@GrpcService
 class AlertGrpc(private val auth: Authenticator, private val app: App) : AlertServiceGrpcKt.AlertServiceCoroutineImplBase() {
     private val alerts get() = app.alerts
 
@@ -336,7 +334,7 @@ class AlertGrpc(private val auth: Authenticator, private val app: App) : AlertSe
     override suspend fun linkAlert(request: LinkAlertRequest): Alert = ProtoMappers.alert(alerts.linkIncident(auth.caller(), request.id, request.incident))
 }
 
-@Service
+@GrpcService
 class ReportGrpc(private val auth: Authenticator, private val app: App) : ReportServiceGrpcKt.ReportServiceCoroutineImplBase() {
     override suspend fun getReport(request: ReportRequest): Report {
         val to = request.to.instant(request.hasTo()) ?: Instant.now()
@@ -346,7 +344,7 @@ class ReportGrpc(private val auth: Authenticator, private val app: App) : Report
     }
 }
 
-@Service
+@GrpcService
 class PolicyGrpc(private val auth: Authenticator, private val app: App) : PolicyServiceGrpcKt.PolicyServiceCoroutineImplBase() {
     private val policy get() = app.policy
 
@@ -390,7 +388,7 @@ class PolicyGrpc(private val auth: Authenticator, private val app: App) : Policy
         policy.decide(auth.caller(), request.id, request.approve, request.note).into(ChangeRequest.newBuilder()).build()
 }
 
-@Service
+@GrpcService
 class AgentGrpc(private val auth: Authenticator, private val app: App) : AgentServiceGrpcKt.AgentServiceCoroutineImplBase() {
     private val agents get() = app.agents
 
@@ -433,7 +431,7 @@ class AgentGrpc(private val auth: Authenticator, private val app: App) : AgentSe
     override suspend fun deleteMcpServer(request: IdRequest): Empty = EMPTY.also { agents.deleteMcpServer(auth.caller(), request.id) }
 }
 
-@Service
+@GrpcService
 class AgentRunGrpc(private val auth: Authenticator, private val app: App) : AgentRunServiceGrpcKt.AgentRunServiceCoroutineImplBase() {
     private val agents get() = app.agents
 
@@ -477,7 +475,7 @@ class AgentRunGrpc(private val auth: Authenticator, private val app: App) : Agen
     val schema: String, val instance: String, val reads: Boolean, val accepted: Long, val dropped: Long, val sinks: List<mayday.audit.SinkStats>,
 )
 
-@Service
+@GrpcService
 class AuditGrpc(private val auth: Authenticator, private val app: App, registry: MeterRegistry) : AuditServiceGrpcKt.AuditServiceCoroutineImplBase() {
     init {
         Gauge.builder("mayday.audit.accepted", app.audit) { it.stats().accepted.toDouble() }.register(registry)
@@ -507,16 +505,15 @@ class AuditGrpc(private val auth: Authenticator, private val app: App, registry:
  * it fill, the buffer is emptied and the client gets one `events.resync`, so it reloads instead of missing events silently.
  * Each ping checks the credentials again: an expired session, a disabled user or a revoked token ends the stream within one ping.
  */
-@Service
+@GrpcService
 class EventGrpc(
     private val auth: Authenticator,
     private val app: App,
-    props: MaydayProperties,
+    props: GrpcApiProperties,
     registry: MeterRegistry,
 ) : EventServiceGrpcKt.EventServiceCoroutineImplBase(), DisposableBean {
-    private val clients = AtomicInteger()
-    private val max = props.maxLiveConnections
     private val perPrincipal = props.maxStreamsPerPrincipal
+    private val pingMillis = props.livePingInterval.toMillis()
     private val byPrincipal = java.util.concurrent.ConcurrentHashMap<String, AtomicInteger>()
     private val sinks: MutableSet<Sink> = java.util.concurrent.ConcurrentHashMap.newKeySet()
     private val queue = Channel<DomainEvent>(QUEUE)
@@ -539,7 +536,7 @@ class EventGrpc(
     }
 
     init {
-        Gauge.builder("mayday.live.connections", clients) { it.get().toDouble() }.register(registry)
+        Gauge.builder("mayday.live.connections", sinks) { it.size.toDouble() }.register(registry)
         busSubscription = app.ports.events.subscribe { e ->
             // The fan-out queue is full: drop the event and make every stream resync.
             if (!queue.trySend(e).isSuccess) sinks.forEach { it.overflow.set(true) }
@@ -566,11 +563,6 @@ class EventGrpc(
             mine.decrementAndGet()
             throw mayday.shared.ResourceExhausted("Too many open live streams for one user. Close some tabs.")
         }
-        if (clients.incrementAndGet() > max) {
-            clients.decrementAndGet()
-            mine.decrementAndGet()
-            throw Unavailable("Too many live connections")
-        }
         val sink = Sink(request)
         sinks += sink
         try {
@@ -584,14 +576,13 @@ class EventGrpc(
             emitAll(merge(events, heartbeat(credentials)))
         } finally {
             sinks -= sink
-            clients.decrementAndGet()
             if (mine.decrementAndGet() <= 0) byPrincipal.remove(caller.actor.id, mine)
         }
     }
 
     private fun heartbeat(credentials: Credentials): Flow<Event> = flow {
         while (true) {
-            delay(PING_MS)
+            delay(pingMillis)
             Access.requireRead(auth.principal(credentials.authorization, credentials.cookie))
             emit(ping())
         }
@@ -603,11 +594,10 @@ class EventGrpc(
         const val BUFFER = 256
         private const val QUEUE = 8192
         private val RESYNC_EVENT: Event = Event.newBuilder().setType(EventBus.RESYNC).build()
-        @Volatile internal var PING_MS = 25_000L
     }
 }
 
-@Service
+@GrpcService
 class RunbookGrpc(private val auth: Authenticator, private val app: App) : RunbookServiceGrpcKt.RunbookServiceCoroutineImplBase() {
     private val runbooks get() = app.runbooks
 

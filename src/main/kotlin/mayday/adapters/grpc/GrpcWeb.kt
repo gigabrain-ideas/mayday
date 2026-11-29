@@ -15,7 +15,8 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.reactor.asFlux
 import kotlinx.coroutines.reactor.awaitSingle
 import org.springframework.beans.factory.DisposableBean
-import org.springframework.beans.factory.annotation.Value
+import org.springframework.boot.grpc.server.autoconfigure.GrpcServerExecutorProvider
+import org.springframework.boot.grpc.server.autoconfigure.GrpcServerProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.io.buffer.DataBuffer
@@ -141,8 +142,8 @@ class GrpcWebBridge(services: List<BindableService>, inProcessName: String, priv
 @Configuration(proxyBeanMethods = false)
 class GrpcWebRoutes {
     @Bean
-    fun grpcWebBridge(services: List<BindableService>, @Value("\${spring.grpc.server.inprocess.name}") name: String, telemetry: mayday.shared.Telemetry) =
-        GrpcWebBridge(services, name, telemetry)
+    fun grpcWebBridge(services: List<BindableService>, server: GrpcServerProperties, telemetry: mayday.shared.Telemetry) =
+        GrpcWebBridge(services, requireNotNull(server.inprocess.name) { "gRPC-Web needs spring.grpc.server.inprocess.name" }, telemetry)
 
     @Bean
     fun grpcWebRouter(bridge: GrpcWebBridge) = coRouter {
@@ -157,24 +158,23 @@ class GrpcWebRoutes {
 
 /**
  * Both gRPC servers (native and in-process) run calls on virtual threads: the default cached pool grew to 1,204 threads at
- * 3,000 users. Native connections get limits, so one client cannot hold unlimited calls or keep a connection for ever.
+ * 3,000 users. Spring gRPC applies the executor to every server builder. Keepalive and connection age of native connections
+ * are `spring.grpc.server.keepalive.*` in application.yaml; gRPC has no property for the calls per connection.
  */
 @Configuration(proxyBeanMethods = false)
 class GrpcServerLimits {
-    private val executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()
-
     @Bean
-    fun nettyServerLimits() = org.springframework.grpc.server.ServerBuilderCustomizer<io.grpc.netty.NettyServerBuilder> {
-        it.executor(executor)
-            .maxConcurrentCallsPerConnection(100)
-            .keepAliveTime(60, java.util.concurrent.TimeUnit.SECONDS)
-            .keepAliveTimeout(20, java.util.concurrent.TimeUnit.SECONDS)
-            .permitKeepAliveTime(20, java.util.concurrent.TimeUnit.SECONDS)
-            .maxConnectionAge(30, java.util.concurrent.TimeUnit.MINUTES)
-            .maxConnectionAgeGrace(5, java.util.concurrent.TimeUnit.MINUTES)
-            .maxConnectionIdle(10, java.util.concurrent.TimeUnit.MINUTES)
+    fun grpcServerExecutor(): GrpcServerExecutorProvider {
+        val executor = java.util.concurrent.Executors.newVirtualThreadPerTaskExecutor()
+        return GrpcServerExecutorProvider { executor }
     }
 
     @Bean
-    fun inProcessServerExecutor() = org.springframework.grpc.server.ServerBuilderCustomizer<io.grpc.inprocess.InProcessServerBuilder> { it.executor(executor) }
+    fun nettyCallsPerConnection() = org.springframework.grpc.server.ServerBuilderCustomizer<io.grpc.netty.NettyServerBuilder> {
+        it.maxConcurrentCallsPerConnection(MAX_CALLS_PER_CONNECTION)
+    }
+
+    private companion object {
+        const val MAX_CALLS_PER_CONNECTION = 100
+    }
 }

@@ -27,6 +27,7 @@ Mayday is one process: a Spring Boot jar (`build/libs/mayday.jar`). It needs Jav
 | `MAYDAY_DATABASE_URL` | – | `postgresql://host:5432/db` or a JDBC URL |
 | `MAYDAY_DATABASE_USER`, `MAYDAY_DATABASE_PASSWORD`, `MAYDAY_DATABASE_POOL` | –, –, 20 | Database access. A fifth of the pool is kept for alert intake and paging. |
 | `MAYDAY_DATABASE_REPORT_POOL` | 3 | Separate connections for report queries (statement timeout 15 s). Connections per replica: pool + report pool + 1 (live events). Keep replicas × that number below the database `max_connections`. |
+| `MAYDAY_DATABASE_REPORT_ACQUIRE_TIMEOUT` | 10s | Longest wait of a report query for a connection of the report pool |
 | `MAYDAY_OIDC_ISSUER`, `MAYDAY_OIDC_CLIENT_ID`, `MAYDAY_OIDC_CLIENT_SECRET` | – | Single sign-on. Redirect URI: `<public URL>/auth/callback` |
 | `MAYDAY_OIDC_SCOPES` | `openid email profile` | Requested scopes |
 | `MAYDAY_OIDC_AUDIENCES` | – | Extra audiences accepted on SSO access tokens (on-behalf-of) |
@@ -41,11 +42,13 @@ Mayday is one process: a Spring Boot jar (`build/libs/mayday.jar`). It needs Jav
 | `MAYDAY_DEMO_ALERT_TOKEN` | – | Demo mode only: saves this value (`mdy_…`, 24+ characters) as an `alerts_ingest` token of the demo administrator, for a local monitoring stack. See [observability.md](observability.md#authentication-of-the-alert-webhook) |
 | `MAYDAY_SESSION_HOURS` | 12 | Session lifetime |
 | `MAYDAY_MAX_BODY_SIZE` | 4MB | Largest request body (alert intake, MCP, gRPC-Web). A larger body answers 413. |
-| `MAYDAY_MAX_LIVE_CONNECTIONS` | 100000 | Live event streams (`EventService.Subscribe`) per instance |
 | `MAYDAY_MAX_STREAMS_PER_PRINCIPAL` | 10 | Live event streams of one user or token per instance (one per browser tab) |
+| `MAYDAY_LIVE_PING_INTERVAL` | 25s | Interval of the `ping` event on each live stream (`25s`, `300ms`; a number without a unit is seconds). Each ping checks the credentials again. Keep it below the idle timeout of the HTTP server (75 s) and of your load balancer. |
 | `MAYDAY_AUTH_RATE_PER_MINUTE` | 300 | Requests a minute to `/auth/*` and `/oauth/token` from one client address. Above it: 429 with `Retry-After`. |
 | `MAYDAY_TRUSTED_PROXIES` | – | Addresses or CIDR ranges of your proxies and load balancers. Only behind them does `X-Forwarded-For` give the client address (the rightmost address that is not a proxy). |
 | `MAYDAY_AGENT_CONCURRENCY` | 16 | Parallel built-in agent runs per instance |
+| `MAYDAY_AGENTS_REAP_INTERVAL` / `MAYDAY_AGENTS_STALE_AFTER` | 5m / 30m | Every 5 minutes, agent runs that reported nothing for 30 minutes are marked as failed |
+| `MAYDAY_ESCALATION_TICK_INTERVAL` | 15s | Interval of the check that pages the next escalation level |
 | `MAYDAY_PAGING_WEBHOOK_URL` | – | Escalation pages as signed JSON to a chat bridge, SMS gateway or push service. Empty: pages show only in Mayday and on the event stream. See [api.md](api.md#page-webhook) |
 | `MAYDAY_PAGING_WEBHOOK_SECRET`, `MAYDAY_PAGING_WEBHOOK_HEADERS` | – | HMAC secret of `X-Mayday-Signature`; extra headers `name=value,name2=value2` |
 | `MAYDAY_WEB_DIR` | – | Serve the interface from a directory instead of the built-in copy |
@@ -116,7 +119,9 @@ MAYDAY_AUDIT_KEY=... java -jar mayday.jar audit-verify audit.jsonl
 | `MAYDAY_METRICS_HISTOGRAMS` | `true` adds histogram buckets to `http_server_requests_seconds` and `grpc_server` for p95 and p99. Default `false`. |
 | `MAYDAY_TRACE_URL_TEMPLATE` | Link from a run to its trace, for example `https://grafana.example.com/explore?traceId={traceId}`. Without it, the interface shows the trace ID for copying. |
 
-Spring Boot reads all other `spring.*` and `server.*` properties from the environment too, for example `spring.grpc.server.ssl.*` (as `SPRING_GRPC_SERVER_SSL_*`) for TLS on the gRPC port. The defaults are in `src/main/resources/application.yaml`.
+Spring Boot reads all other `spring.*` and `server.*` properties from the environment too, for example `spring.grpc.server.ssl.*` (as `SPRING_GRPC_SERVER_SSL_*`) for TLS on the gRPC port. The defaults are in `src/main/resources/application.yaml`. Each `mayday.*` setting there has the environment variable of the same name: `MAYDAY_DATABASE_POOL` sets `mayday.database.pool`.
+
+Native gRPC connections have limits: a keepalive ping after 60 s without data (`spring.grpc.server.keepalive.time`), at most 30 minutes per connection (`spring.grpc.server.keepalive.connection.max-age`), 10 minutes idle (`spring.grpc.server.keepalive.connection.max-idle-time`) and 100 concurrent calls per connection. To change them, set the `SPRING_GRPC_SERVER_KEEPALIVE_*` variables.
 
 ## Probes and metrics
 
@@ -141,14 +146,14 @@ make demo
 With Docker only:
 
 ```bash
-docker compose up --build
+make up
 ```
 
 Both open http://localhost:8080 with sample data and email sign-in.
 
 `docker compose` also starts a monitoring stack: Grafana on http://localhost:3000 with Tempo (traces), Mimir (metrics), Loki (logs) and Alloy (collector, OTLP on ports 4317 and 4318). The dashboard "Mayday performance" and the alert rules are provisioned, and Grafana sends its alerts to Mayday. A run in the interface links to its trace in Grafana. See [observability.md](observability.md#local-monitoring-stack).
 
-Local settings are in the Spring profile `local` (`src/main/resources/application-local.yaml`). To run Mayday from an IDE on the same PostgreSQL and stack, run `make stack`, then start `mayday.MaydayApplicationKt` with `SPRING_PROFILES_ACTIVE=local` (or `make local`). Do not use this profile in production: it turns on demo data, dev sign-in and the fake LLM.
+Local settings are in the Spring profile `local` (`src/main/resources/application-local.yaml`). To run Mayday from an IDE on the same PostgreSQL and stack, run `make stack`, then start `mayday.MaydayApplicationKt` with `SPRING_PROFILES_ACTIVE=local` and the variables of `local/local.env` (or `make local`). `make` creates `local/local.env` once per machine with the credentials of the local stack and a random secret key; git ignores it. Configuration files hold no credentials: a deployment gives them as environment variables from its secret store. Do not use this profile in production: it turns on demo data, dev sign-in and the fake LLM.
 
 Compose also starts the demo application [Acme Shop](../acme-shop/README.md) from `acme-shop/compose.yaml`. It is a separate app with its own image; production never deploys it.
 

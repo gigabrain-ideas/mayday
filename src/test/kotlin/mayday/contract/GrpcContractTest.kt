@@ -29,7 +29,11 @@ import kotlin.test.assertTrue
 import mayday.identity.TokenScope as DTokenScope
 
 /** Native gRPC contract: status codes, trailers and payloads that clients and agents rely on. */
-@TestPropertySource(properties = ["spring.grpc.server.inprocess.name=grpc-contract", "mayday.trace-url-template=https://traces.example.com/trace/{traceId}"])
+@TestPropertySource(properties = [
+    "spring.grpc.server.inprocess.name=grpc-contract",
+    "mayday.trace-url-template=https://traces.example.com/trace/{traceId}",
+    "mayday.live-ping-interval=300ms",
+])
 class GrpcContractTest : ServerContract() {
     private val empty = Empty.getDefaultInstance()
     private val authn by lazy { AuthServiceGrpcKt.AuthServiceCoroutineStub(channel) }
@@ -948,11 +952,11 @@ class GrpcContractTest : ServerContract() {
         val u = mayday.identity.User(mayday.shared.Ids.new(), "tabs-${unique()}@example.com", "Tabs", mayday.identity.OrgRole.VIEWER, emptyMap(), createdAt = java.time.Instant.now())
         app.ports.users.save(u)
         val secret = app.identity.issueToken(app.identity.principalForUser(u), "tabs", DTokenScope.entries.toSet(), null).secret
-        val open = java.util.concurrent.atomic.AtomicInteger()
-        val streams = List(10) {
-            async { runCatching { withTimeout(15_000) { events.subscribe(SubscribeRequest.getDefaultInstance(), bearer(secret)).collect { if (it.type == "ping") open.incrementAndGet() } } } }
+        val opened = List(10) { CompletableDeferred<Unit>() }
+        val streams = opened.map { ready ->
+            async { runCatching { withTimeout(15_000) { events.subscribe(SubscribeRequest.getDefaultInstance(), bearer(secret)).collect { ready.complete(Unit) } } } }
         }
-        mayday.eventually(5_000, "ten streams did not open") { open.get() >= 10 }
+        withTimeout(5_000) { opened.forEach { it.await() } }
         assertStatus(Status.Code.RESOURCE_EXHAUSTED, "resource_exhausted") { events.subscribe(SubscribeRequest.getDefaultInstance(), bearer(secret)).take(1).toList() }
         assertEquals("ping", events.subscribe(SubscribeRequest.getDefaultInstance(), auth("viewer")).first().type, "another user still connects")
         streams.forEach { it.cancel() }
@@ -960,25 +964,25 @@ class GrpcContractTest : ServerContract() {
 
     @Test
     fun `the stream of a user who is disabled ends at the next ping`() = suspendTest {
-        val before = mayday.adapters.grpc.EventGrpc.PING_MS
-        mayday.adapters.grpc.EventGrpc.PING_MS = 300
-        try {
-            val u = mayday.identity.User(mayday.shared.Ids.new(), "leaver-${unique()}@example.com", "Leaver", mayday.identity.OrgRole.VIEWER, emptyMap(), createdAt = java.time.Instant.now())
-            app.ports.users.save(u)
-            val secret = app.identity.issueToken(app.identity.principalForUser(u), "stream", DTokenScope.entries.toSet(), null).secret
-            val first = CompletableDeferred<Unit>()
-            val ended = async {
-                runCatching { withTimeout(10_000) { events.subscribe(SubscribeRequest.getDefaultInstance(), bearer(secret)).collect { first.complete(Unit) } } }
-            }
-            withTimeout(5_000) { first.await() }
-            app.identity.updateUser(principal("admin"), u.id, disabled = true)
-            val start = System.nanoTime()
-            val e = ended.await().exceptionOrNull()
-            assertTrue(e is io.grpc.StatusException && e.status.code == Status.Code.PERMISSION_DENIED, "stream ended with $e")
-            assertTrue((System.nanoTime() - start) / 1_000_000 < 2_000, "the stream outlived the account")
-        } finally {
-            mayday.adapters.grpc.EventGrpc.PING_MS = before
+        val u = mayday.identity.User(mayday.shared.Ids.new(), "leaver-${unique()}@example.com", "Leaver", mayday.identity.OrgRole.VIEWER, emptyMap(), createdAt = java.time.Instant.now())
+        app.ports.users.save(u)
+        val secret = app.identity.issueToken(app.identity.principalForUser(u), "stream", DTokenScope.entries.toSet(), null).secret
+        val first = CompletableDeferred<Unit>()
+        val ended = async {
+            runCatching { withTimeout(10_000) { events.subscribe(SubscribeRequest.getDefaultInstance(), bearer(secret)).collect { first.complete(Unit) } } }
         }
+        withTimeout(5_000) { first.await() }
+        app.identity.updateUser(principal("admin"), u.id, disabled = true)
+        val start = System.nanoTime()
+        val e = ended.await().exceptionOrNull()
+        assertTrue(e is io.grpc.StatusException && e.status.code == Status.Code.PERMISSION_DENIED, "stream ended with $e")
+        assertTrue((System.nanoTime() - start) / 1_000_000 < 2_000, "the stream outlived the account")
+    }
+
+    @Test
+    fun `native calls run on virtual threads`() = suspendTest {
+        authn.getAuthConfig(empty)
+        assertEquals<Set<Boolean>?>(setOf(true), callThreads.virtual["native"])
     }
 
     @Test

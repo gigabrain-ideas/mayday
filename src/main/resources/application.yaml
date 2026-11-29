@@ -1,4 +1,5 @@
 # Every setting has a MAYDAY_* environment variable. See docs/deployment.md.
+# Spring Boot binds MAYDAY_FOO_BAR to mayday.foo-bar itself. A ${MAYDAY_*} placeholder is only for a variable with another name.
 spring:
   application.name: mayday
   main.banner-mode: off
@@ -8,6 +9,15 @@ spring:
     port: ${MAYDAY_GRPC_PORT:9090}
     inprocess.name: mayday-inprocess
     shutdown.grace-period: 10s
+    # Native connections: one client cannot keep a connection, or a dead peer, for ever.
+    keepalive:
+      time: 60s
+      timeout: 20s
+      permit.time: 20s
+      connection:
+        max-age: 30m
+        grace-period: 5m
+        max-idle-time: 10m
 
 server:
   port: ${PORT:${MAYDAY_PORT:8080}}
@@ -43,95 +53,41 @@ management:
     "[http.server.requests]": ${MAYDAY_METRICS_HISTOGRAMS:false}
     "[grpc.server]": ${MAYDAY_METRICS_HISTOGRAMS:false}
 
+# Settings without a line here are empty by default (not set). docs/deployment.md lists them all.
 mayday:
-  public-url: ${MAYDAY_PUBLIC_URL:http://localhost:${server.port}}
-  data-dir: ${MAYDAY_DATA_DIR:./data}
+  public-url: http://localhost:${server.port}
+  data-dir: ./data
   database:
-    url: ${MAYDAY_DATABASE_URL:}
-    user: ${MAYDAY_DATABASE_USER:}
-    password: ${MAYDAY_DATABASE_PASSWORD:}
-    pool: ${MAYDAY_DATABASE_POOL:20}
-    report-pool: ${MAYDAY_DATABASE_REPORT_POOL:3}
-  secret-key: ${MAYDAY_SECRET_KEY:}
-  dev-login: ${MAYDAY_DEV_LOGIN:false}
-  demo: ${MAYDAY_DEMO:false}
-  demo-alert-token: ${MAYDAY_DEMO_ALERT_TOKEN:}
-  admin-emails: ${MAYDAY_ADMIN_EMAILS:}
+    pool: 20
+    report-pool: 3
+    report-acquire-timeout: 10s
   oidc:
-    issuer: ${MAYDAY_OIDC_ISSUER:}
-    client-id: ${MAYDAY_OIDC_CLIENT_ID:}
-    client-secret: ${MAYDAY_OIDC_CLIENT_SECRET:}
-    scopes: ${MAYDAY_OIDC_SCOPES:openid email profile}
-    audiences: ${MAYDAY_OIDC_AUDIENCES:}
-    groups-claim: ${MAYDAY_OIDC_GROUPS_CLAIM:groups}
-  groups:
-    auto-create: ${MAYDAY_GROUPS_AUTO_CREATE:false}
-    filter: ${MAYDAY_GROUPS_FILTER:}
-    owner-suffix: ${MAYDAY_GROUPS_OWNER_SUFFIX:}
-  paging:
-    webhook-url: ${MAYDAY_PAGING_WEBHOOK_URL:}
-    webhook-secret: ${MAYDAY_PAGING_WEBHOOK_SECRET:}
-    webhook-headers: ${MAYDAY_PAGING_WEBHOOK_HEADERS:}
+    scopes: openid email profile
+    groups-claim: groups
   # Internal agent. A set value overrides the admin UI and is shown read-only there.
   llm:
-    provider: ${MAYDAY_LLM_PROVIDER:}
-    model: ${MAYDAY_LLM_MODEL:}
-    base-url: ${MAYDAY_LLM_BASE_URL:}
-    effort: ${MAYDAY_LLM_EFFORT:}
-    enabled: ${MAYDAY_LLM_ENABLED:}
-    api-key: ${MAYDAY_LLM_API_KEY:${ANTHROPIC_API_KEY:}}
-    auth-style: ${MAYDAY_LLM_AUTH_STYLE:}
-    credential: ${MAYDAY_LLM_CREDENTIAL:}
-    token-url: ${MAYDAY_LLM_TOKEN_URL:}
-    issuer: ${MAYDAY_LLM_ISSUER:}
-    grant: ${MAYDAY_LLM_GRANT:}
-    client-auth: ${MAYDAY_LLM_CLIENT_AUTH:}
-    client-id: ${MAYDAY_LLM_CLIENT_ID:}
-    client-secret: ${MAYDAY_LLM_CLIENT_SECRET:}
-    assertion-file: ${MAYDAY_LLM_ASSERTION_FILE:}
-    token-file: ${MAYDAY_LLM_TOKEN_FILE:}
-    scope: ${MAYDAY_LLM_SCOPE:}
-    token-params: ${MAYDAY_LLM_TOKEN_PARAMS:}
-    headers: ${MAYDAY_LLM_HEADERS:}
-    fake: ${MAYDAY_LLM_FAKE:}
-    fake-reply: ${MAYDAY_LLM_FAKE_REPLY:}
-    fake-latency: ${MAYDAY_LLM_FAKE_LATENCY:0ms}
-  web-dir: ${MAYDAY_WEB_DIR:}
-  session-hours: ${MAYDAY_SESSION_HOURS:12}
-  max-live-connections: ${MAYDAY_MAX_LIVE_CONNECTIONS:100000}
-  max-streams-per-principal: ${MAYDAY_MAX_STREAMS_PER_PRINCIPAL:10}
-  trusted-proxies: ${MAYDAY_TRUSTED_PROXIES:}
-  auth-rate-per-minute: ${MAYDAY_AUTH_RATE_PER_MINUTE:300}
-  agent-concurrency: ${MAYDAY_AGENT_CONCURRENCY:16}
-  trace-url-template: ${MAYDAY_TRACE_URL_TEMPLATE:}
+    api-key: ${ANTHROPIC_API_KEY:}
+  session-hours: 12
+  auth-rate-per-minute: 300
+  agent-concurrency: 16
+  max-streams-per-principal: 10
+  live-ping-interval: 25s
+  agents:
+    reap-interval: 5m
+    stale-after: 30m
+  escalation:
+    tick-interval: 15s
   # Audit stream for a SIEM (Microsoft Sentinel, Grafana Loki, any HTTP collector). See docs/domains/audit.md.
   audit:
-    sinks: ${MAYDAY_AUDIT_SINKS:stdout}
-    reads: ${MAYDAY_AUDIT_READS:true}
-    key: ${MAYDAY_AUDIT_KEY:}
-    instance: ${MAYDAY_AUDIT_INSTANCE:}
-    capacity: ${MAYDAY_AUDIT_CAPACITY:65536}
-    file: ${MAYDAY_AUDIT_FILE:}
+    sinks: stdout
+    reads: true
+    capacity: 65536
     http:
-      url: ${MAYDAY_AUDIT_HTTP_URL:}
-      headers: ${MAYDAY_AUDIT_HTTP_HEADERS:}
-      format: ${MAYDAY_AUDIT_HTTP_FORMAT:json}
-    loki:
-      url: ${MAYDAY_AUDIT_LOKI_URL:}
-      tenant: ${MAYDAY_AUDIT_LOKI_TENANT:}
-      user: ${MAYDAY_AUDIT_LOKI_USER:}
-      password: ${MAYDAY_AUDIT_LOKI_PASSWORD:}
-      token: ${MAYDAY_AUDIT_LOKI_TOKEN:}
-      labels: ${MAYDAY_AUDIT_LOKI_LABELS:}
+      format: json
     sentinel:
-      endpoint: ${MAYDAY_AUDIT_SENTINEL_ENDPOINT:}
-      dcr-id: ${MAYDAY_AUDIT_SENTINEL_DCR_ID:}
-      stream: ${MAYDAY_AUDIT_SENTINEL_STREAM:Custom-MaydayAudit_CL}
-      tenant-id: ${MAYDAY_AUDIT_SENTINEL_TENANT_ID:}
-      client-id: ${MAYDAY_AUDIT_SENTINEL_CLIENT_ID:}
-      client-secret: ${MAYDAY_AUDIT_SENTINEL_CLIENT_SECRET:}
-      assertion-file: ${MAYDAY_AUDIT_SENTINEL_ASSERTION_FILE:${AZURE_FEDERATED_TOKEN_FILE:}}
-      authority: ${MAYDAY_AUDIT_SENTINEL_AUTHORITY:https://login.microsoftonline.com}
+      stream: Custom-MaydayAudit_CL
+      assertion-file: ${AZURE_FEDERATED_TOKEN_FILE:}
+      authority: https://login.microsoftonline.com
   telemetry:
     endpoint: ${MAYDAY_OTEL_ENDPOINT:}
     environment: ${MAYDAY_ENVIRONMENT:}

@@ -47,7 +47,7 @@ prometheus.scrape "mayday" {
 }
 
 prometheus.exporter.postgres "mayday" {
-  data_source_names = [sys.env("POSTGRES_DSN")]
+  data_source_names = [string.format("postgresql://%s:%s@postgres:5432/mayday?sslmode=disable", sys.env("POSTGRES_USER"), sys.env("POSTGRES_PASSWORD"))]
 }
 
 prometheus.scrape "postgres" {
