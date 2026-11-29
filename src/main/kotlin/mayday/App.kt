@@ -46,10 +46,9 @@ import mayday.shared.ports.secondary.Telemetry
 import mayday.shared.domain.logic.TracedEventBus
 import mayday.shared.domain.logic.TokenSigner
 import mayday.agents.ToolCatalog
-import mayday.audit.AuditChain
-import mayday.audit.AuditLog
-import mayday.audit.AuditSettings
-import mayday.audit.AuditSink
+import mayday.audit.ports.primary.AuditTrail
+import mayday.audit.domain.model.AuditSettings
+import mayday.audit.ports.secondary.AuditSink
 import mayday.tools.AuditedCatalog
 import mayday.tools.CompositeCatalog
 import mayday.tools.MaydayTools
@@ -67,7 +66,9 @@ data class AppSettings(
     val audit: AuditSettings = AuditSettings(),
     /** MAYDAY_AUDIT_KEY. Empty: derived from [secretKey]. */
     val auditKey: String = "",
-)
+) {
+    fun signingKey(): String = secretKey.ifEmpty { "insecure-development-key-change-me" }
+}
 
 /** The storage adapter's ports: repositories and the event bus. Configuration selects the adapter. */
 class Storage(val ports: Ports)
@@ -120,19 +121,15 @@ class Ports(
 }
 
 /** Composition of the bounded contexts on top of the ports. It has no framework code. */
-class App(val settings: AppSettings, val ports: Ports, private val directory: Directory) {
+class App(val settings: AppSettings, val ports: Ports, private val directory: Directory, private val audit: AuditTrail) {
     /** Every authenticated call reads its user and token: one shared cache, so a write anywhere in this replica clears it. */
     private val users = mayday.identity.CachedUsers(ports.users, ports.clock)
     private val tokens = mayday.identity.CachedTokens(ports.tokens, ports.clock)
     /** The lists every open tab reloads: one shared first page per filter (see docs/domains/web.md, Load). */
     private val alertStore = mayday.alerting.CachedAlerts(ports.alerts, ports.events, ports.clock)
     private val incidentStore = mayday.incidents.CachedIncidents(ports.incidents, ports.events, ports.clock)
-    private val key = settings.secretKey.ifEmpty { "insecure-development-key-change-me" }.toByteArray()
+    private val key = settings.signingKey().toByteArray()
     val signer = TokenSigner(key)
-    val audit = AuditLog(
-        ports.audit, settings.audit, AuditChain.key(String(key), settings.auditKey), ports.clock,
-        { ports.telemetry.currentTraceId() }, mapOf("version" to VERSION),
-    )
     val box = SecretBox(key)
     private val events: EventBus = TracedEventBus(ports.events, ports.telemetry)
     val policy = PolicyService(ports.settings, ports.changeRequests, directory, events, ports.clock, audit)
@@ -174,7 +171,6 @@ class App(val settings: AppSettings, val ports: Ports, private val directory: Di
 
     fun stop() {
         agents.shutdown()
-        audit.close()
         ports.close()
     }
 }

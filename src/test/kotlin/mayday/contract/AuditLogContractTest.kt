@@ -1,16 +1,16 @@
 package mayday.contract
 
 import mayday.RecordingSink
-import mayday.audit.AuditActor
-import mayday.audit.AuditBatch
-import mayday.audit.AuditCategory
-import mayday.audit.AuditChain
-import mayday.audit.AuditEntry
-import mayday.audit.AuditLog
-import mayday.audit.AuditOutcome
-import mayday.audit.AuditRecord
-import mayday.audit.AuditSettings
-import mayday.audit.AuditSink
+import mayday.audit.domain.model.AuditActor
+import mayday.audit.ports.secondary.AuditBatch
+import mayday.audit.domain.model.AuditCategory
+import mayday.audit.domain.logic.AuditChain
+import mayday.audit.domain.model.AuditEntry
+import mayday.adapters.audit.AuditLog
+import mayday.audit.domain.model.AuditOutcome
+import mayday.audit.domain.model.AuditRecord
+import mayday.audit.domain.model.AuditSettings
+import mayday.audit.ports.secondary.AuditSink
 import mayday.shared.domain.model.JSON
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
@@ -167,11 +167,11 @@ class AuditLogContractTest {
         val file = java.nio.file.Files.createTempFile("audit", ".jsonl")
         java.nio.file.Files.write(file, sink.lines)
         val out = java.io.ByteArrayOutputStream()
-        assertEquals(0, mayday.audit.AuditVerify.main(arrayOf(file.toString()), mapOf("MAYDAY_SECRET_KEY" to "s3cret"), java.io.PrintStream(out)))
+        assertEquals(0, mayday.adapters.cli.AuditVerify.main(arrayOf(file.toString()), mapOf("MAYDAY_SECRET_KEY" to "s3cret"), java.io.PrintStream(out)))
         assertTrue("OK" in out.toString())
         java.nio.file.Files.write(file, sink.lines.map { it.replace("\"x\"", "\"y\"") })
-        assertEquals(1, mayday.audit.AuditVerify.main(arrayOf(file.toString()), mapOf("MAYDAY_SECRET_KEY" to "s3cret"), java.io.PrintStream(java.io.ByteArrayOutputStream())))
-        assertEquals(2, mayday.audit.AuditVerify.main(arrayOf(file.toString()), emptyMap(), java.io.PrintStream(java.io.ByteArrayOutputStream())))
+        assertEquals(1, mayday.adapters.cli.AuditVerify.main(arrayOf(file.toString()), mapOf("MAYDAY_SECRET_KEY" to "s3cret"), java.io.PrintStream(java.io.ByteArrayOutputStream())))
+        assertEquals(2, mayday.adapters.cli.AuditVerify.main(arrayOf(file.toString()), emptyMap(), java.io.PrintStream(java.io.ByteArrayOutputStream())))
     }
 
     /** Token hashes and the audit chain store lowercase hex; a changed encoding would break every stored hash. */

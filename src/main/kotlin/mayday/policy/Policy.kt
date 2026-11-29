@@ -9,10 +9,10 @@ import java.time.Clock
 import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.DomainException
 import mayday.shared.ports.secondary.EventPublisher
-import mayday.audit.AuditCategory
-import mayday.audit.AuditTarget
-import mayday.audit.AuditTrail
-import mayday.audit.record
+import mayday.audit.domain.model.AuditCategory
+import mayday.audit.domain.model.AuditTarget
+import mayday.audit.ports.primary.AuditTrail
+import mayday.audit.domain.logic.record
 import mayday.identity.audit
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Ids

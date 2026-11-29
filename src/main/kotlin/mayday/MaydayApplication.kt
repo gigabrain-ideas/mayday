@@ -118,8 +118,8 @@ data class MaydayProperties(
             val authority: String,
         )
 
-        fun settings() = mayday.audit.AuditSettings(reads = reads, capacity = capacity.coerceAtLeast(1024),
-            instance = instance.trim().ifEmpty { mayday.audit.AuditSettings.defaultInstance() })
+        fun settings() = mayday.audit.domain.model.AuditSettings(reads = reads, capacity = capacity.coerceAtLeast(1024),
+            instance = instance.trim().ifEmpty { mayday.audit.domain.model.AuditSettings.defaultInstance() })
 
         fun sinkConfig() = mayday.adapters.audit.AuditSinkConfig(
             sinks = csv(sinks),
@@ -268,7 +268,7 @@ class MaydayApplication
 
 fun main(args: Array<String>) {
     if (args.firstOrNull() == "token-proxy") return mayday.sidecar.TokenProxy.main(args.drop(1).toTypedArray())
-    if (args.firstOrNull() == "audit-verify") kotlin.system.exitProcess(mayday.audit.AuditVerify.main(args.drop(1).toTypedArray()))
+    if (args.firstOrNull() == "audit-verify") kotlin.system.exitProcess(mayday.adapters.cli.AuditVerify.main(args.drop(1).toTypedArray()))
     runApplication<MaydayApplication>(*args)
 }
 
@@ -315,9 +315,9 @@ class Wiring {
         Sessions(app.signer, Duration.ofHours(props.sessionHours), props.baseUrl.startsWith("https"))
 
     @Bean
-    fun authenticator(props: MaydayProperties, app: App, oidc: OidcClient?, sessions: Sessions) =
+    fun authenticator(props: MaydayProperties, app: App, audit: mayday.audit.ports.primary.AuditTrail, oidc: OidcClient?, sessions: Sessions) =
         Authenticator(app.identity, oidc, sessions, props.devLogin.also { if (it && !isLoopback(props.baseUrl)) throw DevLoginOnSharedHost(props.baseUrl) },
-            props.baseUrl, app.audit)
+            props.baseUrl, audit)
 
     @Bean
     fun startup(props: MaydayProperties, app: App, directory: mayday.directory.ports.primary.Directory, oidc: OidcClient?) = ApplicationRunner {

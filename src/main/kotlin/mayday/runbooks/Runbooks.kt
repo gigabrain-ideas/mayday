@@ -2,10 +2,10 @@ package mayday.runbooks
 
 import kotlinx.serialization.Serializable
 import mayday.alerting.Alert
-import mayday.audit.AuditCategory
-import mayday.audit.AuditTarget
-import mayday.audit.AuditTrail
-import mayday.audit.record
+import mayday.audit.domain.model.AuditCategory
+import mayday.audit.domain.model.AuditTarget
+import mayday.audit.ports.primary.AuditTrail
+import mayday.audit.domain.logic.record
 import mayday.directory.ports.primary.Directory
 import mayday.identity.Access
 import mayday.identity.Principal

@@ -6,12 +6,12 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import mayday.agents.ToolCatalog
 import mayday.agents.ToolOutcome
-import mayday.audit.AuditCategory
-import mayday.audit.AuditContext
-import mayday.audit.AuditEntry
-import mayday.audit.AuditOutcome
-import mayday.audit.AuditSource
-import mayday.audit.AuditTrail
+import mayday.audit.domain.model.AuditCategory
+import mayday.audit.domain.model.AuditContext
+import mayday.audit.domain.model.AuditEntry
+import mayday.audit.domain.model.AuditOutcome
+import mayday.audit.domain.model.AuditSource
+import mayday.audit.ports.primary.AuditTrail
 import mayday.identity.Principal
 import mayday.identity.audit
 
