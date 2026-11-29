@@ -15,11 +15,11 @@ import mayday.reporting.ReportService
 import mayday.incidents.IncidentStatus
 import mayday.reporting.ReportQuery
 import mayday.shared.domain.model.Page
-import org.springframework.beans.factory.getBean
-import org.springframework.boot.builder.SpringApplicationBuilder
-import org.springframework.context.ConfigurableApplicationContext
-import org.junit.jupiter.api.AfterAll
-import org.junit.jupiter.api.TestInstance
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
 import org.testcontainers.postgresql.PostgreSQLContainer
 import java.sql.DriverManager
 import java.time.Duration
@@ -34,28 +34,44 @@ import kotlin.test.assertTrue
  * The history writer and Mayday agree on the row format: rows written with plain SQL are read back with Mayday's own store
  * adapter and services. A change of Mayday's format fails here.
  */
-@TestInstance(TestInstance.Lifecycle.PER_CLASS)
+@SpringBootTest(
+    classes = [App::class],
+    webEnvironment = SpringBootTest.WebEnvironment.NONE,
+    properties = [
+        "spring.grpc.server.port=0", "spring.grpc.server.address=127.0.0.1", "spring.grpc.server.inprocess.name=acme-history",
+        "mayday.data-dir=none", "mayday.audit.sinks=none", "mayday.demo=true", "mayday.secret-key=acme-history-test-secret-key-0123456789",
+    ],
+)
 class HistoryContractTest {
-    private val db = PostgreSQLContainer(System.getenv("ACME_TEST_POSTGRES_IMAGE") ?: "postgres:18-alpine").apply { start() }
+    // The stores themselves: the history writes rows past the list caches.
+    @Autowired @Qualifier("incidentRepository") private lateinit var incidentStore: IncidentRepository
+    @Autowired @Qualifier("alertRepository") private lateinit var alertStore: AlertRepository
+    @Autowired private lateinit var timelineStore: TimelineRepository
+    @Autowired @Qualifier("userRepository") private lateinit var userStore: UserRepository
+    @Autowired private lateinit var identity: IdentityService
+    @Autowired private lateinit var reports: ReportService
 
-    @AfterAll
-    fun stop() = db.stop()
+    companion object {
+        private val db = PostgreSQLContainer(System.getenv("ACME_TEST_POSTGRES_IMAGE") ?: "postgres:18-alpine").apply { start() }
+        private val maydayUrl = freshDatabase()
 
-    private fun freshDatabase(): String {
-        val name = "t_" + java.util.UUID.randomUUID().toString().replace("-", "").take(12)
-        DriverManager.getConnection(db.jdbcUrl, db.username, db.password).use { c -> c.createStatement().use { it.execute("create database $name") } }
-        return db.jdbcUrl.substringBeforeLast('/') + "/" + name
+        fun freshDatabase(): String {
+            val name = "t_" + java.util.UUID.randomUUID().toString().replace("-", "").take(12)
+            DriverManager.getConnection(db.jdbcUrl, db.username, db.password).use { c -> c.createStatement().use { it.execute("create database $name") } }
+            return db.jdbcUrl.substringBeforeLast('/') + "/" + name
+        }
+
+        /** Mayday runs on its own database with its demo data (teams, people), as the local stack starts it. */
+        @JvmStatic
+        @DynamicPropertySource
+        fun database(registry: DynamicPropertyRegistry) {
+            registry.add("mayday.database.url") { maydayUrl }
+            registry.add("mayday.database.user") { db.username }
+            registry.add("mayday.database.password") { db.password }
+        }
     }
 
     private fun history(url: String) = History({ DriverManager.getConnection(url, db.username, db.password) })
-
-    /** Mayday on [url] with its demo data (teams, people), as the local stack starts it. */
-    private fun mayday(url: String): ConfigurableApplicationContext = SpringApplicationBuilder(App::class.java).run(
-        "--server.port=0", "--server.address=127.0.0.1", "--spring.grpc.server.port=0", "--spring.grpc.server.address=127.0.0.1",
-        "--spring.grpc.server.inprocess.name=acme-history-${url.substringAfterLast('/')}", "--management.server.port=0",
-        "--mayday.data-dir=none", "--mayday.audit.sinks=none", "--mayday.demo=true", "--mayday.secret-key=acme-history-test-secret-key-0123456789",
-        "--mayday.database.url=$url", "--mayday.database.user=${db.username}", "--mayday.database.password=${db.password}",
-    )
 
     private suspend fun <T> all(page: suspend (String?) -> Page<T>): List<T> {
         val out = ArrayList<T>(); var cursor: String? = null
@@ -72,52 +88,40 @@ class HistoryContractTest {
 
     @Test
     fun `Mayday reads the history with its own adapter, and a second run writes nothing`() = runBlocking {
-        val url = freshDatabase()
-        val app = mayday(url)
-        // The stores themselves: the history writes rows past the list caches.
-        val incidentStore = app.getBean<IncidentRepository>("incidentRepository")
-        val alertStore = app.getBean<AlertRepository>("alertRepository")
-        val timelineStore = app.getBean<TimelineRepository>()
-        val userStore = app.getBean<UserRepository>("userRepository")
-        val identity = app.getBean<IdentityService>()
-        val reports = app.getBean<ReportService>()
-        try {
-            val before = all { incidentStore.list(IncidentFilter(), it, 200) }.size
-            val r = history(url).write()
-            assertTrue(r.written)
-            assertEquals(30, r.incidents)
+        val url = maydayUrl
+        val before = all { incidentStore.list(IncidentFilter(), it, 200) }.size
+        val r = history(url).write()
+        assertTrue(r.written)
+        assertEquals(30, r.incidents)
 
-            val incidents = all { incidentStore.list(IncidentFilter(), it, 200) }
-            val alerts = all { alertStore.list(AlertFilter(), it, 500) }
-            val acme = incidents.filter { it.labels["app"] == "acme-shop" }
-            assertEquals(before + 30, incidents.size)
-            assertEquals(30, acme.size)
-            for (inc in acme) {
-                assertEquals(IncidentStatus.CLOSED, inc.status)
-                assertTrue(inc.alertIds.isNotEmpty())
-                for (id in inc.alertIds) {
-                    val a = alerts.single { it.id == id }
-                    assertEquals(inc.id, a.incidentId)
-                    assertEquals(AlertStatus.RESOLVED, a.status)
-                    assertTrue(!a.firstSeenAt.isAfter(inc.reportedAt))
-                }
-                assertTrue(timelineStore.list(inc.id).size == 3, "${inc.key} has its timeline")
-                assertEquals(inc, incidentStore.byNumber(inc.number), "the number column and the document agree")
+        val incidents = all { incidentStore.list(IncidentFilter(), it, 200) }
+        val alerts = all { alertStore.list(AlertFilter(), it, 500) }
+        val acme = incidents.filter { it.labels["app"] == "acme-shop" }
+        assertEquals(before + 30, incidents.size)
+        assertEquals(30, acme.size)
+        for (inc in acme) {
+            assertEquals(IncidentStatus.CLOSED, inc.status)
+            assertTrue(inc.alertIds.isNotEmpty())
+            for (id in inc.alertIds) {
+                val a = alerts.single { it.id == id }
+                assertEquals(inc.id, a.incidentId)
+                assertEquals(AlertStatus.RESOLVED, a.status)
+                assertTrue(!a.firstSeenAt.isAfter(inc.reportedAt))
             }
-            assertEquals(120, alerts.count { it.labels["app"] == "acme-shop" && it.incidentId == null })
-            assertTrue(acme.map { it.key }.toSet().size == 30)
-            assertTrue(incidentStore.nextNumber() > incidents.maxOf { it.number }, "Mayday's own incidents continue the numbers")
-
-            val admin = identity.principalForUser(userStore.byEmail(Demo.ADMIN_EMAIL)!!)
-            val report = reports.report(admin, ReportQuery(from = Instant.now().minus(Duration.ofDays(61)), to = Instant.now()))
-            assertTrue((report.mttrMinutes ?: 0.0) > 0, "reports compute response times over the history")
-
-            val sum = checksum(url)
-            assertFalse(history(url).write().written, "the history is complete")
-            assertEquals(sum, checksum(url), "a second run changes no row")
-        } finally {
-            app.close()
+            assertTrue(timelineStore.list(inc.id).size == 3, "${inc.key} has its timeline")
+            assertEquals(inc, incidentStore.byNumber(inc.number), "the number column and the document agree")
         }
+        assertEquals(120, alerts.count { it.labels["app"] == "acme-shop" && it.incidentId == null })
+        assertTrue(acme.map { it.key }.toSet().size == 30)
+        assertTrue(incidentStore.nextNumber() > incidents.maxOf { it.number }, "Mayday's own incidents continue the numbers")
+
+        val admin = identity.principalForUser(userStore.byEmail(Demo.ADMIN_EMAIL)!!)
+        val report = reports.report(admin, ReportQuery(from = Instant.now().minus(Duration.ofDays(61)), to = Instant.now()))
+        assertTrue((report.mttrMinutes ?: 0.0) > 0, "reports compute response times over the history")
+
+        val sum = checksum(url)
+        assertFalse(history(url).write().written, "the history is complete")
+        assertEquals(sum, checksum(url), "a second run changes no row")
     }
 
     @Test

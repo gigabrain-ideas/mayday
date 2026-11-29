@@ -1,0 +1,185 @@
+package mayday.alerting
+
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import mayday.ComponentTest
+import mayday.Fixture
+import mayday.identity.TokenScope
+import mayday.incidents.EntryKind
+import mayday.incidents.IncidentPatch
+import mayday.incidents.IncidentStatus
+import mayday.incidents.NewIncident
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Severity
+import mayday.suspendTest
+
+@ComponentTest
+class AlertTest {
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var f: Fixture
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var agents: mayday.agents.AgentService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var alerts: mayday.alerting.AlertService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var identity: mayday.identity.IdentityService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var incidents: mayday.incidents.IncidentService
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var maydayTools: mayday.tools.MaydayTools
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var tools: mayday.agents.ToolCatalog
+    private val svc get() = alerts
+
+    @Test
+    fun `severe alerts open an incident and duplicates only count`() = suspendTest {
+        val r1 = svc.ingest(f.member, AlertSignal("DB down", Severity.SEV1, "checkout"))
+        assertTrue(r1.created)
+        assertNotNull(r1.incidentKey)
+        val r2 = svc.ingest(f.member, AlertSignal("DB down", Severity.SEV1, "checkout"))
+        assertFalse(r2.created)
+        assertEquals(2, r2.alert.count)
+        assertEquals(r1.alert.incidentId, r2.alert.incidentId)
+    }
+
+    @Test
+    fun `every alert change announces the number of firing alerts`() = suspendTest {
+        val events = java.util.concurrent.CopyOnWriteArrayList<mayday.shared.domain.model.DomainEvent>()
+        f.events.subscribe { events += it }
+        val a = svc.ingest(f.member, AlertSignal("Disk 80%", Severity.SEV4, "checkout")).alert
+        svc.ingest(f.member, AlertSignal("Disk 90%", Severity.SEV4, "checkout"))
+        svc.acknowledge(f.member, a.id)
+        assertEquals(listOf("1", "2", "1"), events.filter { it.type == "alert.created" || it.type == "alert.updated" }.map { it.data["firing"] })
+    }
+
+    @Test
+    fun `alert events carry the list row and nothing beyond the allow-list`() = suspendTest {
+        val events = java.util.concurrent.CopyOnWriteArrayList<mayday.shared.domain.model.DomainEvent>()
+        f.events.subscribe { events += it }
+        val secret = "s3cret-" + "x".repeat(5_000)
+        svc.ingest(f.member, AlertSignal("Disk ${"é".repeat(400)}", Severity.SEV4, "checkout", description = secret, labels = mapOf("token" to secret)))
+        val item = events.single { it.type == "alert.created" }.item
+        assertEquals(setOf("id", "title", "severity", "status", "teamId", "source", "count", "firstSeenAt", "lastSeenAt"), item.keys)
+        assertTrue(item.values.none { "s3cret" in it }, "no description or labels in the item")
+        assertEquals(mayday.shared.domain.model.ITEM_TITLE_CHARS, item.getValue("title").length)
+        assertTrue(item.entries.sumOf { it.key.length + it.value.toByteArray().size } <= mayday.shared.domain.model.ITEM_MAX_BYTES)
+    }
+
+    @Test
+    fun `minor alerts do not open incidents`() = suspendTest {
+        assertNull(svc.ingest(f.member, AlertSignal("Disk 70%", Severity.SEV4, "checkout")).incidentKey)
+    }
+
+    @Test
+    fun `resolve signals resolve and a quick refire reopens the same alert`() = suspendTest {
+        val a = svc.ingest(f.member, AlertSignal("Flappy", Severity.SEV3, "checkout", fingerprint = "fp1")).alert
+        val resolved = svc.ingest(f.member, AlertSignal("Flappy", Severity.SEV3, "checkout", fingerprint = "fp1", status = AlertStatus.RESOLVED))
+        assertEquals(AlertStatus.RESOLVED, resolved.alert.status)
+        val again = svc.ingest(f.member, AlertSignal("Flappy", Severity.SEV3, "checkout", fingerprint = "fp1"))
+        assertEquals(a.id, again.alert.id)
+        assertEquals(AlertStatus.FIRING, again.alert.status)
+    }
+
+    @Test
+    fun `a declared incident raises one linked alert for each responder team`() = suspendTest {
+        val inc = incidents.declare(f.member, NewIncident("Checkout returns errors", "5xx on pay", Severity.SEV2, listOf(f.team.id, f.other.id)))
+        val raised = svc.list(f.admin, AlertFilter(), null, 100).items
+        assertEquals(setOf(f.team.id, f.other.id), raised.map { it.teamId }.toSet())
+        assertEquals(raised.map { it.id }.toSet(), inc.alertIds.toSet())
+        raised.forEach {
+            assertEquals(inc.id, it.incidentId)
+            assertEquals(AlertStatus.FIRING, it.status)
+            assertEquals(Severity.SEV2, it.severity)
+            assertEquals("mayday", it.source)
+            assertEquals("${inc.key}: Checkout returns errors", it.title)
+        }
+        assertEquals(2, incidents.timeline(f.admin, inc.key).count { it.kind == EntryKind.ALERT })
+    }
+
+    @Test
+    fun `a team added before anybody acknowledges gets a linked alert`() = suspendTest {
+        val inc = incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
+        val next = incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id)))
+        assertEquals(2, next.version, "the incident is written once with the new link")
+        val added = svc.list(f.admin, AlertFilter(), null, 100).items.single { it.teamId == f.other.id }
+        assertEquals(inc.alertIds + added.id, next.alertIds)
+        assertEquals(AlertStatus.FIRING, added.status)
+        assertEquals(inc.id, added.incidentId)
+        assertEquals(2, incidents.timeline(f.admin, inc.key).count { it.kind == EntryKind.ALERT })
+    }
+
+    @Test
+    fun `a team added after the incident is acknowledged gets no alert`() = suspendTest {
+        val inc = incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
+        incidents.update(f.member, inc.key, IncidentPatch(status = IncidentStatus.IDENTIFIED))
+        val next = incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id)))
+        assertEquals(inc.alertIds, next.alertIds)
+        assertTrue(svc.list(f.admin, AlertFilter(), null, 100).items.none { it.teamId == f.other.id })
+    }
+
+    @Test
+    fun `a team added after one of the incident alerts is acknowledged gets no alert`() = suspendTest {
+        val inc = incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
+        svc.acknowledge(f.member, inc.alertIds.single())
+        val next = incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id)))
+        assertEquals(inc.alertIds, next.alertIds)
+    }
+
+    @Test
+    fun `a team removed and added again gets no second alert`() = suspendTest {
+        val inc = incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id, f.other.id)))
+        incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id)))
+        val next = incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id)))
+        assertEquals(inc.alertIds, next.alertIds)
+        assertEquals(2, svc.list(f.admin, AlertFilter(), null, 100).items.size)
+    }
+
+    @Test
+    fun `a team added in the same change that acknowledges the incident gets no alert`() = suspendTest {
+        val inc = incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
+        val next = incidents.update(f.member, inc.key, IncidentPatch(status = IncidentStatus.IDENTIFIED, teamIds = listOf(f.team.id, f.other.id)))
+        assertEquals(inc.alertIds, next.alertIds)
+    }
+
+    @Test
+    fun `a team added to a closed incident gets no alert`() = suspendTest {
+        val inc = incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
+        incidents.update(f.member, inc.key, IncidentPatch(status = IncidentStatus.RESOLVED))
+        val next = incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id)))
+        assertEquals(inc.alertIds, next.alertIds)
+    }
+
+    @Test
+    fun `a team added with a stale version gets a conflict and no alert`() = suspendTest {
+        val inc = incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
+        incidents.update(f.member, inc.key, IncidentPatch(title = "Checkout returns 500"))
+        assertFailsWith<mayday.shared.domain.model.Conflict> { incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id), version = inc.version)) }
+        assertTrue(svc.list(f.admin, AlertFilter(), null, 100).items.none { it.teamId == f.other.id })
+    }
+
+    @Test
+    fun `a team added to an incident that an alert opened gets a linked alert`() = suspendTest {
+        val r = svc.ingest(f.member, AlertSignal("DB down", Severity.SEV1, "checkout"))
+        val next = incidents.update(f.member, r.incidentKey!!, IncidentPatch(teamIds = listOf(f.team.id, f.other.id)))
+        assertEquals(2, next.alertIds.size)
+        assertEquals(f.other.id, svc.get(f.admin, next.alertIds.last()).teamId)
+    }
+
+    @Test
+    fun `an incident that an alert opens raises no second alert`() = suspendTest {
+        val r = svc.ingest(f.member, AlertSignal("DB down", Severity.SEV1, "checkout"))
+        assertEquals(listOf(r.alert.id), svc.list(f.admin, AlertFilter(), null, 100).items.map { it.id })
+        assertEquals(listOf(r.alert.id), incidents.get(f.admin, r.incidentKey!!).alertIds)
+    }
+
+    @Test
+    fun `a refused declaration raises no alert`() = suspendTest {
+        assertFailsWith<Forbidden> { incidents.declare(f.viewer, NewIncident("x", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
+        assertTrue(svc.list(f.admin, AlertFilter(), null, 100).items.isEmpty())
+    }
+
+    @Test
+    fun `ingest needs an ingest or write scope`() = suspendTest {
+        val tok = identity.issueToken(f.member, "ro", setOf(TokenScope.READ), null)
+        val p = identity.authenticate(tok.secret)
+        assertFailsWith<Forbidden> { svc.ingest(p, AlertSignal("x", Severity.SEV3, "checkout")) }
+    }
+}

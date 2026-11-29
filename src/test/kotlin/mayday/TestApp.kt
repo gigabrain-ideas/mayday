@@ -1,9 +1,7 @@
 package mayday
 
+import java.time.Clock
 import kotlinx.coroutines.runBlocking
-import mayday.adapters.memory.InProcessEventBus
-import mayday.adapters.memory.MemoryStore
-import mayday.adapters.postgres.PostgresStore
 import mayday.agents.AgentDispatcher
 import mayday.agents.AgentRepository
 import mayday.agents.AgentService
@@ -17,7 +15,6 @@ import mayday.agents.ToolCatalog
 import mayday.alerting.AlertRepository
 import mayday.alerting.AlertService
 import mayday.audit.ports.primary.AuditTrail
-import mayday.audit.ports.secondary.AuditSink
 import mayday.directory.domain.logic.DirectoryService
 import mayday.directory.ports.primary.Directory
 import mayday.directory.ports.secondary.ProjectRepository
@@ -52,65 +49,6 @@ import mayday.shared.ports.secondary.Telemetry
 import mayday.tools.MaydayTools
 import org.springframework.beans.factory.getBean
 import org.springframework.context.annotation.AnnotationConfigApplicationContext
-import java.time.Clock
-
-/** The repositories of one store and the outbound adapters, for tests that wire the domain without the web server. */
-class Ports(
-    val projects: ProjectRepository,
-    val teams: TeamRepository,
-    val users: UserRepository,
-    val tokens: TokenRepository,
-    val settings: SettingRepository,
-    val changeRequests: ChangeRequestRepository,
-    val incidents: IncidentRepository,
-    val timeline: TimelineRepository,
-    val alerts: AlertRepository,
-    val agents: AgentRepository,
-    val runs: RunRepository,
-    val mcpServers: McpServerRepository,
-    val config: ConfigRepository,
-    val schedules: ScheduleRepository,
-    val overrides: OverrideRepository,
-    val escalationPolicies: EscalationPolicyRepository,
-    val escalations: EscalationRepository,
-    val groups: GroupRepository,
-    val runbooks: RunbookRepository,
-    val events: EventBus,
-    val llm: LlmProviderFactory = LlmProviderFactory.none,
-    val dispatcher: AgentDispatcher = AgentDispatcher.none,
-    val clock: Clock = Clock.systemUTC(),
-    val close: () -> Unit = {},
-    val credentials: CredentialProviderFactory = CredentialProviderFactory.none,
-    val telemetry: Telemetry = Telemetry.noop,
-    val audit: List<AuditSink> = emptyList(),
-    val pager: Pager = Pager.none,
-    val remoteTools: RemoteToolsFactory = RemoteToolsFactory.none,
-) {
-    fun with(
-        telemetry: Telemetry = this.telemetry,
-        llm: LlmProviderFactory = this.llm,
-        dispatcher: AgentDispatcher = this.dispatcher,
-        credentials: CredentialProviderFactory = this.credentials,
-        audit: List<AuditSink> = this.audit,
-        clock: Clock = this.clock,
-        pager: Pager = this.pager,
-        remoteTools: RemoteToolsFactory = this.remoteTools,
-    ) = Ports(
-        projects, teams, users, tokens, settings, changeRequests, incidents, timeline, alerts, agents, runs, mcpServers, config,
-        schedules, overrides, escalationPolicies, escalations, groups, runbooks, events, llm, dispatcher, clock, close, credentials, telemetry, audit, pager, remoteTools,
-    )
-}
-
-fun MemoryStore.ports(events: EventBus = InProcessEventBus()) = Ports(
-    projects, teams, users, tokens, settings, changeRequests, incidents, timeline, alerts, agents, runs, mcpServers, config,
-    schedules, overrides, escalationPolicies, escalations, groups, runbooks, events, close = { close() },
-)
-
-fun PostgresStore.ports(events: EventBus) = Ports(
-    projects, teams, users, tokens, settings, changeRequests, incidents, timeline, alerts, agents, runs, mcpServers, config,
-    schedules, overrides, escalationPolicies, escalations, groups, runbooks, events,
-    close = { (events as? AutoCloseable)?.close(); close() },
-)
 
 /** The domain services over [ports], wired by the same Spring beans as the server. */
 class TestApp(val settings: AppSettings, val ports: Ports, audit: AuditTrail = AuditTrail.none) : AutoCloseable {

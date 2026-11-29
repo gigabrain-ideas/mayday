@@ -5,20 +5,20 @@ import com.microsoft.playwright.Page
 import com.microsoft.playwright.options.AriaRole
 import com.microsoft.playwright.options.RequestOptions
 import com.microsoft.playwright.options.SelectOption
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
 import mayday.identity.TeamRole
 import mayday.oncall.ScheduleInput
 import mayday.oncall.ShiftUnit
 import org.springframework.test.context.TestPropertySource
-import java.time.Instant
-import java.time.temporal.ChronoUnit
-import kotlin.test.Test
-import kotlin.test.assertEquals
 
 /** The main flows of work, as a user does them in the web interface. See docs/testing.md#use-case-tests. */
 @TestPropertySource(properties = ["spring.grpc.server.inprocess.name=e2e-use-cases"])
 class UseCaseTest : BrowserContract() {
-    @org.springframework.beans.factory.annotation.Autowired private lateinit var pager: mayday.RecordingPager
+    @org.springframework.beans.factory.annotation.Autowired private lateinit var pager: mayday.escalation.RecordingPager
 
     @Test
     fun `1 an administrator creates a team with no people`() {

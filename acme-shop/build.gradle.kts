@@ -17,6 +17,8 @@ dependencies {
     implementation("org.postgresql:postgresql:42.7.14")
 
     testImplementation(kotlin("test"))
+    testImplementation(platform("org.springframework.boot:spring-boot-dependencies:4.1.3"))
+    testImplementation("org.springframework.boot:spring-boot-starter-test")
     testImplementation("org.testcontainers:testcontainers-postgresql:2.0.5")
     // Mayday's classes (composite build, see settings.gradle.kts): the reader side of the history contract.
     testImplementation("dev.mayday:mayday")

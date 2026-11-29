@@ -9,7 +9,9 @@ import com.microsoft.playwright.Playwright
 import com.microsoft.playwright.Tracing
 import com.microsoft.playwright.assertions.PlaywrightAssertions
 import com.microsoft.playwright.options.AriaRole
-import mayday.contract.ServerContract
+import java.nio.file.Files
+import java.nio.file.Path
+import mayday.ServerContract
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeAll
@@ -20,8 +22,6 @@ import org.junit.jupiter.api.extension.AfterTestExecutionCallback
 import org.junit.jupiter.api.extension.RegisterExtension
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
-import java.nio.file.Files
-import java.nio.file.Path
 
 /**
  * Drives the real web interface in Chromium against the real server (see [ServerContract]).
