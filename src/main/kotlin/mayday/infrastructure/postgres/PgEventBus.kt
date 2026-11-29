@@ -11,14 +11,20 @@ import mayday.shared.domain.model.Ids
 import mayday.infrastructure.memory.InProcessEventBus
 import mayday.infrastructure.json.JSON
 import org.postgresql.PGConnection
+import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails
+import java.sql.Connection
+import java.sql.DriverManager
+import java.util.Properties
 import java.util.logging.Logger
+import javax.sql.DataSource
 
 /**
  * Fans out domain events to all replicas with LISTEN/NOTIFY, so live updates work behind a load balancer.
  * NOTIFY reaches only open connections, so after each (re)connect subscribers get [EventBus.RESYNC]. An event the other replicas
  * cannot get (too large, or every notify attempt failed) also becomes a resync for them.
+ * NOTIFY borrows from [dataSource]; LISTEN holds its own connection from [connection], outside the pool.
  */
-class PgEventBus(private val pool: Pool) : EventBus, AutoCloseable {
+class PgEventBus(private val dataSource: DataSource, private val connection: JdbcConnectionDetails) : EventBus, AutoCloseable {
     private val log = Logger.getLogger("mayday.events")
     private val local = InProcessEventBus()
     private val origin = Ids.new()
@@ -44,7 +50,7 @@ class PgEventBus(private val pool: Pool) : EventBus, AutoCloseable {
     private suspend fun notify(payload: String): Boolean {
         repeat(NOTIFY_ATTEMPTS) { attempt ->
             try {
-                pool.withConnection { c -> c.prepareStatement("select pg_notify('mayday_events', ?)").use { it.setString(1, payload); it.execute() } }
+                dataSource.withConnection { c -> c.prepareStatement("select pg_notify('mayday_events', ?)").use { it.setString(1, payload); it.execute() } }
                 return true
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
@@ -61,7 +67,7 @@ class PgEventBus(private val pool: Pool) : EventBus, AutoCloseable {
     private fun listen() {
         while (running) {
             try {
-                pool.open().use { c ->
+                listenConnection().use { c ->
                     c.createStatement().use { it.execute("listen mayday_events") }
                     local.deliver(DomainEvent(EventBus.RESYNC, "", java.time.Instant.now()))
                     val pg = c.unwrap(PGConnection::class.java)
@@ -82,10 +88,19 @@ class PgEventBus(private val pool: Pool) : EventBus, AutoCloseable {
         }
     }
 
+    private fun listenConnection(): Connection = DriverManager.getConnection(connection.jdbcUrl, Properties().apply {
+        connection.username?.let { put("user", it) }
+        connection.password?.let { put("password", it) }
+        put("socketTimeout", "30")
+        put("tcpKeepAlive", "true")
+        put("ApplicationName", LISTEN_APPLICATION)
+    })
+
     override fun close() { running = false; thread.interrupt() }
 
     companion object {
         const val MAX_PAYLOAD_BYTES = 7900
         private const val NOTIFY_ATTEMPTS = 3
+        const val LISTEN_APPLICATION = "mayday-listen"
     }
 }

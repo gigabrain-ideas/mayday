@@ -1,17 +1,21 @@
 package mayday.infrastructure.postgres
 
-import com.zaxxer.hikari.metrics.micrometer.MicrometerMetricsTrackerFactory
-import io.micrometer.core.instrument.MeterRegistry
-import io.micrometer.core.instrument.Timer
+import com.zaxxer.hikari.HikariDataSource
+import javax.sql.DataSource
 import mayday.MaydayProperties
+import org.springframework.beans.factory.annotation.Qualifier
+import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
+import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.boot.flyway.autoconfigure.FlywayConnectionDetails
+import org.springframework.boot.jdbc.DataSourceBuilder
 import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails
+import org.springframework.boot.jdbc.autoconfigure.health.DataSourceHealthContributorAutoConfiguration
+import org.springframework.boot.jdbc.autoconfigure.metrics.DataSourcePoolMetricsAutoConfiguration
 import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Conditional
-import org.springframework.boot.autoconfigure.AutoConfiguration
-import java.util.concurrent.TimeUnit
+import org.springframework.context.annotation.Primary
 import mayday.agents.ports.secondary.AgentRepository
 import mayday.agents.ports.secondary.ConfigRepository
 import mayday.agents.ports.secondary.McpServerRepository
@@ -43,8 +47,12 @@ class PostgresConnection(private val url: String, private val user: String?, pri
     override fun getDriverClassName(): String = super<JdbcConnectionDetails>.getDriverClassName()
 }
 
-/** The PostgreSQL storage adapter, on when a database is configured. An auto-configuration, so it sees service connections. Flyway migrates the schema before the pools open. */
-@AutoConfiguration
+/**
+ * The PostgreSQL storage adapter, on when a database is configured. An auto-configuration, so it sees service connections.
+ * The pools are Spring Boot Hikari data sources: `spring.datasource.hikari.*` and `spring.datasource.reports.hikari.*` configure them.
+ * Spring Boot binds their metrics (`hikaricp_connections_*`) and health. Flyway migrates the schema before the store opens.
+ */
+@AutoConfiguration(before = [DataSourcePoolMetricsAutoConfiguration::class, DataSourceHealthContributorAutoConfiguration::class])
 @Conditional(DatabaseConfigured::class)
 class PostgresConfiguration {
     @Bean
@@ -53,18 +61,22 @@ class PostgresConfiguration {
         PostgresConnection(checkNotNull(props.database.jdbcUrl), props.database.user.ifBlank { null }, props.database.password.ifBlank { null })
 
     @Bean
+    @Primary
+    @ConfigurationProperties("spring.datasource.hikari")
+    fun dataSource(connection: JdbcConnectionDetails): HikariDataSource = hikari(connection)
+
+    /** A report scans many rows. With its own small pool, open report pages cannot take the connections of list and detail pages. */
+    @Bean
+    @ConfigurationProperties("spring.datasource.reports.hikari")
+    fun reportsDataSource(connection: JdbcConnectionDetails, props: MaydayProperties): HikariDataSource =
+        hikari(connection).apply { connectionTimeout = props.database.reportAcquireTimeout.toMillis() }
+
+    @Bean
     @DependsOnDatabaseInitialization
-    fun postgresStore(props: MaydayProperties, connection: JdbcConnectionDetails, registry: MeterRegistry): PostgresStore {
-        // Pool metrics: hikaricp_connections_* (pending = callers waiting for a connection) and the time each borrow holds a connection.
-        val hold = Timer.builder("mayday.db.connection.hold").publishPercentileHistogram()
-            .description("Time a caller holds a pooled database connection").register(registry)
-        val metrics = MicrometerMetricsTrackerFactory(registry)
-        val (url, user, password) = Triple(connection.jdbcUrl, connection.username, connection.password)
-        val pool = Pool.of(url, user, password, props.database.pool, metrics) { hold.record(it, TimeUnit.NANOSECONDS) }
-        val reports = Pool.of(url, user, password, props.database.reportPool, metrics, name = "mayday-reports",
-            statementTimeout = PostgresStore.REPORT_STATEMENT_TIMEOUT, acquireTimeoutMs = props.database.reportAcquireTimeout.toMillis())
-        return PostgresStore(pool, reports)
-    }
+    fun postgresStore(dataSource: DataSource, @Qualifier("reportsDataSource") reports: DataSource) = PostgresStore(dataSource, reports)
+
+    private fun hikari(connection: JdbcConnectionDetails) = DataSourceBuilder.create().type(HikariDataSource::class.java)
+        .driverClassName(connection.driverClassName).url(connection.jdbcUrl).username(connection.username).password(connection.password).build()
 
     @Bean
     fun projectRepository(store: PostgresStore): ProjectRepository = store.projects
@@ -125,6 +137,6 @@ class PostgresConfiguration {
     fun reportSource(store: PostgresStore): ReportSource = store.reportSource
 
     @Bean
-    fun eventBus(store: PostgresStore, telemetry: Telemetry): EventBus =
-        TracedEventBus(PgEventBus(store.pool), telemetry)
+    fun eventBus(store: PostgresStore, connection: JdbcConnectionDetails, telemetry: Telemetry): EventBus =
+        TracedEventBus(PgEventBus(store.dataSource, connection), telemetry)
 }

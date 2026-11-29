@@ -39,7 +39,6 @@ import mayday.escalation.domain.model.PageNotice
 import mayday.escalation.domain.model.PageRecipient
 import mayday.escalation.ports.secondary.Pager
 import mayday.escalation.domain.model.TargetKind
-import mayday.shared.domain.model.CriticalWork
 
 private const val MAX_LEVELS = 10
 private const val MAX_TARGETS = 10
@@ -146,9 +145,7 @@ class EscalationService(
         begin(alert, policy, cur, manual = false)
     }
 
-    override suspend fun tick(): Int = kotlinx.coroutines.withContext(CriticalWork) { tickCritical() }
-
-    private suspend fun tickCritical(): Int {
+    override suspend fun tick(): Int {
         val due = escalations.claimDue(clock.instant(), TICK_BATCH, CLAIM_LEASE)
         for (e in due) {
             runCatching {

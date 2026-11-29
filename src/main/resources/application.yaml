@@ -3,7 +3,7 @@
 spring:
   application.name: mayday
   main.banner-mode: off
-  # The storage adapter owns its connection pools.
+  # The PostgreSQL adapter declares its data sources only when a database is configured; the memory adapter needs none.
   # Mayday signs in nobody itself: Boot must not create a user with a generated password.
   autoconfigure.exclude:
     - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
@@ -14,6 +14,20 @@ spring:
   # Sign-in: Mayday is an OAuth 2.0 resource server of the identity provider (Keycloak). docs/deployment.md lists the variables.
   # Set SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI to turn it on. Token exchange for agent runs uses the client registration "keycloak".
   security.oauth2.resourceserver.jwt.audiences: ${MAYDAY_OIDC_AUDIENCE:mayday}
+  # Hikari pools of the PostgreSQL adapter. SPRING_DATASOURCE_HIKARI_* and SPRING_DATASOURCE_REPORTS_HIKARI_* override any value.
+  # Short server-side limits keep each borrow short; a caller that finds no free connection in 2 s fails with "unavailable".
+  datasource:
+    hikari:
+      pool-name: mayday
+      maximum-pool-size: ${mayday.database.pool}
+      connection-timeout: 2000
+      leak-detection-threshold: 5000
+      connection-init-sql: "set statement_timeout = '3s'; set idle_in_transaction_session_timeout = '5s'; set lock_timeout = '2s'"
+    reports.hikari:
+      pool-name: mayday-reports
+      maximum-pool-size: ${mayday.database.report-pool}
+      leak-detection-threshold: 5000
+      connection-init-sql: "set statement_timeout = '15s'; set idle_in_transaction_session_timeout = '5s'; set lock_timeout = '2s'"
   # Tomcat runs each request on a virtual thread. A waiting call holds a virtual thread, not a platform thread.
   threads.virtual.enabled: true
   # Suspend handlers get the thread context of their request (trace, audit) through Micrometer context propagation.

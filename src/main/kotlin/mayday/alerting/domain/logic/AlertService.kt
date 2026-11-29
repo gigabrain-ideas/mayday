@@ -44,7 +44,6 @@ import mayday.alerting.domain.model.AlertUpdate
 import mayday.alerting.domain.model.IngestResult
 import mayday.alerting.ports.secondary.RunbookCoverage
 import mayday.identity.domain.model.OrgRole
-import mayday.shared.domain.model.CriticalWork
 
 @Service
 class AlertService(
@@ -68,7 +67,7 @@ class AlertService(
 
     override suspend fun count(by: Principal, filter: AlertFilter): Long = Access.requireRead(by).let { alerts.count(filter) }
 
-    override suspend fun ingest(by: Principal, signal: AlertSignal): IngestResult = kotlinx.coroutines.withContext(CriticalWork) {
+    override suspend fun ingest(by: Principal, signal: AlertSignal): IngestResult =
         telemetry.span("alert.ingest", mapOf("mayday.alert.source" to signal.source, "mayday.alert.severity" to signal.severity.name, "mayday.alert.status" to signal.status.name)) { span ->
             ingest(by, signal, span).also { r ->
                 span.set("mayday.alert.id", r.alert.id)
@@ -77,7 +76,6 @@ class AlertService(
                 span.set("mayday.incident.key", r.incidentKey)
             }
         }
-    }
 
     /** A personal token with only ALERTS_INGEST sends alerts for the teams of its owner. Agents, integrations and administrators are not limited. */
     private fun requireIngestTeam(by: Principal, teamId: String, projectId: String?) {

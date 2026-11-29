@@ -47,120 +47,20 @@ import mayday.runbooks.ports.secondary.RunbookRepository
 import mayday.shared.domain.model.Conflict
 import mayday.infrastructure.json.JSON
 import mayday.shared.domain.model.Page
-import com.zaxxer.hikari.HikariConfig
-import com.zaxxer.hikari.HikariDataSource
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.withContext
-import java.sql.Connection
-import java.sql.DriverManager
+import javax.sql.DataSource
 import java.sql.PreparedStatement
 import java.sql.ResultSet
 import java.sql.Timestamp
 import java.time.Instant
 import mayday.reporting.domain.model.AlertCount
 import mayday.reporting.ports.secondary.ReportSource
-import mayday.shared.domain.model.CriticalWork
-import mayday.shared.domain.model.Unavailable
-
-/**
- * JDBC access on the IO dispatcher. HikariCP pools the connections and resets them on return.
- * A borrow is short: the callback runs the statements and copies the raw values; callers decode after the release.
- * At most [size] callers run JDBC at a time; the others wait as suspended coroutines, not as blocked IO threads.
- * Each connection has server-side limits ([STATEMENT_TIMEOUT], [IDLE_IN_TRANSACTION_TIMEOUT], [LOCK_TIMEOUT]), and a caller
- * that finds no free connection in [CONNECTION_TIMEOUT_MS] fails with `Unavailable`, so overload fails fast instead of queueing.
- */
-class Pool(
-    val dataSource: HikariDataSource,
-    size: Int = dataSource.maximumPoolSize,
-    private val holdTimer: (Long) -> Unit = {},
-    private val acquireTimeoutMs: Long = CONNECTION_TIMEOUT_MS,
-) : AutoCloseable {
-    /** A fifth of the connections is kept for critical work (alert intake, paging); other callers cannot take them. */
-    private val reserved = size / 5
-    private val general = kotlinx.coroutines.sync.Semaphore(size - reserved)
-    private val critical = if (reserved > 0) kotlinx.coroutines.sync.Semaphore(reserved) else null
-
-    suspend fun <T> withConnection(f: (Connection) -> T): T {
-        val permit = acquire()
-        try {
-            return withContext(Dispatchers.IO) {
-                val c = try { dataSource.connection } catch (e: java.sql.SQLTransientConnectionException) { throw busy() }
-                val start = System.nanoTime()
-                try {
-                    c.use(f)
-                } catch (e: java.sql.SQLException) {
-                    throw if (transient(e)) busy() else e
-                } finally {
-                    holdTimer(System.nanoTime() - start)
-                }
-            }
-        } finally {
-            permit.release()
-        }
-    }
-
-    private suspend fun acquire(): kotlinx.coroutines.sync.Semaphore {
-        val reserve = critical?.takeIf { kotlin.coroutines.coroutineContext[CriticalWork.Key] != null }
-        // Critical work uses its reserve first and leaves the general connections to readers.
-        if (reserve?.tryAcquire() == true) return reserve
-        if (general.tryAcquire()) return general
-        val waitOn = reserve ?: general
-        kotlinx.coroutines.withTimeoutOrNull(acquireTimeoutMs) { waitOn.acquire() } ?: throw busy()
-        return waitOn
-    }
-
-    private fun busy() = Unavailable("The database is busy. Try again.")
-
-    /** Lost connection (08), cancelled or timed out statement (57014), server shutdown (57P0x), lock timeout (55P03), no resources (53). */
-    private fun transient(e: java.sql.SQLException): Boolean {
-        val state = e.sqlState ?: return e is java.sql.SQLTransientException
-        return e is java.sql.SQLTransientException || state.startsWith("08") || state == "57014" || state.startsWith("57P") || state == "55P03" || state.startsWith("53")
-    }
-
-    /** A connection outside the pool, for long-lived use such as LISTEN. */
-    fun open(): Connection = DriverManager.getConnection(dataSource.jdbcUrl, java.util.Properties().apply {
-        dataSource.username?.let { put("user", it) }
-        dataSource.password?.let { put("password", it) }
-        put("socketTimeout", "30")
-        put("tcpKeepAlive", "true")
-        put("ApplicationName", LISTEN_APPLICATION)
-    })
-
-    override fun close() = dataSource.close()
-
-    companion object {
-        const val STATEMENT_TIMEOUT = "3s"
-        const val IDLE_IN_TRANSACTION_TIMEOUT = "5s"
-        const val LOCK_TIMEOUT = "2s"
-        const val CONNECTION_TIMEOUT_MS = 2_000L
-        const val LISTEN_APPLICATION = "mayday-listen"
-
-        /** [statementTimeout] and [acquireTimeoutMs] are longer for the report pool, whose queries scan many rows. */
-        fun of(url: String, user: String?, password: String?, size: Int, metrics: com.zaxxer.hikari.metrics.MetricsTrackerFactory? = null,
-               name: String = "mayday", statementTimeout: String = STATEMENT_TIMEOUT, acquireTimeoutMs: Long = CONNECTION_TIMEOUT_MS,
-               holdTimer: (Long) -> Unit = {}) = Pool(HikariDataSource(HikariConfig().apply {
-            jdbcUrl = url
-            username = user
-            this.password = password
-            maximumPoolSize = size
-            poolName = name
-            connectionTimeout = acquireTimeoutMs
-            leakDetectionThreshold = 5_000
-            connectionInitSql = "set statement_timeout = '$statementTimeout'; set idle_in_transaction_session_timeout = '$IDLE_IN_TRANSACTION_TIMEOUT'; " +
-                "set lock_timeout = '$LOCK_TIMEOUT'"
-            metrics?.let { metricsTrackerFactory = it }
-        }), size, holdTimer, acquireTimeoutMs)
-    }
-}
 
 /**
  * Flyway owns the schema (`db/migration`); the store expects it migrated.
  * [reports] is a small separate pool for report queries. A report scans many rows; with its own pool, many open report pages cannot
  * take the connections that list and detail pages need.
  */
-class PostgresStore(val pool: Pool, val reports: Pool = pool) : AutoCloseable {
-    override fun close() { pool.close(); if (reports !== pool) reports.close() }
-
+class PostgresStore(val dataSource: DataSource, val reports: DataSource = dataSource) {
     companion object {
         /** Reports scan many rows; they get more time than the default statement timeout. */
         const val REPORT_STATEMENT_TIMEOUT = "15s"
@@ -188,7 +88,7 @@ class PostgresStore(val pool: Pool, val reports: Pool = pool) : AutoCloseable {
     private class JsonDoc(val json: String)
 
     /** [map] runs inside the borrow: it must only copy column values. */
-    private suspend fun <T> query(sql: String, vararg args: Any?, map: (ResultSet) -> T): List<T> = pool.withConnection { c ->
+    private suspend fun <T> query(sql: String, vararg args: Any?, map: (ResultSet) -> T): List<T> = dataSource.withConnection { c ->
         c.prepareStatement(sql).use { ps -> ps.bind(*args).executeQuery().use { rs -> buildList { while (rs.next()) add(map(rs)) } } }
     }
 
@@ -200,7 +100,7 @@ class PostgresStore(val pool: Pool, val reports: Pool = pool) : AutoCloseable {
     private suspend fun <T> docs(ser: DocumentCodec<T, *>, sql: String, vararg args: Any?): List<T> =
         query(sql, *args) { it.getString("doc") }.map { ser.decode(it) }
 
-    private suspend fun exec(sql: String, vararg args: Any?): Int = pool.withConnection { c -> c.prepareStatement(sql).use { it.bind(*args).executeUpdate() } }
+    private suspend fun exec(sql: String, vararg args: Any?): Int = dataSource.withConnection { c -> c.prepareStatement(sql).use { it.bind(*args).executeUpdate() } }
 
     private suspend fun <T> stream(sql: String, args: List<Any?>, ser: DocumentCodec<T, *>, consumer: (T) -> Unit) = reports.withConnection { c ->
         c.autoCommit = false
@@ -461,7 +361,7 @@ class PostgresStore(val pool: Pool, val reports: Pool = pool) : AutoCloseable {
         override suspend fun active() = docs(ser, "select doc from agent_runs where status in ('QUEUED','DISPATCHED','RUNNING')")
         override suspend fun byDelegation(delegationId: String) = docs(ser, "select doc from agent_runs where doc->>'delegationId' = ?", delegationId).firstOrNull()
 
-        override suspend fun claim(agentId: String, limit: Int, at: Instant): List<AgentRun> = pool.withConnection { c ->
+        override suspend fun claim(agentId: String, limit: Int, at: Instant): List<AgentRun> = dataSource.withConnection { c ->
             c.autoCommit = false
             val claimed = c.prepareStatement(
                 "select doc from agent_runs where agent_id = ? and status = 'QUEUED' order by created_at limit ? for update skip locked",
@@ -581,7 +481,7 @@ class PostgresStore(val pool: Pool, val reports: Pool = pool) : AutoCloseable {
                 if (n == 0) throw Conflict("The escalation changed")
             }
         }
-        override suspend fun claimDue(at: Instant, limit: Int, lease: java.time.Duration): List<Escalation> = pool.withConnection { c ->
+        override suspend fun claimDue(at: Instant, limit: Int, lease: java.time.Duration): List<Escalation> = dataSource.withConnection { c ->
             c.autoCommit = false
             val claimed = c.prepareStatement(
                 "select doc from escalations where status = 'ACTIVE' and next_at <= ? order by next_at, id limit ? for update skip locked",
