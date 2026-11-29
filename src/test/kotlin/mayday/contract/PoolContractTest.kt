@@ -77,9 +77,7 @@ class PoolContractTest {
 
     @Test
     fun `list queries keep working while every report connection is busy`() = runBlocking {
-        val schema = "t_" + mayday.shared.Ids.new().take(12)
-        Pool.of(db.jdbc, db.user, db.password, 1).use { admin -> admin.withConnection { c -> c.createStatement().use { it.execute("create schema $schema") } } }
-        val url = "${db.jdbc}${if (db.jdbc.contains('?')) "&" else "?"}currentSchema=$schema"
+        val url = db.migratedSchema()
         val reports = Pool.of(url, db.user, db.password, 1, statementTimeout = "15s")
         val main = Pool.of(url, db.user, db.password, 2)
         val store = mayday.adapters.postgres.PostgresStore(main, reports)

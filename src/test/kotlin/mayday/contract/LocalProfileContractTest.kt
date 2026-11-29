@@ -22,8 +22,9 @@ class LocalProfileContractTest {
         yaml.load("base", ClassPathResource("application.yaml")).forEach { propertySources.addLast(it) }
     }
 
+    /** The local profile has a database, so it needs MAYDAY_SECRET_KEY, as `make local` sets it. */
     private fun props(local: Boolean, overrides: Map<String, Any> = emptyMap()) =
-        Binder.get(environment(local, overrides)).bind("mayday", MaydayProperties::class.java).get()
+        Binder.get(environment(local, (if (local) mapOf("MAYDAY_SECRET_KEY" to "local-test-key") else emptyMap()) + overrides)).bind("mayday", MaydayProperties::class.java).get()
 
     private fun api(local: Boolean) = Binder.get(environment(local)).bindOrCreate("mayday", GrpcApiProperties::class.java)
 

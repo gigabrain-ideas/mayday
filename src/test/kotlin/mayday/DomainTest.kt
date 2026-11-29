@@ -545,7 +545,7 @@ class PolicyReplicaTest {
     private val f = Fixture()
     private val replica = App(
         AppSettings(secretKey = "test-secret", publicUrl = "http://mayday.test"),
-        Ports.memory(f.store, f.events).with(llm = f.llm, dispatcher = f.dispatcher),
+        f.store.ports(f.events).with(llm = f.llm, dispatcher = f.dispatcher),
     )
 
     @Test
@@ -577,7 +577,7 @@ class IntakePriorityTest {
                 store.alerts.save(alert, expectedVersion)
             }
         }
-        val b = Ports.memory(store)
+        val b = store.ports()
         val app = App(AppSettings(secretKey = "test-secret"), Ports(
             b.projects, b.teams, b.users, b.tokens, b.settings, b.changeRequests, b.incidents, b.timeline, alerts,
             b.agents, b.runs, b.mcpServers, b.config, b.schedules, b.overrides, b.escalationPolicies, b.escalations, b.groups, b.runbooks, b.events,

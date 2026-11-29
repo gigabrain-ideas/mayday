@@ -34,7 +34,7 @@ class LlmSettingsContractTest {
         credential = CredentialMode.STATIC,
         headers = mapOf("x-env" to "1"),
     )
-    private val app = App(AppSettings(secretKey = "test-secret", llm = env), Ports.memory(MemoryStore(null))).also { runBlocking { it.start() } }
+    private val app = App(AppSettings(secretKey = "test-secret", llm = env), MemoryStore(null).ports()).also { runBlocking { it.start() } }
     private val admin = User(Ids.new(), "admin@example.com", "admin", OrgRole.ADMIN, emptyMap(), createdAt = Instant.now())
         .also { runBlocking { app.ports.users.save(it) } }
         .let { app.identity.principalForUser(it) }

@@ -16,10 +16,6 @@ import mayday.adapters.credentials.Credentials
 import mayday.adapters.dispatch.WebhookDispatcher
 import mayday.adapters.llm.LlmProviders
 import mayday.adapters.telemetry.OtelTelemetry
-import mayday.adapters.memory.MemoryStore
-import mayday.adapters.postgres.PgEventBus
-import mayday.adapters.postgres.Pool
-import mayday.adapters.postgres.PostgresStore
 import mayday.agents.AuthStyle
 import mayday.agents.ClientAuth
 import mayday.agents.CredentialMode
@@ -232,6 +228,10 @@ data class MaydayProperties(
         val browser: Boolean = false,
     )
 
+    init {
+        if (secretKey.isEmpty() && (database.url.isNotBlank() || oidc.issuer.isNotBlank())) throw MissingSecretKey()
+    }
+
     val baseUrl: String get() = publicUrl.trimEnd('/')
     val journalDir: Path? get() = dataDir.takeIf { it.isNotBlank() && it != "none" }?.let { Path.of(it) }
 
@@ -280,21 +280,9 @@ class Wiring {
     fun telemetry(openTelemetry: OpenTelemetry, props: MaydayProperties): Telemetry = OtelTelemetry(openTelemetry, props.telemetry.captureContent, keepUnrecordedTraceIds = props.telemetry.endpoint.isBlank())
 
     @Bean(destroyMethod = "")
-    fun ports(props: MaydayProperties, telemetry: Telemetry, registry: io.micrometer.core.instrument.MeterRegistry): Ports {
-        if (props.secretKey.isEmpty() && (props.database.jdbcUrl != null || props.oidc.issuer.isNotBlank())) throw MissingSecretKey()
+    fun ports(props: MaydayProperties, storage: Storage, telemetry: Telemetry): Ports {
         val credentials = Credentials(telemetry = telemetry)
-        return (props.database.jdbcUrl?.let { url ->
-            // Pool metrics: hikaricp_connections_* (pending = callers waiting for a connection) and the time each borrow holds a connection.
-            val hold = io.micrometer.core.instrument.Timer.builder("mayday.db.connection.hold").publishPercentileHistogram()
-                .description("Time a caller holds a pooled database connection").register(registry)
-            val metrics = com.zaxxer.hikari.metrics.micrometer.MicrometerMetricsTrackerFactory(registry)
-            val user = props.database.user.ifBlank { null }
-            val password = props.database.password.ifBlank { null }
-            val pool = Pool.of(url, user, password, props.database.pool, metrics) { hold.record(it, java.util.concurrent.TimeUnit.NANOSECONDS) }
-            val reports = Pool.of(url, user, password, props.database.reportPool, metrics, name = "mayday-reports",
-                statementTimeout = PostgresStore.REPORT_STATEMENT_TIMEOUT, acquireTimeoutMs = props.database.reportAcquireTimeout.toMillis())
-            Ports.postgres(PostgresStore(pool, reports), PgEventBus(pool))
-        } ?: Ports.memory(MemoryStore(props.journalDir))).with(
+        return storage.ports.with(
             telemetry = telemetry,
             credentials = credentials,
             llm = props.llm.fakeLlm()?.also { log.warning("MAYDAY_LLM_FAKE=${props.llm.fake}: agents use a fake LLM. Only for local runs and tests.") }

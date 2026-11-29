@@ -3,6 +3,8 @@
 spring:
   application.name: mayday
   main.banner-mode: off
+  # The storage adapter owns its connection pools.
+  autoconfigure.exclude: org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
   # Largest request body that Mayday buffers (alert intake, MCP, gRPC-Web). Spring Boot 4 key; spring.codec.* is no longer read.
   http.codecs.max-in-memory-size: ${MAYDAY_MAX_BODY_SIZE:4MB}
   grpc.server:

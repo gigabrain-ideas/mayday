@@ -220,7 +220,7 @@ class SsoAccountLinkTest {
  */
 class AuthenticationOutageTest {
     private val store = mayday.adapters.memory.MemoryStore(null)
-    private val base = Ports.memory(store)
+    private val base = store.ports()
     @Volatile private var down = false
     private val users = object : mayday.identity.UserRepository by store.users {
         override suspend fun get(id: String): mayday.identity.User? = if (down) throw mayday.shared.Unavailable("The database is busy. Try again.") else store.users.get(id)

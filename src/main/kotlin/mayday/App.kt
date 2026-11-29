@@ -5,8 +5,6 @@ import mayday.adapters.credentials.Credentials
 import mayday.adapters.llm.LlmProviders
 import mayday.adapters.mcp.McpGateway
 import mayday.adapters.mcp.McpServer
-import mayday.adapters.memory.MemoryStore
-import mayday.adapters.postgres.PostgresStore
 import mayday.agents.AgentDispatcher
 import mayday.agents.AgentRepository
 import mayday.agents.AgentService
@@ -75,6 +73,9 @@ data class AppSettings(
     val auditKey: String = "",
 )
 
+/** The storage adapter's ports: repositories and the event bus. Configuration selects the adapter. */
+class Storage(val ports: Ports)
+
 /** Every outbound port the application needs. Adapters provide one implementation each. */
 class Ports(
     val projects: ProjectRepository,
@@ -118,22 +119,6 @@ class Ports(
         projects, teams, users, tokens, settings, changeRequests, incidents, timeline, alerts, agents, runs, mcpServers, config,
         schedules, overrides, escalationPolicies, escalations, groups, runbooks, events, llm, dispatcher, clock, close, credentials, telemetry, audit, pager,
     )
-
-    companion object {
-        fun memory(store: MemoryStore, events: EventBus = InProcessEventBus()) = Ports(
-            store.projects, store.teams, store.users, store.tokens, store.settings, store.changeRequests,
-            store.incidents, store.timeline, store.alerts, store.agents, store.runs, store.mcpServers, store.config,
-            store.schedules, store.overrides, store.escalationPolicies, store.escalations, store.groups, store.runbooks, events,
-            close = { store.close() },
-        )
-
-        fun postgres(store: PostgresStore, events: EventBus) = Ports(
-            store.projects, store.teams, store.users, store.tokens, store.settings, store.changeRequests,
-            store.incidents, store.timeline, store.alerts, store.agents, store.runs, store.mcpServers, store.config,
-            store.schedules, store.overrides, store.escalationPolicies, store.escalations, store.groups, store.runbooks, events,
-            close = { (events as? AutoCloseable)?.close(); store.pool.close(); if (store.reports !== store.pool) store.reports.close() },
-        )
-    }
 }
 
 /** Composition of the bounded contexts on top of the ports. It has no framework code. */

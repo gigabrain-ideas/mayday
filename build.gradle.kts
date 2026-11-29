@@ -34,6 +34,8 @@ dependencies {
     implementation(kotlin("reflect"))
     implementation("com.zaxxer:HikariCP")
     implementation("org.postgresql:postgresql")
+    implementation("org.springframework.boot:spring-boot-starter-flyway")
+    implementation("org.flywaydb:flyway-database-postgresql")
     implementation("org.springframework.boot:spring-boot-starter-opentelemetry")
     implementation("io.opentelemetry:opentelemetry-extension-kotlin")
     testImplementation(kotlin("test"))

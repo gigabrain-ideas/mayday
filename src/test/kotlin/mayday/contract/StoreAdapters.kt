@@ -13,11 +13,11 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 class MemoryStoreContractTest : StoreContract() {
-    override fun newPorts() = Ports.memory(MemoryStore(null))
+    override fun newPorts() = MemoryStore(null).ports()
 }
 
 class JournaledMemoryStoreContractTest : StoreContract() {
-    override fun newPorts() = Ports.memory(MemoryStore(Files.createTempDirectory("mayday")))
+    override fun newPorts() = MemoryStore(Files.createTempDirectory("mayday")).ports()
 
     @Test
     fun `data survives a restart`() = suspendTest {
@@ -35,7 +35,7 @@ class JournaledMemoryStoreContractTest : StoreContract() {
 
 /** Uses MAYDAY_TEST_DATABASE_URL when set, else one disposable PostgreSQL container per test run. Each test gets its own schema. */
 class PostgresStoreContractTest : StoreContract() {
-    override fun newPorts(): Ports = Ports.postgres(PostgresStore(TestDatabase.instance.freshSchema()), InProcessEventBus())
+    override fun newPorts(): Ports = PostgresStore(TestDatabase.instance.freshSchema()).ports(InProcessEventBus())
 }
 
 /** The connection pool reports its state to the meter registry, so dashboards show pool saturation under load. */
@@ -55,15 +55,17 @@ class PoolMetricsContractTest {
 }
 
 class TestDatabase private constructor(val jdbc: String, val user: String?, val password: String?) {
-    /** A pool on a new, empty schema. */
-    fun freshSchema(size: Int = 8): Pool {
-        val schema = "t_" + Ids.new().take(12)
-        Pool.of(jdbc, user, password, 1).use { admin ->
-            admin.dataSource.connection.use { c -> c.createStatement().use { it.execute("create schema $schema") } }
-        }
-        val sep = if (jdbc.contains('?')) "&" else "?"
-        return Pool.of("$jdbc${sep}currentSchema=$schema", user, password, size)
+    /** A pool on a new schema that Flyway migrated. */
+    fun freshSchema(size: Int = 8): Pool = Pool.of(migratedSchema(), user, password, size)
+
+    /** The JDBC URL of a new schema that Flyway created and migrated, as on start. */
+    fun migratedSchema(): String = newSchema().let { (schema, url) ->
+        org.flywaydb.core.Flyway.configure().dataSource(url, user, password).schemas(schema).load().migrate()
+        url
     }
+
+    /** A new schema name and its JDBC URL. Flyway creates the schema on migrate. */
+    fun newSchema(): Pair<String, String> = ("t_" + Ids.new().take(12)).let { it to "$jdbc${if (jdbc.contains('?')) "&" else "?"}currentSchema=$it" }
 
     /** A fresh container can refuse the first connections for a moment after it reports ready. */
     private fun awaitConnection() {

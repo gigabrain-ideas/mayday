@@ -3,8 +3,10 @@ package mayday.contract
 import mayday.MaydayApplication
 import mayday.DevLoginOnSharedHost
 import mayday.MissingSecretKey
+import org.flywaydb.core.Flyway
 import org.springframework.boot.builder.SpringApplicationBuilder
 import kotlin.test.Test
+import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertTrue
 
@@ -30,6 +32,39 @@ class StartupContractTest {
     @Test
     fun `a database without a secret key does not start`() =
         assertRefused("spring.grpc.server.inprocess.name=startup-db", "mayday.database.url=postgresql://127.0.0.1:1/mayday", "mayday.secret-key=")
+
+    private val db by lazy { TestDatabase.instance }
+
+    private fun flyway(schema: String, url: String, vararg locations: String) =
+        Flyway.configure().dataSource(url, db.user, db.password).schemas(schema).locations("classpath:db/migration", *locations).load()
+
+    private fun startOn(schema: String, url: String, name: String) = start("spring.grpc.server.inprocess.name=$name", "spring.flyway.schemas=$schema",
+        "mayday.database.url=$url", "mayday.database.user=${db.user.orEmpty()}", "mayday.database.password=${db.password.orEmpty()}",
+        "mayday.secret-key=startup-test-key").close()
+
+    @Test
+    fun `a database gets the schema migrations on start`() {
+        val (schema, url) = db.newSchema()
+        startOn(schema, url, "startup-flyway")
+        assertEquals("1", flyway(schema, url).info().current().version.version)
+    }
+
+    @Test
+    fun `the previous release starts on a schema that the next release migrated`() {
+        val (schema, url) = db.newSchema()
+        flyway(schema, url, "classpath:db/next").migrate()
+        startOn(schema, url, "startup-flyway-rollback")
+        assertEquals("2", flyway(schema, url).info().current().version.version)
+    }
+
+    @Test
+    fun `a failed migration rolls back and the fixed migration applies`() {
+        val (schema, url) = db.newSchema()
+        assertFails { flyway(schema, url, "classpath:db/broken").migrate() }
+        assertEquals("1", flyway(schema, url).info().current().version.version)
+        flyway(schema, url, "classpath:db/next").migrate()
+        assertEquals("2", flyway(schema, url).info().current().version.version)
+    }
 
     @Test
     fun `a laptop with no database and no single sign-on starts with the development key`() {
