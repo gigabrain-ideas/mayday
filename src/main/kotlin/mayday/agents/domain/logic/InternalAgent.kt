@@ -1,10 +1,8 @@
 package mayday.agents.domain.logic
 
-import kotlinx.serialization.json.JsonObject
 import mayday.identity.domain.model.Principal
 import mayday.runbooks.domain.model.Runbook
 import java.time.Clock
-import mayday.shared.domain.model.JSON
 import mayday.shared.ports.secondary.SpanKind
 import mayday.shared.ports.secondary.Telemetry
 import mayday.agents.domain.model.AgentAction
@@ -18,7 +16,9 @@ import mayday.agents.domain.model.LlmRequest
 import mayday.agents.domain.model.LlmResponse
 import mayday.agents.domain.model.LlmRole
 import mayday.agents.domain.model.StopReason
+import mayday.agents.domain.model.RunSubject
 import mayday.agents.domain.model.SubjectKind
+import mayday.agents.ports.secondary.SubjectRenderer
 import mayday.agents.ports.secondary.ToolCatalog
 import mayday.agents.domain.model.ToolOutcome
 
@@ -28,10 +28,11 @@ class InternalAgent(
     private val catalog: ToolCatalog,
     private val clock: Clock,
     private val telemetry: Telemetry,
+    private val renderer: SubjectRenderer,
     private val model: String,
     private val maxTurns: Int = 24,
 ) {
-    suspend fun run(agent: AgentConfig, run: AgentRun, principal: Principal, subject: JsonObject, runbook: Runbook? = null): String {
+    suspend fun run(agent: AgentConfig, run: AgentRun, principal: Principal, subject: RunSubject, runbook: Runbook? = null): String {
         val tools = catalog.tools(principal, internal = true)
         val messages = mutableListOf(LlmMessage(LlmRole.USER, listOf(LlmBlock.Text(task(run, runbook)), LlmBlock.Text(untrusted(subject)))))
         val system = SYSTEM_PROMPT + if (agent.instructions.isNotBlank()) "\n\nOrganization instructions:\n${agent.instructions}" else ""
@@ -69,7 +70,7 @@ class InternalAgent(
 
     private suspend fun callTool(principal: Principal, use: LlmBlock.ToolUse): LlmBlock.ToolResult =
         telemetry.span("execute_tool ${use.name}", mapOf("gen_ai.operation.name" to "execute_tool", "gen_ai.tool.name" to use.name, "gen_ai.tool.call.id" to use.id)) { span ->
-            if (telemetry.captureContent) span.set("gen_ai.tool.call.arguments", JSON.encodeToString(JsonObject.serializer(), use.input).take(8000))
+            if (telemetry.captureContent) span.set("gen_ai.tool.call.arguments", use.input.toString().take(8000))
             val outcome = try {
                 catalog.call(principal, use.name, use.input, internal = true)
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -111,8 +112,8 @@ class InternalAgent(
     }
 
     /** Subject data comes from alert sources and people. '<' and '>' are JSON-escaped, so the data cannot close the tag. */
-    private fun untrusted(subject: JsonObject): String {
-        val json = JSON.encodeToString(JsonObject.serializer(), subject).replace("<", "\\u003c").replace(">", "\\u003e")
+    private fun untrusted(subject: RunSubject): String {
+        val json = renderer.render(subject).replace("<", "\\u003c").replace(">", "\\u003e")
         return "<$DATA_TAG>\n$json\n</$DATA_TAG>"
     }
 

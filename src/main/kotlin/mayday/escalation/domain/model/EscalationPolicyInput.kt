@@ -1,8 +1,6 @@
 package mayday.escalation.domain.model
 
-import kotlinx.serialization.Serializable
 
-@Serializable
 data class EscalationPolicyInput(
     val teamId: String = "",
     val name: String,

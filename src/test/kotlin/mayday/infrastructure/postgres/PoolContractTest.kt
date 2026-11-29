@@ -12,6 +12,8 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import mayday.shared.domain.model.Unavailable
+import mayday.alerting.domain.model.AlertFilter
+import mayday.shared.domain.model.CriticalWork
 
 /** The pool rules that keep database connections short under load (no long-running connections). */
 class PoolContractTest {
@@ -67,7 +69,7 @@ class PoolContractTest {
                 delay(300)
                 assertFailsWith<Unavailable> { pool.withConnection { } }
                 val start = System.nanoTime()
-                kotlinx.coroutines.withContext(mayday.shared.domain.model.CriticalWork) { pool.withConnection { c -> c.createStatement().use { it.execute("select 1") } } }
+                kotlinx.coroutines.withContext(CriticalWork) { pool.withConnection { c -> c.createStatement().use { it.execute("select 1") } } }
                 assertTrue(ms(start) < 500, "critical work waited ${ms(start)} ms")
                 reads.awaitAll()
             }
@@ -80,13 +82,13 @@ class PoolContractTest {
         val url = db.migratedSchema()
         val reports = Pool.of(url, db.username, db.password, 1, statementTimeout = "15s")
         val main = Pool.of(url, db.username, db.password, 2)
-        val store = mayday.infrastructure.postgres.PostgresStore(main, reports)
+        val store = PostgresStore(main, reports)
         try {
             coroutineScope {
                 val busy = async { reports.withConnection { c -> c.createStatement().use { it.execute("select pg_sleep(2)") } } }
                 delay(300)
                 val start = System.nanoTime()
-                store.alerts.list(mayday.alerting.domain.model.AlertFilter(), null, 50)
+                store.alerts.list(AlertFilter(), null, 50)
                 assertTrue(ms(start) < 500, "list waited ${ms(start)} ms for a report")
                 busy.await()
             }

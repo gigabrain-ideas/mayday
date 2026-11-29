@@ -20,6 +20,7 @@ import mayday.incidents.ports.primary.Incidents
 import mayday.identity.ports.primary.Identity
 import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.model.User
+import mayday.agents.domain.model.Delivery
 
 /** Token exchange keeps the admin scope only when the organization allows it and the administrator turned it on for themselves. */
 @ComponentTest
@@ -31,14 +32,14 @@ class AgentAdminExchangeTest {
     @Autowired private lateinit var incidents: Incidents
 
     private suspend fun agent() = identity.authenticate(
-        agents.create(f.admin, AgentInput("Bot", delivery = mayday.agents.domain.model.Delivery.PULL, actions = setOf(AgentAction.ANALYZE))).token!!.secret)
+        agents.create(f.admin, AgentInput("Bot", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE))).token!!.secret)
 
-    private suspend fun exchangedScopes(user: mayday.identity.domain.model.User) =
+    private suspend fun exchangedScopes(user: User) =
         identity.authenticate(identity.exchange(identity.principalForUser(user), agent(), java.time.Duration.ofMinutes(5))).scopes
 
     private suspend fun orgAllows(allow: Boolean) = f.policy.set(f.admin, Scope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, allow.toString(), Enforcement.NONE)
 
-    private suspend fun fresh(u: mayday.identity.domain.model.User) = identity.user(u.id)
+    private suspend fun fresh(u: User) = identity.user(u.id)
 
     @Test
     fun `by default the exchanged token of an administrator has no admin scope`() = suspendTest {

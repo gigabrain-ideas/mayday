@@ -1,6 +1,7 @@
 package mayday.infrastructure.memory
 
-import kotlinx.serialization.KSerializer
+import mayday.infrastructure.documents.DocumentCodec
+import mayday.infrastructure.documents.Documents
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -54,7 +55,7 @@ import mayday.runbooks.domain.model.Runbook
 import mayday.runbooks.ports.secondary.RunbookRepository
 import mayday.identity.ports.secondary.GroupRepository
 import mayday.shared.domain.model.Conflict
-import mayday.shared.domain.model.JSON
+import mayday.infrastructure.json.JSON
 import mayday.shared.domain.model.Page
 import java.io.BufferedWriter
 import java.nio.file.Files
@@ -112,12 +113,12 @@ class Journal(private val file: Path?) {
     }
 }
 
-class Coll<T>(val name: String, private val ser: KSerializer<T>, private val journal: Journal) {
+class Coll<T>(val name: String, private val ser: DocumentCodec<T, *>, private val journal: Journal) {
     val map = ConcurrentHashMap<String, T>()
 
     fun put(id: String, v: T) {
         map[id] = v
-        journal.write(name, id, JSON.encodeToJsonElement(ser, v))
+        journal.write(name, id, ser.encodeToElement(v))
     }
 
     fun remove(id: String) {
@@ -125,34 +126,34 @@ class Coll<T>(val name: String, private val ser: KSerializer<T>, private val jou
     }
 
     fun load(id: String, v: JsonElement?) {
-        if (v == null) map.remove(id) else map[id] = JSON.decodeFromJsonElement(ser, v)
+        if (v == null) map.remove(id) else map[id] = ser.decode(v)
     }
 
-    fun dump(): Sequence<String> = map.entries.asSequence().map { (id, v) -> Journal.line(name, id, JSON.encodeToJsonElement(ser, v)) }
+    fun dump(): Sequence<String> = map.entries.asSequence().map { (id, v) -> Journal.line(name, id, ser.encodeToElement(v)) }
 }
 
 class MemoryStore(dataDir: Path?) : AutoCloseable {
     private val journal = Journal(dataDir?.resolve("mayday.journal"))
 
-    private val projectsC = Coll("projects", Project.serializer(), journal)
-    private val teamsC = Coll("teams", Team.serializer(), journal)
-    private val usersC = Coll("users", User.serializer(), journal)
-    private val tokensC = Coll("tokens", ApiToken.serializer(), journal)
-    private val settingsC = Coll("settings", SettingValue.serializer(), journal)
-    private val requestsC = Coll("change_requests", ChangeRequest.serializer(), journal)
-    private val incidentsC = Coll("incidents", Incident.serializer(), journal)
-    private val timelineC = Coll("timeline", TimelineEntry.serializer(), journal)
-    private val alertsC = Coll("alerts", Alert.serializer(), journal)
-    private val agentsC = Coll("agents", AgentConfig.serializer(), journal)
-    private val runsC = Coll("runs", AgentRun.serializer(), journal)
-    private val mcpC = Coll("mcp_servers", McpServerConfig.serializer(), journal)
-    private val configC = Coll("config", JsonElement.serializer(), journal)
-    private val schedulesC = Coll("schedules", Schedule.serializer(), journal)
-    private val overridesC = Coll("schedule_overrides", ScheduleOverride.serializer(), journal)
-    private val groupsC = Coll("directory_groups", DirectoryGroup.serializer(), journal)
-    private val escalationPoliciesC = Coll("escalation_policies", EscalationPolicy.serializer(), journal)
-    private val escalationsC = Coll("escalations", Escalation.serializer(), journal)
-    private val runbooksC = Coll("runbooks", Runbook.serializer(), journal)
+    private val projectsC = Coll("projects", Documents.project, journal)
+    private val teamsC = Coll("teams", Documents.team, journal)
+    private val usersC = Coll("users", Documents.user, journal)
+    private val tokensC = Coll("tokens", Documents.apiToken, journal)
+    private val settingsC = Coll("settings", Documents.settingValue, journal)
+    private val requestsC = Coll("change_requests", Documents.changeRequest, journal)
+    private val incidentsC = Coll("incidents", Documents.incident, journal)
+    private val timelineC = Coll("timeline", Documents.timelineEntry, journal)
+    private val alertsC = Coll("alerts", Documents.alert, journal)
+    private val agentsC = Coll("agents", Documents.agentConfig, journal)
+    private val runsC = Coll("runs", Documents.agentRun, journal)
+    private val mcpC = Coll("mcp_servers", Documents.mcpServerConfig, journal)
+    private val configC = Coll("config", Documents.llmConfig, journal)
+    private val schedulesC = Coll("schedules", Documents.schedule, journal)
+    private val overridesC = Coll("schedule_overrides", Documents.scheduleOverride, journal)
+    private val groupsC = Coll("directory_groups", Documents.directoryGroup, journal)
+    private val escalationPoliciesC = Coll("escalation_policies", Documents.escalationPolicy, journal)
+    private val escalationsC = Coll("escalations", Documents.escalation, journal)
+    private val runbooksC = Coll("runbooks", Documents.runbook, journal)
     private val all = listOf(projectsC, teamsC, usersC, tokensC, settingsC, requestsC, incidentsC, timelineC, alertsC, agentsC, runsC, mcpC, configC,
         schedulesC, overridesC, groupsC, escalationPoliciesC, escalationsC, runbooksC)
 
@@ -471,7 +472,7 @@ class MemoryStore(dataDir: Path?) : AutoCloseable {
     }
 
     val config = object : ConfigRepository {
-        override suspend fun llm() = configC.map["llm"]?.let { JSON.decodeFromJsonElement(LlmConfig.serializer(), it) }
-        override suspend fun saveLlm(config: LlmConfig) = configC.put("llm", JSON.encodeToJsonElement(LlmConfig.serializer(), config))
+        override suspend fun llm() = configC.map["llm"]
+        override suspend fun saveLlm(config: LlmConfig) = configC.put("llm", config)
     }
 }

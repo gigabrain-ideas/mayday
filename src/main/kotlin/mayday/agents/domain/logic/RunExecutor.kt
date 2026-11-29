@@ -8,10 +8,11 @@ import mayday.agents.domain.model.AgentKind
 import mayday.agents.domain.model.AgentRun
 import mayday.agents.domain.model.BudgetExhausted
 import mayday.agents.domain.model.Delivery
-import mayday.agents.domain.model.DispatchPayload
+import mayday.agents.domain.model.RunDispatch
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.ports.secondary.AgentDispatcher
 import mayday.agents.ports.secondary.RunRepository
+import mayday.agents.ports.secondary.SubjectRenderer
 import mayday.agents.ports.secondary.ToolCatalog
 import mayday.identity.domain.model.AgentIdentity
 import mayday.identity.domain.model.Principal
@@ -49,6 +50,7 @@ class RunExecutor(
     private val pause: BudgetPause,
     @Lazy private val tools: ToolCatalog,
     private val dispatcher: AgentDispatcher,
+    private val renderer: SubjectRenderer,
     @Lazy private val identity: Identity,
     private val box: SecretBox,
     private val telemetry: Telemetry,
@@ -97,7 +99,7 @@ class RunExecutor(
 
     private suspend fun deliver(agent: AgentConfig, run: AgentRun, span: SpanScope) {
         try {
-            val payload = DispatchPayload(
+            val dispatch = RunDispatch(
                 event = "agent_run.requested",
                 run = run,
                 maydayUrl = publicUrl,
@@ -105,7 +107,7 @@ class RunExecutor(
                 delegatedToken = delegatedToken(agent, run),
                 subject = subjects.snapshot(run),
             )
-            dispatcher.dispatch(agent, box.open(agent.secretSealed), payload)
+            dispatcher.dispatch(agent, box.open(agent.secretSealed), dispatch)
             ledger.transition(run.id) { it.copy(status = RunStatus.DISPATCHED, startedAt = clock.instant(), traceId = span.traceId) }
         } catch (e: CancellationException) {
             throw e
@@ -128,7 +130,7 @@ class RunExecutor(
             try {
                 val runbook = run.runbookId?.let { subjects.followed(run) ?: throw IllegalStateException("The runbook \"${run.runbookTitle}\" is no longer approved for autonomous work") }
                 val catalog = runbook?.let { rb -> RunbookScope(tools, rb, { subjects.followed(run) != null }, { reason -> ledger.raiseToHuman(run.id, reason) }) } ?: tools
-                val result = InternalAgent(llm.provider(), catalog, clock, telemetry, config.model).run(agent, run, principal(agent, run), subjects.snapshot(run), runbook)
+                val result = InternalAgent(llm.provider(), catalog, clock, telemetry, renderer, config.model).run(agent, run, principal(agent, run), subjects.snapshot(run), runbook)
                 ledger.finish(runId, RunStatus.SUCCEEDED, result, "")
                 span.set("mayday.run.status", RunStatus.SUCCEEDED.name)
             } catch (e: CancellationException) {

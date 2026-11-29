@@ -1,5 +1,7 @@
 package mayday.agents
 
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.JsonArray
 import mayday.agents.ports.primary.Agents
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -30,7 +32,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import mayday.alerting.ports.primary.Alerts
 import mayday.identity.ports.primary.Identity
 import mayday.incidents.ports.primary.Incidents
-import mayday.infrastructure.tools.MaydayTools
+import mayday.adapters.mcp.MaydayTools
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentInput
 import mayday.agents.ports.primary.AgentRuns
@@ -39,6 +41,10 @@ import mayday.agents.domain.model.Delivery
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.SubjectKind
 import mayday.agents.ports.secondary.ToolCatalog
+import mayday.identity.domain.model.Principal
+import mayday.incidents.domain.model.IncidentFilter
+import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.Conflict
 
 @ComponentTest
 class AgentTest {
@@ -92,26 +98,26 @@ class AgentTest {
     @Test
     fun `the built-in agent on an automatic run cannot declare incidents`() = suspendTest {
         f.enableLlm()
-        f.llm.toolCall("create_incident", buildJsonObject { put("title", "Another problem"); put("severity", "SEV2"); put("teams", kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive("checkout")))) })
+        f.llm.toolCall("create_incident", buildJsonObject { put("title", "Another problem"); put("severity", "SEV2"); put("teams", JsonArray(listOf(JsonPrimitive("checkout")))) })
         f.llm.answer("tried")
         alerts.ingest(f.member, AlertSignal("Errors", Severity.SEV2, "checkout"))
         eventually { agentRuns.recentRuns(f.viewer, 10).any { it.agentId == "mayday" && it.status.terminal } }
         val run = agentRuns.recentRuns(f.viewer, 10).single { it.agentId == "mayday" }
         assertNull(run.onBehalfOf)
         assertTrue(f.llm.requests.first().tools.none { it.name == "create_incident" }, "the tool is not offered")
-        assertTrue(incidents.list(f.admin, mayday.incidents.domain.model.IncidentFilter(), null, 100).items.none { it.title == "Another problem" })
+        assertTrue(incidents.list(f.admin, IncidentFilter(), null, 100).items.none { it.title == "Another problem" })
     }
 
     @Test
     fun `the built-in agent declares incidents only on behalf of a person`() = suspendTest {
-        val teams = buildJsonObject { put("title", "Another problem"); put("severity", "SEV2"); put("teams", kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive("checkout")))) }
-        val alone = mayday.identity.domain.model.Principal(mayday.shared.domain.model.Actor(ActorKind.AGENT, "mayday", "Mayday agent"), null, OrgRole.MEMBER, setOf(TokenScope.READ, TokenScope.WRITE), "run-1")
+        val teams = buildJsonObject { put("title", "Another problem"); put("severity", "SEV2"); put("teams", JsonArray(listOf(JsonPrimitive("checkout")))) }
+        val alone = Principal(Actor(ActorKind.AGENT, "mayday", "Mayday agent"), null, OrgRole.MEMBER, setOf(TokenScope.READ, TokenScope.WRITE), "run-1")
         assertTrue(tools.tools(alone, true).none { it.name == "create_incident" })
         val refused = tools.call(alone, "create_incident", teams, true)
         assertTrue(refused.isError)
         assertEquals("not_found", refused.code, "a hidden tool cannot be called")
-        assertTrue(incidents.list(f.admin, mayday.incidents.domain.model.IncidentFilter(), null, 100).items.isEmpty())
-        val forPerson = mayday.identity.domain.model.Principal(mayday.shared.domain.model.Actor(ActorKind.AGENT, "mayday", "Mayday agent", onBehalfOf = f.memberUser.id), f.memberUser, OrgRole.MEMBER, mayday.identity.domain.model.Principal.DELEGATED, "run-2")
+        assertTrue(incidents.list(f.admin, IncidentFilter(), null, 100).items.isEmpty())
+        val forPerson = Principal(Actor(ActorKind.AGENT, "mayday", "Mayday agent", onBehalfOf = f.memberUser.id), f.memberUser, OrgRole.MEMBER, Principal.DELEGATED, "run-2")
         assertTrue(tools.tools(forPerson, true).any { it.name == "create_incident" })
         assertFalse(tools.call(forPerson, "create_incident", teams, true).isError)
         assertEquals("forbidden", maydayTools.call(alone, "create_incident", teams, true).code, "the tool refuses even when called directly")
@@ -124,7 +130,7 @@ class AgentTest {
         f.policy.set(f.admin, Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE)
         assertTrue(tools.tools(external, false).any { it.name == "create_incident" })
         val out = tools.call(external, "create_incident",
-            buildJsonObject { put("title", "Disk is full"); put("severity", "SEV3"); put("teams", kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive("checkout")))) }, false)
+            buildJsonObject { put("title", "Disk is full"); put("severity", "SEV3"); put("teams", JsonArray(listOf(JsonPrimitive("checkout")))) }, false)
         assertFalse(out.isError, out.content)
     }
 
@@ -173,7 +179,7 @@ class AgentTest {
         assertNotNull(claimed.delegatedToken)
         assertFailsWith<Forbidden> { agentRuns.complete(pb, run.id, true, "x", "") }
         agentRuns.complete(pa, run.id, true, "Runbook saved", "")
-        assertFailsWith<mayday.shared.domain.model.Conflict> { agentRuns.complete(pa, run.id, true, "again", "") }
+        assertFailsWith<Conflict> { agentRuns.complete(pa, run.id, true, "again", "") }
     }
 
     @Test

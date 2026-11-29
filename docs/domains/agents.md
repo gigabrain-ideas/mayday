@@ -1,6 +1,6 @@
 # Agents
 
-Package: `mayday.agents` (`domain/model`, `domain/logic`, `ports/primary`, `ports/secondary`). Primary ports: `Agents`, `AgentRuns`, `LlmSettings`, `McpServers`, `GatewayIdentity`. Services: `AgentConfigService`, `AgentRunService`, `LlmSettingsService`, `McpServerService`, `InternalAgent` (agent loop). Adapters: `infrastructure/llm`, `infrastructure/dispatch`, `infrastructure/credentials`, `infrastructure/mcp`, `infrastructure/tools`.
+Package: `mayday.agents` (`domain/model`, `domain/logic`, `ports/primary`, `ports/secondary`). Primary ports: `Agents`, `AgentRuns`, `LlmSettings`, `McpServers`, `GatewayIdentity`. Services: `AgentConfigService`, `AgentRunService`, `LlmSettingsService`, `McpServerService`, `InternalAgent` (agent loop), `ToolPolicyService` (tool access). Adapters: `adapters/mcp` (Mayday tools), `infrastructure/llm`, `infrastructure/dispatch`, `infrastructure/credentials`, `infrastructure/mcp`, `infrastructure/json` (`JsonSubjectRenderer`).
 
 ## Purpose
 

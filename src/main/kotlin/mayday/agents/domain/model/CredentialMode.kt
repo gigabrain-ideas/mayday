@@ -1,6 +1,5 @@
 package mayday.agents.domain.model
 
-import kotlinx.serialization.Serializable
 
 /**
  * Source of the credential.
@@ -11,5 +10,4 @@ import kotlinx.serialization.Serializable
  *   account token) is the client assertion or the subject token.
  * FILE: a token that another process (for example a sidecar or Vault agent) writes to a file and refreshes.
  */
-@Serializable
 enum class CredentialMode { NONE, STATIC, OAUTH2, FILE }

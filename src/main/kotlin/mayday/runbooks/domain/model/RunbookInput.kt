@@ -1,8 +1,6 @@
 package mayday.runbooks.domain.model
 
-import kotlinx.serialization.Serializable
 
-@Serializable
 data class RunbookInput(
     val teamId: String = "",
     val title: String,

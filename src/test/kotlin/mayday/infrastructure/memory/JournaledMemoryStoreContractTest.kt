@@ -9,6 +9,7 @@ import mayday.shared.ports.secondary.StoreContract
 import mayday.suspendTest
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
+import mayday.directory.domain.model.Team
 
 @ComponentTest
 class JournaledMemoryStoreContractTest : StoreContract() {
@@ -23,7 +24,7 @@ class JournaledMemoryStoreContractTest : StoreContract() {
         val dir = Files.createTempDirectory("mayday")
         val first = MemoryStore(dir)
         val n1 = first.incidents.nextNumber()
-        first.teams.save(mayday.directory.domain.model.Team(Ids.new(), "x", "X", createdAt = java.time.Instant.now()))
+        first.teams.save(Team(Ids.new(), "x", "X", createdAt = java.time.Instant.now()))
         first.close()
         val second = MemoryStore(dir)
         assertEquals("X", second.teams.bySlug("x")!!.name)

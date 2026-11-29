@@ -1,5 +1,6 @@
 package mayday.agents
 
+import mayday.infrastructure.json.toJson
 import mayday.agents.ports.primary.Agents
 import java.time.Duration
 import java.time.Instant
@@ -30,6 +31,8 @@ import mayday.agents.domain.model.OAuthGrant
 import mayday.infrastructure.credentials.StaticCredential
 import mayday.infrastructure.ratelimit.parseRetryAfter
 import mayday.infrastructure.ratelimit.statedCooldown
+import mayday.shared.domain.model.Forbidden
+import mayday.infrastructure.json.JSON
 
 @ComponentTest
 class GatewaySettingsTest {
@@ -68,7 +71,7 @@ class GatewaySettingsTest {
         assertFailsWith<Invalid> { llmSettings.updateLlm(f.admin, LlmInput(provider = "gemini")) }
         assertFailsWith<Invalid> { llmSettings.updateLlm(f.admin, LlmInput(baseUrl = "ftp://gateway")) }
         assertFailsWith<Invalid> { llmSettings.updateLlm(f.admin, LlmInput(headers = mapOf("x:y" to "1"))) }
-        assertFailsWith<mayday.shared.domain.model.Forbidden> { llmSettings.updateLlm(f.member, LlmInput(enabled = true)) }
+        assertFailsWith<Forbidden> { llmSettings.updateLlm(f.member, LlmInput(enabled = true)) }
     }
 
     @Test
@@ -93,13 +96,13 @@ class GatewaySettingsTest {
     fun `secrets never appear in the view`() = suspendTest {
         val v = llmSettings.updateLlm(f.admin, LlmInput(apiKey = "sk-secret", clientSecret = "cs-secret"))
         assertTrue(v.hasApiKey && v.hasClientSecret)
-        assertFalse(mayday.shared.domain.model.JSON.encodeToString(mayday.agents.domain.model.LlmView.serializer(), v).contains("secret\""))
-        assertFalse(mayday.shared.domain.model.JSON.encodeToString(mayday.agents.domain.model.LlmView.serializer(), v).let { it.contains("sk-secret") || it.contains("cs-secret") })
+        assertFalse(JSON.encodeToString(v.toJson()).contains("secret\""))
+        assertFalse(JSON.encodeToString(v.toJson()).let { it.contains("sk-secret") || it.contains("cs-secret") })
     }
 
     @Test
     fun `MCP servers store the identity mode`() = suspendTest {
-        val s = mcpServers.saveMcpServer(f.admin, null, mayday.agents.domain.model.McpServerInput("Tools gateway", "https://tools.example.com/mcp", useAgentIdentity = true))
+        val s = mcpServers.saveMcpServer(f.admin, null, McpServerInput("Tools gateway", "https://tools.example.com/mcp", useAgentIdentity = true))
         assertTrue(s.useAgentIdentity)
         assertTrue(mcpServers.mcpServers(f.viewer).single().useAgentIdentity)
     }

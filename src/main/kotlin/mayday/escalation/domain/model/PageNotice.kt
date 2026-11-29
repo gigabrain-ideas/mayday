@@ -1,9 +1,7 @@
 package mayday.escalation.domain.model
 
-import kotlinx.serialization.Serializable
 import mayday.shared.domain.model.Severity
 
-@Serializable
 data class PageNotice(
     val alertId: String,
     val alertTitle: String,

@@ -1,6 +1,12 @@
 package mayday.adapters.grpc
 
 import com.google.protobuf.Message
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.encodeToJsonElement
+import kotlinx.serialization.json.put
+import mayday.infrastructure.json.InstantSerializer
+import mayday.infrastructure.json.JSON
+import mayday.infrastructure.json.toJson
 import java.time.Instant
 import kotlin.random.Random
 import kotlin.test.Test
@@ -18,6 +24,18 @@ import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Page
 import mayday.shared.domain.model.Severity
+import mayday.api.v1.AlertPage
+import mayday.api.v1.Event
+import mayday.api.v1.IncidentPage
+import mayday.api.v1.Alert as AlertProto
+import mayday.api.v1.Incident as IncidentProto
+import java.time.LocalDate
+import mayday.reporting.domain.model.DayStats
+import mayday.reporting.domain.model.IncidentDuration
+import mayday.reporting.domain.model.Report
+import mayday.reporting.domain.model.ReportQuery
+import mayday.reporting.domain.model.TeamStats
+import mayday.api.v1.Severity as SeverityProto
 
 /**
  * The direct mappers on the hot paths give the same protobuf as the generic converter (ProtoJson) for random values, and a fully
@@ -67,31 +85,71 @@ class ProtoMappersContractTest {
     @Test
     fun `alerts map like the generic converter`() = repeat(2_000) {
         val a = alert()
-        assertEquals(a.into(mayday.api.v1.Alert.newBuilder()).build(), ProtoMappers.alert(a), a.toString())
+        assertEquals(a.toJson().into(AlertProto.newBuilder()).build(), ProtoMappers.alert(a), a.toString())
     }
 
     @Test
     fun `alert pages map like the generic converter`() = repeat(200) {
         val p = Page(List(r.nextInt(0, 5)) { alert() }, if (r.nextBoolean()) s() + "c" else null)
-        assertEquals(p.into(mayday.api.v1.AlertPage.newBuilder()).build(), ProtoMappers.alertPage(p))
+        val expected = AlertPage.newBuilder().addAllItems(p.items.map { it.toJson().into(AlertProto.newBuilder()).build() })
+        p.nextCursor?.let { expected.setNextCursor(it) }
+        assertEquals(expected.build(), ProtoMappers.alertPage(p))
     }
 
     @Test
     fun `incidents map like the generic converter`() = repeat(2_000) {
         val i = incident()
-        assertEquals(i.into(mayday.api.v1.Incident.newBuilder()).build(), ProtoMappers.incident(i), i.toString())
+        assertEquals(i.toJson().into(IncidentProto.newBuilder()).build(), ProtoMappers.incident(i), i.toString())
     }
 
     @Test
     fun `incident pages map like the generic converter`() = repeat(200) {
         val p = Page(List(r.nextInt(0, 5)) { incident() }, if (r.nextBoolean()) s() + "c" else null)
-        assertEquals(p.into(mayday.api.v1.IncidentPage.newBuilder()).build(), ProtoMappers.incidentPage(p))
+        val expected = IncidentPage.newBuilder().addAllItems(p.items.map { it.toJson().into(IncidentProto.newBuilder()).build() })
+        p.nextCursor?.let { expected.setNextCursor(it) }
+        assertEquals(expected.build(), ProtoMappers.incidentPage(p))
     }
 
     @Test
     fun `events map like the generic converter`() = repeat(2_000) {
         val e = event()
-        assertEquals(e.into(mayday.api.v1.Event.newBuilder()).build(), ProtoMappers.event(e))
+        val json = buildJsonObject {
+            put("type", e.type); put("subjectId", e.subjectId); put("at", JSON.encodeToJsonElement(InstantSerializer, e.at))
+            put("teamIds", JSON.encodeToJsonElement(e.teamIds)); put("data", JSON.encodeToJsonElement(e.data))
+            put("item", JSON.encodeToJsonElement(e.item)); put("traceparent", e.traceparent)
+        }
+        assertEquals(ProtoJson.merge(json, Event.newBuilder()).build(), ProtoMappers.event(e))
+    }
+
+    private fun report() = Report(
+        ReportQuery(listOf("t1"), Instant.EPOCH, Instant.EPOCH.plusSeconds(86_400), listOf(Severity.SEV1)), 5, 2, 3, 10, 4,
+        mapOf(Severity.SEV1 to 2, Severity.SEV3 to 3), 1.5, 30.0, 2.0, 2, 1, 1,
+        listOf(TeamStats("t1", "Checkout", 5, 2, 12.25, 10)),
+        listOf(DayStats(LocalDate.of(2026, 1, 2), mapOf(Severity.SEV1 to 1), 3)),
+        listOf(IncidentDuration("INC-1", "Down", Severity.SEV1, IncidentStatus.RESOLVED, 90.0, listOf("t1"))),
+    )
+
+    @Test
+    fun `a report maps every figure`() {
+        val p = ProtoMappers.report(report())
+        assertEquals(mapOf("SEV1" to 2, "SEV3" to 3), p.bySeverityMap)
+        assertEquals(listOf(5, 2, 3, 10, 4, 2, 1, 1), listOf(p.incidents, p.open, p.resolved, p.alerts, p.alertsWithIncident, p.postmortemsRequired, p.postmortemsPublished, p.postmortemsOverdue))
+        assertEquals(listOf(1.5, 30.0, 2.0), listOf(p.mttaMinutes, p.mttrMinutes, p.mttdMinutes))
+        with(p.byTeamList.single()) { assertEquals(listOf("t1", "Checkout", 5, 2, 12.25, 10), listOf(teamId, teamName, incidents, open, mttrMinutes, alerts)) }
+        with(p.byDayList.single()) { assertEquals(listOf("2026-01-02", mapOf("SEV1" to 1), 3), listOf(day, bySeverityMap, alerts)) }
+        with(p.longestList.single()) {
+            assertEquals(listOf("INC-1", "Down", SeverityProto.SEVERITY_SEV1, "RESOLVED", 90.0, listOf("t1")), listOf(key, title, severity, status, durationMinutes, teamIdsList))
+        }
+    }
+
+    @Test
+    fun `a report leaves unknown means unset`() {
+        val r = report()
+        val p = ProtoMappers.report(r.copy(mttaMinutes = null, mttrMinutes = null, mttdMinutes = null,
+            byTeam = r.byTeam.map { it.copy(mttrMinutes = null) }, longest = r.longest.map { it.copy(durationMinutes = null) }))
+        assertEquals(listOf(false, false, false), listOf(p.hasMttaMinutes(), p.hasMttrMinutes(), p.hasMttdMinutes()))
+        assertEquals(false, p.byTeamList.single().hasMttrMinutes())
+        assertEquals(false, p.longestList.single().hasDurationMinutes())
     }
 
     @Test
@@ -100,6 +158,7 @@ class ProtoMappersContractTest {
         assertAllSet(ProtoMappers.incident(incident(full = true)))
         assertAllSet(ProtoMappers.event(event(full = true)))
         assertAllSet(ProtoMappers.actor(actor(full = true)))
+        assertAllSet(ProtoMappers.report(report()))
     }
 
     private fun assertAllSet(m: Message) {

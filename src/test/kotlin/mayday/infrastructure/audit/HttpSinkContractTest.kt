@@ -5,7 +5,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 import kotlinx.serialization.json.jsonArray
-import mayday.shared.domain.model.JSON
+import mayday.infrastructure.json.JSON
 
 class HttpSinkContractTest : HttpDestinationContract() {
     override fun sink() = HttpSink(URI("$base/ingest"), mapOf("Authorization" to "Splunk abc"))

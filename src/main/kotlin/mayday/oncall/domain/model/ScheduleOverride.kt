@@ -1,18 +1,16 @@
 package mayday.oncall.domain.model
 
-import kotlinx.serialization.Serializable
-import mayday.shared.domain.model.Ts
+import java.time.Instant
 
 /** [userId] covers the schedule from [startsAt] (inclusive) to [endsAt] (exclusive). A later override wins over an earlier one. */
-@Serializable
 data class ScheduleOverride(
     val id: String,
     val scheduleId: String,
     val teamId: String,
     val userId: String,
-    val startsAt: Ts,
-    val endsAt: Ts,
+    val startsAt: Instant,
+    val endsAt: Instant,
     val reason: String = "",
     val createdBy: String,
-    val createdAt: Ts,
+    val createdAt: Instant,
 )

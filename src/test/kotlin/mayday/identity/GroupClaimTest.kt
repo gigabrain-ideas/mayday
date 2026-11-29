@@ -5,7 +5,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlinx.serialization.json.jsonObject
 import mayday.adapters.auth.OidcClient
-import mayday.shared.domain.model.JSON
+import mayday.infrastructure.json.JSON
 
 class GroupClaimTest {
     private fun claims(json: String) = JSON.parseToJsonElement(json).jsonObject

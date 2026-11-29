@@ -1,4 +1,4 @@
-package mayday.audit.domain.logic
+package mayday.infrastructure.audit
 
 import mayday.audit.domain.model.AUDIT_SCHEMA
 import mayday.audit.domain.model.AuditEntry
@@ -6,7 +6,7 @@ import mayday.audit.domain.model.AuditRecord
 import mayday.audit.domain.model.AuditSource
 import mayday.shared.domain.logic.Crypto
 import mayday.shared.domain.model.Ids
-import mayday.shared.domain.model.JSON
+import mayday.infrastructure.json.JSON
 import java.time.Instant
 
 object AuditChain {
@@ -15,7 +15,7 @@ object AuditChain {
         if (auditKey.isNotEmpty()) auditKey.toByteArray() else Crypto.hmac(secretKey.toByteArray(), "mayday-audit-v1".toByteArray())
 
     fun hash(key: ByteArray, record: AuditRecord): String =
-        Crypto.hex(Crypto.hmac(key, JSON.encodeToString(AuditRecord.serializer(), record.copy(hash = null)).toByteArray()))
+        Crypto.hex(Crypto.hmac(key, JSON.encodeToString(AuditRecordLine.serializer(), record.copy(hash = null).toLine()).toByteArray()))
 
     data class Problem(val instance: String, val seq: Long, val problem: String)
     data class Report(val records: Int, val instances: Map<String, LongRange>, val problems: List<Problem>, val unreadable: Int) {
@@ -33,7 +33,7 @@ object AuditChain {
         var count = 0
         for (line in lines) {
             if (line.isBlank()) continue
-            val r = runCatching { JSON.decodeFromString(AuditRecord.serializer(), line.trim()) }.getOrNull()
+            val r = runCatching { JSON.decodeFromString(AuditRecordLine.serializer(), line.trim()).toDomain() }.getOrNull()
             if (r == null || r.schema != AUDIT_SCHEMA) { unreadable++; continue }
             byInstance.getOrPut(r.instance) { ArrayList() } += r
             count++

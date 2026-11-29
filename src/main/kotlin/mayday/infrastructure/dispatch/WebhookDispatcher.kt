@@ -2,9 +2,9 @@ package mayday.infrastructure.dispatch
 
 import mayday.agents.domain.model.AgentConfig
 import mayday.agents.ports.secondary.AgentDispatcher
-import mayday.agents.domain.model.DispatchPayload
+import mayday.agents.domain.model.RunDispatch
 import mayday.shared.domain.logic.Crypto
-import mayday.shared.domain.model.JSON
+import mayday.infrastructure.json.JSON
 import mayday.shared.ports.secondary.SpanKind
 import mayday.shared.ports.secondary.SpanScope
 import mayday.shared.ports.secondary.Telemetry
@@ -24,7 +24,8 @@ class WebhookDispatcher(
     private val http: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
     private val telemetry: Telemetry = Telemetry.noop,
 ) : AgentDispatcher {
-    override suspend fun dispatch(agent: AgentConfig, secret: String, payload: DispatchPayload) {
+    override suspend fun dispatch(agent: AgentConfig, secret: String, dispatch: RunDispatch) {
+        val payload = dispatch.toPayload()
         val url = agent.endpointUrl ?: throw IllegalStateException("The agent has no endpoint URL")
         val uri = URI(url)
         val attrs = mapOf(
@@ -37,9 +38,9 @@ class WebhookDispatcher(
         telemetry.span("POST webhook", attrs, SpanKind.CLIENT) { span -> send(uri, secret, payload, span) }
     }
 
-    private suspend fun send(uri: URI, secret: String, payload: DispatchPayload, span: SpanScope) {
+    private suspend fun send(uri: URI, secret: String, payload: WebhookPayload, span: SpanScope) {
         val trace = telemetry.propagationHeaders()
-        val body = JSON.encodeToString(DispatchPayload.serializer(), payload)
+        val body = JSON.encodeToString(WebhookPayload.serializer(), payload)
         val ts = (System.currentTimeMillis() / 1000).toString()
         val sig = Crypto.hmacHex(secret, "$ts.$body")
         var last: Exception? = null

@@ -1,13 +1,10 @@
 package mayday.identity.domain.logic
 
+import mayday.identity.domain.model.DelegationClaims
+import mayday.identity.ports.secondary.DelegationTokens
 import mayday.AppSettings
 import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Service
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.long
-import kotlinx.serialization.json.put
 import mayday.audit.domain.model.AuditActor
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.model.AuditParty
@@ -28,7 +25,6 @@ import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.model.Page
-import mayday.shared.domain.logic.TokenSigner
 import mayday.shared.domain.model.Unauthenticated
 import java.time.Duration
 import mayday.identity.domain.model.AgentIdentity
@@ -46,6 +42,7 @@ import mayday.identity.ports.secondary.AgentIdentityLookup
 import mayday.identity.ports.secondary.TeamMembershipListener
 import mayday.identity.ports.secondary.TokenRepository
 import mayday.identity.ports.secondary.UserRepository
+import mayday.directory.domain.model.Team
 
 @Service
 class IdentityService(
@@ -53,7 +50,7 @@ class IdentityService(
     private val tokens: TokenRepository,
     private val directory: Directory,
     private val agents: AgentIdentityLookup,
-    private val signer: TokenSigner,
+    private val delegation: DelegationTokens,
     private val clock: Clock,
     app: AppSettings,
     private val policy: PolicyReader,
@@ -165,7 +162,7 @@ class IdentityService(
         return updated
     }
 
-    private fun requireManualChange(t: mayday.directory.domain.model.Team, from: TeamRole?, to: TeamRole?) {
+    private fun requireManualChange(t: Team, from: TeamRole?, to: TeamRole?) {
         if (from == to) return
         if (t.membershipManaged && (from == null || to == null)) throw Conflict("The identity provider manages the members of ${t.name}")
         if (t.ownersManaged && (from == TeamRole.ADMIN || to == TeamRole.ADMIN)) throw Conflict("The identity provider manages the owners of ${t.name}")
@@ -251,16 +248,7 @@ class IdentityService(
 
     private fun sign(user: User, agent: AgentIdentity, runId: String?, ttl: Duration, scopes: Set<TokenScope>): String {
         val now = clock.instant()
-        return signer.sign(buildJsonObject {
-            put("iss", "mayday")
-            put("typ", "obo")
-            put("sub", user.id)
-            put("act", buildJsonObject { put("sub", "agent:${agent.id}") })
-            if (runId != null) put("run", runId)
-            put("scope", scopes.joinToString(" ") { it.name.lowercase() })
-            put("iat", now.epochSecond)
-            put("exp", now.plus(ttl).epochSecond)
-        })
+        return delegation.sign(DelegationClaims(user.id, agent.id, runId, scopes, now, now.plus(ttl)))
     }
 
     override suspend fun exchange(subject: Principal, actor: Principal, ttl: Duration): String {
@@ -305,18 +293,13 @@ class IdentityService(
     }
 
     private suspend fun authenticateDelegated(token: String): Principal? {
-        val claims = signer.verify(token) ?: return null
-        if (claims["typ"]?.jsonPrimitive?.content != "obo") return null
-        val exp = claims["exp"]?.jsonPrimitive?.long ?: return null
-        if (exp < clock.instant().epochSecond) throw Unauthenticated("Token expired")
-        val user = users.get(claims["sub"]!!.jsonPrimitive.content) ?: return null
+        val claims = delegation.read(token) ?: return null
+        if (claims.expiresAt.epochSecond < clock.instant().epochSecond) throw Unauthenticated("Token expired")
+        val user = users.get(claims.userId) ?: return null
         if (user.disabled) throw Forbidden("This account is disabled")
-        val actorSub = (claims["act"] as? kotlinx.serialization.json.JsonObject)?.get("sub")?.jsonPrimitive?.content ?: return null
-        val agent = agents.find(actorSub.removePrefix("agent:"))?.takeIf { it.enabled } ?: return null
-        val scopes = claims["scope"]?.jsonPrimitive?.content.orEmpty().split(' ')
-            .mapNotNull { s -> TokenScope.entries.firstOrNull { it.name.equals(s, true) } }.toSet()
-        val run = (claims["run"] as? JsonPrimitive)?.content
+        val agent = agents.find(claims.agentId)?.takeIf { it.enabled } ?: return null
+        val run = claims.runId
         if (run != null && !agents.runActive(run)) throw Unauthenticated("The run of this token is finished")
-        return Principal(Actor(ActorKind.AGENT, agent.id, agent.name, onBehalfOf = user.id), user, agent.role, scopes, run)
+        return Principal(Actor(ActorKind.AGENT, agent.id, agent.name, onBehalfOf = user.id), user, agent.role, claims.scopes, run)
     }
 }

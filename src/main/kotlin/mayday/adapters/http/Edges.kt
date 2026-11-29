@@ -1,5 +1,8 @@
 package mayday.adapters.http
 
+import mayday.infrastructure.json.AlertSignalJson
+import mayday.infrastructure.json.toDomain
+import mayday.infrastructure.json.toJson
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.reactor.awaitSingle
 import kotlinx.coroutines.withContext
@@ -21,7 +24,7 @@ import mayday.identity.domain.model.Principal
 import mayday.shared.domain.model.DomainException
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
-import mayday.shared.domain.model.JSON
+import mayday.infrastructure.json.JSON
 import mayday.shared.domain.model.Severity
 import mayday.shared.domain.model.Unauthenticated
 import mayday.shared.domain.model.Unavailable
@@ -42,6 +45,7 @@ import java.net.URI
 import java.time.Duration
 import java.util.logging.Level
 import java.util.logging.Logger
+import mayday.alerting.ports.primary.Alerts
 
 private inline fun <reified T> json(value: T, status: HttpStatus = HttpStatus.OK, cookie: String? = null): ResponseEntity<String> {
     val b = ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON)
@@ -111,7 +115,7 @@ class AuthEndpoints(private val auth: Authenticator) {
     suspend fun devLogin(@RequestBody(required = false) body: String?): ResponseEntity<String> {
         val b = decode<DevLogin>(body)
         val user = auth.devUser(b.email, b.name)
-        return json(user, cookie = sessions.sessionCookie(user.id))
+        return json(user.toJson(), cookie = sessions.sessionCookie(user.id))
     }
 
     @GetMapping("/auth/dev-login")
@@ -141,7 +145,7 @@ class AuthEndpoints(private val auth: Authenticator) {
 
 /** MCP server (Streamable HTTP, JSON responses) and alert intake for monitoring systems. */
 @RestController
-class IntegrationEndpoints(private val alerts: mayday.alerting.ports.primary.Alerts, private val auth: Authenticator, private val mcpServer: McpServer) {
+class IntegrationEndpoints(private val alerts: Alerts, private val auth: Authenticator, private val mcpServer: McpServer) {
     private suspend fun principal(authorization: String?, cookie: String?, requestedWith: String?): Principal =
         auth.principalForHttp(authorization, cookie, mutating = true, requestedWith = requestedWith)
 
@@ -169,8 +173,8 @@ class IntegrationEndpoints(private val alerts: mayday.alerting.ports.primary.Ale
         @RequestHeader(HttpHeaders.COOKIE, required = false) cookie: String?,
         @RequestHeader("X-Requested-With", required = false) requestedWith: String?,
     ): ResponseEntity<String> {
-        val res = alerts.ingest(principal(authorization, cookie, requestedWith), decode<AlertSignal>(body))
-        return json(res, if (res.created) HttpStatus.CREATED else HttpStatus.OK)
+        val res = alerts.ingest(principal(authorization, cookie, requestedWith), decode<AlertSignalJson>(body).toDomain())
+        return json(res.toJson(), if (res.created) HttpStatus.CREATED else HttpStatus.OK)
     }
 
     /** Prometheus Alertmanager webhook. The team comes from ?team= or the "team" label. */

@@ -15,6 +15,7 @@ import mayday.incidents.ports.primary.Incidents
 import mayday.alerting.domain.model.AlertFilter
 import mayday.alerting.ports.primary.Alerts
 import mayday.alerting.domain.model.AlertStatus
+import mayday.shared.domain.model.Conflict
 
 @ComponentTest
 @Import(HookedIncidentAlerts::class)
@@ -28,7 +29,7 @@ class AlertRaceTest {
     fun `alerts raised by an update that loses a race are withdrawn`() = suspendTest {
         val inc = incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
         hook.afterAddedTeams = { incidents.update(f.lead, inc.key, IncidentPatch(title = "Concurrent change")) }
-        assertFailsWith<mayday.shared.domain.model.Conflict> { incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) }
+        assertFailsWith<Conflict> { incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) }
         val orphan = alerts.list(f.admin, AlertFilter(), null, 100).items.single { it.teamId == f.other.id }
         assertEquals(AlertStatus.RESOLVED, orphan.status, "no alert stays firing without a link")
         assertEquals(inc.alertIds, incidents.get(f.admin, inc.key).alertIds)

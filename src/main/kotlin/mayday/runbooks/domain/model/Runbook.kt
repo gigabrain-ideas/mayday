@@ -1,15 +1,13 @@
 package mayday.runbooks.domain.model
 
-import kotlinx.serialization.Serializable
+import java.time.Instant
 import mayday.alerting.domain.model.Alert
 import mayday.shared.domain.model.Actor
-import mayday.shared.domain.model.Ts
 
 /**
  * A standard operating procedure that a person approved for agentic use on one type of alert.
  * [allowedTools]: the write tools that an agent can call while it follows the runbook. `resolve_alert` lets it resolve the alert.
  */
-@Serializable
 data class Runbook(
     val id: String,
     val teamId: String,
@@ -19,12 +17,12 @@ data class Runbook(
     val allowedTools: List<String> = emptyList(),
     val status: RunbookStatus = RunbookStatus.DRAFT,
     val approvedBy: Actor? = null,
-    val approvedAt: Ts? = null,
+    val approvedAt: Instant? = null,
     val revokedBy: Actor? = null,
-    val revokedAt: Ts? = null,
+    val revokedAt: Instant? = null,
     val createdBy: Actor,
-    val createdAt: Ts,
-    val updatedAt: Ts,
+    val createdAt: Instant,
+    val updatedAt: Instant,
     val version: Long = 1,
 ) {
     val approved: Boolean get() = status == RunbookStatus.APPROVED

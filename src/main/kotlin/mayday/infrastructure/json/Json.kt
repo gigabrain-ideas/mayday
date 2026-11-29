@@ -1,4 +1,4 @@
-package mayday.shared.domain.model
+package mayday.infrastructure.json
 
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.Serializable

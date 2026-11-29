@@ -1,9 +1,7 @@
 package mayday.alerting.domain.model
 
-import kotlinx.serialization.Serializable
 import mayday.shared.domain.model.Severity
 
-@Serializable
 data class AlertSignal(
     val title: String,
     val severity: Severity = Severity.SEV3,

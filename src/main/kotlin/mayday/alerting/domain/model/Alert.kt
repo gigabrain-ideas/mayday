@@ -1,11 +1,9 @@
 package mayday.alerting.domain.model
 
-import kotlinx.serialization.Serializable
+import java.time.Instant
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.Severity
-import mayday.shared.domain.model.Ts
 
-@Serializable
 data class Alert(
     val id: String,
     val fingerprint: String,
@@ -18,11 +16,11 @@ data class Alert(
     val labels: Map<String, String> = emptyMap(),
     val externalUrl: String? = null,
     val incidentId: String? = null,
-    val firstSeenAt: Ts,
-    val lastSeenAt: Ts,
+    val firstSeenAt: Instant,
+    val lastSeenAt: Instant,
     val count: Long = 1,
     val acknowledgedBy: Actor? = null,
-    val resolvedAt: Ts? = null,
+    val resolvedAt: Instant? = null,
     val resolvedBy: Actor? = null,
     /** The approved runbook that an automated agent followed when it resolved the alert. */
     val resolvedUnderRunbook: String? = null,

@@ -5,7 +5,7 @@ import mayday.MaydayProperties
 import mayday.audit.ports.primary.AuditTrail
 import mayday.identity.ports.primary.Identity
 import mayday.isLoopback
-import mayday.shared.domain.logic.TokenSigner
+import mayday.infrastructure.tokens.TokenSigner
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import java.time.Duration

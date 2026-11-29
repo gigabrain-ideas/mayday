@@ -1,9 +1,7 @@
 package mayday.identity.domain.model
 
-import kotlinx.serialization.Serializable
-import mayday.shared.domain.model.Ts
+import java.time.Instant
 
-@Serializable
 data class ApiToken(
     val id: String,
     val name: String,
@@ -12,6 +10,6 @@ data class ApiToken(
     val hash: String,
     val prefix: String,
     val scopes: Set<TokenScope>,
-    val createdAt: Ts,
-    val expiresAt: Ts? = null,
+    val createdAt: Instant,
+    val expiresAt: Instant? = null,
 )

@@ -1,14 +1,11 @@
 package mayday.agents.domain.model
 
-import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonObject
-
-@Serializable
-data class DispatchPayload(
+/** A run that Mayday delivers to a push agent. */
+data class RunDispatch(
     val event: String,
     val run: AgentRun,
     val maydayUrl: String,
     val mcpUrl: String,
     val delegatedToken: String? = null,
-    val subject: JsonObject,
+    val subject: RunSubject,
 )

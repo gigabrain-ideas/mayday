@@ -14,6 +14,7 @@ import org.springframework.web.server.CoWebFilterChain
 import org.springframework.web.server.ServerWebExchange
 import java.net.InetAddress
 import java.util.concurrent.ConcurrentHashMap
+import mayday.audit.ports.primary.AuditTrail
 
 /**
  * The client address of a request. X-Forwarded-For counts only when the direct peer is a trusted proxy: then the address is the
@@ -78,7 +79,7 @@ class RateLimiter(private val perMinute: Int, private val burst: Int = perMinute
  */
 @Component
 @Order(Ordered.HIGHEST_PRECEDENCE + 5)
-class AuthRateLimit(props: MaydayProperties, private val audit: mayday.audit.ports.primary.AuditTrail) : CoWebFilter() {
+class AuthRateLimit(props: MaydayProperties, private val audit: AuditTrail) : CoWebFilter() {
     private val ip = ClientIp(props.trustedProxies)
     private val limiter = RateLimiter(props.authRatePerMinute)
     private val reported = ConcurrentHashMap<String, Long>()

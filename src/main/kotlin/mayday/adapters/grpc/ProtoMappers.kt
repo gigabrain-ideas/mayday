@@ -1,10 +1,33 @@
 package mayday.adapters.grpc
 
+import mayday.infrastructure.json.toJson
 import mayday.api.v1.AlertPage
 import mayday.api.v1.Event
 import mayday.api.v1.IncidentPage
 import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Page
+import mayday.alerting.domain.model.Alert
+import mayday.alerting.domain.model.AlertStatus
+import mayday.api.v1.AlertUpdate
+import mayday.api.v1.Postmortem
+import mayday.api.v1.Runbook
+import mayday.incidents.domain.model.Incident
+import mayday.incidents.domain.model.IncidentStatus
+import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.ActorKind
+import mayday.shared.domain.model.Severity
+import mayday.api.v1.Actor as ActorProto
+import mayday.api.v1.ActorKind as ActorKindProto
+import mayday.api.v1.Alert as AlertProto
+import mayday.api.v1.AlertStatus as AlertStatusProto
+import mayday.api.v1.Incident as IncidentProto
+import mayday.api.v1.IncidentStatus as IncidentStatusProto
+import mayday.api.v1.Severity as SeverityProto
+import mayday.api.v1.DayRow
+import mayday.api.v1.IncidentRow
+import mayday.api.v1.TeamRow
+import mayday.reporting.domain.model.Report
+import mayday.api.v1.Report as ReportProto
 
 /**
  * Direct domain-to-protobuf mappers for the messages on the hot paths: alert and incident lists, alert and incident detail, live events.
@@ -13,20 +36,20 @@ import mayday.shared.domain.model.Page
  * here fails the build. Cold paths keep [ProtoJson].
  */
 object ProtoMappers {
-    private val severities = mayday.shared.domain.model.Severity.entries.associateWith { mayday.api.v1.Severity.valueOf("SEVERITY_${it.name}") }
-    private val actorKinds = mayday.shared.domain.model.ActorKind.entries.associateWith { mayday.api.v1.ActorKind.valueOf("ACTOR_KIND_${it.name}") }
-    private val alertStatuses = mayday.alerting.domain.model.AlertStatus.entries.associateWith { mayday.api.v1.AlertStatus.valueOf("ALERT_STATUS_${it.name}") }
-    private val incidentStatuses = mayday.incidents.domain.model.IncidentStatus.entries.associateWith { mayday.api.v1.IncidentStatus.valueOf("INCIDENT_STATUS_${it.name}") }
+    private val severities = Severity.entries.associateWith { SeverityProto.valueOf("SEVERITY_${it.name}") }
+    private val actorKinds = ActorKind.entries.associateWith { ActorKindProto.valueOf("ACTOR_KIND_${it.name}") }
+    private val alertStatuses = AlertStatus.entries.associateWith { AlertStatusProto.valueOf("ALERT_STATUS_${it.name}") }
+    private val incidentStatuses = IncidentStatus.entries.associateWith { IncidentStatusProto.valueOf("INCIDENT_STATUS_${it.name}") }
 
     private fun ts(i: java.time.Instant) = ProtoJson.timestamp(i)
 
-    fun actor(a: mayday.shared.domain.model.Actor): mayday.api.v1.Actor = mayday.api.v1.Actor.newBuilder()
+    fun actor(a: Actor): ActorProto = ActorProto.newBuilder()
         .setKind(actorKinds.getValue(a.kind)).setId(a.id).setName(a.name)
         .also { b -> a.onBehalfOf?.let { b.setOnBehalfOf(it) } }
         .build()
 
-    fun alert(a: mayday.alerting.domain.model.Alert): mayday.api.v1.Alert {
-        val b = mayday.api.v1.Alert.newBuilder()
+    fun alert(a: Alert): AlertProto {
+        val b = AlertProto.newBuilder()
             .setId(a.id).setFingerprint(a.fingerprint).setSource(a.source).setTitle(a.title).setDescription(a.description)
             .setSeverity(severities.getValue(a.severity)).setStatus(alertStatuses.getValue(a.status)).setTeamId(a.teamId)
             .putAllLabels(a.labels)
@@ -37,16 +60,16 @@ object ProtoMappers {
         a.resolvedAt?.let { b.setResolvedAt(ts(it)) }
         a.resolvedBy?.let { b.setResolvedBy(actor(it)) }
         a.resolvedUnderRunbook?.let { b.setResolvedUnderRunbook(it) }
-        for (u in a.updates) b.addUpdates(mayday.api.v1.AlertUpdate.newBuilder().setAt(ts(u.at)).setActor(actor(u.actor)).setText(u.text))
+        for (u in a.updates) b.addUpdates(AlertUpdate.newBuilder().setAt(ts(u.at)).setActor(actor(u.actor)).setText(u.text))
         return b.build()
     }
 
-    fun alertPage(p: Page<mayday.alerting.domain.model.Alert>): AlertPage = AlertPage.newBuilder()
+    fun alertPage(p: Page<Alert>): AlertPage = AlertPage.newBuilder()
         .also { b -> p.items.forEach { b.addItems(alert(it)) }; p.nextCursor?.let { b.setNextCursor(it) } }
         .build()
 
-    fun incident(i: mayday.incidents.domain.model.Incident): mayday.api.v1.Incident {
-        val b = mayday.api.v1.Incident.newBuilder()
+    fun incident(i: Incident): IncidentProto {
+        val b = IncidentProto.newBuilder()
             .setId(i.id).setNumber(i.number).setKey(i.key).setTitle(i.title).setDescription(i.description)
             .setSeverity(severities.getValue(i.severity)).setStatus(incidentStatuses.getValue(i.status)).addAllTeamIds(i.teamIds)
             .setReportedAt(ts(i.reportedAt)).setPostmortemRequired(i.postmortemRequired).setResolutionNotes(i.resolutionNotes)
@@ -60,16 +83,32 @@ object ProtoMappers {
         i.resolvedAt?.let { b.setResolvedAt(ts(it)) }
         i.postmortemDueAt?.let { b.setPostmortemDueAt(ts(it)) }
         // Postmortems and runbooks are rare and large: the generic converter is good enough for them.
-        i.postmortem?.let { b.setPostmortem(it.into(mayday.api.v1.Postmortem.newBuilder())) }
-        i.runbook?.let { b.setRunbook(it.into(mayday.api.v1.Runbook.newBuilder())) }
+        i.postmortem?.let { b.setPostmortem(it.toJson().into(Postmortem.newBuilder())) }
+        i.runbook?.let { b.setRunbook(it.toJson().into(Runbook.newBuilder())) }
         return b.build()
     }
 
-    fun incidentPage(p: Page<mayday.incidents.domain.model.Incident>): IncidentPage = IncidentPage.newBuilder()
+    fun incidentPage(p: Page<Incident>): IncidentPage = IncidentPage.newBuilder()
         .also { b -> p.items.forEach { b.addItems(incident(it)) }; p.nextCursor?.let { b.setNextCursor(it) } }
         .build()
 
     fun event(e: DomainEvent): Event = Event.newBuilder()
         .setType(e.type).setSubjectId(e.subjectId).setAt(ts(e.at)).addAllTeamIds(e.teamIds).putAllData(e.data).putAllItem(e.item).setTraceparent(e.traceparent)
         .build()
+
+    fun report(r: Report): ReportProto {
+        val b = ReportProto.newBuilder()
+            .setIncidents(r.incidents).setOpen(r.open).setResolved(r.resolved).setAlerts(r.alerts).setAlertsWithIncident(r.alertsWithIncident)
+            .putAllBySeverity(r.bySeverity.mapKeys { it.key.name })
+            .setPostmortemsRequired(r.postmortemsRequired).setPostmortemsPublished(r.postmortemsPublished).setPostmortemsOverdue(r.postmortemsOverdue)
+        r.mttaMinutes?.let { b.setMttaMinutes(it) }
+        r.mttrMinutes?.let { b.setMttrMinutes(it) }
+        r.mttdMinutes?.let { b.setMttdMinutes(it) }
+        for (t in r.byTeam) b.addByTeam(TeamRow.newBuilder().setTeamId(t.teamId).setTeamName(t.teamName).setIncidents(t.incidents).setOpen(t.open).setAlerts(t.alerts)
+            .also { tb -> t.mttrMinutes?.let { tb.setMttrMinutes(it) } })
+        for (d in r.byDay) b.addByDay(DayRow.newBuilder().setDay(d.day.toString()).putAllBySeverity(d.bySeverity.mapKeys { it.key.name }).setAlerts(d.alerts))
+        for (i in r.longest) b.addLongest(IncidentRow.newBuilder().setKey(i.key).setTitle(i.title).setSeverity(severities.getValue(i.severity))
+            .setStatus(i.status.name).addAllTeamIds(i.teamIds).also { ib -> i.durationMinutes?.let { ib.setDurationMinutes(it) } })
+        return b.build()
+    }
 }

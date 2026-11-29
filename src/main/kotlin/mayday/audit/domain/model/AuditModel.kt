@@ -1,34 +1,29 @@
 package mayday.audit.domain.model
 
-import kotlinx.serialization.SerialName
-import kotlinx.serialization.Serializable
-import mayday.shared.domain.model.Ts
+import java.time.Instant
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
 const val AUDIT_SCHEMA = "mayday.audit.v1"
 
-@Serializable
 enum class AuditCategory {
-    @SerialName("authentication") AUTHENTICATION,
-    @SerialName("authorization") AUTHORIZATION,
-    @SerialName("token") TOKEN,
-    @SerialName("identity") IDENTITY,
-    @SerialName("policy") POLICY,
-    @SerialName("agent") AGENT,
-    @SerialName("configuration") CONFIGURATION,
-    @SerialName("system") SYSTEM,
+    AUTHENTICATION,
+    AUTHORIZATION,
+    TOKEN,
+    IDENTITY,
+    POLICY,
+    AGENT,
+    CONFIGURATION,
+    SYSTEM,
 }
 
-@Serializable
 enum class AuditOutcome {
-    @SerialName("success") SUCCESS,
-    @SerialName("denied") DENIED,
-    @SerialName("failure") FAILURE,
+    SUCCESS,
+    DENIED,
+    FAILURE,
 }
 
 /** A person, an agent, Mayday itself, or a caller without valid credentials. [type]: user, agent, system, anonymous. */
-@Serializable
 data class AuditParty(val type: String, val id: String, val name: String? = null, val email: String? = null) {
     companion object {
         val system = AuditParty("system", "system", "Mayday")
@@ -37,7 +32,6 @@ data class AuditParty(val type: String, val id: String, val name: String? = null
 }
 
 /** Who acts and on whose behalf. [credential]: session, api_token, delegated_token, sso_token, scim_token. */
-@Serializable
 data class AuditActor(
     val actor: AuditParty,
     val onBehalfOf: AuditParty? = null,
@@ -52,11 +46,9 @@ data class AuditActor(
     }
 }
 
-@Serializable
 data class AuditTarget(val type: String, val id: String, val name: String? = null)
 
 /** [channel]: grpc, grpc-web, http, mcp, scim, internal-agent, internal. */
-@Serializable
 data class AuditSource(val channel: String, val ip: String? = null, val forwardedFor: String? = null, val userAgent: String? = null) {
     companion object {
         val internal = AuditSource("internal")
@@ -80,11 +72,10 @@ data class AuditEntry(
 )
 
 /** One line of the audit stream. The schema is stable: fields are only added. */
-@Serializable
 data class AuditRecord(
     val schema: String = AUDIT_SCHEMA,
     val id: String,
-    val time: Ts,
+    val time: Instant,
     val instance: String,
     val seq: Long,
     val category: AuditCategory,

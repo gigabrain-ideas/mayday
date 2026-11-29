@@ -1,12 +1,11 @@
 package mayday.shared.domain.model
 
-import kotlinx.serialization.Serializable
+import java.time.Instant
 
-@Serializable
 data class DomainEvent(
     val type: String,
     val subjectId: String,
-    val at: Ts,
+    val at: Instant,
     val teamIds: List<String> = emptyList(),
     val data: Map<String, String> = emptyMap(),
     /** The changed row as list pages show it ([listItem]), so clients patch their lists instead of reloading them. */

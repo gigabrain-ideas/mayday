@@ -1,8 +1,6 @@
 package mayday.agents.domain.model
 
-import kotlinx.serialization.Serializable
 
-@Serializable
 data class McpServerInput(
     val name: String,
     val url: String,

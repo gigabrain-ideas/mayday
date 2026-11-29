@@ -8,19 +8,21 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
-import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentConfig
 import mayday.agents.domain.model.AgentKind
 import mayday.agents.domain.model.AgentRun
-import mayday.agents.domain.model.DispatchPayload
+import mayday.agents.domain.model.RunDispatch
+import mayday.agents.domain.model.AlertSubject
+import mayday.alerting.domain.model.Alert
+import mayday.shared.domain.model.Severity
 import mayday.agents.domain.model.RunTrigger
 import mayday.agents.domain.model.SubjectKind
 import mayday.shared.domain.logic.Crypto
 import mayday.shared.domain.model.Actor
-import mayday.shared.domain.model.JSON
+import mayday.infrastructure.json.JSON
 import mayday.suspendTest
 
 /** Contract for push agents: what a receiver gets and how it verifies it. */
@@ -28,7 +30,8 @@ class WebhookContractTest {
     private val now = Instant.now()
     private val run = AgentRun("r1", "a1", "Agent", AgentAction.ANALYZE, SubjectKind.INCIDENT, "i1", "INC-1", trigger = RunTrigger.MANUAL, requestedBy = Actor.system, createdAt = now)
     private fun agent(url: String) = AgentConfig("a1", "Agent", kind = AgentKind.EXTERNAL, endpointUrl = url, actions = setOf(AgentAction.ANALYZE), createdAt = now, updatedAt = now)
-    private val payload = DispatchPayload("agent_run.requested", run, "http://m", "http://m/mcp", "tok", JsonObject(emptyMap()))
+    private val alert = Alert("al1", "fp", "api", "Disk", severity = Severity.SEV4, teamId = "t1", firstSeenAt = now, lastSeenAt = now)
+    private val payload = RunDispatch("agent_run.requested", run, "http://m", "http://m/mcp", "tok", AlertSubject(alert))
 
     private fun hook(status: Int, received: CompletableFuture<Triple<String, String, String>> = CompletableFuture()) =
         HttpServer.create(InetSocketAddress("127.0.0.1", 0), 0).apply {
@@ -51,6 +54,8 @@ class WebhookContractTest {
             val parsed = JSON.parseToJsonElement(body).jsonObject
             assertEquals("tok", parsed["delegatedToken"]!!.jsonPrimitive.content)
             assertEquals("r1", parsed["run"]!!.jsonObject["id"]!!.jsonPrimitive.content)
+            assertEquals("alert", parsed["subject"]!!.jsonObject["kind"]!!.jsonPrimitive.content)
+            assertEquals("al1", parsed["subject"]!!.jsonObject["alert"]!!.jsonObject["id"]!!.jsonPrimitive.content)
         } finally {
             server.stop(0)
         }

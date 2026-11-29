@@ -2,15 +2,18 @@ package mayday.infrastructure.inmemory
 
 import org.springframework.boot.test.context.TestComponent
 import java.util.concurrent.CopyOnWriteArrayList
+import mayday.audit.domain.model.AuditRecord
+import mayday.audit.ports.secondary.AuditBatch
+import mayday.audit.ports.secondary.AuditSink
 
 /** Keeps every audit batch in memory. */
 @TestComponent
-class RecordingSink : mayday.audit.ports.secondary.AuditSink {
+class RecordingSink : AuditSink {
     override val name = "recording"
-    val records = CopyOnWriteArrayList<mayday.audit.domain.model.AuditRecord>()
+    val records = CopyOnWriteArrayList<AuditRecord>()
     val lines = CopyOnWriteArrayList<String>()
 
-    override fun write(batch: mayday.audit.ports.secondary.AuditBatch) {
+    override fun write(batch: AuditBatch) {
         records += batch.records
         lines += batch.lines
     }

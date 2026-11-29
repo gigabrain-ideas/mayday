@@ -26,26 +26,57 @@ import mayday.shared.domain.model.Severity
 import java.time.Duration
 import java.time.Instant
 import kotlin.random.Random
+import mayday.alerting.ports.secondary.AlertRepository
+import mayday.directory.domain.model.Team
+import mayday.directory.ports.primary.Directory
+import mayday.escalation.domain.model.Escalation
+import mayday.escalation.domain.model.EscalationLevel
+import mayday.escalation.domain.model.EscalationPage
+import mayday.escalation.domain.model.EscalationPolicy
+import mayday.escalation.domain.model.EscalationStatus
+import mayday.escalation.domain.model.EscalationTarget
+import mayday.escalation.domain.model.TargetKind
+import mayday.escalation.ports.secondary.EscalationPolicyRepository
+import mayday.escalation.ports.secondary.EscalationRepository
+import mayday.identity.domain.model.ApiToken
+import mayday.identity.domain.model.OwnerKind
+import mayday.identity.domain.model.TokenScope
+import mayday.identity.ports.secondary.TokenRepository
+import mayday.identity.ports.secondary.UserRepository
+import mayday.incidents.domain.model.IncidentFilter
+import mayday.incidents.ports.secondary.IncidentRepository
+import mayday.incidents.ports.secondary.TimelineRepository
+import mayday.oncall.domain.model.Schedule
+import mayday.oncall.domain.model.ScheduleOverride
+import mayday.oncall.domain.model.ShiftUnit
+import mayday.oncall.ports.primary.OnCallSchedules
+import mayday.oncall.ports.secondary.OverrideRepository
+import mayday.oncall.ports.secondary.ScheduleRepository
+import mayday.policy.domain.logic.PolicyService
+import mayday.policy.ports.secondary.SettingRepository
+import mayday.shared.domain.logic.Crypto
+import mayday.shared.domain.model.DomainEvent
+import mayday.shared.ports.secondary.EventBus
 
 /** Sample data for local trials and screenshots. Runs only when the store has no incidents. */
 @Component
 class Demo(
-    private val directory: mayday.directory.ports.primary.Directory,
-    private val onCall: mayday.oncall.ports.primary.OnCallSchedules,
-    private val users: mayday.identity.ports.secondary.UserRepository,
-    private val tokens: mayday.identity.ports.secondary.TokenRepository,
-    private val settings: mayday.policy.ports.secondary.SettingRepository,
-    private val incidents: mayday.incidents.ports.secondary.IncidentRepository,
-    private val timeline: mayday.incidents.ports.secondary.TimelineRepository,
-    private val alerts: mayday.alerting.ports.secondary.AlertRepository,
-    private val schedules: mayday.oncall.ports.secondary.ScheduleRepository,
-    private val overrides: mayday.oncall.ports.secondary.OverrideRepository,
-    private val escalationPolicies: mayday.escalation.ports.secondary.EscalationPolicyRepository,
-    private val escalations: mayday.escalation.ports.secondary.EscalationRepository,
-    private val events: mayday.shared.ports.secondary.EventBus,
+    private val directory: Directory,
+    private val onCall: OnCallSchedules,
+    private val users: UserRepository,
+    private val tokens: TokenRepository,
+    private val settings: SettingRepository,
+    private val incidents: IncidentRepository,
+    private val timeline: TimelineRepository,
+    private val alerts: AlertRepository,
+    private val schedules: ScheduleRepository,
+    private val overrides: OverrideRepository,
+    private val escalationPolicies: EscalationPolicyRepository,
+    private val escalations: EscalationRepository,
+    private val events: EventBus,
 ) {
     suspend fun seed() {
-        if (incidents.list(mayday.incidents.domain.model.IncidentFilter(), null, 1).items.isNotEmpty()) return
+        if (incidents.list(IncidentFilter(), null, 1).items.isNotEmpty()) return
         val now = Instant.now()
         val d = directory
         val payments = d.createProject("Payments", "payments", "Checkout, billing and payment processing")
@@ -71,25 +102,25 @@ class Demo(
         settings.save(SettingValue(Scope.ORG, "org", Keys.AGENT_AUTO_REMEDIATION, "false", Enforcement.LOCKED, updatedBy = actorAdmin, updatedAt = now))
         settings.save(SettingValue(Scope.PROJECT, payments.id, Keys.POSTMORTEM_MIN_SEVERITY, "SEV3", updatedBy = actorAdmin, updatedAt = now))
         settings.save(SettingValue(Scope.ORG, "org", Keys.MCP_WRITE, "true", updatedBy = actorAdmin, updatedAt = now))
-        events.publish(mayday.shared.domain.model.DomainEvent(mayday.policy.domain.logic.PolicyService.SETTING_CHANGED, "demo", now))
+        events.publish(DomainEvent(PolicyService.SETTING_CHANGED, "demo", now))
 
         val monday = now.atZone(java.time.ZoneOffset.UTC).toLocalDate().with(java.time.DayOfWeek.MONDAY).atTime(9, 0).toInstant(java.time.ZoneOffset.UTC)
-        fun rotation(team: mayday.directory.domain.model.Team, name: String, unit: mayday.oncall.domain.model.ShiftUnit, people: List<User>) = mayday.oncall.domain.model.Schedule(
+        fun rotation(team: Team, name: String, unit: ShiftUnit, people: List<User>) = Schedule(
             Ids.new(), team.id, name, "Europe/Berlin", monday, 1, unit, people.map { it.id }, createdAt = now, updatedAt = now)
-        val checkoutPrimary = rotation(checkout, "Primary", mayday.oncall.domain.model.ShiftUnit.WEEKS, listOf(ana, sam, lee))
-        val checkoutSecondary = rotation(checkout, "Secondary", mayday.oncall.domain.model.ShiftUnit.WEEKS, listOf(lee, ana, sam))
-        val srePrimary = rotation(sre, "Primary", mayday.oncall.domain.model.ShiftUnit.DAYS, listOf(sam, lee, admin))
+        val checkoutPrimary = rotation(checkout, "Primary", ShiftUnit.WEEKS, listOf(ana, sam, lee))
+        val checkoutSecondary = rotation(checkout, "Secondary", ShiftUnit.WEEKS, listOf(lee, ana, sam))
+        val srePrimary = rotation(sre, "Primary", ShiftUnit.DAYS, listOf(sam, lee, admin))
         listOf(checkoutPrimary, checkoutSecondary, srePrimary).forEach { schedules.save(it, null) }
 
-        fun target(s: mayday.oncall.domain.model.Schedule) = mayday.escalation.domain.model.EscalationTarget(mayday.escalation.domain.model.TargetKind.SCHEDULE, s.id)
-        fun target(u: User) = mayday.escalation.domain.model.EscalationTarget(mayday.escalation.domain.model.TargetKind.USER, u.id)
-        fun level(minutes: Int, vararg t: mayday.escalation.domain.model.EscalationTarget) = mayday.escalation.domain.model.EscalationLevel(minutes, t.toList())
-        val checkoutPolicy = mayday.escalation.domain.model.EscalationPolicy(Ids.new(), checkout.id, "Default", "Primary first, then Secondary, then the team owner.",
+        fun target(s: Schedule) = EscalationTarget(TargetKind.SCHEDULE, s.id)
+        fun target(u: User) = EscalationTarget(TargetKind.USER, u.id)
+        fun level(minutes: Int, vararg t: EscalationTarget) = EscalationLevel(minutes, t.toList())
+        val checkoutPolicy = EscalationPolicy(Ids.new(), checkout.id, "Default", "Primary first, then Secondary, then the team owner.",
             listOf(level(5, target(checkoutPrimary)), level(10, target(checkoutSecondary)), level(15, target(ana))), 1, true, now, now)
         val sreLead = listOf(admin, lee).first { it.id != onCall.onCallFor(srePrimary.id, now) }
-        val srePolicy = mayday.escalation.domain.model.EscalationPolicy(Ids.new(), sre.id, "Default", "", listOf(level(10, target(srePrimary)), level(15, target(sreLead))), 0, true, now, now)
+        val srePolicy = EscalationPolicy(Ids.new(), sre.id, "Default", "", listOf(level(10, target(srePrimary)), level(15, target(sreLead))), 0, true, now, now)
         listOf(checkoutPolicy, srePolicy).forEach { escalationPolicies.save(it, null) }
-        overrides.save(mayday.oncall.domain.model.ScheduleOverride(Ids.new(), checkoutPrimary.id, checkout.id, lee.id, now.plus(Duration.ofDays(2)),
+        overrides.save(ScheduleOverride(Ids.new(), checkoutPrimary.id, checkout.id, lee.id, now.plus(Duration.ofDays(2)),
             now.plus(Duration.ofDays(4)), "Sam is at a conference", ana.id, now))
 
         val titles = listOf(
@@ -162,9 +193,9 @@ class Demo(
         alerts.save(alert.copy(incidentId = current.id), null)
         incidents.save(current, null)
         val paged = alert.firstSeenAt
-        escalations.save(mayday.escalation.domain.model.Escalation(alert.id, checkout.id, checkoutPolicy.id, mayday.escalation.domain.model.EscalationStatus.ACKNOWLEDGED, 1, 0, null,
-            listOf(mayday.escalation.domain.model.EscalationPage(paged, 1, 0, listOfNotNull(onCall.onCallFor(checkoutPrimary.id, paged))),
-                mayday.escalation.domain.model.EscalationPage(paged.plus(Duration.ofMinutes(5)), 2, 0, listOfNotNull(onCall.onCallFor(checkoutSecondary.id, paged)))),
+        escalations.save(Escalation(alert.id, checkout.id, checkoutPolicy.id, EscalationStatus.ACKNOWLEDGED, 1, 0, null,
+            listOf(EscalationPage(paged, 1, 0, listOfNotNull(onCall.onCallFor(checkoutPrimary.id, paged))),
+                EscalationPage(paged.plus(Duration.ofMinutes(5)), 2, 0, listOfNotNull(onCall.onCallFor(checkoutSecondary.id, paged)))),
             paged, start.plus(Duration.ofMinutes(9))), null)
         val tl = listOf(
             3L to (EntryKind.ALERT to (Actor.system to "Alert from prometheus: CheckoutHighErrorRate: 5xx ratio above 5% for 5m")),
@@ -189,9 +220,9 @@ class Demo(
                 severity = sev, teamId = team.id, firstSeenAt = at, lastSeenAt = now.minus(Duration.ofMinutes(1)), count = 3L + i)
             alerts.save(open, null)
             if (team.id == sre.id) {
-                escalations.save(mayday.escalation.domain.model.Escalation(open.id, sre.id, srePolicy.id, mayday.escalation.domain.model.EscalationStatus.ACTIVE, 1, 0, at.plus(Duration.ofMinutes(25)),
-                    listOf(mayday.escalation.domain.model.EscalationPage(at, 1, 0, listOfNotNull(onCall.onCallFor(srePrimary.id, at))),
-                        mayday.escalation.domain.model.EscalationPage(at.plus(Duration.ofMinutes(10)), 2, 0, listOf(sreLead.id))), at, at.plus(Duration.ofMinutes(10))), null)
+                escalations.save(Escalation(open.id, sre.id, srePolicy.id, EscalationStatus.ACTIVE, 1, 0, at.plus(Duration.ofMinutes(25)),
+                    listOf(EscalationPage(at, 1, 0, listOfNotNull(onCall.onCallFor(srePrimary.id, at))),
+                        EscalationPage(at.plus(Duration.ofMinutes(10)), 2, 0, listOf(sreLead.id))), at, at.plus(Duration.ofMinutes(10))), null)
             }
         }
         teams.size
@@ -206,11 +237,11 @@ class Demo(
     suspend fun alertToken(secret: String): Boolean {
         val value = secret.trim()
         if (!value.startsWith("mdy_") || value.length < 24) return false
-        val hash = mayday.shared.domain.logic.Crypto.sha256Hex(value)
+        val hash = Crypto.sha256Hex(value)
         if (tokens.byHash(hash) != null) return true
         val admin = users.byEmail(ADMIN_EMAIL) ?: return false
-        tokens.save(mayday.identity.domain.model.ApiToken(Ids.new(), "Local monitoring stack", mayday.identity.domain.model.OwnerKind.USER, admin.id,
-            hash, value.take(10), setOf(mayday.identity.domain.model.TokenScope.ALERTS_INGEST), Instant.now()))
+        tokens.save(ApiToken(Ids.new(), "Local monitoring stack", OwnerKind.USER, admin.id,
+            hash, value.take(10), setOf(TokenScope.ALERTS_INGEST), Instant.now()))
         return true
     }
 

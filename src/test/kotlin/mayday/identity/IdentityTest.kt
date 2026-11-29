@@ -19,7 +19,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import mayday.agents.ports.secondary.ToolCatalog
 import mayday.alerting.ports.primary.Alerts
 import mayday.incidents.ports.primary.Incidents
-import mayday.infrastructure.tools.MaydayTools
+import mayday.adapters.mcp.MaydayTools
 import mayday.identity.ports.primary.Identity
 import mayday.identity.domain.model.OrgRole
 import mayday.identity.domain.model.TokenScope

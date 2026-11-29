@@ -32,7 +32,7 @@ import mayday.identity.domain.model.TeamRole
 import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.model.User
 import mayday.shared.domain.model.Ids
-import mayday.shared.domain.model.JSON
+import mayday.infrastructure.json.JSON
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.TestInstance
@@ -56,7 +56,7 @@ import mayday.policy.ports.primary.Policy
 import mayday.runbooks.ports.primary.Runbooks
 import mayday.shared.ports.secondary.EventBus
 import mayday.shared.ports.secondary.Telemetry
-import mayday.infrastructure.tools.MaydayTools
+import mayday.adapters.mcp.MaydayTools
 
 /**
  * Starts the real Spring Boot application on random HTTP and gRPC ports with in-memory storage, a fake LLM and a recording dispatcher.

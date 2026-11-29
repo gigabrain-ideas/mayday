@@ -1,10 +1,8 @@
 package mayday.agents.domain.model
 
-import kotlinx.serialization.Serializable
+import java.time.Instant
 import mayday.identity.domain.model.OrgRole
-import mayday.shared.domain.model.Ts
 
-@Serializable
 data class AgentConfig(
     val id: String,
     val name: String,
@@ -18,8 +16,8 @@ data class AgentConfig(
     val role: OrgRole = OrgRole.VIEWER,
     val enabled: Boolean = true,
     val instructions: String = "",
-    val createdAt: Ts,
-    val updatedAt: Ts,
+    val createdAt: Instant,
+    val updatedAt: Instant,
 )
 
 const val INTERNAL_AGENT_ID = "mayday"

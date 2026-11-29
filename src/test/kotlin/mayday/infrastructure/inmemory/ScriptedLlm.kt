@@ -21,12 +21,12 @@ import mayday.shared.domain.model.Ids
 class ScriptedLlm : LlmProvider, LlmProviderFactory {
     val requests = CopyOnWriteArrayList<LlmRequest>()
     val script = ArrayDeque<(LlmRequest) -> LlmResponse>()
-    val auths = CopyOnWriteArrayList<mayday.agents.domain.model.GatewayAuth>()
+    val auths = CopyOnWriteArrayList<GatewayAuth>()
 
     /** When set, every call waits for it, like a slow or hanging gateway. */
     @Volatile var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
-    override fun create(config: mayday.agents.domain.model.LlmConfig, auth: mayday.agents.domain.model.GatewayAuth) = this.also { auths += auth }
+    override fun create(config: LlmConfig, auth: GatewayAuth) = this.also { auths += auth }
 
     override suspend fun complete(request: LlmRequest): LlmResponse {
         requests += request

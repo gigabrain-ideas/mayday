@@ -1,5 +1,6 @@
 package mayday.infrastructure.postgres
 
+import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -8,7 +9,7 @@ import mayday.shared.domain.model.DomainEvent
 import mayday.shared.ports.secondary.EventBus
 import mayday.shared.domain.model.Ids
 import mayday.infrastructure.memory.InProcessEventBus
-import mayday.shared.domain.model.JSON
+import mayday.infrastructure.json.JSON
 import org.postgresql.PGConnection
 import java.util.logging.Logger
 
@@ -36,8 +37,8 @@ class PgEventBus(private val pool: Pool) : EventBus, AutoCloseable {
         if (!notify(payload)) lost = true
     }
 
-    private fun payload(event: DomainEvent) = JSON.encodeToString(kotlinx.serialization.json.JsonObject.serializer(), buildJsonObject {
-        put("o", origin); put("e", JSON.encodeToJsonElement(DomainEvent.serializer(), event))
+    private fun payload(event: DomainEvent) = JSON.encodeToString(JsonObject.serializer(), buildJsonObject {
+        put("o", origin); put("e", JSON.encodeToJsonElement(DomainEventMessage.serializer(), event.toMessage()))
     })
 
     private suspend fun notify(payload: String): Boolean {
@@ -71,7 +72,7 @@ class PgEventBus(private val pool: Pool) : EventBus, AutoCloseable {
                         notes?.forEach { n ->
                             val o = runCatching { JSON.parseToJsonElement(n.parameter).jsonObject }.getOrNull() ?: return@forEach
                             if (o["o"]?.jsonPrimitive?.content == origin) return@forEach
-                            local.deliver(JSON.decodeFromJsonElement(DomainEvent.serializer(), o["e"]!!))
+                            local.deliver(JSON.decodeFromJsonElement(DomainEventMessage.serializer(), o["e"]!!).toDomain())
                         }
                     }
                 }

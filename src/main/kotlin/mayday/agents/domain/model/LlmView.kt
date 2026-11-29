@@ -1,8 +1,7 @@
 package mayday.agents.domain.model
 
-import kotlinx.serialization.Serializable
+import java.time.Instant
 
-@Serializable
 data class LlmView(
     val provider: String,
     val model: String,
@@ -27,6 +26,6 @@ data class LlmView(
     /** Fields that the environment sets. The UI shows them read-only. */
     val managedFields: List<String> = emptyList(),
     /** Set after the gateway answered HTTP 429. Mayday makes no LLM call before this time. */
-    val pausedUntil: mayday.shared.domain.model.Ts? = null,
+    val pausedUntil: Instant? = null,
     val pauseReason: String = "",
 )

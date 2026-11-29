@@ -44,7 +44,7 @@ import mayday.shared.ports.secondary.EventBus
 import mayday.shared.ports.secondary.SpanKind
 import mayday.shared.ports.secondary.Telemetry
 import mayday.suspendTest
-import mayday.infrastructure.tools.MaydayTools
+import mayday.adapters.mcp.MaydayTools
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Import
 

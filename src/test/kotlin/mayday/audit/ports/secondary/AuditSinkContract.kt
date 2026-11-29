@@ -8,14 +8,14 @@ import kotlin.test.assertTrue
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mayday.infrastructure.audit.AuditLog
-import mayday.audit.domain.logic.AuditChain
+import mayday.infrastructure.audit.AuditChain
 import mayday.audit.domain.model.AuditActor
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.model.AuditEntry
 import mayday.audit.domain.model.AuditOutcome
 import mayday.audit.domain.model.AuditParty
 import mayday.audit.domain.model.AuditSettings
-import mayday.shared.domain.model.JSON
+import mayday.infrastructure.json.JSON
 
 /**
  * Every audit sink adapter passes this contract: the destination receives every record of a batch unchanged and in order,

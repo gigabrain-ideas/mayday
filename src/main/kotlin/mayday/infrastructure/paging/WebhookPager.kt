@@ -4,7 +4,7 @@ import kotlinx.coroutines.future.await
 import mayday.escalation.domain.model.PageNotice
 import mayday.escalation.ports.secondary.Pager
 import mayday.shared.domain.logic.Crypto
-import mayday.shared.domain.model.JSON
+import mayday.infrastructure.json.JSON
 import java.net.URI
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
@@ -24,7 +24,7 @@ class WebhookPager(
     private val uri = URI(url)
 
     override suspend fun page(notice: PageNotice) {
-        val body = JSON.encodeToString(PageNotice.serializer(), notice)
+        val body = JSON.encodeToString(PageNoticeMessage.serializer(), notice.toMessage())
         val ts = (System.currentTimeMillis() / 1000).toString()
         val req = HttpRequest.newBuilder(uri)
             .timeout(Duration.ofSeconds(10))

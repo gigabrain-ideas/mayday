@@ -57,7 +57,7 @@ class AnthropicProviderContractTest : LlmProviderContract() {
     @Test
     fun `the request follows the Messages API with effort and tool schemas`() = suspendTest {
         gateway.reply(FakeGateway.Reply(200, text("Hi")))
-        val tool = mayday.agents.domain.model.ToolSpec("get_incident", "Read an incident", buildJsonObject {
+        val tool = ToolSpec("get_incident", "Read an incident", buildJsonObject {
             put("type", "object"); putJsonObject("properties") { putJsonObject("key") { put("type", "string") } }; putJsonArray("required") { add("key") }
         })
         provider().complete(ask.copy(tools = listOf(tool)))

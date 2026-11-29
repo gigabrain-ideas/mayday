@@ -40,6 +40,13 @@ import mayday.escalation.ports.primary.Escalations
 import mayday.escalation.domain.model.EscalationStatus
 import mayday.escalation.domain.model.EscalationTarget
 import mayday.escalation.domain.model.TargetKind
+import mayday.identity.domain.model.OrgRole
+import mayday.identity.domain.model.Principal
+import mayday.identity.domain.model.TokenScope
+import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.ActorKind
+import mayday.shared.domain.model.DomainEvent
+import mayday.shared.domain.model.DomainException
 
 @ComponentTest
 class EscalationTest {
@@ -102,7 +109,7 @@ class EscalationTest {
         val levels = { m: Int -> listOf(EscalationLevel(m, listOf(user(f.memberUser.id)))) }
         assertFailsWith<Invalid> { esc.create(f.lead, EscalationPolicyInput(f.team.id, "Slow", levels = levels(20))) }
         esc.create(f.lead, EscalationPolicyInput(f.team.id, "Fast", levels = levels(10)))
-        assertFailsWith<mayday.shared.domain.model.DomainException> { f.policy.set(f.lead, Scope.TEAM, f.team.id, Keys.ESCALATION_MAX_ACK_MINUTES, "60", Enforcement.NONE) }
+        assertFailsWith<DomainException> { f.policy.set(f.lead, Scope.TEAM, f.team.id, Keys.ESCALATION_MAX_ACK_MINUTES, "60", Enforcement.NONE) }
     }
 
     @Test
@@ -115,8 +122,8 @@ class EscalationTest {
         assertEquals(b.id, esc.policies(f.viewer, f.team.id).first().id)
     }
 
-    private val automaticAgent = mayday.identity.domain.model.Principal(mayday.shared.domain.model.Actor(mayday.shared.domain.model.ActorKind.AGENT, "mayday", "Mayday agent"), null,
-        mayday.identity.domain.model.OrgRole.MEMBER, setOf(mayday.identity.domain.model.TokenScope.READ, mayday.identity.domain.model.TokenScope.WRITE), "run-1")
+    private val automaticAgent = Principal(Actor(ActorKind.AGENT, "mayday", "Mayday agent"), null,
+        OrgRole.MEMBER, setOf(TokenScope.READ, TokenScope.WRITE), "run-1")
 
     @Test
     fun `an automatic agent acknowledges an alert and the on-call person is still paged`() = suspendTest {
@@ -137,8 +144,8 @@ class EscalationTest {
     fun `an agent that acts for a person acknowledges for that person`() = suspendTest {
         twoLevels()
         val alert = fire()
-        val forPerson = mayday.identity.domain.model.Principal(mayday.shared.domain.model.Actor(mayday.shared.domain.model.ActorKind.AGENT, "mayday", "Mayday agent", onBehalfOf = f.memberUser.id),
-            f.memberUser, mayday.identity.domain.model.OrgRole.MEMBER, mayday.identity.domain.model.Principal.DELEGATED, "run-2")
+        val forPerson = Principal(Actor(ActorKind.AGENT, "mayday", "Mayday agent", onBehalfOf = f.memberUser.id),
+            f.memberUser, OrgRole.MEMBER, Principal.DELEGATED, "run-2")
         alerts.acknowledge(forPerson, alert.id)
         assertEquals(EscalationStatus.ACKNOWLEDGED, esc.escalation(f.viewer, alert.id).status)
     }
@@ -345,7 +352,7 @@ class EscalationTest {
     @Test
     fun `a page that the pager cannot deliver is marked failed and announced`() = suspendTest {
         twoLevels()
-        val events = java.util.concurrent.CopyOnWriteArrayList<mayday.shared.domain.model.DomainEvent>()
+        val events = java.util.concurrent.CopyOnWriteArrayList<DomainEvent>()
         f.events.subscribe { events += it }
         f.pager.fail = true
         val a = fire()

@@ -1,0 +1,23 @@
+package mayday.infrastructure.documents
+
+import kotlinx.serialization.Serializable
+import mayday.escalation.domain.model.EscalationPage
+import mayday.infrastructure.json.Ts
+
+@Serializable
+data class EscalationPageDocument(
+    val at: Ts,
+    val level: Int,
+    val cycle: Int,
+    val userIds: List<String> = emptyList(),
+    val manual: Boolean = false,
+    val failed: Boolean = false,
+)
+
+fun EscalationPage.toDocument() = EscalationPageDocument(
+    at = at, level = level, cycle = cycle, userIds = userIds, manual = manual, failed = failed,
+)
+
+fun EscalationPageDocument.toDomain() = EscalationPage(
+    at = at, level = level, cycle = cycle, userIds = userIds, manual = manual, failed = failed,
+)

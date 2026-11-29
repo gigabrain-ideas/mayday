@@ -36,7 +36,7 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.serializer
 import mayday.shared.domain.model.DomainException
 import mayday.shared.domain.model.Invalid
-import mayday.shared.domain.model.JSON
+import mayday.infrastructure.json.JSON
 import java.time.Instant
 import java.util.Base64
 import java.util.concurrent.ConcurrentHashMap

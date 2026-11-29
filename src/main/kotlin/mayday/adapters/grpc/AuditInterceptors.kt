@@ -28,6 +28,8 @@ import org.springframework.stereotype.Component
 import java.net.InetSocketAddress
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
+import mayday.audit.ports.primary.AuditTrail
+import mayday.shared.ports.secondary.Telemetry
 
 /** Headers that the gRPC-Web bridge sets on its in-process calls. Mayday ignores them on network calls. */
 object AuditHeaders {
@@ -48,7 +50,7 @@ object AuditHeaders {
 @Component
 @GlobalServerInterceptor
 @Order(Ordered.HIGHEST_PRECEDENCE + 20)
-class AuditInterceptor(private val audit: mayday.audit.ports.primary.AuditTrail, private val telemetry: mayday.shared.ports.secondary.Telemetry) : ServerInterceptor {
+class AuditInterceptor(private val audit: AuditTrail, private val telemetry: Telemetry) : ServerInterceptor {
     override fun <Q, R> interceptCall(call: ServerCall<Q, R>, headers: Metadata, next: ServerCallHandler<Q, R>): ServerCall.Listener<Q> {
         val ctx = AuditContext(source(call, headers))
         val traceId = telemetry.currentTraceId().ifEmpty { null }

@@ -1,10 +1,8 @@
 package mayday.identity.domain.model
 
-import kotlinx.serialization.Serializable
+import java.time.Instant
 import mayday.policy.domain.model.Keys
-import mayday.shared.domain.model.Ts
 
-@Serializable
 data class User(
     val id: String,
     val email: String,
@@ -14,7 +12,7 @@ data class User(
     val projectAdmin: Set<String> = emptySet(),
     val externalId: String? = null,
     val disabled: Boolean = false,
-    val createdAt: Ts,
+    val createdAt: Instant,
     /** The user lets agents keep the admin scope in token exchange. Works only when the organization allows it. */
     val allowAgentAdmin: Boolean = false,
     /** Groups from the groups claim of the last sign-in. */

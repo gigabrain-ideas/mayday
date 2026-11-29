@@ -17,7 +17,7 @@ import mayday.agents.ports.secondary.ToolCatalog
 import mayday.alerting.ports.primary.Alerts
 import mayday.identity.ports.primary.Identity
 import mayday.incidents.ports.primary.Incidents
-import mayday.infrastructure.tools.MaydayTools
+import mayday.adapters.mcp.MaydayTools
 
 @ComponentTest
 class PolicyTest {

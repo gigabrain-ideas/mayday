@@ -10,7 +10,7 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mayday.agents.ports.secondary.CredentialProvider
-import mayday.shared.domain.model.JSON
+import mayday.infrastructure.json.JSON
 
 class SentinelSinkContractTest : HttpDestinationContract() {
     private val credential = object : CredentialProvider {

@@ -1,6 +1,5 @@
 package mayday.agents.domain.logic
 
-import kotlinx.serialization.json.JsonObject
 import mayday.AppSettings
 import mayday.agents.domain.model.CredentialMode
 import mayday.agents.domain.model.CredentialSpec
@@ -26,7 +25,6 @@ import mayday.identity.domain.logic.audit
 import mayday.identity.domain.model.Principal
 import mayday.shared.domain.logic.SecretBox
 import mayday.shared.domain.model.Invalid
-import mayday.shared.domain.model.JSON
 import mayday.shared.domain.model.Unavailable
 import org.springframework.stereotype.Service
 
@@ -85,7 +83,7 @@ class LlmSettingsService(
         )
         config.saveLlm(next)
         audit.record(AuditCategory.CONFIGURATION, "llm.updated", by.audit(), AuditTarget("llm", "internal"), buildMap {
-            put("fields", (JSON.encodeToJsonElement(LlmInput.serializer(), input) as JsonObject).keys.sorted().joinToString(","))
+            put("fields", input.changedFields.joinToString(","))
             put("provider", next.provider); put("enabled", next.enabled.toString()); put("credential", next.credential.name)
         })
         pause.end()

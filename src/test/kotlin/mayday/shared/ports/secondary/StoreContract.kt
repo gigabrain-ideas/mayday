@@ -59,6 +59,24 @@ import mayday.policy.ports.secondary.SettingRepository
 import mayday.identity.ports.secondary.GroupRepository
 import mayday.runbooks.ports.secondary.RunbookRepository
 import org.springframework.beans.factory.annotation.Autowired
+import mayday.alerting.domain.model.AlertSignal
+import mayday.escalation.domain.model.Escalation
+import mayday.escalation.domain.model.EscalationLevel
+import mayday.escalation.domain.model.EscalationPage
+import mayday.escalation.domain.model.EscalationPolicy
+import mayday.escalation.domain.model.EscalationStatus
+import mayday.escalation.domain.model.EscalationTarget
+import mayday.escalation.domain.model.TargetKind
+import mayday.identity.domain.model.DirectoryGroup
+import mayday.identity.domain.model.Principal
+import mayday.identity.domain.model.TeamRole
+import mayday.oncall.domain.model.Schedule
+import mayday.oncall.domain.model.ScheduleOverride
+import mayday.oncall.domain.model.ShiftUnit
+import mayday.runbooks.domain.model.AlertMatch
+import mayday.runbooks.domain.model.Runbook
+import mayday.runbooks.domain.model.RunbookStatus
+import mayday.shared.domain.model.ActorKind
 
 /**
  * Contract for every storage adapter. An adapter is correct when it passes this suite.
@@ -179,8 +197,8 @@ abstract class StoreContract {
     @Test
     fun `concurrent signals with one fingerprint make one alert and one incident`() = suspendTest {
         val team = directory.createTeam("Ops", "ops-${Ids.new().take(6)}", null)
-        val signal = mayday.alerting.domain.model.AlertSignal("Disk full", Severity.SEV1, team.id, fingerprint = "race")
-        val results = (1..8).map { async(Dispatchers.IO) { runCatching { alertService.ingest(mayday.identity.domain.model.Principal.system, signal) } } }.awaitAll()
+        val signal = AlertSignal("Disk full", Severity.SEV1, team.id, fingerprint = "race")
+        val results = (1..8).map { async(Dispatchers.IO) { runCatching { alertService.ingest(Principal.system, signal) } } }.awaitAll()
         results.forEach { it.getOrThrow() }
         assertEquals(1, results.count { it.getOrThrow().created })
         val alerts = alerts.list(AlertFilter(teamIds = setOf(team.id)), null, 50).items
@@ -365,7 +383,7 @@ abstract class StoreContract {
 
     // ---- on-call ----
 
-    private fun schedule(team: String = "t1") = mayday.oncall.domain.model.Schedule(Ids.new(), team, "Primary", "Europe/Berlin", now, 1, mayday.oncall.domain.model.ShiftUnit.WEEKS,
+    private fun schedule(team: String = "t1") = Schedule(Ids.new(), team, "Primary", "Europe/Berlin", now, 1, ShiftUnit.WEEKS,
         listOf("u1", "u2"), createdAt = now, updatedAt = now)
 
     @Test
@@ -387,7 +405,7 @@ abstract class StoreContract {
 
     @Test
     fun `overrides are found by overlap in creation order and by person`() = suspendTest {
-        fun o(start: Long, end: Long, created: Long, user: String = "u1", schedule: String = "s1") = mayday.oncall.domain.model.ScheduleOverride(Ids.new(), schedule, "t1", user,
+        fun o(start: Long, end: Long, created: Long, user: String = "u1", schedule: String = "s1") = ScheduleOverride(Ids.new(), schedule, "t1", user,
             now.plus(start, ChronoUnit.HOURS), now.plus(end, ChronoUnit.HOURS), "sick", "u9", now.plusSeconds(created))
         val late = o(0, 10, 2); val early = o(5, 8, 1); val outside = o(20, 30, 0); val other = o(0, 10, 0, schedule = "s2"); val bob = o(0, 3, 3, user = "u2")
         listOf(late, early, outside, other, bob).forEach { overrides.save(it) }
@@ -408,8 +426,8 @@ abstract class StoreContract {
 
     @Test
     fun `users are found by team, by group and by SCIM external id`() = suspendTest {
-        val a = User(Ids.new(), "a@example.com", "A", teams = mapOf("t1" to mayday.identity.domain.model.TeamRole.ADMIN), idpGroups = setOf("g1"), createdAt = now)
-        val b = User(Ids.new(), "b@example.com", "B", teams = mapOf("t2" to mayday.identity.domain.model.TeamRole.MEMBER), scimGroups = setOf("g2"), scimExternalId = "ext-b", createdAt = now)
+        val a = User(Ids.new(), "a@example.com", "A", teams = mapOf("t1" to TeamRole.ADMIN), idpGroups = setOf("g1"), createdAt = now)
+        val b = User(Ids.new(), "b@example.com", "B", teams = mapOf("t2" to TeamRole.MEMBER), scimGroups = setOf("g2"), scimExternalId = "ext-b", createdAt = now)
         val c = User(Ids.new(), "c@example.com", "C", createdAt = now)
         listOf(a, b, c).forEach { users.save(it) }
         assertEquals(listOf(a), users.byTeam("t1"))
@@ -428,7 +446,7 @@ abstract class StoreContract {
         val t = Team(Ids.new(), "sre", "SRE", createdAt = now, memberGroups = setOf("g1"), ownerGroups = setOf("g1-owners"))
         teams.save(t)
         assertEquals(t, teams.get(t.id))
-        val g = mayday.identity.domain.model.DirectoryGroup(Ids.new(), "SRE", "guid-1", now, now)
+        val g = DirectoryGroup(Ids.new(), "SRE", "guid-1", now, now)
         groups.save(g)
         assertEquals(g, groups.get(g.id))
         assertEquals(listOf(g), groups.list())
@@ -438,9 +456,9 @@ abstract class StoreContract {
 
     // ---- escalation ----
 
-    private fun policy(team: String = "t1") = mayday.escalation.domain.model.EscalationPolicy(Ids.new(), team, "Default", "d",
-        listOf(mayday.escalation.domain.model.EscalationLevel(5, listOf(mayday.escalation.domain.model.EscalationTarget(mayday.escalation.domain.model.TargetKind.SCHEDULE, "s1"),
-            mayday.escalation.domain.model.EscalationTarget(mayday.escalation.domain.model.TargetKind.USER, "u1")))), 1, true, now, now)
+    private fun policy(team: String = "t1") = EscalationPolicy(Ids.new(), team, "Default", "d",
+        listOf(EscalationLevel(5, listOf(EscalationTarget(TargetKind.SCHEDULE, "s1"),
+            EscalationTarget(TargetKind.USER, "u1")))), 1, true, now, now)
 
     @Test
     fun `escalation policies round trip by team and enforce optimistic concurrency`() = suspendTest {
@@ -459,16 +477,16 @@ abstract class StoreContract {
 
     @Test
     fun `runbooks round trip by team with their match and approval and enforce optimistic concurrency`() = suspendTest {
-        fun rb(team: String) = mayday.runbooks.domain.model.Runbook(Ids.new(), team, "Disk full", "1. Delete old logs.",
-            mayday.runbooks.domain.model.AlertMatch("prometheus", mapOf("service" to "db"), "disk-*"), listOf("resolve_alert"),
-            createdBy = mayday.shared.domain.model.Actor.system, createdAt = now, updatedAt = now)
+        fun rb(team: String) = Runbook(Ids.new(), team, "Disk full", "1. Delete old logs.",
+            AlertMatch("prometheus", mapOf("service" to "db"), "disk-*"), listOf("resolve_alert"),
+            createdBy = Actor.system, createdAt = now, updatedAt = now)
         val a = rb("t1")
         runbooks.save(a, null)
         runbooks.save(rb("t2"), null)
         assertEquals(a, runbooks.get(a.id))
         assertEquals(listOf(a), runbooks.byTeam("t1"))
         assertFailsWith<Conflict> { runbooks.save(a, null) }
-        val approved = a.copy(status = mayday.runbooks.domain.model.RunbookStatus.APPROVED, approvedBy = mayday.shared.domain.model.Actor(mayday.shared.domain.model.ActorKind.USER, "u1", "Ana"),
+        val approved = a.copy(status = RunbookStatus.APPROVED, approvedBy = Actor(ActorKind.USER, "u1", "Ana"),
             approvedAt = now, version = 2)
         runbooks.save(approved, 1)
         assertFailsWith<Conflict> { runbooks.save(a.copy(title = "stale", version = 2), 1) }
@@ -479,13 +497,13 @@ abstract class StoreContract {
 
     @Test
     fun `alerts and runs keep who resolved and the runbook`() = suspendTest {
-        val agent = mayday.shared.domain.model.Actor(mayday.shared.domain.model.ActorKind.AGENT, "mayday", "Mayday agent")
-        val alert = mayday.alerting.domain.model.Alert(Ids.new(), "fp-${Ids.new()}", "prometheus", "Disk", severity = mayday.shared.domain.model.Severity.SEV2,
-            status = mayday.alerting.domain.model.AlertStatus.RESOLVED, teamId = "t1", firstSeenAt = now, lastSeenAt = now, resolvedAt = now, resolvedBy = agent, resolvedUnderRunbook = "rb1")
+        val agent = Actor(ActorKind.AGENT, "mayday", "Mayday agent")
+        val alert = Alert(Ids.new(), "fp-${Ids.new()}", "prometheus", "Disk", severity = Severity.SEV2,
+            status = AlertStatus.RESOLVED, teamId = "t1", firstSeenAt = now, lastSeenAt = now, resolvedAt = now, resolvedBy = agent, resolvedUnderRunbook = "rb1")
         alerts.save(alert, null)
         assertEquals(alert, alerts.get(alert.id))
-        val run = mayday.agents.domain.model.AgentRun(Ids.new(), "mayday", "Mayday agent", mayday.agents.domain.model.AgentAction.ANALYZE, mayday.agents.domain.model.SubjectKind.ALERT, alert.id, "Disk",
-            trigger = mayday.agents.domain.model.RunTrigger.AUTO, requestedBy = mayday.shared.domain.model.Actor.system, createdAt = now, alertId = alert.id, runbookId = "rb1",
+        val run = AgentRun(Ids.new(), "mayday", "Mayday agent", AgentAction.ANALYZE, SubjectKind.ALERT, alert.id, "Disk",
+            trigger = RunTrigger.AUTO, requestedBy = Actor.system, createdAt = now, alertId = alert.id, runbookId = "rb1",
             runbookTitle = "Disk full", raisedAt = now)
         runs.save(run, null)
         assertEquals(run, runs.get(run.id))
@@ -493,10 +511,10 @@ abstract class StoreContract {
 
     @Test
     fun `due escalations are claimed earliest first and wait for their lease`() = suspendTest {
-        fun e(minutes: Long, status: mayday.escalation.domain.model.EscalationStatus = mayday.escalation.domain.model.EscalationStatus.ACTIVE, policy: String = "p1") =
-            mayday.escalation.domain.model.Escalation(Ids.new(), "t1", policy, status, 0, 0, now.plus(minutes, ChronoUnit.MINUTES),
-                listOf(mayday.escalation.domain.model.EscalationPage(now, 1, 0, listOf("u1"))), now, now)
-        val late = e(-1); val early = e(-5); val future = e(10); val stopped = e(-9, mayday.escalation.domain.model.EscalationStatus.ACKNOWLEDGED); val other = e(-2, policy = "p2")
+        fun e(minutes: Long, status: EscalationStatus = EscalationStatus.ACTIVE, policy: String = "p1") =
+            Escalation(Ids.new(), "t1", policy, status, 0, 0, now.plus(minutes, ChronoUnit.MINUTES),
+                listOf(EscalationPage(now, 1, 0, listOf("u1"))), now, now)
+        val late = e(-1); val early = e(-5); val future = e(10); val stopped = e(-9, EscalationStatus.ACKNOWLEDGED); val other = e(-2, policy = "p2")
         listOf(late, early, future, stopped, other).forEach { escalations.save(it, null) }
         assertEquals(early, escalations.get(early.id))
         assertEquals(setOf(late.id, early.id, future.id), escalations.activeByPolicy("p1").map { it.id }.toSet())
@@ -510,7 +528,7 @@ abstract class StoreContract {
         assertEquals(setOf(early.id, other.id, late.id), escalations.claimDue(now.plus(lease), 10, lease).map { it.id }.toSet())
         val early2 = escalations.get(early.id)!!
         assertFailsWith<Conflict> { escalations.save(early, null) }
-        val acked = early2.copy(status = mayday.escalation.domain.model.EscalationStatus.ACKNOWLEDGED, nextAt = null, version = early2.version + 1)
+        val acked = early2.copy(status = EscalationStatus.ACKNOWLEDGED, nextAt = null, version = early2.version + 1)
         escalations.save(acked, early2.version)
         assertFailsWith<Conflict> { escalations.save(early2.copy(version = early2.version + 1), early2.version) }
         assertEquals(acked, escalations.get(early.id))
@@ -520,7 +538,7 @@ abstract class StoreContract {
     @Test
     fun `concurrent claims never hand out a due escalation twice`() = suspendTest {
         val all = (1..40).map {
-            mayday.escalation.domain.model.Escalation(Ids.new(), "t1", "p1", mayday.escalation.domain.model.EscalationStatus.ACTIVE, 0, 0, now.minusSeconds(it.toLong()), emptyList(), now, now)
+            Escalation(Ids.new(), "t1", "p1", EscalationStatus.ACTIVE, 0, 0, now.minusSeconds(it.toLong()), emptyList(), now, now)
         }
         all.forEach { escalations.save(it, null) }
         val claimed = (1..6).map { async(Dispatchers.IO) { escalations.claimDue(now, 10, java.time.Duration.ofSeconds(30)).map { it.id } } }.awaitAll().flatten()

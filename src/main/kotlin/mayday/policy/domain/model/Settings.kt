@@ -1,25 +1,19 @@
 package mayday.policy.domain.model
 
-import kotlinx.serialization.Serializable
+import java.time.Instant
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.DomainException
 import mayday.shared.domain.model.Invalid
-import mayday.shared.domain.model.Ts
 
-@Serializable
 enum class Scope { ORG, PROJECT, TEAM }
 
-@Serializable
 enum class Enforcement { NONE, MINIMUM, LOCKED }
 
-@Serializable
 enum class SettingType { BOOL, INT, SEVERITY, STRING }
 
 /** Which direction of a value is stricter. MINIMUM enforcement lets lower scopes move only in that direction. */
-@Serializable
 enum class Strictness { HIGHER, LOWER, TRUE, FALSE, NONE }
 
-@Serializable
 data class SettingDef(
     val key: String,
     val label: String,
@@ -102,7 +96,6 @@ object SettingCatalog {
 
 const val ORG_ID = "org"
 
-@Serializable
 data class SettingValue(
     val scope: Scope,
     val scopeId: String,
@@ -111,15 +104,13 @@ data class SettingValue(
     val enforcement: Enforcement = Enforcement.NONE,
     val exception: Boolean = false,
     val updatedBy: Actor,
-    val updatedAt: Ts,
+    val updatedAt: Instant,
 ) {
     val id: String get() = "${scope.name}:$scopeId:$key"
 }
 
-@Serializable
 enum class ChangeRequestStatus { PENDING, APPROVED, REJECTED }
 
-@Serializable
 data class ChangeRequest(
     val id: String,
     val scope: Scope,
@@ -129,13 +120,12 @@ data class ChangeRequest(
     val reason: String,
     val status: ChangeRequestStatus = ChangeRequestStatus.PENDING,
     val requestedBy: Actor,
-    val createdAt: Ts,
+    val createdAt: Instant,
     val decidedBy: Actor? = null,
-    val decidedAt: Ts? = null,
+    val decidedAt: Instant? = null,
     val decisionNote: String = "",
 )
 
-@Serializable
 data class EffectiveSetting(
     val key: String,
     val value: String,

@@ -12,6 +12,29 @@ import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Conditional
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import java.util.concurrent.TimeUnit
+import mayday.agents.ports.secondary.AgentRepository
+import mayday.agents.ports.secondary.ConfigRepository
+import mayday.agents.ports.secondary.McpServerRepository
+import mayday.agents.ports.secondary.RunRepository
+import mayday.alerting.ports.secondary.AlertRepository
+import mayday.directory.ports.secondary.ProjectRepository
+import mayday.directory.ports.secondary.TeamRepository
+import mayday.escalation.ports.secondary.EscalationPolicyRepository
+import mayday.escalation.ports.secondary.EscalationRepository
+import mayday.identity.ports.secondary.GroupRepository
+import mayday.identity.ports.secondary.TokenRepository
+import mayday.identity.ports.secondary.UserRepository
+import mayday.incidents.ports.secondary.IncidentRepository
+import mayday.incidents.ports.secondary.TimelineRepository
+import mayday.oncall.ports.secondary.OverrideRepository
+import mayday.oncall.ports.secondary.ScheduleRepository
+import mayday.policy.ports.secondary.ChangeRequestRepository
+import mayday.policy.ports.secondary.SettingRepository
+import mayday.reporting.ports.secondary.ReportSource
+import mayday.runbooks.ports.secondary.RunbookRepository
+import mayday.shared.domain.logic.TracedEventBus
+import mayday.shared.ports.secondary.EventBus
+import mayday.shared.ports.secondary.Telemetry
 
 /** MAYDAY_DATABASE_* as Spring Boot connection details. Flyway migrates `db/migration` with them. */
 class PostgresConnection(private val url: String, private val user: String?, private val password: String?) : JdbcConnectionDetails, FlywayConnectionDetails {
@@ -45,66 +68,66 @@ class PostgresConfiguration {
     }
 
     @Bean
-    fun projectRepository(store: PostgresStore): mayday.directory.ports.secondary.ProjectRepository = store.projects
+    fun projectRepository(store: PostgresStore): ProjectRepository = store.projects
 
     @Bean
-    fun teamRepository(store: PostgresStore): mayday.directory.ports.secondary.TeamRepository = store.teams
+    fun teamRepository(store: PostgresStore): TeamRepository = store.teams
 
     @Bean
-    fun userRepository(store: PostgresStore): mayday.identity.ports.secondary.UserRepository = store.users
+    fun userRepository(store: PostgresStore): UserRepository = store.users
 
     @Bean
-    fun tokenRepository(store: PostgresStore): mayday.identity.ports.secondary.TokenRepository = store.tokens
+    fun tokenRepository(store: PostgresStore): TokenRepository = store.tokens
 
     @Bean
-    fun settingRepository(store: PostgresStore): mayday.policy.ports.secondary.SettingRepository = store.settings
+    fun settingRepository(store: PostgresStore): SettingRepository = store.settings
 
     @Bean
-    fun changeRequestRepository(store: PostgresStore): mayday.policy.ports.secondary.ChangeRequestRepository = store.changeRequests
+    fun changeRequestRepository(store: PostgresStore): ChangeRequestRepository = store.changeRequests
 
     @Bean
-    fun incidentRepository(store: PostgresStore): mayday.incidents.ports.secondary.IncidentRepository = store.incidents
+    fun incidentRepository(store: PostgresStore): IncidentRepository = store.incidents
 
     @Bean
-    fun timelineRepository(store: PostgresStore): mayday.incidents.ports.secondary.TimelineRepository = store.timeline
+    fun timelineRepository(store: PostgresStore): TimelineRepository = store.timeline
 
     @Bean
-    fun alertRepository(store: PostgresStore): mayday.alerting.ports.secondary.AlertRepository = store.alerts
+    fun alertRepository(store: PostgresStore): AlertRepository = store.alerts
 
     @Bean
-    fun agentRepository(store: PostgresStore): mayday.agents.ports.secondary.AgentRepository = store.agents
+    fun agentRepository(store: PostgresStore): AgentRepository = store.agents
 
     @Bean
-    fun runRepository(store: PostgresStore): mayday.agents.ports.secondary.RunRepository = store.runs
+    fun runRepository(store: PostgresStore): RunRepository = store.runs
 
     @Bean
-    fun mcpServerRepository(store: PostgresStore): mayday.agents.ports.secondary.McpServerRepository = store.mcpServers
+    fun mcpServerRepository(store: PostgresStore): McpServerRepository = store.mcpServers
 
     @Bean
-    fun configRepository(store: PostgresStore): mayday.agents.ports.secondary.ConfigRepository = store.config
+    fun configRepository(store: PostgresStore): ConfigRepository = store.config
 
     @Bean
-    fun scheduleRepository(store: PostgresStore): mayday.oncall.ports.secondary.ScheduleRepository = store.schedules
+    fun scheduleRepository(store: PostgresStore): ScheduleRepository = store.schedules
 
     @Bean
-    fun overrideRepository(store: PostgresStore): mayday.oncall.ports.secondary.OverrideRepository = store.overrides
+    fun overrideRepository(store: PostgresStore): OverrideRepository = store.overrides
 
     @Bean
-    fun escalationPolicyRepository(store: PostgresStore): mayday.escalation.ports.secondary.EscalationPolicyRepository = store.escalationPolicies
+    fun escalationPolicyRepository(store: PostgresStore): EscalationPolicyRepository = store.escalationPolicies
 
     @Bean
-    fun escalationRepository(store: PostgresStore): mayday.escalation.ports.secondary.EscalationRepository = store.escalations
+    fun escalationRepository(store: PostgresStore): EscalationRepository = store.escalations
 
     @Bean
-    fun groupRepository(store: PostgresStore): mayday.identity.ports.secondary.GroupRepository = store.groups
+    fun groupRepository(store: PostgresStore): GroupRepository = store.groups
 
     @Bean
-    fun runbookRepository(store: PostgresStore): mayday.runbooks.ports.secondary.RunbookRepository = store.runbooks
+    fun runbookRepository(store: PostgresStore): RunbookRepository = store.runbooks
 
     @Bean
-    fun reportSource(store: PostgresStore): mayday.reporting.ports.secondary.ReportSource = store.reportSource
+    fun reportSource(store: PostgresStore): ReportSource = store.reportSource
 
     @Bean
-    fun eventBus(store: PostgresStore, telemetry: mayday.shared.ports.secondary.Telemetry): mayday.shared.ports.secondary.EventBus =
-        mayday.shared.domain.logic.TracedEventBus(PgEventBus(store.pool), telemetry)
+    fun eventBus(store: PostgresStore, telemetry: Telemetry): EventBus =
+        TracedEventBus(PgEventBus(store.pool), telemetry)
 }

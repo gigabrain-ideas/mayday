@@ -46,6 +46,7 @@ import mayday.identity.ports.primary.Identity
 import mayday.identity.ports.secondary.UserRepository
 import mayday.policy.ports.primary.Policy
 import mayday.infrastructure.telemetry.OtelTelemetry
+import mayday.api.v1.Severity as SeverityProto
 
 /**
  * The real Spring application: server spans for HTTP and gRPC, domain spans below them, no OTLP export without an endpoint.
@@ -141,7 +142,7 @@ class TracingServerTest {
         try {
             val headers = Metadata().apply { put(Grpc.AUTHORIZATION, "Bearer $token") }
             IncidentServiceGrpcKt.IncidentServiceCoroutineStub(channel).declareIncident(
-                DeclareIncidentRequest.newBuilder().setTitle("Traced").setSeverity(mayday.api.v1.Severity.SEVERITY_SEV4).addTeamIds("checkout").build(), headers,
+                DeclareIncidentRequest.newBuilder().setTitle("Traced").setSeverity(SeverityProto.SEVERITY_SEV4).addTeamIds("checkout").build(), headers,
             )
         } finally {
             channel.shutdownNow()
@@ -156,7 +157,7 @@ class TracingServerTest {
 
     @Test
     fun `a gRPC-Web call is an HTTP server span with the gRPC server span and the domain span below it`() = suspendTest {
-        val msg = DeclareIncidentRequest.newBuilder().setTitle("Traced web").setSeverity(mayday.api.v1.Severity.SEVERITY_SEV4).addTeamIds("checkout").build().toByteArray()
+        val msg = DeclareIncidentRequest.newBuilder().setTitle("Traced web").setSeverity(SeverityProto.SEVERITY_SEV4).addTeamIds("checkout").build().toByteArray()
         val body = java.nio.ByteBuffer.allocate(5 + msg.size).put(0).putInt(msg.size).put(msg).array()
         val r = HttpClient.newHttpClient().send(
             HttpRequest.newBuilder(URI("http://127.0.0.1:$httpPort/mayday.v1.IncidentService/DeclareIncident"))

@@ -1,5 +1,8 @@
 package mayday.audit.ports.primary
 
+import mayday.infrastructure.audit.toLine
+import mayday.infrastructure.audit.toDomain
+import mayday.infrastructure.audit.AuditRecordLine
 import java.util.concurrent.CountDownLatch
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
@@ -7,7 +10,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 import mayday.infrastructure.audit.AuditLog
-import mayday.audit.domain.logic.AuditChain
+import mayday.infrastructure.audit.AuditChain
 import mayday.audit.domain.model.AuditActor
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.model.AuditEntry
@@ -17,7 +20,9 @@ import mayday.audit.domain.model.AuditSettings
 import mayday.audit.ports.secondary.AuditBatch
 import mayday.audit.ports.secondary.AuditSink
 import mayday.infrastructure.inmemory.RecordingSink
-import mayday.shared.domain.model.JSON
+import mayday.infrastructure.json.JSON
+import mayday.adapters.cli.AuditVerify
+import mayday.shared.domain.logic.Crypto
 
 /** The audit stream port: order, completeness, tamper evidence, isolation of sinks and the reads switch. */
 class AuditLogContractTest {
@@ -53,8 +58,8 @@ class AuditLogContractTest {
         val removed = lines.filterIndexed { i, _ -> i != 3 }
         assertTrue(AuditChain.verify(removed.asSequence(), key).problems.any { "missing" in it.problem })
         val forged = lines.toMutableList().also {
-            val r = JSON.decodeFromString(AuditRecord.serializer(), it[2])
-            it[2] = JSON.encodeToString(AuditRecord.serializer(), r.copy(action = "x", hash = AuditChain.hash(AuditChain.key("other"), r.copy(action = "x"))))
+            val r = JSON.decodeFromString(AuditRecordLine.serializer(), it[2]).toDomain().copy(action = "x")
+            it[2] = JSON.encodeToString(AuditRecordLine.serializer(), r.copy(hash = AuditChain.hash(AuditChain.key("other"), r)).toLine())
         }
         assertFalse(AuditChain.verify(forged.asSequence(), key).ok, "a record signed with another key fails")
         assertTrue(AuditChain.verify(lines.reversed().asSequence(), key).ok, "arrival order does not matter")
@@ -167,17 +172,17 @@ class AuditLogContractTest {
         val file = java.nio.file.Files.createTempFile("audit", ".jsonl")
         java.nio.file.Files.write(file, sink.lines)
         val out = java.io.ByteArrayOutputStream()
-        assertEquals(0, mayday.adapters.cli.AuditVerify.main(arrayOf(file.toString()), mapOf("MAYDAY_SECRET_KEY" to "s3cret"), java.io.PrintStream(out)))
+        assertEquals(0, AuditVerify.main(arrayOf(file.toString()), mapOf("MAYDAY_SECRET_KEY" to "s3cret"), java.io.PrintStream(out)))
         assertTrue("OK" in out.toString())
         java.nio.file.Files.write(file, sink.lines.map { it.replace("\"x\"", "\"y\"") })
-        assertEquals(1, mayday.adapters.cli.AuditVerify.main(arrayOf(file.toString()), mapOf("MAYDAY_SECRET_KEY" to "s3cret"), java.io.PrintStream(java.io.ByteArrayOutputStream())))
-        assertEquals(2, mayday.adapters.cli.AuditVerify.main(arrayOf(file.toString()), emptyMap(), java.io.PrintStream(java.io.ByteArrayOutputStream())))
+        assertEquals(1, AuditVerify.main(arrayOf(file.toString()), mapOf("MAYDAY_SECRET_KEY" to "s3cret"), java.io.PrintStream(java.io.ByteArrayOutputStream())))
+        assertEquals(2, AuditVerify.main(arrayOf(file.toString()), emptyMap(), java.io.PrintStream(java.io.ByteArrayOutputStream())))
     }
 
     /** Token hashes and the audit chain store lowercase hex; a changed encoding would break every stored hash. */
     @Test
     fun `hashes are lowercase hex of the digest`() {
-        kotlin.test.assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", mayday.shared.domain.logic.Crypto.sha256Hex("abc"))
-        kotlin.test.assertEquals("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843", mayday.shared.domain.logic.Crypto.hmacHex("Jefe", "what do ya want for nothing?"))
+        kotlin.test.assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", Crypto.sha256Hex("abc"))
+        kotlin.test.assertEquals("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843", Crypto.hmacHex("Jefe", "what do ya want for nothing?"))
     }
 }

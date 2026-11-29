@@ -1,6 +1,5 @@
 package mayday.infrastructure.audit
 
-import mayday.audit.domain.logic.HashChain
 import mayday.audit.domain.model.AuditActor
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.model.AuditEntry
@@ -12,7 +11,7 @@ import mayday.audit.domain.model.SinkStats
 import mayday.audit.ports.primary.AuditTrail
 import mayday.audit.ports.secondary.AuditBatch
 import mayday.audit.ports.secondary.AuditSink
-import mayday.shared.domain.model.JSON
+import mayday.infrastructure.json.JSON
 import java.time.Clock
 import java.time.Instant
 import java.util.concurrent.ArrayBlockingQueue
@@ -118,7 +117,7 @@ class AuditLog(
                             "reads" to lostReads.toString())), clock.instant(), null))
                 }
                 batch.forEach { out += stamp(it) }
-                val lines = out.map { JSON.encodeToString(AuditRecord.serializer(), it) }
+                val lines = out.map { JSON.encodeToString(AuditRecordLine.serializer(), it.toLine()) }
                 val b = AuditBatch(out, lines)
                 workers.forEach { it.offer(b) }
             } catch (_: InterruptedException) {

@@ -18,6 +18,10 @@ import java.nio.file.Path
 import java.time.Duration
 import java.util.logging.Logger
 import mayday.adapters.demo.Demo
+import mayday.audit.domain.model.AuditSettings
+import mayday.identity.domain.model.GroupSyncSettings
+import mayday.infrastructure.audit.AuditSinkConfig
+import mayday.infrastructure.llm.FakeLlm
 
 /** A shared deployment (a database or single sign-on) has no MAYDAY_SECRET_KEY. The development key is in the source code. */
 class MissingSecretKey : IllegalStateException("Set MAYDAY_SECRET_KEY (32+ random characters). A deployment with a database or single sign-on does not start with the development key.")
@@ -95,10 +99,10 @@ data class MaydayProperties(
             val authority: String,
         )
 
-        fun settings() = mayday.audit.domain.model.AuditSettings(reads = reads, capacity = capacity.coerceAtLeast(1024),
-            instance = instance.trim().ifEmpty { mayday.audit.domain.model.AuditSettings.defaultInstance() })
+        fun settings() = AuditSettings(reads = reads, capacity = capacity.coerceAtLeast(1024),
+            instance = instance.trim().ifEmpty { AuditSettings.defaultInstance() })
 
-        fun sinkConfig() = mayday.infrastructure.audit.AuditSinkConfig(
+        fun sinkConfig() = AuditSinkConfig(
             sinks = csv(sinks),
             file = file,
             httpUrl = http.url, httpHeaders = http.headers.takeIf { it.isNotBlank() }?.let { parsePairs(it, "MAYDAY_AUDIT_HTTP_HEADERS") }.orEmpty(),
@@ -156,13 +160,13 @@ data class MaydayProperties(
         val scope: String = "",
         val tokenParams: String = "",
         val headers: String = "",
-        /** Local runs and tests only: "reply" or "budget-exhausted" replaces every LLM provider with [mayday.infrastructure.llm.FakeLlm]. */
+        /** Local runs and tests only: "reply" or "budget-exhausted" replaces every LLM provider with [FakeLlm]. */
         val fake: String = "",
         val fakeReply: String = "",
         val fakeLatency: Duration = Duration.ZERO,
     ) {
-        fun fakeLlm(): mayday.infrastructure.llm.FakeLlm? = mayday.infrastructure.llm.FakeLlm.mode(fake)?.let {
-            mayday.infrastructure.llm.FakeLlm(it, fakeReply.ifBlank { mayday.infrastructure.llm.FakeLlm.DEFAULT_REPLY }, fakeLatency)
+        fun fakeLlm(): FakeLlm? = FakeLlm.mode(fake)?.let {
+            FakeLlm(it, fakeReply.ifBlank { FakeLlm.DEFAULT_REPLY }, fakeLatency)
         }
 
         fun environment(): LlmEnvironment {
@@ -218,7 +222,7 @@ data class MaydayProperties(
         secretKey = secretKey,
         adminEmails = csv(adminEmails).map { it.lowercase() }.toSet(),
         llm = llm.environment(),
-        groups = mayday.identity.domain.model.GroupSyncSettings(groups.autoCreate, groups.filter, groups.ownerSuffix),
+        groups = GroupSyncSettings(groups.autoCreate, groups.filter, groups.ownerSuffix),
         audit = audit.settings(),
         auditKey = audit.key,
     )

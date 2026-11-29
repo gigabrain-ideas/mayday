@@ -1,12 +1,10 @@
 package mayday.incidents.domain.model
 
-import kotlinx.serialization.Serializable
+import java.time.Instant
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.Severity
-import mayday.shared.domain.model.Ts
 
-@Serializable
 data class Incident(
     val id: String,
     val number: Long,
@@ -17,22 +15,22 @@ data class Incident(
     val status: IncidentStatus = IncidentStatus.INVESTIGATING,
     val teamIds: List<String>,
     val commanderId: String? = null,
-    val impactStartedAt: Ts? = null,
-    val impactEndedAt: Ts? = null,
-    val discoveredAt: Ts? = null,
-    val reportedAt: Ts,
-    val acknowledgedAt: Ts? = null,
-    val resolvedAt: Ts? = null,
+    val impactStartedAt: Instant? = null,
+    val impactEndedAt: Instant? = null,
+    val discoveredAt: Instant? = null,
+    val reportedAt: Instant,
+    val acknowledgedAt: Instant? = null,
+    val resolvedAt: Instant? = null,
     val postmortemRequired: Boolean = false,
-    val postmortemDueAt: Ts? = null,
+    val postmortemDueAt: Instant? = null,
     val postmortem: Postmortem? = null,
     val resolutionNotes: String = "",
     val runbook: Runbook? = null,
     val alertIds: List<String> = emptyList(),
     val labels: Map<String, String> = emptyMap(),
     val createdBy: Actor,
-    val createdAt: Ts,
-    val updatedAt: Ts,
+    val createdAt: Instant,
+    val updatedAt: Instant,
     val version: Long = 1,
 ) {
     init {

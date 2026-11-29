@@ -25,6 +25,7 @@ import mayday.agents.domain.model.AgentAction
 import mayday.agents.ports.primary.AgentRuns
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.SubjectKind
+import mayday.incidents.domain.model.IncidentPatch
 
 /** The agent is an add-on: a missing, slow or out-of-budget agent never blocks alerting or incidents. */
 @ComponentTest
@@ -40,7 +41,7 @@ class AgentIndependenceTest {
         val r = alerts.ingest(f.member, AlertSignal("Checkout errors", Severity.SEV1, "checkout"))
         assertNotNull(r.incidentKey, "a SEV1 alert opens an incident without an agent")
         val inc = incidents.get(f.viewer, r.incidentKey!!)
-        incidents.update(f.member, inc.key, mayday.incidents.domain.model.IncidentPatch(status = IncidentStatus.RESOLVED))
+        incidents.update(f.member, inc.key, IncidentPatch(status = IncidentStatus.RESOLVED))
         assertEquals(IncidentStatus.RESOLVED, incidents.get(f.viewer, inc.key).status)
         val e = assertFailsWith<Unavailable> { agentRuns.trigger(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
         assertTrue(e.message!!.contains("Configure"))

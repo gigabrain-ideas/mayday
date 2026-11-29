@@ -43,6 +43,8 @@ import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.model.AlertUpdate
 import mayday.alerting.domain.model.IngestResult
 import mayday.alerting.ports.secondary.RunbookCoverage
+import mayday.identity.domain.model.OrgRole
+import mayday.shared.domain.model.CriticalWork
 
 @Service
 class AlertService(
@@ -66,7 +68,7 @@ class AlertService(
 
     override suspend fun count(by: Principal, filter: AlertFilter): Long = Access.requireRead(by).let { alerts.count(filter) }
 
-    override suspend fun ingest(by: Principal, signal: AlertSignal): IngestResult = kotlinx.coroutines.withContext(mayday.shared.domain.model.CriticalWork) {
+    override suspend fun ingest(by: Principal, signal: AlertSignal): IngestResult = kotlinx.coroutines.withContext(CriticalWork) {
         telemetry.span("alert.ingest", mapOf("mayday.alert.source" to signal.source, "mayday.alert.severity" to signal.severity.name, "mayday.alert.status" to signal.status.name)) { span ->
             ingest(by, signal, span).also { r ->
                 span.set("mayday.alert.id", r.alert.id)
@@ -80,7 +82,7 @@ class AlertService(
     /** A token with only ALERTS_INGEST sends alerts for the teams of its owner. Agent tokens and administrators are not limited. */
     private fun requireIngestTeam(by: Principal, teamId: String, projectId: String?) {
         val u = by.user ?: return
-        if (u.orgRole == mayday.identity.domain.model.OrgRole.ADMIN || u.teams.containsKey(teamId) || (projectId != null && projectId in u.projectAdmin)) return
+        if (u.orgRole == OrgRole.ADMIN || u.teams.containsKey(teamId) || (projectId != null && projectId in u.projectAdmin)) return
         throw Forbidden("This token can send alerts only for the teams of its owner")
     }
 
@@ -395,7 +397,7 @@ class AlertService(
     }
 
     private suspend fun incidentTimeline(incidentId: String, actor: Actor, text: String) {
-        val inc = runCatching { incidents.get(mayday.identity.domain.model.Principal.system, incidentId) }.getOrNull() ?: return
+        val inc = runCatching { incidents.get(Principal.system, incidentId) }.getOrNull() ?: return
         if (policy.bool(Keys.TIMELINE_AUTO, inc.teamIds)) incidents.systemEntry(incidentId, EntryKind.ALERT, actor, text)
     }
 

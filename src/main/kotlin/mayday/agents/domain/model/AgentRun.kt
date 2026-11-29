@@ -1,10 +1,8 @@
 package mayday.agents.domain.model
 
-import kotlinx.serialization.Serializable
+import java.time.Instant
 import mayday.shared.domain.model.Actor
-import mayday.shared.domain.model.Ts
 
-@Serializable
 data class AgentRun(
     val id: String,
     val agentId: String,
@@ -20,20 +18,20 @@ data class AgentRun(
     val prompt: String = "",
     val output: String = "",
     val error: String = "",
-    val createdAt: Ts,
-    val startedAt: Ts? = null,
-    val finishedAt: Ts? = null,
+    val createdAt: Instant,
+    val startedAt: Instant? = null,
+    val finishedAt: Instant? = null,
     val traceId: String = "",
     /** Policy `agents.patch_requires_approval` when the run started. A successful run then waits in AWAITING_APPROVAL. */
     val requiresApproval: Boolean = false,
     val approvedBy: Actor? = null,
-    val approvedAt: Ts? = null,
+    val approvedAt: Instant? = null,
     /** The alert that started an automatic run. */
     val alertId: String? = null,
     /** The approved runbook that an automatic run follows. */
     val runbookId: String? = null,
     val runbookTitle: String = "",
     /** When the run raised its alert to a person: it failed, or it left the runbook. */
-    val raisedAt: Ts? = null,
+    val raisedAt: Instant? = null,
     val version: Long = 1,
 )

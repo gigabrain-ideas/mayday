@@ -24,6 +24,7 @@ import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentInput
 import mayday.agents.ports.primary.AgentRuns
 import mayday.agents.domain.model.SubjectKind
+import mayday.identity.domain.model.Principal
 
 /** Delegated tokens give the agent only what the run needs, and only while the run is active. */
 @ComponentTest
@@ -35,7 +36,7 @@ class DelegationLimitsTest {
     @Autowired private lateinit var identity: Identity
     @Autowired private lateinit var incidents: Incidents
 
-    private suspend fun patchRunBy(person: mayday.identity.domain.model.Principal): Triple<String, String, String> {
+    private suspend fun patchRunBy(person: Principal): Triple<String, String, String> {
         val creds = agents.create(f.admin, AgentInput("Fixer", endpointUrl = "https://agent.example.com/hook", actions = setOf(AgentAction.PATCH)))
         val i = incidents.declare(f.member, NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
         val run = agentRuns.trigger(person, AgentAction.PATCH, SubjectKind.INCIDENT, i.key, creds.agent.id, "")

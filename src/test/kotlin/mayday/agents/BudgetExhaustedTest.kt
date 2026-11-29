@@ -111,7 +111,7 @@ class BudgetExhaustedTest {
         f.llm.answer("The metrics tool is out of budget.")
         val run = f.awaitRun(agentRuns.trigger(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "").id)
         assertEquals(RunStatus.SUCCEEDED, run.status)
-        val result = f.llm.requests.last().messages.flatMap { it.blocks }.filterIsInstance<mayday.agents.domain.model.LlmBlock.ToolResult>().single()
+        val result = f.llm.requests.last().messages.flatMap { it.blocks }.filterIsInstance<LlmBlock.ToolResult>().single()
         assertTrue(result.isError && result.content.contains("429"))
         assertNull(llmSettings.llm(f.viewer).pausedUntil, "a tools gateway refusal does not pause the LLM")
     }

@@ -1,9 +1,7 @@
 package mayday.agents.domain.model
 
-import kotlinx.serialization.Serializable
 import mayday.identity.domain.model.OrgRole
 
-@Serializable
 data class AgentInput(
     val name: String,
     val description: String = "",

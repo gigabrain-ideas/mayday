@@ -1,11 +1,10 @@
 package mayday.agents.domain.logic
 
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.encodeToJsonElement
-import kotlinx.serialization.json.put
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentRun
+import mayday.agents.domain.model.AlertSubject
+import mayday.agents.domain.model.IncidentSubject
+import mayday.agents.domain.model.RunSubject
 import mayday.agents.domain.model.SubjectKind
 import mayday.alerting.ports.primary.Alerts
 import mayday.identity.domain.model.Principal
@@ -16,7 +15,6 @@ import mayday.policy.ports.primary.PolicyReader
 import mayday.runbooks.domain.model.Runbook
 import mayday.runbooks.ports.primary.Runbooks
 import mayday.shared.domain.model.Actor
-import mayday.shared.domain.model.JSON
 import org.springframework.stereotype.Component
 
 /** The incident or alert that a run works on: its data, its timeline notes, and the runbook that the run follows. */
@@ -45,11 +43,16 @@ class RunSubjects(
         }
     }
 
-    /** The subject data. A runbook run also carries the runbook, so external agents receive the procedure and its allowed tools. */
-    suspend fun snapshot(run: AgentRun): JsonObject {
-        val base = data(run)
-        val rb = run.runbookId?.let { followed(run) } ?: return base
-        return JsonObject(base + ("runbook" to JSON.encodeToJsonElement(rb)))
+    /** The subject with its data. A runbook run also carries the runbook, so external agents receive the procedure and its allowed tools. */
+    suspend fun snapshot(run: AgentRun): RunSubject {
+        val runbook = run.runbookId?.let { followed(run) }
+        return when (run.subjectKind) {
+            SubjectKind.INCIDENT -> {
+                val inc = incidents.get(Principal.system, run.subjectId)
+                IncidentSubject(inc, incidents.timeline(Principal.system, inc.id).takeLast(200), runbook)
+            }
+            SubjectKind.ALERT -> AlertSubject(alerts.get(Principal.system, run.subjectId), runbook)
+        }
     }
 
     /** The runbook of the run, when it is still approved, still covers the alert of the run, and the alert team allows autonomous work. */
@@ -58,20 +61,5 @@ class RunSubjects(
         val alert = run.alertId?.let { runCatching { alerts.get(Principal.system, it) }.getOrNull() } ?: return null
         if (!policy.bool(Keys.AGENT_AUTO_REMEDIATION, listOf(alert.teamId))) return null
         return rb.takeIf { it.covers(alert) }
-    }
-
-    private suspend fun data(run: AgentRun): JsonObject = when (run.subjectKind) {
-        SubjectKind.INCIDENT -> {
-            val inc = incidents.get(Principal.system, run.subjectId)
-            buildJsonObject {
-                put("kind", "incident")
-                put("incident", JSON.encodeToJsonElement(inc))
-                put("timeline", JSON.encodeToJsonElement(incidents.timeline(Principal.system, inc.id).takeLast(200)))
-            }
-        }
-        SubjectKind.ALERT -> buildJsonObject {
-            put("kind", "alert")
-            put("alert", JSON.encodeToJsonElement(alerts.get(Principal.system, run.subjectId)))
-        }
     }
 }

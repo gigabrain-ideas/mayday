@@ -61,6 +61,11 @@ import mayday.runbooks.domain.model.Runbook
 import mayday.runbooks.domain.model.RunbookInput
 import mayday.runbooks.ports.primary.Runbooks
 import mayday.runbooks.domain.model.RunbookStatus
+import mayday.identity.domain.model.TeamRole
+import mayday.incidents.domain.model.IncidentPatch
+import mayday.incidents.domain.model.IncidentStatus
+import mayday.incidents.domain.model.NewIncident
+import mayday.shared.domain.model.NotFound
 
 @ComponentTest
 class RunbookTest {
@@ -116,7 +121,7 @@ class RunbookTest {
         val d = runbooks.create(f.member, input())
         assertEquals(RunbookStatus.DRAFT, d.status)
         assertFailsWith<Forbidden> { runbooks.approve(f.member, d.id, d.version) }
-        val otherOwner = identity.principalForUser(f.teamAdminUser.copy(teams = mapOf(f.other.id to mayday.identity.domain.model.TeamRole.ADMIN)))
+        val otherOwner = identity.principalForUser(f.teamAdminUser.copy(teams = mapOf(f.other.id to TeamRole.ADMIN)))
         assertFailsWith<Forbidden> { runbooks.approve(otherOwner, d.id, d.version) }
         val delegated = Principal(Actor(ActorKind.AGENT, "mayday", "Mayday agent", onBehalfOf = f.adminUser.id), f.adminUser, OrgRole.ADMIN, Principal.ALL, "run-1")
         assertFailsWith<Forbidden> { runbooks.approve(delegated, d.id, d.version) }
@@ -147,7 +152,7 @@ class RunbookTest {
         assertFailsWith<Invalid> { runbooks.create(f.member, input(tools = listOf("rm -rf /"))) }
         assertFailsWith<Invalid> { runbooks.create(f.member, input().copy(title = " ")) }
         assertFailsWith<Invalid> { runbooks.create(f.member, input().copy(body = "")) }
-        assertFailsWith<mayday.shared.domain.model.NotFound> { runbooks.create(f.member, input(team = "missing")) }
+        assertFailsWith<NotFound> { runbooks.create(f.member, input(team = "missing")) }
     }
 
     @Test
@@ -276,8 +281,8 @@ class RunbookTest {
     fun `an automated agent closes a declared incident and its alerts keep paging`() = suspendTest {
         policy()
         autonomy()
-        val inc = incidents.declare(f.member, mayday.incidents.domain.model.NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
-        incidents.update(automaticAgent, inc.key, mayday.incidents.domain.model.IncidentPatch(status = mayday.incidents.domain.model.IncidentStatus.RESOLVED))
+        val inc = incidents.declare(f.member, NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
+        incidents.update(automaticAgent, inc.key, IncidentPatch(status = IncidentStatus.RESOLVED))
         val alert = alerts.get(f.viewer, inc.alertIds.single())
         assertEquals(AlertStatus.RESOLVED, alert.status)
         assertTrue(alert.waitsForHuman)

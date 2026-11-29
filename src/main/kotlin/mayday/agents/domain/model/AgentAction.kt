@@ -1,8 +1,6 @@
 package mayday.agents.domain.model
 
-import kotlinx.serialization.Serializable
 
-@Serializable
 enum class AgentAction(val label: String, val writes: Boolean) {
     ANALYZE("Analyze", false),
     REMEDIATE("Remediate", true),

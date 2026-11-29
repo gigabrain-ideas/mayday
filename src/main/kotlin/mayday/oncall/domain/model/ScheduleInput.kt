@@ -1,14 +1,12 @@
 package mayday.oncall.domain.model
 
-import kotlinx.serialization.Serializable
-import mayday.shared.domain.model.Ts
+import java.time.Instant
 
-@Serializable
 data class ScheduleInput(
     val teamId: String = "",
     val name: String,
     val timeZone: String = "UTC",
-    val rotationStart: Ts,
+    val rotationStart: Instant,
     val shiftLength: Int = 1,
     val shiftUnit: ShiftUnit = ShiftUnit.WEEKS,
     val participants: List<String> = emptyList(),

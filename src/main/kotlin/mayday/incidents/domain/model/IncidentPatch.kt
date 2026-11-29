@@ -1,10 +1,8 @@
 package mayday.incidents.domain.model
 
-import kotlinx.serialization.Serializable
+import java.time.Instant
 import mayday.shared.domain.model.Severity
-import mayday.shared.domain.model.Ts
 
-@Serializable
 data class IncidentPatch(
     val title: String? = null,
     val description: String? = null,
@@ -12,9 +10,9 @@ data class IncidentPatch(
     val status: IncidentStatus? = null,
     val teamIds: List<String>? = null,
     val commanderId: String? = null,
-    val impactStartedAt: Ts? = null,
-    val impactEndedAt: Ts? = null,
-    val discoveredAt: Ts? = null,
+    val impactStartedAt: Instant? = null,
+    val impactEndedAt: Instant? = null,
+    val discoveredAt: Instant? = null,
     val labels: Map<String, String>? = null,
     val postmortemRequired: Boolean? = null,
     val version: Long? = null,

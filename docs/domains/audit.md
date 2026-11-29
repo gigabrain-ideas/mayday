@@ -1,6 +1,6 @@
 # Audit
 
-Package: `mayday.audit` (`domain/model`, `domain/logic`, `ports/primary`, `ports/secondary`). Primary port: `AuditTrail`. Services: `AuditRecording`, `AuditChain`. Adapters: `infrastructure/audit` (log and sinks), `adapters/grpc/AuditInterceptors.kt`, `adapters/http/AuditFilter.kt`, `adapters/cli/AuditVerify.kt`, `agents/domain/logic/AuditedTools.kt`.
+Package: `mayday.audit` (`domain/model`, `domain/logic`, `ports/primary`, `ports/secondary`). Primary port: `AuditTrail`. Services: `AuditRecording`. Adapters: `infrastructure/audit` (log, sinks, `AuditRecordLine` and the `AuditChain` hash chain over it), `adapters/grpc/AuditInterceptors.kt`, `adapters/http/AuditFilter.kt`, `adapters/cli/AuditVerify.kt`, `agents/domain/logic/AuditedTools.kt`.
 
 ## Purpose
 

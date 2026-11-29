@@ -1,8 +1,5 @@
 package mayday.shared.domain.logic
 
-import kotlinx.serialization.json.JsonObject
-import mayday.shared.domain.model.JSON
-import kotlinx.serialization.json.jsonObject
 import java.security.MessageDigest
 import java.security.SecureRandom
 import java.util.Base64
@@ -34,26 +31,6 @@ object Crypto {
         hex(hmac(key.toByteArray(), data.toByteArray()))
 
     fun equal(a: ByteArray, b: ByteArray) = MessageDigest.isEqual(a, b)
-}
-
-/** Compact HS256 JWS so that agents can read the claims with any JWT library. */
-class TokenSigner(private val key: ByteArray) {
-    private val header = Crypto.b64("""{"alg":"HS256","typ":"JWT"}""".toByteArray())
-
-    fun sign(claims: JsonObject): String {
-        val body = Crypto.b64(JSON.encodeToString(JsonObject.serializer(), claims).toByteArray())
-        val sig = Crypto.b64(Crypto.hmac(key, "$header.$body".toByteArray()))
-        return "$header.$body.$sig"
-    }
-
-    fun verify(token: String): JsonObject? {
-        val parts = token.split('.')
-        if (parts.size != 3 || parts[0] != header) return null
-        val expected = Crypto.hmac(key, "${parts[0]}.${parts[1]}".toByteArray())
-        val actual = runCatching { Crypto.unb64(parts[2]) }.getOrNull() ?: return null
-        if (!Crypto.equal(expected, actual)) return null
-        return runCatching { JSON.parseToJsonElement(String(Crypto.unb64(parts[1]))).jsonObject }.getOrNull()
-    }
 }
 
 /** AES-256-GCM box for secrets at rest (LLM keys, webhook secrets, MCP credentials). */

@@ -11,9 +11,13 @@ The C4 diagrams (system context, containers, components, code) are in [c4.md](c4
   - `domain/logic`: the services. Each `@Service` implements the primary port of its context. Small `@Component` helpers keep each service short.
   - `ports/primary`: the interfaces that drive the context (use cases). Adapters and other contexts call only these.
   - `ports/secondary`: the interfaces that the context drives (repositories, providers, callbacks to other contexts).
-- Shared code is in `mayday.shared` with the same layout. For example `DomainException`, `Ids` and `Page` are in `shared/domain/model`, `SecretBox` and `TokenSigner` are in `shared/domain/logic`, and `EventPublisher` and `Telemetry` are in `shared/ports/secondary`.
-- `mayday.adapters` holds the driving (primary) adapters: gRPC, gRPC-Web, HTTP edges, MCP server, SCIM, sign-in, CLI, the scheduled jobs and the demo data.
-- `mayday.infrastructure` holds the driven (secondary) adapters: storage, LLM providers, credentials, webhooks, paging, audit sinks, MCP client, telemetry and the Mayday tools.
+- Shared code is in `mayday.shared` with the same layout. For example `DomainException`, `Ids` and `Page` are in `shared/domain/model`, `SecretBox` is in `shared/domain/logic`, and `EventPublisher` and `Telemetry` are in `shared/ports/secondary`.
+- `mayday.adapters` holds the driving (primary) adapters: gRPC, gRPC-Web, HTTP edges, MCP server and Mayday tools, SCIM, sign-in, CLI, the scheduled jobs and the demo data.
+- `mayday.infrastructure` holds the driven (secondary) adapters: storage, LLM providers, credentials, webhooks, paging, audit sinks, MCP client, token signing and telemetry.
+- The domain has no serialization. Each adapter owns its data transfer objects (DTOs) and converts them at the port:
+  - `infrastructure/json`: `*Json` DTOs, the wire format of gRPC, MCP tools, HTTP edges, run subjects and claimed runs. `toJson()` maps a domain object to its DTO; input DTOs also have `toDomain()`.
+  - `infrastructure/documents`: `*Document` DTOs, the stored JSON of `MemoryStore` and `PostgresStore`. `Documents` holds one `DocumentCodec` per stored type.
+  - Adapter-local messages: `AuditRecordLine` (audit line and hash chain), `DomainEventMessage` (Postgres event bus), `PageNoticeMessage` (paging webhook), `WebhookPayload` (push agents).
 - A context calls another context only through its primary port, never through its repositories.
 - The domain uses Spring stereotypes (`@Service`, `@Component`) and constructor injection only. `@Lazy` on a callback port breaks a cycle between two contexts. A port with more than one adapter has one main bean; the other beans are `@Fallback`.
 - Each infrastructure package has its own `@Configuration`. Spring Boot is the composition root. `MaydayApplication.kt` binds the settings and runs the start-up task only.
@@ -82,7 +86,7 @@ flowchart LR
 | Escalation | `mayday.escalation` | Escalation policies, paging, acknowledgement timeouts | [escalation.md](domains/escalation.md) |
 | Runbooks | `mayday.runbooks` | Runbooks that team owners approve for agentic use on a type of alert | [runbooks.md](domains/runbooks.md) |
 | Reporting | `mayday.reporting` | Metrics over incidents and alerts | [reporting.md](domains/reporting.md) |
-| Tools | `mayday.infrastructure.tools` | Use cases as tools for MCP and the built-in agent | [mcp.md](domains/mcp.md) |
+| Tools | `mayday.adapters.mcp`, `ToolPolicy` in `mayday.agents` | Use cases as tools for MCP and the built-in agent | [mcp.md](domains/mcp.md) |
 | Audit | `mayday.audit` | Audit stream: every decision, token, policy and agent action, hash chain, sinks | [audit.md](domains/audit.md) |
 | Web interface | `web/` | React and shadcn-style interface | [web.md](domains/web.md) |
 
@@ -136,6 +140,8 @@ flowchart TB
 | `Telemetry` | `shared` | `OtelTelemetry` (OpenTelemetry); see [observability.md](observability.md) |
 | `AgentDispatcher` | `agents` | `WebhookDispatcher`; tests use `RecordingDispatcher` |
 | `ToolCatalog` | `agents` | `AgentTools` (main bean: all other catalogs, audited) over `MaydayTools` and `McpGateway`; tests add `ExtraTools` |
+| `SubjectRenderer` | `agents` | `JsonSubjectRenderer` (the run subject as JSON for the built-in agent prompt) |
+| `DelegationTokens` | `identity` | `JwtDelegationTokens` (signed on-behalf-of tokens) |
 | `AgentIdentityLookup` | `identity` | `AgentRunService` |
 | `TeamMembershipListener` | `identity` | `OnCallService` (a person who leaves a team leaves its rotations) |
 | `AlertAutomation` | `alerting` | `AgentRunService` |
@@ -156,7 +162,7 @@ Contexts also use the primary ports of other contexts: `Directory`, `Identity`, 
 | SCIM 2.0 (`adapters/scim/ScimEndpoints.kt`) | 8080, `/scim/v2` | Identity providers (Entra ID, Okta, any SCIM client) |
 | Static files and operations (`adapters/http/Web.kt`, Actuator) | 8080 | Browsers, probes, Prometheus |
 
-`ProtoJson` converts between protobuf messages and the domain model through the JSON names. A proto field has the JSON name of the domain property (`team_ids` = `teamIds`). Thus one generic converter serves all services, and fields that are not in the proto (for example token hashes) never leave the server.
+`ProtoJson` converts between protobuf messages and the `*Json` DTOs through the JSON names. A proto field has the JSON name of the DTO property (`team_ids` = `teamIds`). Thus one generic converter serves all services. A DTO carries only what a client may see, so secrets (for example token hashes and identity provider groups) never leave the server.
 
 ## Key interactions
 
@@ -247,7 +253,7 @@ Design targets: 50,000 to 100,000 concurrent users, 1,000 to 10,000 incidents an
 
 - Netty event loops serve HTTP and gRPC. Each call runs as a Kotlin coroutine, so a waiting call or an open event stream costs a few kilobytes, not a thread. Over HTTP/1.1 each open stream also holds one TCP connection, and a browser opens at most 6 connections to one host.
 - One bus listener converts each event to protobuf once and hands it to the streams whose filter (`SubscribeRequest.types`, `subject_ids`) wants it, on one fan-out coroutine; a publisher never waits for the streams.
-- The hot messages (alerts, incidents, their pages, events) use direct protobuf mappers (`ProtoMappers`), checked against the generic converter by `ProtoMappersContractTest`. Other messages use `ProtoJson`.
+- The hot messages (alerts, incidents, their pages, events) and reports use direct protobuf mappers (`ProtoMappers`), checked by `ProtoMappersContractTest`. Other messages use `ProtoJson`.
 - The first page of the alert and incident lists comes from a shared cache; users and tokens come from a 5-second cache.
 - Both gRPC servers run calls on virtual threads (one Spring gRPC executor for both). Native connections have keepalive and age limits (`spring.grpc.server.keepalive.*`). The gRPC-Web bridge spreads calls over a few in-process channels. The HTTP server closes a connection that sends nothing for 75 seconds.
 - Each `EventService.Subscribe` stream has a bounded buffer of 256 events. When it is full, the buffer is emptied and the client gets one `events.resync`: a slow client reloads, and the server keeps no memory for it. Each ping (every 25 seconds, `MAYDAY_LIVE_PING_INTERVAL`) checks the credentials again, so an expired session or a disabled user ends the stream.

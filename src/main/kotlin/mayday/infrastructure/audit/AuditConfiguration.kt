@@ -4,7 +4,6 @@ import mayday.AppSettings
 import mayday.MaydayProperties
 import mayday.VERSION
 import mayday.agents.ports.secondary.CredentialProviderFactory
-import mayday.audit.domain.logic.AuditChain
 import mayday.audit.ports.secondary.AuditSink
 import mayday.shared.ports.secondary.Telemetry
 import org.springframework.beans.factory.ObjectProvider

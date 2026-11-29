@@ -1,10 +1,8 @@
 package mayday.runbooks.domain.model
 
-import kotlinx.serialization.Serializable
 import mayday.alerting.domain.model.Alert
 
 /** The type of alert that a runbook covers. Every given criterion must hold. An empty criterion matches all alerts. */
-@Serializable
 data class AlertMatch(
     val source: String = "",
     val labels: Map<String, String> = emptyMap(),

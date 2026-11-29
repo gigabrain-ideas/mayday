@@ -18,6 +18,7 @@ import org.springframework.grpc.server.GlobalServerInterceptor
 import org.springframework.stereotype.Component
 import java.util.logging.Level
 import java.util.logging.Logger
+import mayday.shared.domain.model.Invalid
 
 /** Raw credentials of the current call. Services resolve them lazily, so calls without credentials stay possible. */
 data class Credentials(val authorization: String?, val cookie: String?)
@@ -75,7 +76,7 @@ class ErrorInterceptor : ServerInterceptor {
         if (status.isOk) return status
         val domain = when (val cause = status.cause) {
             is DomainException -> cause
-            is SerializationException -> mayday.shared.domain.model.Invalid(cause.message ?: "Invalid request")
+            is SerializationException -> Invalid(cause.message ?: "Invalid request")
             else -> null
         }
         if (domain != null) {

@@ -1,8 +1,6 @@
 package mayday.agents.domain.model
 
-import kotlinx.serialization.Serializable
 
-@Serializable
 data class LlmConfig(
     val provider: String = "anthropic",
     val model: String = "claude-opus-5-5",

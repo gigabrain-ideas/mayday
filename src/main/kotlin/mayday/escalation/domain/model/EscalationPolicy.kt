@@ -1,9 +1,7 @@
 package mayday.escalation.domain.model
 
-import kotlinx.serialization.Serializable
-import mayday.shared.domain.model.Ts
+import java.time.Instant
 
-@Serializable
 data class EscalationPolicy(
     val id: String,
     val teamId: String,
@@ -12,7 +10,7 @@ data class EscalationPolicy(
     val levels: List<EscalationLevel>,
     val repeat: Int = 0,
     val teamDefault: Boolean = false,
-    val createdAt: Ts,
-    val updatedAt: Ts,
+    val createdAt: Instant,
+    val updatedAt: Instant,
     val version: Long = 1,
 )
