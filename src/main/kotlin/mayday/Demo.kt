@@ -14,10 +14,10 @@ import mayday.incidents.IncidentStatus
 import mayday.incidents.Postmortem
 import mayday.incidents.PostmortemStatus
 import mayday.incidents.TimelineEntry
-import mayday.policy.Enforcement
-import mayday.policy.Keys
-import mayday.policy.Scope
-import mayday.policy.SettingValue
+import mayday.policy.domain.model.Enforcement
+import mayday.policy.domain.model.Keys
+import mayday.policy.domain.model.Scope
+import mayday.policy.domain.model.SettingValue
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.Ids
@@ -56,7 +56,7 @@ object Demo {
         p.settings.save(SettingValue(Scope.ORG, "org", Keys.AGENT_AUTO_REMEDIATION, "false", Enforcement.LOCKED, updatedBy = actorAdmin, updatedAt = now))
         p.settings.save(SettingValue(Scope.PROJECT, payments.id, Keys.POSTMORTEM_MIN_SEVERITY, "SEV3", updatedBy = actorAdmin, updatedAt = now))
         p.settings.save(SettingValue(Scope.ORG, "org", Keys.MCP_WRITE, "true", updatedBy = actorAdmin, updatedAt = now))
-        app.policy.invalidate()
+        p.events.publish(mayday.shared.domain.model.DomainEvent(mayday.policy.domain.logic.PolicyService.SETTING_CHANGED, "demo", now))
 
         val monday = now.atZone(java.time.ZoneOffset.UTC).toLocalDate().with(java.time.DayOfWeek.MONDAY).atTime(9, 0).toInstant(java.time.ZoneOffset.UTC)
         fun rotation(team: mayday.directory.domain.model.Team, name: String, unit: mayday.oncall.ShiftUnit, people: List<User>) = mayday.oncall.Schedule(

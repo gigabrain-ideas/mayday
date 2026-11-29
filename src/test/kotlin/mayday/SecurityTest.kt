@@ -7,9 +7,9 @@ import mayday.agents.SubjectKind
 import mayday.alerting.AlertSignal
 import mayday.identity.TokenScope
 import mayday.incidents.NewIncident
-import mayday.policy.Enforcement
-import mayday.policy.Keys
-import mayday.policy.Scope
+import mayday.policy.domain.model.Enforcement
+import mayday.policy.domain.model.Keys
+import mayday.policy.domain.model.Scope
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Severity
 import mayday.shared.domain.model.Unauthenticated
@@ -35,7 +35,7 @@ class DelegationLimitsTest {
         val (_, delegated, _) = patchRunBy(f.admin)
         val p = f.app.identity.authenticate(delegated)
         assertTrue(p.scopes.all { it == TokenScope.READ || it == TokenScope.WRITE }, "delegated scopes: ${p.scopes}")
-        assertFailsWith<Forbidden> { f.app.policy.set(p, Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE) }
+        assertFailsWith<Forbidden> { f.policy.set(p, Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE) }
     }
 
     @Test
@@ -94,7 +94,7 @@ class AgentAdminExchangeTest {
     private suspend fun exchangedScopes(user: mayday.identity.User) =
         identity.authenticate(identity.exchange(identity.principalForUser(user), agent(), java.time.Duration.ofMinutes(5))).scopes
 
-    private suspend fun orgAllows(allow: Boolean) = f.app.policy.set(f.admin, Scope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, allow.toString(), Enforcement.NONE)
+    private suspend fun orgAllows(allow: Boolean) = f.policy.set(f.admin, Scope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, allow.toString(), Enforcement.NONE)
 
     private suspend fun fresh(u: mayday.identity.User) = identity.user(u.id)
 
@@ -155,8 +155,8 @@ class AgentAdminOptInResetTest {
     private val identity = f.app.identity
 
     private suspend fun org(value: String?) =
-        if (value == null) f.app.policy.clear(f.admin, Scope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN)
-        else { f.app.policy.set(f.admin, Scope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, value, Enforcement.NONE); Unit }
+        if (value == null) f.policy.clear(f.admin, Scope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN)
+        else { f.policy.set(f.admin, Scope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, value, Enforcement.NONE); Unit }
 
     private suspend fun optedIn() = identity.user(f.adminUser.id).allowAgentAdmin
 
@@ -182,7 +182,7 @@ class AgentAdminOptInResetTest {
     fun `other organization changes and a repeated allow keep the opt-in`() = suspendTest {
         org("true")
         identity.setAgentAdmin(f.admin, true)
-        f.app.policy.set(f.admin, Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE)
+        f.policy.set(f.admin, Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE)
         org("true")
         assertTrue(optedIn())
     }
@@ -225,11 +225,11 @@ class AuthenticationOutageTest {
     private val users = object : mayday.identity.UserRepository by store.users {
         override suspend fun get(id: String): mayday.identity.User? = if (down) throw mayday.shared.domain.model.Unavailable("The database is busy. Try again.") else store.users.get(id)
     }
-    private val app = App(AppSettings(), Ports(
+    private val app = Ports(
         base.projects, base.teams, users, base.tokens, base.settings, base.changeRequests, base.incidents, base.timeline, base.alerts,
         base.agents, base.runs, base.mcpServers, base.config, base.schedules, base.overrides, base.escalationPolicies, base.escalations,
         base.groups, base.runbooks, base.events,
-    ), mayday.directory.domain.logic.DirectoryService(base.projects, base.teams, base.clock), mayday.audit.ports.primary.AuditTrail.none)
+    ).let { p -> mayday.directory.domain.logic.DirectoryService(base.projects, base.teams, base.clock).let { d -> App(AppSettings(), p, d, mayday.audit.ports.primary.AuditTrail.none, policyOf(p, d)) } }
     private val sessions = mayday.adapters.auth.Sessions(app.signer, java.time.Duration.ofHours(1), false)
     private val auth = mayday.adapters.auth.Authenticator(app.identity, null, sessions, false, "http://localhost")
 

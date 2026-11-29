@@ -41,9 +41,9 @@ import mayday.identity.OwnerKind as DOwnerKind
 import mayday.identity.TeamRole as DTeamRole
 import mayday.identity.TokenScope as DTokenScope
 import mayday.incidents.IncidentStatus as DIncidentStatus
-import mayday.policy.ChangeRequestStatus as DChangeRequestStatus
-import mayday.policy.Enforcement as DEnforcement
-import mayday.policy.Scope as DScope
+import mayday.policy.domain.model.ChangeRequestStatus as DChangeRequestStatus
+import mayday.policy.domain.model.Enforcement as DEnforcement
+import mayday.policy.domain.model.Scope as DScope
 import mayday.shared.domain.model.Severity as DSeverity
 
 private val EMPTY: Empty = Empty.getDefaultInstance()
@@ -54,9 +54,9 @@ private fun String.orNull() = takeIf { it.isNotBlank() }
 
 @Serializable private data class MeView(val user: mayday.identity.User, val actorKind: String, val scopes: Set<DTokenScope>, val agentReady: Boolean, val traceUrlTemplate: String, val agentAdminOrgAllowed: Boolean)
 @Serializable private data class SettingsViewData(
-    val schema: List<mayday.policy.SettingDef>,
-    val effective: List<mayday.policy.EffectiveSetting>,
-    val raw: List<mayday.policy.SettingValue>,
+    val schema: List<mayday.policy.domain.model.SettingDef>,
+    val effective: List<mayday.policy.domain.model.EffectiveSetting>,
+    val raw: List<mayday.policy.domain.model.SettingValue>,
 )
 
 @GrpcService
@@ -345,14 +345,13 @@ class ReportGrpc(private val auth: Authenticator, private val app: App) : Report
 }
 
 @GrpcService
-class PolicyGrpc(private val auth: Authenticator, private val app: App, private val directory: Directory) : PolicyServiceGrpcKt.PolicyServiceCoroutineImplBase() {
-    private val policy get() = app.policy
+class PolicyGrpc(private val auth: Authenticator, private val policy: mayday.policy.ports.primary.Policy, private val directory: Directory) : PolicyServiceGrpcKt.PolicyServiceCoroutineImplBase() {
 
     override suspend fun getSettings(request: GetSettingsRequest): SettingsView {
         Access.requireRead(auth.caller())
         val scope = request.scope.toDomain<DScope>() ?: DScope.ORG
         val id = when (scope) {
-            DScope.ORG -> mayday.policy.ORG_ID
+            DScope.ORG -> mayday.policy.domain.model.ORG_ID
             DScope.PROJECT -> directory.project(request.scopeId).id
             DScope.TEAM -> directory.team(request.scopeId).id
         }
@@ -362,14 +361,14 @@ class PolicyGrpc(private val auth: Authenticator, private val app: App, private 
     override suspend fun setSetting(request: SetSettingRequest): SettingValue {
         val scope = request.scope.toDomain<DScope>() ?: throw Invalid("scope is required")
         val enforcement = request.enforcement.toDomain<DEnforcement>() ?: DEnforcement.NONE
-        return policy.set(auth.caller(), scope, request.scopeId.ifBlank { mayday.policy.ORG_ID }, request.key, request.value, enforcement)
+        return policy.set(auth.caller(), scope, request.scopeId.ifBlank { mayday.policy.domain.model.ORG_ID }, request.key, request.value, enforcement)
             .into(SettingValue.newBuilder()).build()
     }
 
     override suspend fun clearSetting(request: ClearSettingRequest): Empty {
         val scope = request.scope.toDomain<DScope>() ?: throw Invalid("scope is required")
         if (request.key.isBlank()) throw Invalid("key is required")
-        policy.clear(auth.caller(), scope, request.scopeId.ifBlank { mayday.policy.ORG_ID }, request.key)
+        policy.clear(auth.caller(), scope, request.scopeId.ifBlank { mayday.policy.domain.model.ORG_ID }, request.key)
         return EMPTY
     }
 
@@ -380,7 +379,7 @@ class PolicyGrpc(private val auth: Authenticator, private val app: App, private 
 
     override suspend fun requestChange(request: RequestChangeRequest): ChangeRequest {
         val scope = request.scope.toDomain<DScope>() ?: throw Invalid("scope is required")
-        return policy.requestChange(auth.caller(), scope, request.scopeId.ifBlank { mayday.policy.ORG_ID }, request.key, request.value, request.reason)
+        return policy.requestChange(auth.caller(), scope, request.scopeId.ifBlank { mayday.policy.domain.model.ORG_ID }, request.key, request.value, request.reason)
             .into(ChangeRequest.newBuilder()).build()
     }
 

@@ -28,11 +28,11 @@ import mayday.incidents.IncidentFilter
 import mayday.incidents.IncidentRepository
 import mayday.incidents.TimelineEntry
 import mayday.incidents.TimelineRepository
-import mayday.policy.ChangeRequest
-import mayday.policy.ChangeRequestRepository
-import mayday.policy.ChangeRequestStatus
-import mayday.policy.SettingRepository
-import mayday.policy.SettingValue
+import mayday.policy.domain.model.ChangeRequest
+import mayday.policy.ports.secondary.ChangeRequestRepository
+import mayday.policy.domain.model.ChangeRequestStatus
+import mayday.policy.ports.secondary.SettingRepository
+import mayday.policy.domain.model.SettingValue
 import mayday.oncall.OverrideRepository
 import mayday.oncall.Schedule
 import mayday.oncall.ScheduleOverride

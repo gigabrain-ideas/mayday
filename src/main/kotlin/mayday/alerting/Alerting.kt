@@ -12,8 +12,8 @@ import mayday.incidents.IncidentStatus
 import mayday.incidents.RaisedAlert
 import mayday.incidents.IncidentService
 import mayday.incidents.NewIncident
-import mayday.policy.Keys
-import mayday.policy.PolicyReader
+import mayday.policy.domain.model.Keys
+import mayday.policy.ports.primary.PolicyReader
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
 import java.time.Clock

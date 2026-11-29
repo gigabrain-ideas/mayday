@@ -20,10 +20,10 @@ import mayday.incidents.EntryKind
 import mayday.incidents.IncidentPatch
 import mayday.incidents.IncidentStatus
 import mayday.incidents.NewIncident
-import mayday.policy.Enforcement
-import mayday.policy.Keys
-import mayday.policy.Scope
-import mayday.policy.SettingLocked
+import mayday.policy.domain.model.Enforcement
+import mayday.policy.domain.model.Keys
+import mayday.policy.domain.model.Scope
+import mayday.policy.domain.model.SettingLocked
 import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Invalid
@@ -41,7 +41,7 @@ import kotlin.test.assertTrue
 
 class PolicyTest {
     private val f = Fixture()
-    private val policy = f.app.policy
+    private val policy = f.policy
 
     @Test
     fun `defaults apply when nothing is set`() = suspendTest {
@@ -99,7 +99,7 @@ class IncidentTest {
     @Test
     fun `incidents get monotonic keys with the configured prefix`() = suspendTest {
         val a = svc.declare(f.member, NewIncident("A", severity = Severity.SEV3, teamIds = listOf("checkout")))
-        f.app.policy.set(f.admin, Scope.ORG, "org", Keys.INCIDENT_PREFIX, "OPS", Enforcement.NONE)
+        f.policy.set(f.admin, Scope.ORG, "org", Keys.INCIDENT_PREFIX, "OPS", Enforcement.NONE)
         val b = svc.declare(f.member, NewIncident("B", severity = Severity.SEV3, teamIds = listOf(f.team.id)))
         assertEquals("INC-1", a.key)
         assertEquals("OPS-2", b.key)
@@ -416,7 +416,7 @@ class AgentTest {
         f.llm.toolCall("set_setting", buildJsonObject { put("scope", "ORG"); put("key", Keys.MCP_WRITE); put("value", "true") })
         f.llm.answer("tried")
         val done = f.awaitRun(f.app.agents.trigger(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "").id)
-        assertEquals("false", f.app.policy.effective(emptyList())[Keys.MCP_WRITE])
+        assertEquals("false", f.policy.effective(emptyList())[Keys.MCP_WRITE])
         assertTrue(f.llm.requests.first().tools.none { it.name == "set_setting" })
         assertEquals(RunStatus.SUCCEEDED, done.status)
     }
@@ -453,7 +453,7 @@ class AgentTest {
     fun `external agents keep the tool to declare incidents`() = suspendTest {
         val creds = f.app.agents.create(f.admin, AgentInput("Watcher", delivery = Delivery.PULL, role = OrgRole.MEMBER))
         val external = f.app.identity.authenticate(creds.token!!.secret)
-        f.app.policy.set(f.admin, Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE)
+        f.policy.set(f.admin, Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE)
         assertTrue(f.app.tools.tools(external, false).any { it.name == "create_incident" })
         val out = f.app.tools.call(external, "create_incident",
             buildJsonObject { put("title", "Disk is full"); put("severity", "SEV3"); put("teams", kotlinx.serialization.json.JsonArray(listOf(kotlinx.serialization.json.JsonPrimitive("checkout")))) }, false)
@@ -518,7 +518,7 @@ class AgentTest {
         val runs = f.app.agents.recentRuns(f.viewer, 10).filter { it.agentId == creds.agent.id }
         assertEquals(listOf(AgentAction.ANALYZE), runs.map { it.action }, "remediation is off by default")
         assertNull(runs.single().onBehalfOf)
-        f.app.policy.set(f.admin, Scope.ORG, "org", Keys.AGENT_AUTO_ANALYSIS, "false", Enforcement.NONE)
+        f.policy.set(f.admin, Scope.ORG, "org", Keys.AGENT_AUTO_ANALYSIS, "false", Enforcement.NONE)
         f.app.alerts.ingest(f.member, AlertSignal("Other errors", Severity.SEV2, "checkout"))
         delay(200)
         assertEquals(1, f.app.agents.recentRuns(f.viewer, 10).count { it.agentId == creds.agent.id })
@@ -543,27 +543,22 @@ class AgentTest {
 /** Two instances share storage and events, as replicas share PostgreSQL and LISTEN/NOTIFY. */
 class PolicyReplicaTest {
     private val f = Fixture()
-    private val replica = App(
-        AppSettings(secretKey = "test-secret", publicUrl = "http://mayday.test"),
-        f.store.ports(f.events).with(llm = f.llm, dispatcher = f.dispatcher),
-        mayday.directory.domain.logic.DirectoryService(f.store.projects, f.store.teams, f.clock),
-        mayday.audit.ports.primary.AuditTrail.none,
-    )
+    private val replica = policyOf(f.store.ports(f.events), mayday.directory.domain.logic.DirectoryService(f.store.projects, f.store.teams, f.clock))
 
     @Test
     fun `another instance sees a direct setting change`() = suspendTest {
-        assertEquals("false", replica.policy.effective(listOf(f.team.id))[Keys.MCP_WRITE])
-        f.app.policy.set(f.admin, Scope.TEAM, f.team.id, Keys.MCP_WRITE, "true", Enforcement.NONE)
-        assertEquals("true", replica.policy.effective(listOf(f.team.id))[Keys.MCP_WRITE])
+        assertEquals("false", replica.effective(listOf(f.team.id))[Keys.MCP_WRITE])
+        f.policy.set(f.admin, Scope.TEAM, f.team.id, Keys.MCP_WRITE, "true", Enforcement.NONE)
+        assertEquals("true", replica.effective(listOf(f.team.id))[Keys.MCP_WRITE])
     }
 
     @Test
     fun `another instance sees a setting from an approved change request`() = suspendTest {
-        assertEquals("false", replica.policy.effective(listOf(f.team.id))[Keys.MCP_WRITE])
-        val cr = f.app.policy.requestChange(f.lead, Scope.TEAM, f.team.id, Keys.MCP_WRITE, "true", "Our agent writes the timeline")
-        f.app.policy.decide(f.admin, cr.id, true, "ok")
-        assertEquals("true", f.app.policy.effective(listOf(f.team.id))[Keys.MCP_WRITE])
-        assertEquals("true", replica.policy.effective(listOf(f.team.id))[Keys.MCP_WRITE], "the other instance keeps a stale cache")
+        assertEquals("false", replica.effective(listOf(f.team.id))[Keys.MCP_WRITE])
+        val cr = f.policy.requestChange(f.lead, Scope.TEAM, f.team.id, Keys.MCP_WRITE, "true", "Our agent writes the timeline")
+        f.policy.decide(f.admin, cr.id, true, "ok")
+        assertEquals("true", f.policy.effective(listOf(f.team.id))[Keys.MCP_WRITE])
+        assertEquals("true", replica.effective(listOf(f.team.id))[Keys.MCP_WRITE], "the other instance keeps a stale cache")
     }
 }
 
@@ -581,10 +576,10 @@ class IntakePriorityTest {
         }
         val b = store.ports()
         val directory = mayday.directory.domain.logic.DirectoryService(b.projects, b.teams, b.clock)
-        val app = App(AppSettings(secretKey = "test-secret"), Ports(
+        val app = Ports(
             b.projects, b.teams, b.users, b.tokens, b.settings, b.changeRequests, b.incidents, b.timeline, alerts,
             b.agents, b.runs, b.mcpServers, b.config, b.schedules, b.overrides, b.escalationPolicies, b.escalations, b.groups, b.runbooks, b.events,
-        ), directory, mayday.audit.ports.primary.AuditTrail.none)
+        ).let { App(AppSettings(secretKey = "test-secret"), it, directory, mayday.audit.ports.primary.AuditTrail.none, policyOf(it, directory)) }
         app.start()
         directory.createTeam("Checkout", "checkout", null)
         val admin = mayday.identity.User(mayday.shared.domain.model.Ids.new(), "admin@example.com", "admin", mayday.identity.OrgRole.ADMIN, emptyMap(), createdAt = java.time.Instant.now())

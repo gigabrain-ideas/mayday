@@ -12,8 +12,8 @@ import mayday.identity.Access
 import mayday.identity.Principal
 import mayday.identity.UserRepository
 import mayday.oncall.OnCallService
-import mayday.policy.Keys
-import mayday.policy.PolicyReader
+import mayday.policy.domain.model.Keys
+import mayday.policy.ports.primary.PolicyReader
 import java.time.Clock
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.DomainEvent

@@ -23,7 +23,7 @@ import kotlin.test.assertTrue
 
 private fun app(groups: GroupSyncSettings): Pair<App, mayday.directory.ports.primary.Directory> = MemoryStore(null).ports().let {
     val directory = mayday.directory.domain.logic.DirectoryService(it.projects, it.teams, it.clock)
-    App(AppSettings(secretKey = "test-secret", adminEmails = setOf("admin@example.com"), groups = groups), it, directory, mayday.audit.ports.primary.AuditTrail.none).also { a -> runBlocking { a.start() } } to directory
+    App(AppSettings(secretKey = "test-secret", adminEmails = setOf("admin@example.com"), groups = groups), it, directory, mayday.audit.ports.primary.AuditTrail.none, policyOf(it, directory)).also { a -> runBlocking { a.start() } } to directory
 }
 
 class GroupClaimTest {

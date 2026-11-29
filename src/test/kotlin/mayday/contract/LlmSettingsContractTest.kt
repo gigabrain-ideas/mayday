@@ -34,7 +34,7 @@ class LlmSettingsContractTest {
         credential = CredentialMode.STATIC,
         headers = mapOf("x-env" to "1"),
     )
-    private val app = MemoryStore(null).ports().let { App(AppSettings(secretKey = "test-secret", llm = env), it, mayday.directory.domain.logic.DirectoryService(it.projects, it.teams, it.clock), mayday.audit.ports.primary.AuditTrail.none) }.also { runBlocking { it.start() } }
+    private val app = MemoryStore(null).ports().let { mayday.directory.domain.logic.DirectoryService(it.projects, it.teams, it.clock).let { d -> App(AppSettings(secretKey = "test-secret", llm = env), it, d, mayday.audit.ports.primary.AuditTrail.none, mayday.policyOf(it, d)) } }.also { runBlocking { it.start() } }
     private val admin = User(Ids.new(), "admin@example.com", "admin", OrgRole.ADMIN, emptyMap(), createdAt = Instant.now())
         .also { runBlocking { app.ports.users.save(it) } }
         .let { app.identity.principalForUser(it) }

@@ -25,9 +25,9 @@ import mayday.identity.Principal
 import mayday.identity.TokenScope
 import mayday.oncall.ScheduleInput
 import mayday.oncall.ShiftUnit
-import mayday.policy.Enforcement
-import mayday.policy.Keys
-import mayday.policy.Scope
+import mayday.policy.domain.model.Enforcement
+import mayday.policy.domain.model.Keys
+import mayday.policy.domain.model.Scope
 import mayday.runbooks.AlertMatch
 import mayday.runbooks.Runbook
 import mayday.runbooks.RunbookInput
@@ -62,7 +62,7 @@ class RunbookTest {
     private suspend fun approved(input: RunbookInput = input(), by: Principal = f.lead) = runbooks.create(f.member, input).let { runbooks.approve(by, it.id, it.version) }
 
     private suspend fun autonomy(on: Boolean = true) =
-        f.app.policy.set(f.admin, Scope.ORG, "org", Keys.AGENT_AUTO_REMEDIATION, on.toString(), Enforcement.NONE)
+        f.policy.set(f.admin, Scope.ORG, "org", Keys.AGENT_AUTO_REMEDIATION, on.toString(), Enforcement.NONE)
 
     private suspend fun policy() {
         val s = f.app.onCall.create(f.lead, ScheduleInput(f.team.id, "Primary", "UTC", clock.instant().minus(Duration.ofDays(1)), 1, ShiftUnit.WEEKS, listOf(f.teamAdminUser.id)))
@@ -302,7 +302,7 @@ class RunbookTest {
     fun `an agent that leaves the runbook is refused and the alert pages a person`() = suspendTest {
         policy()
         autonomy()
-        f.app.policy.set(f.admin, Scope.ORG, "org", Keys.ESCALATION_MIN_SEVERITY, "SEV1", Enforcement.NONE)
+        f.policy.set(f.admin, Scope.ORG, "org", Keys.ESCALATION_MIN_SEVERITY, "SEV1", Enforcement.NONE)
         approved()
         f.enableLlm()
         f.llm.callOnSubjectAlert("acknowledge_alert")

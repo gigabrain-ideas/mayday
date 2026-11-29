@@ -16,9 +16,9 @@ import mayday.incidents.NewIncident
 import mayday.oncall.OverrideInput
 import mayday.oncall.ScheduleInput
 import mayday.oncall.ShiftUnit
-import mayday.policy.Enforcement
-import mayday.policy.Keys
-import mayday.policy.Scope
+import mayday.policy.domain.model.Enforcement
+import mayday.policy.domain.model.Keys
+import mayday.policy.domain.model.Scope
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Invalid
@@ -84,11 +84,11 @@ class EscalationTest {
 
     @Test
     fun `an administrator limits the delay that teams can set`() = suspendTest {
-        f.app.policy.set(f.admin, Scope.ORG, "org", Keys.ESCALATION_MAX_ACK_MINUTES, "15", Enforcement.MINIMUM)
+        f.policy.set(f.admin, Scope.ORG, "org", Keys.ESCALATION_MAX_ACK_MINUTES, "15", Enforcement.MINIMUM)
         val levels = { m: Int -> listOf(EscalationLevel(m, listOf(user(f.memberUser.id)))) }
         assertFailsWith<Invalid> { esc.create(f.lead, EscalationPolicyInput(f.team.id, "Slow", levels = levels(20))) }
         esc.create(f.lead, EscalationPolicyInput(f.team.id, "Fast", levels = levels(10)))
-        assertFailsWith<mayday.shared.domain.model.DomainException> { f.app.policy.set(f.lead, Scope.TEAM, f.team.id, Keys.ESCALATION_MAX_ACK_MINUTES, "60", Enforcement.NONE) }
+        assertFailsWith<mayday.shared.domain.model.DomainException> { f.policy.set(f.lead, Scope.TEAM, f.team.id, Keys.ESCALATION_MAX_ACK_MINUTES, "60", Enforcement.NONE) }
     }
 
     @Test
@@ -256,7 +256,7 @@ class EscalationTest {
         twoLevels()
         val alert = fire(Severity.SEV5)
         assertFailsWith<NotFound> { esc.escalation(f.viewer, alert.id) }
-        f.app.policy.set(f.lead, Scope.TEAM, f.team.id, Keys.ESCALATION_MIN_SEVERITY, "NONE", Enforcement.NONE)
+        f.policy.set(f.lead, Scope.TEAM, f.team.id, Keys.ESCALATION_MIN_SEVERITY, "NONE", Enforcement.NONE)
         assertFailsWith<NotFound> { esc.escalation(f.viewer, fire(Severity.SEV1, "Down").id) }
         assertTrue(f.pager.pages.isEmpty())
     }

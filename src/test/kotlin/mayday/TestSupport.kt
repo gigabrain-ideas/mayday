@@ -111,6 +111,14 @@ class RecordingPager : mayday.escalation.Pager {
     }
 }
 
+/** The policy service over [ports], as the Spring context builds it. */
+fun policyOf(
+    ports: Ports,
+    directory: mayday.directory.ports.primary.Directory,
+    audit: mayday.audit.ports.primary.AuditTrail = mayday.audit.ports.primary.AuditTrail.none,
+    listeners: List<mayday.policy.ports.secondary.OrgSettingListener> = emptyList(),
+) = mayday.policy.domain.logic.PolicyService(ports.settings, ports.changeRequests, directory, mayday.shared.domain.logic.TracedEventBus(ports.events, ports.telemetry), ports.clock, audit, listeners)
+
 class Fixture(
     llmEnv: mayday.agents.LlmEnvironment = mayday.agents.LlmEnvironment(),
     extraTools: List<mayday.agents.ToolCatalog> = emptyList(),
@@ -124,11 +132,17 @@ class Fixture(
     val store = MemoryStore(null)
     val directory = mayday.directory.domain.logic.DirectoryService(store.projects, store.teams, clock)
     val audit = mayday.adapters.audit.AuditLog(listOf(auditSink), mayday.audit.domain.model.AuditSettings(), mayday.audit.domain.logic.AuditChain.key("test-secret"), clock)
-    val app = App(
+    val ports = store.ports(events).with(llm = llm, dispatcher = dispatcher, credentials = mayday.adapters.credentials.Credentials(), audit = listOf(auditSink), clock = clock, pager = pager)
+    /** Identity reacts to organization settings, as the Spring context wires it. */
+    val policy: mayday.policy.domain.logic.PolicyService = policyOf(ports, directory, audit, listOf(object : mayday.policy.ports.secondary.OrgSettingListener {
+        override suspend fun orgSettingChanged(key: String) = app.identity.orgSettingChanged(key)
+    }))
+    val app: App = App(
         AppSettings(secretKey = "test-secret", publicUrl = "http://mayday.test", llm = llmEnv),
-        store.ports(events).with(llm = llm, dispatcher = dispatcher, credentials = mayday.adapters.credentials.Credentials(), audit = listOf(auditSink), clock = clock, pager = pager),
+        ports,
         directory,
         audit,
+        policy,
     ).also { a -> if (extraTools.isNotEmpty()) a.tools = mayday.tools.CompositeCatalog(listOf(a.tools) + extraTools) }
     val project = runBlocking { app.start(); directory.createProject("Payments", "payments") }
     val team = runBlocking { directory.createTeam("Checkout", "checkout", project.id) }

@@ -29,8 +29,8 @@ import mayday.identity.Principal
 import mayday.identity.TokenScope
 import mayday.incidents.EntryKind
 import mayday.incidents.IncidentService
-import mayday.policy.Keys
-import mayday.policy.PolicyReader
+import mayday.policy.domain.model.Keys
+import mayday.policy.ports.primary.PolicyReader
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
 import java.time.Clock

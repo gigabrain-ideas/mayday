@@ -27,7 +27,7 @@ import mayday.audit.domain.model.AuditRecord
 import mayday.eventually
 import mayday.identity.TokenScope
 import mayday.incidents.NewIncident
-import mayday.policy.Keys
+import mayday.policy.domain.model.Keys
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import kotlinx.coroutines.flow.first
@@ -128,11 +128,11 @@ class AuditStreamContractTest : ServerContract() {
 
     @Test
     fun `admin opt-in for agents is recorded`() = suspendTest {
-        app.policy.set(principal("admin"), mayday.policy.Scope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, "true", mayday.policy.Enforcement.NONE)
+        policyService.set(principal("admin"), mayday.policy.domain.model.Scope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, "true", mayday.policy.domain.model.Enforcement.NONE)
         UserServiceGrpcKt.UserServiceCoroutineStub(channel).setAgentAdmin(SetAgentAdminRequest.newBuilder().setAllow(true).build(), auth("admin"))
         val r = await("agent_admin.enabled") { it.action == "agent_admin.enabled" }
         assertEquals("admin@example.com", r.actor.email)
-        app.policy.set(principal("admin"), mayday.policy.Scope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, "false", mayday.policy.Enforcement.NONE)
+        policyService.set(principal("admin"), mayday.policy.domain.model.Scope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, "false", mayday.policy.domain.model.Enforcement.NONE)
         val cleared = await("agent_admin.cleared") { it.action == "agent_admin.cleared" }
         assertEquals("system", cleared.actor.type)
         assertTrue(userOf("admin").id in cleared.details.getValue("users"))

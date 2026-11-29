@@ -37,10 +37,10 @@ import mayday.incidents.Postmortem
 import mayday.incidents.PostmortemStatus
 import mayday.oncall.OnCallService
 import mayday.oncall.OverrideInput
-import mayday.policy.Enforcement
-import mayday.policy.Keys
-import mayday.policy.PolicyService
-import mayday.policy.Scope
+import mayday.policy.domain.model.Enforcement
+import mayday.policy.domain.model.Keys
+import mayday.policy.ports.primary.Policy
+import mayday.policy.domain.model.Scope
 import mayday.runbooks.AlertMatch
 import mayday.runbooks.RunbookInput
 import mayday.runbooks.RunbookService
@@ -86,7 +86,7 @@ class MaydayTools(
     private val incidents: IncidentService,
     private val alerts: AlertService,
     private val directory: Directory,
-    private val policy: PolicyService,
+    private val policy: Policy,
     private val identity: () -> IdentityService,
     private val agents: () -> AgentService,
     private val onCall: OnCallService,

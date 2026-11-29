@@ -15,7 +15,7 @@ import mayday.adapters.grpc.Grpc
 import mayday.agents.BudgetExhausted
 import mayday.api.v1.*
 import mayday.eventually
-import mayday.policy.Keys
+import mayday.policy.domain.model.Keys
 import mayday.suspendTest
 import org.springframework.test.context.TestPropertySource
 import java.time.Duration

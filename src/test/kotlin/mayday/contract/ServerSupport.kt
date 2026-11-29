@@ -102,6 +102,7 @@ abstract class ServerContract {
     @org.springframework.boot.test.web.server.LocalManagementPort protected var managementPort = 0
     @Autowired protected lateinit var app: App
     @Autowired protected lateinit var directoryService: mayday.directory.ports.primary.Directory
+    @Autowired protected lateinit var policyService: mayday.policy.ports.primary.Policy
     @Autowired protected lateinit var llm: FakeLlm
     @Autowired protected lateinit var dispatcher: RecordingDispatcher
     @Autowired private lateinit var grpcPort: GrpcPort
