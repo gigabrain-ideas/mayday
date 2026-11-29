@@ -120,7 +120,7 @@ class Ports(
 }
 
 /** Composition of the bounded contexts on top of the ports. It has no framework code. */
-class App(val settings: AppSettings, val ports: Ports, val directory: Directory) {
+class App(val settings: AppSettings, val ports: Ports, private val directory: Directory) {
     /** Every authenticated call reads its user and token: one shared cache, so a write anywhere in this replica clears it. */
     private val users = mayday.identity.CachedUsers(ports.users, ports.clock)
     private val tokens = mayday.identity.CachedTokens(ports.tokens, ports.clock)

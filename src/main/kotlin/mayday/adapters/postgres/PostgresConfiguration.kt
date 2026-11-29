@@ -6,6 +6,8 @@ import io.micrometer.core.instrument.Timer
 import mayday.MaydayProperties
 import mayday.Ports
 import mayday.Storage
+import mayday.directory.ports.secondary.ProjectRepository
+import mayday.directory.ports.secondary.TeamRepository
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression
 import org.springframework.boot.flyway.autoconfigure.FlywayConnectionDetails
 import org.springframework.boot.jdbc.autoconfigure.JdbcConnectionDetails
@@ -32,7 +34,7 @@ class PostgresConfiguration {
 
     @Bean
     @DependsOnDatabaseInitialization
-    fun postgresStorage(props: MaydayProperties, connection: PostgresConnection, registry: MeterRegistry): Storage {
+    fun postgresStore(props: MaydayProperties, connection: PostgresConnection, registry: MeterRegistry): PostgresStore {
         // Pool metrics: hikaricp_connections_* (pending = callers waiting for a connection) and the time each borrow holds a connection.
         val hold = Timer.builder("mayday.db.connection.hold").publishPercentileHistogram()
             .description("Time a caller holds a pooled database connection").register(registry)
@@ -41,6 +43,15 @@ class PostgresConfiguration {
         val pool = Pool.of(url, user, password, props.database.pool, metrics) { hold.record(it, TimeUnit.NANOSECONDS) }
         val reports = Pool.of(url, user, password, props.database.reportPool, metrics, name = "mayday-reports",
             statementTimeout = PostgresStore.REPORT_STATEMENT_TIMEOUT, acquireTimeoutMs = props.database.reportAcquireTimeout.toMillis())
-        return Storage(PostgresStore(pool, reports).ports(PgEventBus(pool)))
+        return PostgresStore(pool, reports)
     }
+
+    @Bean
+    fun postgresStorage(store: PostgresStore) = Storage(store.ports(PgEventBus(store.pool)))
+
+    @Bean
+    fun projectRepository(store: PostgresStore): ProjectRepository = store.projects
+
+    @Bean
+    fun teamRepository(store: PostgresStore): TeamRepository = store.teams
 }

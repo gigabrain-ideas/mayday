@@ -28,11 +28,11 @@ import kotlin.random.Random
 
 /** Sample data for local trials and screenshots. Runs only when the store has no incidents. */
 object Demo {
-    suspend fun seed(app: App) {
+    suspend fun seed(app: App, directory: mayday.directory.ports.primary.Directory) {
         val p = app.ports
         if (p.incidents.list(mayday.incidents.IncidentFilter(), null, 1).items.isNotEmpty()) return
         val now = Instant.now()
-        val d = app.directory
+        val d = directory
         val payments = d.createProject("Payments", "payments", "Checkout, billing and payment processing")
         val platform = d.createProject("Platform", "platform", "Shared infrastructure")
         val checkout = d.createTeam("Checkout", "checkout", payments.id)

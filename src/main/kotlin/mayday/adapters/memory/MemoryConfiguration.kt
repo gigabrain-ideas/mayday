@@ -1,8 +1,9 @@
 package mayday.adapters.memory
 
 import mayday.MaydayProperties
-import mayday.Ports
 import mayday.Storage
+import mayday.directory.ports.secondary.ProjectRepository
+import mayday.directory.ports.secondary.TeamRepository
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -11,6 +12,15 @@ import org.springframework.context.annotation.Configuration
 @Configuration(proxyBeanMethods = false)
 @ConditionalOnExpression("'\${mayday.database.url:}' == ''")
 class MemoryConfiguration {
+    @Bean(destroyMethod = "")
+    fun memoryStore(props: MaydayProperties) = MemoryStore(props.journalDir)
+
     @Bean
-    fun memoryStorage(props: MaydayProperties) = Storage(MemoryStore(props.journalDir).ports())
+    fun memoryStorage(store: MemoryStore) = Storage(store.ports())
+
+    @Bean
+    fun projectRepository(store: MemoryStore): ProjectRepository = store.projects
+
+    @Bean
+    fun teamRepository(store: MemoryStore): TeamRepository = store.teams
 }

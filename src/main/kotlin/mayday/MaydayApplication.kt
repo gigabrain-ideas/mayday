@@ -278,6 +278,9 @@ class Wiring {
     private val log = Logger.getLogger("mayday")
 
     @Bean
+    fun clock(): java.time.Clock = java.time.Clock.systemUTC()
+
+    @Bean
     fun telemetry(openTelemetry: OpenTelemetry, props: MaydayProperties): Telemetry = OtelTelemetry(openTelemetry, props.telemetry.captureContent, keepUnrecordedTraceIds = props.telemetry.endpoint.isBlank())
 
     @Bean(destroyMethod = "")
@@ -317,9 +320,9 @@ class Wiring {
             props.baseUrl, app.audit)
 
     @Bean
-    fun startup(props: MaydayProperties, app: App, oidc: OidcClient?) = ApplicationRunner {
+    fun startup(props: MaydayProperties, app: App, directory: mayday.directory.ports.primary.Directory, oidc: OidcClient?) = ApplicationRunner {
         if (props.demo) runBlocking {
-            Demo.seed(app)
+            Demo.seed(app, directory)
             if (props.demoAlertToken.isNotBlank() && !Demo.alertToken(app, props.demoAlertToken))
                 log.warning("MAYDAY_DEMO_ALERT_TOKEN is not used: it must start with mdy_ and have 24+ characters, and the demo administrator must exist.")
         } else if (props.demoAlertToken.isNotBlank()) log.warning("MAYDAY_DEMO_ALERT_TOKEN is not used: it works only with MAYDAY_DEMO=true.")
