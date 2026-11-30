@@ -3,13 +3,10 @@ image:
   tag: "0.1.0"
   pullPolicy: IfNotPresent
 
-# With PostgreSQL, run 2+ replicas behind the service. Without it, keep 1 replica and enable persistence.
-replicaCount: 2
-
 publicUrl: https://mayday.example.com
 
 database:
-  # JDBC or postgresql:// URL. Leave empty to use the built-in journal store (single replica only).
+  # JDBC or postgresql:// URL. Leave empty to use the built-in journal store (enable persistence to keep it).
   url: ""
   user: ""
   existingSecret: ""          # secret with keys: password
@@ -204,15 +201,7 @@ resources:
   requests: { cpu: 500m, memory: 768Mi }
   limits: { memory: 2Gi }
 
-autoscaling:
-  enabled: false
-  minReplicas: 2
-  maxReplicas: 10
-  targetCPUUtilizationPercentage: 70
 
-podDisruptionBudget:
-  enabled: true
-  minAvailable: 1
 
 nodeSelector: {}
 tolerations: []

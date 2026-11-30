@@ -1,5 +1,6 @@
 package mayday.infrastructure.postgres
 
+import mayday.shared.ports.secondary.Store
 import java.time.LocalDate
 import mayday.infrastructure.documents.DocumentCodec
 import mayday.infrastructure.documents.Documents
@@ -60,7 +61,7 @@ import mayday.reporting.ports.secondary.ReportSource
  * [reports] is a small separate pool for report queries. A report scans many rows; with its own pool, many open report pages cannot
  * take the connections that list and detail pages need.
  */
-class PostgresStore(val dataSource: DataSource, val reports: DataSource = dataSource) {
+class PostgresStore(private val dataSource: DataSource, private val reports: DataSource = dataSource) : Store {
     companion object {
         /** Reports scan many rows; they get more time than the default statement timeout. */
         const val REPORT_STATEMENT_TIMEOUT = "15s"
@@ -127,7 +128,7 @@ class PostgresStore(val dataSource: DataSource, val reports: DataSource = dataSo
     private val mcpT = DocTable("mcp_servers", Documents.mcpServerConfig)
     private val configT = DocTable("config", Documents.llmConfig)
 
-    val projects = object : ProjectRepository {
+    override val projects = object : ProjectRepository {
         override suspend fun get(id: String) = projectsT.get(id)
         override suspend fun bySlug(slug: String) = docs(Documents.project, "select doc from projects where doc->>'slug' = ?", slug).firstOrNull()
         override suspend fun list() = projectsT.all()
@@ -135,7 +136,7 @@ class PostgresStore(val dataSource: DataSource, val reports: DataSource = dataSo
         override suspend fun delete(id: String) { projectsT.delete(id) }
     }
 
-    val teams = object : TeamRepository {
+    override val teams = object : TeamRepository {
         override suspend fun get(id: String) = teamsT.get(id)
         override suspend fun bySlug(slug: String) = docs(Documents.team, "select doc from teams where doc->>'slug' = ?", slug).firstOrNull()
         override suspend fun list() = teamsT.all()
@@ -143,7 +144,7 @@ class PostgresStore(val dataSource: DataSource, val reports: DataSource = dataSo
         override suspend fun delete(id: String) { teamsT.delete(id) }
     }
 
-    val users: UserRepository = Users()
+    override val users: UserRepository = Users()
 
     /** Open, so the Spring cache can proxy it. */
     open inner class Users : UserRepository {
@@ -180,13 +181,13 @@ class PostgresStore(val dataSource: DataSource, val reports: DataSource = dataSo
         }
     }
 
-    val settings = object : SettingRepository {
+    override val settings = object : SettingRepository {
         override suspend fun all() = settingsT.all()
         override suspend fun save(value: SettingValue) { settingsT.put(value.id, value) }
         override suspend fun delete(id: String) { settingsT.delete(id) }
     }
 
-    val changeRequests = object : ChangeRequestRepository {
+    override val changeRequests = object : ChangeRequestRepository {
         override suspend fun get(id: String) = requestsT.get(id)
         override suspend fun list(status: ChangeRequestStatus?) =
             if (status == null) requestsT.all() else docs(Documents.changeRequest, "select doc from change_requests where doc->>'status' = ?", status.name)
@@ -205,7 +206,7 @@ class PostgresStore(val dataSource: DataSource, val reports: DataSource = dataSo
     }
 
     private val incidentRows = Incidents()
-    val incidents: IncidentRepository = incidentRows
+    override val incidents: IncidentRepository = incidentRows
 
     /** Open, so the Spring cache can proxy it. */
     open inner class Incidents : IncidentRepository {
@@ -246,7 +247,7 @@ class PostgresStore(val dataSource: DataSource, val reports: DataSource = dataSo
         }
     }
 
-    val timeline = object : TimelineRepository {
+    override val timeline = object : TimelineRepository {
         private val ser = Documents.timelineEntry
         override suspend fun append(entry: TimelineEntry) { exec("insert into timeline (id, incident_id, at, doc) values (?, ?, ?, ?)", entry.id, entry.incidentId, entry.at, JsonDoc(enc(ser, entry))) }
         override suspend fun list(incidentId: String) = docs(ser, "select doc from timeline where incident_id = ? order by at, id", incidentId)
@@ -264,7 +265,7 @@ class PostgresStore(val dataSource: DataSource, val reports: DataSource = dataSo
     }
 
     private val alertRows = Alerts()
-    val alerts: AlertRepository = alertRows
+    override val alerts: AlertRepository = alertRows
 
     /** Open, so the Spring cache can proxy it. */
     open inner class Alerts : AlertRepository {
@@ -321,12 +322,12 @@ class PostgresStore(val dataSource: DataSource, val reports: DataSource = dataSo
         }
     }
 
-    val reportSource: ReportSource = object : ReportSource {
+    override val reportSource: ReportSource = object : ReportSource {
         override suspend fun incidents(filter: IncidentFilter, consumer: (Incident) -> Unit) = incidentRows.scan(filter, consumer)
         override suspend fun alertCounts(filter: AlertFilter) = alertRows.counts(filter)
     }
 
-    val agents: AgentRepository = Agents()
+    override val agents: AgentRepository = Agents()
 
     /** Open, so the Spring cache can proxy it. */
     open inner class Agents : AgentRepository {
@@ -337,7 +338,7 @@ class PostgresStore(val dataSource: DataSource, val reports: DataSource = dataSo
         override suspend fun delete(id: String) { agentsT.delete(id) }
     }
 
-    val runs = object : RunRepository {
+    override val runs = object : RunRepository {
         private val ser = Documents.agentRun
         override suspend fun get(id: String) = docs(ser, "select doc from agent_runs where id = ?", id).firstOrNull()
 
@@ -376,14 +377,14 @@ class PostgresStore(val dataSource: DataSource, val reports: DataSource = dataSo
         }
     }
 
-    val mcpServers = object : McpServerRepository {
+    override val mcpServers = object : McpServerRepository {
         override suspend fun get(id: String) = mcpT.get(id)
         override suspend fun list() = mcpT.all()
         override suspend fun save(server: McpServerConfig) { mcpT.put(server.id, server) }
         override suspend fun delete(id: String) { mcpT.delete(id) }
     }
 
-    val schedules = object : ScheduleRepository {
+    override val schedules = object : ScheduleRepository {
         private val ser = Documents.schedule
         override suspend fun get(id: String) = docs(ser, "select doc from schedules where id = ?", id).firstOrNull()
         override suspend fun byTeam(teamId: String) = docs(ser, "select doc from schedules where team_id = ?", teamId)
@@ -404,7 +405,7 @@ class PostgresStore(val dataSource: DataSource, val reports: DataSource = dataSo
         }
     }
 
-    val overrides = object : OverrideRepository {
+    override val overrides = object : OverrideRepository {
         private val ser = Documents.scheduleOverride
         override suspend fun get(id: String) = docs(ser, "select doc from schedule_overrides where id = ?", id).firstOrNull()
         override suspend fun save(override: ScheduleOverride) {
@@ -422,7 +423,7 @@ class PostgresStore(val dataSource: DataSource, val reports: DataSource = dataSo
         override suspend fun deleteBySchedule(scheduleId: String) { exec("delete from schedule_overrides where schedule_id = ?", scheduleId) }
     }
 
-    val escalationPolicies = object : EscalationPolicyRepository {
+    override val escalationPolicies = object : EscalationPolicyRepository {
         private val ser = Documents.escalationPolicy
         override suspend fun get(id: String) = docs(ser, "select doc from escalation_policies where id = ?", id).firstOrNull()
         override suspend fun byTeam(teamId: String) = docs(ser, "select doc from escalation_policies where team_id = ?", teamId)
@@ -442,7 +443,7 @@ class PostgresStore(val dataSource: DataSource, val reports: DataSource = dataSo
         }
     }
 
-    val runbooks = object : RunbookRepository {
+    override val runbooks = object : RunbookRepository {
         private val ser = Documents.runbook
         override suspend fun get(id: String) = docs(ser, "select doc from runbooks where id = ?", id).firstOrNull()
         override suspend fun byTeam(teamId: String) = docs(ser, "select doc from runbooks where team_id = ?", teamId)
@@ -462,7 +463,7 @@ class PostgresStore(val dataSource: DataSource, val reports: DataSource = dataSo
         }
     }
 
-    val escalations = object : EscalationRepository {
+    override val escalations = object : EscalationRepository {
         private val ser = Documents.escalation
         override suspend fun get(id: String) = docs(ser, "select doc from escalations where id = ?", id).firstOrNull()
         override suspend fun save(escalation: Escalation, expectedVersion: Long?) {
@@ -500,14 +501,14 @@ class PostgresStore(val dataSource: DataSource, val reports: DataSource = dataSo
 
     private val groupsT = DocTable("directory_groups", Documents.directoryGroup)
 
-    val groups = object : GroupRepository {
+    override val groups = object : GroupRepository {
         override suspend fun get(id: String) = groupsT.get(id)
         override suspend fun list() = groupsT.all()
         override suspend fun save(group: DirectoryGroup) { groupsT.put(group.id, group) }
         override suspend fun delete(id: String) { groupsT.delete(id) }
     }
 
-    val config = object : ConfigRepository {
+    override val config = object : ConfigRepository {
         override suspend fun llm() = configT.get("llm")
         override suspend fun saveLlm(config: LlmConfig) { configT.put("llm", config) }
     }

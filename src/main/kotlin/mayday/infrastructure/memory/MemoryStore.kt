@@ -1,5 +1,6 @@
 package mayday.infrastructure.memory
 
+import mayday.shared.ports.secondary.Store
 import mayday.infrastructure.documents.DocumentCodec
 import mayday.infrastructure.documents.Documents
 import kotlinx.serialization.json.JsonElement
@@ -129,7 +130,7 @@ class Coll<T>(val name: String, private val ser: DocumentCodec<T, *>, private va
     fun dump(): Sequence<String> = map.entries.asSequence().map { (id, v) -> Journal.line(name, id, ser.encodeToElement(v)) }
 }
 
-class MemoryStore(dataDir: Path?) : AutoCloseable {
+class MemoryStore(dataDir: Path?) : Store, AutoCloseable {
     private val journal = Journal(dataDir?.resolve("mayday.journal"))
 
     private val projectsC = Coll("projects", Documents.project, journal)
@@ -187,7 +188,7 @@ class MemoryStore(dataDir: Path?) : AutoCloseable {
 
     private fun inRange(t: Instant, from: Instant?, to: Instant?) = (from == null || !t.isBefore(from)) && (to == null || t.isBefore(to))
 
-    val projects = object : ProjectRepository {
+    override val projects = object : ProjectRepository {
         override suspend fun get(id: String) = projectsC.map[id]
         override suspend fun bySlug(slug: String) = projectsC.map.values.firstOrNull { it.slug == slug }
         override suspend fun list() = projectsC.map.values.toList()
@@ -195,7 +196,7 @@ class MemoryStore(dataDir: Path?) : AutoCloseable {
         override suspend fun delete(id: String) = projectsC.remove(id)
     }
 
-    val teams = object : TeamRepository {
+    override val teams = object : TeamRepository {
         override suspend fun get(id: String) = teamsC.map[id]
         override suspend fun bySlug(slug: String) = teamsC.map.values.firstOrNull { it.slug == slug }
         override suspend fun list() = teamsC.map.values.toList()
@@ -203,7 +204,7 @@ class MemoryStore(dataDir: Path?) : AutoCloseable {
         override suspend fun delete(id: String) = teamsC.remove(id)
     }
 
-    val users: UserRepository = Users()
+    override val users: UserRepository = Users()
 
     /** Open, so the Spring cache can proxy it. */
     open inner class Users : UserRepository {
@@ -231,20 +232,20 @@ class MemoryStore(dataDir: Path?) : AutoCloseable {
         }
     }
 
-    val settings = object : SettingRepository {
+    override val settings = object : SettingRepository {
         override suspend fun all() = settingsC.map.values.toList()
         override suspend fun save(value: SettingValue) = settingsC.put(value.id, value)
         override suspend fun delete(id: String) = settingsC.remove(id)
     }
 
-    val changeRequests = object : ChangeRequestRepository {
+    override val changeRequests = object : ChangeRequestRepository {
         override suspend fun get(id: String) = requestsC.map[id]
         override suspend fun list(status: ChangeRequestStatus?) = requestsC.map.values.filter { status == null || it.status == status }
         override suspend fun save(request: ChangeRequest) = requestsC.put(request.id, request)
     }
 
     private val incidentRows = Incidents()
-    val incidents: IncidentRepository = incidentRows
+    override val incidents: IncidentRepository = incidentRows
 
     /** Open, so the Spring cache can proxy it. */
     open inner class Incidents : IncidentRepository {
@@ -285,7 +286,7 @@ class MemoryStore(dataDir: Path?) : AutoCloseable {
         }
     }
 
-    val timeline = object : TimelineRepository {
+    override val timeline = object : TimelineRepository {
         override suspend fun append(entry: TimelineEntry) {
             timelineC.put(entry.id, entry)
             val list = timelineByIncident.computeIfAbsent(entry.incidentId) { CopyOnWriteArrayList() }
@@ -298,7 +299,7 @@ class MemoryStore(dataDir: Path?) : AutoCloseable {
     }
 
     private val alertRows = Alerts()
-    val alerts: AlertRepository = alertRows
+    override val alerts: AlertRepository = alertRows
 
     /** Open, so the Spring cache can proxy it. */
     open inner class Alerts : AlertRepository {
@@ -340,12 +341,12 @@ class MemoryStore(dataDir: Path?) : AutoCloseable {
         }
     }
 
-    val reportSource: ReportSource = object : ReportSource {
+    override val reportSource: ReportSource = object : ReportSource {
         override suspend fun incidents(filter: IncidentFilter, consumer: (Incident) -> Unit) = incidentRows.scan(filter, consumer)
         override suspend fun alertCounts(filter: AlertFilter) = alertRows.counts(filter)
     }
 
-    val agents: AgentRepository = Agents()
+    override val agents: AgentRepository = Agents()
 
     /** Open, so the Spring cache can proxy it. */
     open inner class Agents : AgentRepository {
@@ -356,7 +357,7 @@ class MemoryStore(dataDir: Path?) : AutoCloseable {
         override suspend fun delete(id: String) = agentsC.remove(id)
     }
 
-    val runs = object : RunRepository {
+    override val runs = object : RunRepository {
         override suspend fun get(id: String) = runsC.map[id]
 
         override suspend fun save(run: AgentRun, expectedVersion: Long?) = synchronized(this) {
@@ -378,14 +379,14 @@ class MemoryStore(dataDir: Path?) : AutoCloseable {
         }
     }
 
-    val mcpServers = object : McpServerRepository {
+    override val mcpServers = object : McpServerRepository {
         override suspend fun get(id: String) = mcpC.map[id]
         override suspend fun list() = mcpC.map.values.toList()
         override suspend fun save(server: McpServerConfig) = mcpC.put(server.id, server)
         override suspend fun delete(id: String) = mcpC.remove(id)
     }
 
-    val schedules = object : ScheduleRepository {
+    override val schedules = object : ScheduleRepository {
         override suspend fun get(id: String) = schedulesC.map[id]
         override suspend fun byTeam(teamId: String) = schedulesC.map.values.filter { it.teamId == teamId }
         override suspend fun list() = schedulesC.map.values.toList()
@@ -398,7 +399,7 @@ class MemoryStore(dataDir: Path?) : AutoCloseable {
         }
     }
 
-    val overrides = object : OverrideRepository {
+    override val overrides = object : OverrideRepository {
         override suspend fun get(id: String) = overridesC.map[id]
         override suspend fun save(override: ScheduleOverride) = overridesC.put(override.id, override)
         override suspend fun delete(id: String) = overridesC.remove(id)
@@ -410,7 +411,7 @@ class MemoryStore(dataDir: Path?) : AutoCloseable {
             overridesC.map.values.filter { it.scheduleId == scheduleId }.forEach { overridesC.remove(it.id) }
     }
 
-    val escalationPolicies = object : EscalationPolicyRepository {
+    override val escalationPolicies = object : EscalationPolicyRepository {
         override suspend fun get(id: String) = escalationPoliciesC.map[id]
         override suspend fun byTeam(teamId: String) = escalationPoliciesC.map.values.filter { it.teamId == teamId }
         override suspend fun delete(id: String) = escalationPoliciesC.remove(id)
@@ -422,7 +423,7 @@ class MemoryStore(dataDir: Path?) : AutoCloseable {
         }
     }
 
-    val runbooks = object : RunbookRepository {
+    override val runbooks = object : RunbookRepository {
         override suspend fun get(id: String) = runbooksC.map[id]
         override suspend fun byTeam(teamId: String) = runbooksC.map.values.filter { it.teamId == teamId }
         override suspend fun delete(id: String) = runbooksC.remove(id)
@@ -434,7 +435,7 @@ class MemoryStore(dataDir: Path?) : AutoCloseable {
         }
     }
 
-    val escalations = object : EscalationRepository {
+    override val escalations = object : EscalationRepository {
         override suspend fun get(id: String) = escalationsC.map[id]
         override suspend fun save(escalation: Escalation, expectedVersion: Long?) = synchronized(this) {
             val cur = escalationsC.map[escalation.id]
@@ -452,14 +453,14 @@ class MemoryStore(dataDir: Path?) : AutoCloseable {
             escalationsC.map.values.filter { it.policyId == policyId && it.status == EscalationStatus.ACTIVE }
     }
 
-    val groups = object : GroupRepository {
+    override val groups = object : GroupRepository {
         override suspend fun get(id: String) = groupsC.map[id]
         override suspend fun list() = groupsC.map.values.toList()
         override suspend fun save(group: DirectoryGroup) = groupsC.put(group.id, group)
         override suspend fun delete(id: String) = groupsC.remove(id)
     }
 
-    val config = object : ConfigRepository {
+    override val config = object : ConfigRepository {
         override suspend fun llm() = configC.map["llm"]
         override suspend fun saveLlm(config: LlmConfig) = configC.put("llm", config)
     }

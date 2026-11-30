@@ -19,14 +19,6 @@ variable "image_tag" {
   default = "0.1.0"
 }
 variable "public_url" { type = string }
-variable "replicas" {
-  type    = number
-  default = 2
-}
-variable "max_replicas" {
-  type    = number
-  default = 10
-}
 variable "admin_emails" {
   type    = list(string)
   default = []

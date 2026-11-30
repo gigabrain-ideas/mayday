@@ -1,15 +1,11 @@
-{{- if and (not .Values.database.url) (gt (int .Values.replicaCount) 1) }}
-{{- fail "The journal store supports one replica. Set database.url or replicaCount: 1." }}
-{{- end }}
 apiVersion: apps/v1
 kind: Deployment
 metadata:
   name: {{ include "mayday.fullname" . }}
   labels: {{- include "mayday.labels" . | nindent 4 }}
 spec:
-  {{- if not .Values.autoscaling.enabled }}
-  replicas: {{ .Values.replicaCount }}
-  {{- end }}
+  # One replica. Scale-out is an infrastructure matter.
+  replicas: 1
   strategy:
     type: {{ if .Values.database.url }}RollingUpdate{{ else }}Recreate{{ end }}
   selector:
