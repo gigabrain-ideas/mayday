@@ -93,7 +93,7 @@
             "type": "prometheus",
             "uid": "mimir"
           },
-          "expr": "(sum(rate(http_server_requests_seconds_count{job=\"mayday\", instance=~\"$instance\"}[$__rate_interval])) or vector(0)) + (sum(rate(grpc_server_seconds_count{job=\"mayday\", instance=~\"$instance\"}[$__rate_interval])) or vector(0))",
+          "expr": "(sum(rate(http_server_requests_seconds_count{job=\"mayday\", instance=~\"$instance\"}[$__rate_interval])) or vector(0)) + (sum(rate(grpc_server_seconds_count{job=\"mayday\", instance=~\"$instance\", rpc_service!=\"grpc.health.v1.Health\"}[$__rate_interval])) or vector(0))",
           "legendFormat": "",
           "refId": "A",
           "range": false,
@@ -153,7 +153,7 @@
             "type": "prometheus",
             "uid": "mimir"
           },
-          "expr": "((sum(rate(http_server_requests_seconds_count{job=\"mayday\", instance=~\"$instance\", status=~\"5..\"}[$__rate_interval])) or vector(0)) + (sum(rate(grpc_server_seconds_count{job=\"mayday\", instance=~\"$instance\", rpc_service!=\"mayday.v1.EventService\", grpc_status_code=~\"UNKNOWN|INTERNAL|UNAVAILABLE|DATA_LOSS|DEADLINE_EXCEEDED\"}[$__rate_interval])) or vector(0))) / clamp_min((sum(rate(http_server_requests_seconds_count{job=\"mayday\", instance=~\"$instance\"}[$__rate_interval])) or vector(0)) + (sum(rate(grpc_server_seconds_count{job=\"mayday\", instance=~\"$instance\"}[$__rate_interval])) or vector(0)), 1e-9)",
+          "expr": "((sum(rate(http_server_requests_seconds_count{job=\"mayday\", instance=~\"$instance\", status=~\"5..\"}[$__rate_interval])) or vector(0)) + (sum(rate(grpc_server_seconds_count{job=\"mayday\", instance=~\"$instance\", rpc_service!=\"grpc.health.v1.Health\", rpc_service!=\"mayday.v1.EventService\", grpc_status_code=~\"UNKNOWN|INTERNAL|UNAVAILABLE|DATA_LOSS|DEADLINE_EXCEEDED\"}[$__rate_interval])) or vector(0))) / clamp_min((sum(rate(http_server_requests_seconds_count{job=\"mayday\", instance=~\"$instance\"}[$__rate_interval])) or vector(0)) + (sum(rate(grpc_server_seconds_count{job=\"mayday\", instance=~\"$instance\", rpc_service!=\"grpc.health.v1.Health\"}[$__rate_interval])) or vector(0)), 1e-9)",
           "legendFormat": "",
           "refId": "A",
           "range": false,
@@ -221,7 +221,7 @@
             "type": "prometheus",
             "uid": "mimir"
           },
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"mayday\", instance=~\"$instance\", uri!~\"/mayday.v1.EventService/.*\"}[$__rate_interval]) or label_join(rate(grpc_server_seconds_bucket{job=\"mayday\", instance=~\"$instance\", rpc_service!=\"mayday.v1.EventService\"}[$__rate_interval]), \"uri\", \"/\", \"rpc_service\", \"rpc_method\")))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"mayday\", instance=~\"$instance\", uri!~\"/mayday.v1.EventService/.*\"}[$__rate_interval]) or label_join(rate(grpc_server_seconds_bucket{job=\"mayday\", instance=~\"$instance\", rpc_service!=\"grpc.health.v1.Health\", rpc_service!=\"mayday.v1.EventService\"}[$__rate_interval]), \"uri\", \"/\", \"rpc_service\", \"rpc_method\")))",
           "legendFormat": "",
           "refId": "A",
           "range": false,
@@ -498,7 +498,7 @@
             "type": "prometheus",
             "uid": "mimir"
           },
-          "expr": "topk(10, sum by (method, uri) (rate(http_server_requests_seconds_count{job=\"mayday\", instance=~\"$instance\"}[$__rate_interval]) or label_join(rate(grpc_server_seconds_count{job=\"mayday\", instance=~\"$instance\"}[$__rate_interval]), \"uri\", \"/\", \"rpc_service\", \"rpc_method\")))",
+          "expr": "topk(10, sum by (method, uri) (rate(http_server_requests_seconds_count{job=\"mayday\", instance=~\"$instance\"}[$__rate_interval]) or label_join(rate(grpc_server_seconds_count{job=\"mayday\", instance=~\"$instance\", rpc_service!=\"grpc.health.v1.Health\"}[$__rate_interval]), \"uri\", \"/\", \"rpc_service\", \"rpc_method\")))",
           "legendFormat": "{{method}} {{uri}}",
           "refId": "A",
           "range": true,
@@ -556,7 +556,7 @@
             "type": "prometheus",
             "uid": "mimir"
           },
-          "expr": "histogram_quantile(0.50, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"mayday\", instance=~\"$instance\", uri!~\"/mayday.v1.EventService/.*\"}[$__rate_interval]) or label_join(rate(grpc_server_seconds_bucket{job=\"mayday\", instance=~\"$instance\", rpc_service!=\"mayday.v1.EventService\"}[$__rate_interval]), \"uri\", \"/\", \"rpc_service\", \"rpc_method\")))",
+          "expr": "histogram_quantile(0.50, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"mayday\", instance=~\"$instance\", uri!~\"/mayday.v1.EventService/.*\"}[$__rate_interval]) or label_join(rate(grpc_server_seconds_bucket{job=\"mayday\", instance=~\"$instance\", rpc_service!=\"grpc.health.v1.Health\", rpc_service!=\"mayday.v1.EventService\"}[$__rate_interval]), \"uri\", \"/\", \"rpc_service\", \"rpc_method\")))",
           "legendFormat": "p50",
           "refId": "A",
           "range": true,
@@ -568,7 +568,7 @@
             "type": "prometheus",
             "uid": "mimir"
           },
-          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"mayday\", instance=~\"$instance\", uri!~\"/mayday.v1.EventService/.*\"}[$__rate_interval]) or label_join(rate(grpc_server_seconds_bucket{job=\"mayday\", instance=~\"$instance\", rpc_service!=\"mayday.v1.EventService\"}[$__rate_interval]), \"uri\", \"/\", \"rpc_service\", \"rpc_method\")))",
+          "expr": "histogram_quantile(0.95, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"mayday\", instance=~\"$instance\", uri!~\"/mayday.v1.EventService/.*\"}[$__rate_interval]) or label_join(rate(grpc_server_seconds_bucket{job=\"mayday\", instance=~\"$instance\", rpc_service!=\"grpc.health.v1.Health\", rpc_service!=\"mayday.v1.EventService\"}[$__rate_interval]), \"uri\", \"/\", \"rpc_service\", \"rpc_method\")))",
           "legendFormat": "p95",
           "refId": "B",
           "range": true,
@@ -580,7 +580,7 @@
             "type": "prometheus",
             "uid": "mimir"
           },
-          "expr": "histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"mayday\", instance=~\"$instance\", uri!~\"/mayday.v1.EventService/.*\"}[$__rate_interval]) or label_join(rate(grpc_server_seconds_bucket{job=\"mayday\", instance=~\"$instance\", rpc_service!=\"mayday.v1.EventService\"}[$__rate_interval]), \"uri\", \"/\", \"rpc_service\", \"rpc_method\")))",
+          "expr": "histogram_quantile(0.99, sum by (le) (rate(http_server_requests_seconds_bucket{job=\"mayday\", instance=~\"$instance\", uri!~\"/mayday.v1.EventService/.*\"}[$__rate_interval]) or label_join(rate(grpc_server_seconds_bucket{job=\"mayday\", instance=~\"$instance\", rpc_service!=\"grpc.health.v1.Health\", rpc_service!=\"mayday.v1.EventService\"}[$__rate_interval]), \"uri\", \"/\", \"rpc_service\", \"rpc_method\")))",
           "legendFormat": "p99",
           "refId": "C",
           "range": true,
@@ -639,7 +639,7 @@
             "type": "prometheus",
             "uid": "mimir"
           },
-          "expr": "topk(10, histogram_quantile(0.95, sum by (le, method, uri) (rate(http_server_requests_seconds_bucket{job=\"mayday\", instance=~\"$instance\", uri!~\"/mayday.v1.EventService/.*\"}[$__rate_interval]) or label_join(rate(grpc_server_seconds_bucket{job=\"mayday\", instance=~\"$instance\", rpc_service!=\"mayday.v1.EventService\"}[$__rate_interval]), \"uri\", \"/\", \"rpc_service\", \"rpc_method\"))))",
+          "expr": "topk(10, histogram_quantile(0.95, sum by (le, method, uri) (rate(http_server_requests_seconds_bucket{job=\"mayday\", instance=~\"$instance\", uri!~\"/mayday.v1.EventService/.*\"}[$__rate_interval]) or label_join(rate(grpc_server_seconds_bucket{job=\"mayday\", instance=~\"$instance\", rpc_service!=\"grpc.health.v1.Health\", rpc_service!=\"mayday.v1.EventService\"}[$__rate_interval]), \"uri\", \"/\", \"rpc_service\", \"rpc_method\"))))",
           "legendFormat": "{{method}} {{uri}}",
           "refId": "A",
           "range": true,
@@ -697,7 +697,7 @@
             "type": "prometheus",
             "uid": "mimir"
           },
-          "expr": "sum by (status) (rate(http_server_requests_seconds_count{job=\"mayday\", instance=~\"$instance\"}[$__rate_interval]) or label_replace(rate(grpc_server_seconds_count{job=\"mayday\", instance=~\"$instance\"}[$__rate_interval]), \"status\", \"$1\", \"grpc_status_code\", \"(.*)\"))",
+          "expr": "sum by (status) (rate(http_server_requests_seconds_count{job=\"mayday\", instance=~\"$instance\"}[$__rate_interval]) or label_replace(rate(grpc_server_seconds_count{job=\"mayday\", instance=~\"$instance\", rpc_service!=\"grpc.health.v1.Health\"}[$__rate_interval]), \"status\", \"$1\", \"grpc_status_code\", \"(.*)\"))",
           "legendFormat": "{{status}}",
           "refId": "A",
           "range": true,
