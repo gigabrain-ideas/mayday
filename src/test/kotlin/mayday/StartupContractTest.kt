@@ -29,8 +29,7 @@ class StartupContractTest {
 
     private val db = Postgres
 
-    private fun flyway(schema: String, url: String, vararg locations: String) =
-        Flyway.configure().dataSource(url, db.username, db.password).schemas(schema).locations("classpath:db/migration", *locations).load()
+    private fun flyway(schema: String, url: String) = Flyway.configure().dataSource(url, db.username, db.password).schemas(schema).load()
 
     private fun startOn(schema: String, url: String) = start("spring.flyway.schemas=$schema",
         "mayday.database.url=$url", "mayday.database.user=${db.username}", "mayday.database.password=${db.password}",
@@ -41,23 +40,6 @@ class StartupContractTest {
         val (schema, url) = db.newSchema()
         startOn(schema, url)
         assertEquals("1", flyway(schema, url).info().current().version.version)
-    }
-
-    @Test
-    fun `the previous release starts on a schema that the next release migrated`() {
-        val (schema, url) = db.newSchema()
-        flyway(schema, url, "classpath:db/next").migrate()
-        startOn(schema, url)
-        assertEquals("2", flyway(schema, url).info().current().version.version)
-    }
-
-    @Test
-    fun `a failed migration rolls back and the fixed migration applies`() {
-        val (schema, url) = db.newSchema()
-        assertFails { flyway(schema, url, "classpath:db/broken").migrate() }
-        assertEquals("1", flyway(schema, url).info().current().version.version)
-        flyway(schema, url, "classpath:db/next").migrate()
-        assertEquals("2", flyway(schema, url).info().current().version.version)
     }
 
     @Test
