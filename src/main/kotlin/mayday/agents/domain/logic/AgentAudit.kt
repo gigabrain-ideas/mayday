@@ -3,11 +3,11 @@ package mayday.agents.domain.logic
 import mayday.audit.domain.model.AuditActor
 import mayday.audit.domain.model.AuditParty
 import mayday.audit.domain.model.AuditTarget
-import mayday.agents.domain.model.AgentConfig
+import mayday.agents.domain.model.Agent
 import mayday.agents.domain.model.AgentRun
 
-internal fun AgentConfig.target() = AuditTarget("agent", id, name)
-internal fun AgentConfig.auditDetails() = mapOf(
+internal fun Agent.target() = AuditTarget("agent", id, name)
+internal fun Agent.auditDetails() = mapOf(
     "kind" to kind.name, "role" to role.name, "enabled" to enabled.toString(), "delivery" to delivery.name,
     "actions" to actions.map { it.name }.sorted().joinToString(","), "endpoint" to endpointUrl.orEmpty(),
     "client" to clientId.orEmpty(),

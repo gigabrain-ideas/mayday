@@ -25,11 +25,12 @@ import org.springframework.beans.factory.annotation.Autowired
 import mayday.alerting.ports.primary.Alerts
 import mayday.incidents.ports.primary.Incidents
 import mayday.agents.domain.model.AgentAction
+import mayday.agents.ports.primary.AgentInvocation
 import mayday.agents.ports.primary.AgentRuns
-import mayday.agents.ports.primary.LlmSettings
-import mayday.agents.domain.model.BudgetExhausted
+import mayday.infrastructure.llm.LlmSettings
+import mayday.infrastructure.llm.BudgetExhausted
 import mayday.agents.domain.model.LlmBlock
-import mayday.agents.domain.model.LlmInput
+import mayday.infrastructure.llm.LlmInput
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.SubjectKind
 import mayday.agents.ports.secondary.ToolCatalog
@@ -40,6 +41,7 @@ import mayday.agents.domain.model.ToolSpec
 class BudgetExhaustedTest {
     @Autowired private lateinit var f: Fixture
     @Autowired private lateinit var agentRuns: AgentRuns
+    @Autowired private lateinit var invocation: AgentInvocation
     @Autowired private lateinit var llmSettings: LlmSettings
     @Autowired private lateinit var alerts: Alerts
     @Autowired private lateinit var incidents: Incidents
@@ -50,7 +52,7 @@ class BudgetExhaustedTest {
         f.enableLlm()
         val i = incident()
         f.llm.fail(BudgetExhausted(Duration.ofMinutes(10)))
-        val run = f.awaitRun(agentRuns.trigger(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "").id)
+        val run = f.awaitRun(invocation.invoke(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "").id)
         assertEquals(RunStatus.FAILED, run.status)
         assertTrue(run.error.contains("HTTP 429"), run.error)
         assertTrue(run.error.contains("does not retry"), run.error)
@@ -61,7 +63,7 @@ class BudgetExhaustedTest {
         assertTrue(until.isAfter(Instant.now().plus(Duration.ofMinutes(9))) && until.isBefore(Instant.now().plus(Duration.ofMinutes(11))))
         assertTrue(view.pauseReason.contains("429"))
 
-        val e = assertFailsWith<Unavailable> { agentRuns.trigger(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "") }
+        val e = assertFailsWith<Unavailable> { invocation.invoke(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "") }
         assertTrue(e.message!!.contains("budget"))
         assertEquals(1, f.llm.requests.size, "a paused agent makes no call")
     }
@@ -88,12 +90,12 @@ class BudgetExhaustedTest {
         f.enableLlm()
         val i = incident()
         f.llm.fail(BudgetExhausted(Duration.ofHours(1)))
-        f.awaitRun(agentRuns.trigger(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "").id)
+        f.awaitRun(invocation.invoke(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "").id)
         assertNotNull(llmSettings.llm(f.viewer).pausedUntil)
         llmSettings.updateLlm(f.admin, LlmInput(enabled = true))
         assertNull(llmSettings.llm(f.viewer).pausedUntil)
         f.llm.answer("Analysis done")
-        assertEquals(RunStatus.SUCCEEDED, f.awaitRun(agentRuns.trigger(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "").id).status)
+        assertEquals(RunStatus.SUCCEEDED, f.awaitRun(invocation.invoke(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "").id).status)
     }
 
     @Test
@@ -109,7 +111,7 @@ class BudgetExhaustedTest {
         val i = incidents.declare(f.member, NewIncident("Latency", severity = Severity.SEV3, teamIds = listOf(f.team.id)))
         f.llm.toolCall("gw__query", buildJsonObject { })
         f.llm.answer("The metrics tool is out of budget.")
-        val run = f.awaitRun(agentRuns.trigger(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "").id)
+        val run = f.awaitRun(invocation.invoke(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "").id)
         assertEquals(RunStatus.SUCCEEDED, run.status)
         val result = f.llm.requests.last().messages.flatMap { it.blocks }.filterIsInstance<LlmBlock.ToolResult>().single()
         assertTrue(result.isError && result.content.contains("429"))

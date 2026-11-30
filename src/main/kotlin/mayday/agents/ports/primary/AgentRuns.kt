@@ -7,19 +7,13 @@ import mayday.agents.domain.model.SubjectKind
 import mayday.identity.domain.model.Principal
 import java.time.Duration
 
-/** Agent runs on incidents and alerts: started by a person or by an alert, worked on by the built-in or an external agent. */
+/** The life of agent runs after their invocation: pull agents claim and report, people approve, cancel and reject. */
 interface AgentRuns {
     suspend fun runsFor(by: Principal, subjectId: String): List<AgentRun>
 
     suspend fun recentRuns(by: Principal, limit: Int): List<AgentRun>
 
     suspend fun run(by: Principal, id: String): AgentRun
-
-    /**
-     * A human presses a button. The agent receives a delegated token and acts on behalf of that human,
-     * so the human's RBAC applies to every change the agent makes.
-     */
-    suspend fun trigger(by: Principal, action: AgentAction, subjectKind: SubjectKind, subjectRef: String, agentId: String?, prompt: String): AgentRun
 
     /** A pull agent takes up to [limit] queued runs. */
     suspend fun claim(by: Principal, limit: Int): List<ClaimedRun>

@@ -10,16 +10,16 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
-import mayday.agents.domain.model.GatewayAuth
-import mayday.agents.domain.model.GatewayError
+import mayday.infrastructure.credentials.GatewayAuth
+import mayday.infrastructure.credentials.GatewayError
 import mayday.agents.domain.model.LlmBlock
-import mayday.agents.domain.model.LlmConfig
+import mayday.infrastructure.llm.LlmConfig
 import mayday.agents.domain.model.LlmMessage
-import mayday.agents.ports.secondary.LlmProvider
+
 import mayday.agents.domain.model.LlmRequest
 import mayday.agents.domain.model.LlmResponse
 import mayday.agents.domain.model.LlmRole
-import mayday.agents.domain.model.LlmUsage
+import mayday.infrastructure.llm.LlmUsage
 import mayday.agents.domain.model.StopReason
 import mayday.shared.ports.secondary.Telemetry
 import java.net.URI
@@ -41,7 +41,7 @@ class AnthropicProvider internal constructor(
     auth: GatewayAuth,
     telemetry: Telemetry,
     retry: RetryPolicy,
-) : LlmProvider {
+) : LlmClient {
     private val caller = GatewayCaller(auth, telemetry, retry)
     private val endpoint = URI.create(config.baseUrl.trim().trimEnd('/').ifEmpty { ANTHROPIC_URL } + "/v1/messages")
     private val fallbacks = config.model in FALLBACK_MODELS
@@ -50,7 +50,7 @@ class AnthropicProvider internal constructor(
         if (fallbacks) put("anthropic-beta", "server-side-fallback-2026-07-01")
     }
 
-    override suspend fun complete(request: LlmRequest): LlmResponse {
+    override suspend fun complete(request: LlmRequest): LlmCompletion {
         val body = Json.encodeToString(JsonObject.serializer(), body(request))
         val resp = caller.call { headers -> postJson(client, endpoint, body, protocol + headers) }
         val json = runCatching { Json.parseToJsonElement(resp).jsonObject }.getOrElse { throw GatewayError(200, "AI gateway answered with invalid JSON") }
@@ -86,7 +86,7 @@ class AnthropicProvider internal constructor(
         is LlmBlock.ToolResult -> buildJsonObject { put("type", "tool_result"); put("tool_use_id", b.toolUseId); put("content", b.content); put("is_error", b.isError) }
     }
 
-    private fun toResponse(json: JsonObject): LlmResponse {
+    private fun toResponse(json: JsonObject): LlmCompletion {
         val content = json["content"] as? JsonArray ?: throw GatewayError(200, "AI gateway answered without content")
         val blocks = content.mapNotNull { el ->
             val b = el as? JsonObject ?: return@mapNotNull null
@@ -105,6 +105,6 @@ class AnthropicProvider internal constructor(
         }
         val u = json["usage"] as? JsonObject
         val input = listOf("input_tokens", "cache_read_input_tokens", "cache_creation_input_tokens").sumOf { u?.long(it) ?: 0L }
-        return LlmResponse(LlmMessage(LlmRole.ASSISTANT, blocks, content), stop, LlmUsage(input, u?.long("output_tokens") ?: 0), json.string("model").orEmpty())
+        return LlmCompletion(LlmResponse(LlmMessage(LlmRole.ASSISTANT, blocks, content), stop), LlmUsage(input, u?.long("output_tokens") ?: 0), json.string("model").orEmpty())
     }
 }

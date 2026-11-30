@@ -1,6 +1,6 @@
 package mayday.infrastructure.dispatch
 
-import mayday.agents.domain.model.AgentConfig
+import mayday.agents.domain.model.Agent
 import mayday.agents.ports.secondary.AgentDispatcher
 import mayday.agents.domain.model.RunDispatch
 import mayday.shared.domain.logic.Crypto
@@ -24,7 +24,7 @@ class WebhookDispatcher(
     private val http: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
     private val telemetry: Telemetry = Telemetry.noop,
 ) : AgentDispatcher {
-    override suspend fun dispatch(agent: AgentConfig, secret: String, dispatch: RunDispatch) {
+    override suspend fun dispatch(agent: Agent, secret: String, dispatch: RunDispatch) {
         val payload = dispatch.toPayload()
         val url = agent.endpointUrl ?: throw IllegalStateException("The agent has no endpoint URL")
         val uri = URI(url)

@@ -1,10 +1,10 @@
 package mayday.infrastructure.audit
 
-import mayday.agents.domain.model.ClientAuth
-import mayday.agents.domain.model.CredentialMode
-import mayday.agents.ports.secondary.CredentialProviderFactory
-import mayday.agents.domain.model.CredentialSpec
-import mayday.agents.domain.model.OAuthGrant
+import mayday.infrastructure.credentials.ClientAuth
+import mayday.infrastructure.credentials.CredentialMode
+import mayday.infrastructure.credentials.CredentialProviderFactory
+import mayday.infrastructure.credentials.CredentialSpec
+import mayday.infrastructure.credentials.OAuthGrant
 import mayday.audit.ports.secondary.AuditSink
 import java.net.URI
 import java.nio.file.Path

@@ -12,10 +12,10 @@ import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource
 import mayday.agents.domain.model.AgentAction
-import mayday.agents.ports.primary.LlmSettings
-import mayday.agents.domain.model.AuthStyle
+import mayday.infrastructure.llm.LlmSettings
+import mayday.infrastructure.credentials.AuthStyle
 import mayday.agents.domain.model.INTERNAL_AGENT_ID
-import mayday.agents.domain.model.LlmInput
+import mayday.infrastructure.llm.LlmInput
 
 @ComponentTest
 @TestPropertySource(

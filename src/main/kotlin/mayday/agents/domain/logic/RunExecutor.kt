@@ -3,27 +3,22 @@ package mayday.agents.domain.logic
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import mayday.AppSettings
-import mayday.agents.domain.model.AgentConfig
+import mayday.agents.domain.model.Agent
 import mayday.agents.domain.model.AgentKind
 import mayday.agents.domain.model.AgentRun
-import mayday.agents.domain.model.BudgetExhausted
+import mayday.agents.domain.model.BudgetDepletedError
 import mayday.agents.domain.model.Delivery
 import mayday.agents.domain.model.RunDispatch
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.ports.secondary.AgentDispatcher
+import mayday.agents.ports.secondary.LlmProvider
 import mayday.agents.ports.secondary.RunRepository
 import mayday.agents.ports.secondary.SubjectRenderer
-import mayday.agents.ports.secondary.ToolCatalog
-import mayday.identity.domain.model.Principal
-import mayday.identity.ports.primary.Identity
 import mayday.shared.domain.logic.SecretBox
-import mayday.shared.domain.model.Actor
-import mayday.shared.domain.model.ActorKind
 import mayday.shared.ports.secondary.SpanKind
 import mayday.shared.ports.secondary.SpanScope
 import mayday.shared.ports.secondary.Telemetry
 import org.springframework.beans.factory.annotation.Qualifier
-import org.springframework.context.annotation.Lazy
 import org.springframework.core.task.TaskExecutor
 import org.springframework.stereotype.Component
 import java.time.Clock
@@ -37,18 +32,15 @@ const val AGENT_TASK_EXECUTOR = "agentTaskExecutor"
 
 private const val LINK = Telemetry.LINK
 
-/** Works on runs after the caller returns: the built-in agent runs the conversation, a push agent gets the run delivered. */
+/** Works on runs after the caller returns: the built-in agent runs its task, a push agent gets its task delivered. */
 @Component
 class RunExecutor(
     private val runs: RunRepository,
     private val ledger: RunLedger,
-    private val subjects: RunSubjects,
-    private val llm: LlmSettingsService,
-    private val pause: BudgetPause,
-    @Lazy private val tools: ToolCatalog,
+    private val builder: AgentBuilder,
+    private val llm: LlmProvider,
     private val dispatcher: AgentDispatcher,
     private val renderer: SubjectRenderer,
-    @Lazy private val identity: Identity,
     private val box: SecretBox,
     private val telemetry: Telemetry,
     private val clock: Clock,
@@ -59,7 +51,7 @@ class RunExecutor(
     private val publicUrl = app.publicUrl
 
     /** A pull agent claims the run itself. */
-    suspend fun start(agent: AgentConfig, run: AgentRun) {
+    suspend fun start(agent: Agent, run: AgentRun) {
         ledger.publish(run)
         when {
             agent.kind == AgentKind.INTERNAL -> detach(internalRuns) { link -> executeInternal(agent, run.id, link) }
@@ -85,20 +77,23 @@ class RunExecutor(
         executor.execute { runBlocking(trace) { work(link) } }
     }
 
-    private suspend fun push(agent: AgentConfig, runId: String, link: String?) {
+    private suspend fun push(agent: Agent, runId: String, link: String?) {
         val run = runs.get(runId) ?: return
         telemetry.span("agent.dispatch ${agent.name}", attributes(agent, run) + (LINK to link), SpanKind.PRODUCER) { span -> deliver(agent, run, span) }
     }
 
-    private suspend fun deliver(agent: AgentConfig, run: AgentRun, span: SpanScope) {
+    private suspend fun deliver(agent: Agent, run: AgentRun, span: SpanScope) {
         try {
+            val task = builder.build(agent, run)
             val dispatch = RunDispatch(
                 event = "agent_run.requested",
                 run = run,
                 maydayUrl = publicUrl,
                 mcpUrl = "$publicUrl/mcp",
                 delegatedToken = delegatedToken(run),
-                subject = subjects.snapshot(run),
+                subject = task.subject,
+                instructions = task.instructions,
+                task = task.task,
             )
             dispatcher.dispatch(agent, box.open(agent.secretSealed), dispatch)
             ledger.transition(run.id) { it.copy(status = RunStatus.DISPATCHED, startedAt = clock.instant(), traceId = span.traceId) }
@@ -110,30 +105,23 @@ class RunExecutor(
         }
     }
 
-    private suspend fun executeInternal(agent: AgentConfig, runId: String, link: String?) {
+    private suspend fun executeInternal(agent: Agent, runId: String, link: String?) {
         val queued = runs.get(runId) ?: return
-        val config = llm.effective().config
-        telemetry.span("invoke_agent ${agent.name}", attributes(agent, queued) + mapOf(
-            "gen_ai.operation.name" to "invoke_agent",
-            "gen_ai.provider.name" to config.provider,
-            "gen_ai.request.model" to config.model,
-            LINK to link,
-        )) { span ->
+        telemetry.span("invoke_agent ${agent.name}", attributes(agent, queued) + mapOf("gen_ai.operation.name" to "invoke_agent", LINK to link)) { span ->
             val run = ledger.transition(runId) { it.copy(status = RunStatus.RUNNING, startedAt = clock.instant(), traceId = span.traceId) }
             try {
-                val runbook = run.runbookId?.let { subjects.followed(run) ?: throw IllegalStateException("The runbook \"${run.runbookTitle}\" is no longer approved for autonomous work") }
-                val catalog = runbook?.let { rb -> RunbookScope(tools, rb, { subjects.followed(run) != null }, { reason -> ledger.raiseToHuman(run.id, reason) }) } ?: tools
-                val result = InternalAgent(llm.provider(), catalog, clock, telemetry, renderer, config.model).run(agent, run, principal(agent, run), subjects.snapshot(run), runbook)
+                val task = builder.build(agent, run)
+                if (run.runbookId != null && task.runbook == null) throw IllegalStateException("The runbook \"${run.runbookTitle}\" is no longer approved for autonomous work")
+                val result = InternalAgent(llm, telemetry, renderer).run(task)
                 ledger.finish(runId, RunStatus.SUCCEEDED, result, "")
                 span.set("mayday.run.status", RunStatus.SUCCEEDED.name)
             } catch (e: CancellationException) {
                 throw e
-            } catch (e: BudgetExhausted) {
-                val paused = pause.start(e)
+            } catch (e: BudgetDepletedError) {
                 span.set("mayday.run.status", RunStatus.FAILED.name)
-                span.fail(e.message ?: "HTTP 429", e)
-                span.set("error.type", "budget_exhausted")
-                ledger.finish(runId, RunStatus.FAILED, "", "${e.message} Mayday does not retry. The agent is paused until ${paused.until}.")
+                span.fail(e.message ?: "budget depleted", e)
+                span.set("error.type", "budget_depleted")
+                ledger.finish(runId, RunStatus.FAILED, "", "${e.message} Mayday does not retry. The agent is paused.")
             } catch (e: Exception) {
                 span.set("mayday.run.status", RunStatus.FAILED.name)
                 span.fail(e.message ?: e.javaClass.simpleName, e)
@@ -142,14 +130,7 @@ class RunExecutor(
         }
     }
 
-    private suspend fun principal(agent: AgentConfig, run: AgentRun): Principal {
-        val user = run.onBehalfOf?.let { runCatching { identity.user(it) }.getOrNull() }
-        val actor = Actor(ActorKind.AGENT, agent.id, agent.name, onBehalfOf = user?.id)
-        val scopes = if (user != null) Principal.DELEGATED else agent.role.agentScopes()
-        return Principal(actor, user, agent.role, scopes, run.id)
-    }
-
-    private fun attributes(agent: AgentConfig, run: AgentRun): Map<String, Any?> = mapOf(
+    private fun attributes(agent: Agent, run: AgentRun): Map<String, Any?> = mapOf(
         "gen_ai.agent.id" to agent.id,
         "gen_ai.agent.name" to agent.name,
         "gen_ai.conversation.id" to run.id,

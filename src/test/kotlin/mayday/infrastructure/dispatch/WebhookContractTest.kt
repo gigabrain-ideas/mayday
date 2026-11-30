@@ -11,7 +11,7 @@ import kotlin.test.assertFails
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mayday.agents.domain.model.AgentAction
-import mayday.agents.domain.model.AgentConfig
+import mayday.agents.domain.model.Agent
 import mayday.agents.domain.model.AgentKind
 import mayday.agents.domain.model.AgentRun
 import mayday.agents.domain.model.RunDispatch
@@ -29,7 +29,7 @@ import mayday.suspendTest
 class WebhookContractTest {
     private val now = Instant.now()
     private val run = AgentRun("r1", "a1", "Agent", AgentAction.ANALYZE, SubjectKind.INCIDENT, "i1", "INC-1", trigger = RunTrigger.MANUAL, requestedBy = Actor.system, createdAt = now)
-    private fun agent(url: String) = AgentConfig("a1", "Agent", kind = AgentKind.EXTERNAL, endpointUrl = url, actions = setOf(AgentAction.ANALYZE), createdAt = now, updatedAt = now)
+    private fun agent(url: String) = Agent("a1", "Agent", kind = AgentKind.EXTERNAL, endpointUrl = url, actions = setOf(AgentAction.ANALYZE), createdAt = now, updatedAt = now)
     private val alert = Alert("al1", "fp", "api", "Disk", severity = Severity.SEV4, teamId = "t1", firstSeenAt = now, lastSeenAt = now)
     private val payload = RunDispatch("agent_run.requested", run, "http://m", "http://m/mcp", "tok", AlertSubject(alert))
 

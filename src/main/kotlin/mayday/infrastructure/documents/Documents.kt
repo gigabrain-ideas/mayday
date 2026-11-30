@@ -1,9 +1,9 @@
 package mayday.infrastructure.documents
 
-import mayday.agents.domain.model.AgentConfig
+import mayday.agents.domain.model.Agent
 import mayday.agents.domain.model.AgentRun
-import mayday.agents.domain.model.LlmConfig
-import mayday.agents.domain.model.McpServerConfig
+import mayday.infrastructure.llm.LlmConfig
+import mayday.infrastructure.mcp.McpServerConfig
 import mayday.alerting.domain.model.Alert
 import mayday.directory.domain.model.Project
 import mayday.directory.domain.model.Team
@@ -21,7 +21,7 @@ import mayday.runbooks.domain.model.Runbook
 
 /** The stored form of each domain object that the storage adapters keep as a JSON document. */
 object Documents {
-    val agentConfig = DocumentCodec(AgentConfigDocument.serializer(), AgentConfig::toDocument, AgentConfigDocument::toDomain)
+    val agentConfig = DocumentCodec(AgentConfigDocument.serializer(), Agent::toDocument, AgentConfigDocument::toDomain)
     val agentRun = DocumentCodec(AgentRunDocument.serializer(), AgentRun::toDocument, AgentRunDocument::toDomain)
     val alert = DocumentCodec(AlertDocument.serializer(), Alert::toDocument, AlertDocument::toDomain)
     val changeRequest = DocumentCodec(ChangeRequestDocument.serializer(), ChangeRequest::toDocument, ChangeRequestDocument::toDomain)

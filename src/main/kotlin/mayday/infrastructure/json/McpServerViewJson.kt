@@ -1,7 +1,7 @@
 package mayday.infrastructure.json
 
 import kotlinx.serialization.Serializable
-import mayday.agents.domain.model.McpServerView
+import mayday.infrastructure.mcp.McpServerView
 
 @Serializable
 data class McpServerViewJson(

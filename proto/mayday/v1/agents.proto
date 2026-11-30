@@ -181,6 +181,8 @@ message ClaimedRun {
   AgentRun run = 1;
   optional string delegated_token = 2;
   google.protobuf.Struct subject = 3;
+  string instructions = 4;
+  string task = 5;
 }
 
 message ClaimedRuns {

@@ -22,7 +22,8 @@ import kotlinx.coroutines.withTimeout
 import mayday.ServerContract
 import mayday.AGENT_CLIENT
 import mayday.infrastructure.testcontainers.Keycloak
-import mayday.agents.domain.model.BudgetExhausted
+import mayday.infrastructure.llm.BudgetExhausted
+import mayday.agents.domain.model.BudgetDepletedError
 import mayday.agents.domain.model.INTERNAL_AGENT_ID
 import mayday.api.v1.*
 import mayday.eventually
@@ -805,7 +806,7 @@ class GrpcContractTest : ServerContract() {
     @Test
     fun `the resource_exhausted domain code maps to RESOURCE_EXHAUSTED`() {
         assertEquals(Status.Code.RESOURCE_EXHAUSTED, Grpc.status("resource_exhausted").code)
-        assertEquals("resource_exhausted", BudgetExhausted(Duration.ofSeconds(30)).code)
+        assertEquals("resource_exhausted", BudgetDepletedError(java.time.Instant.EPOCH, "Budget depleted.").code)
         assertEquals(429, HttpErrors.statusOf("resource_exhausted").value(), "HTTP edges answer 429")
     }
 

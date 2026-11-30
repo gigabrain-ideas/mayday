@@ -12,6 +12,7 @@ import mayday.alerting.ports.primary.Alerts
 import mayday.identity.ports.primary.Identity
 import mayday.incidents.ports.primary.Incidents
 import mayday.agents.domain.model.AgentAction
+import mayday.agents.ports.primary.AgentInvocation
 import mayday.agents.ports.primary.AgentRuns
 import mayday.agents.domain.model.LlmBlock
 import mayday.agents.domain.model.SubjectKind
@@ -21,6 +22,7 @@ import mayday.agents.domain.model.SubjectKind
 class UntrustedSubjectDataTest {
     @Autowired private lateinit var f: Fixture
     @Autowired private lateinit var agentRuns: AgentRuns
+    @Autowired private lateinit var invocation: AgentInvocation
     @Autowired private lateinit var alerts: Alerts
     @Autowired private lateinit var identity: Identity
     @Autowired private lateinit var incidents: Incidents
@@ -31,7 +33,7 @@ class UntrustedSubjectDataTest {
         f.enableLlm()
         val alert = alerts.ingest(f.member, AlertSignal(payload, Severity.SEV4, "checkout", labels = mapOf("log" to payload))).alert
         f.llm.answer("done")
-        f.awaitRun(agentRuns.trigger(f.member, AgentAction.ANALYZE, SubjectKind.ALERT, alert.id, null, "").id)
+        f.awaitRun(invocation.invoke(f.member, AgentAction.ANALYZE, SubjectKind.ALERT, alert.id, null, "").id)
 
         val request = f.llm.requests.first()
         val texts = request.messages.first().blocks.filterIsInstance<LlmBlock.Text>().map { it.text }

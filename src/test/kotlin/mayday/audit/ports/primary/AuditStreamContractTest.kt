@@ -22,7 +22,7 @@ import mayday.infrastructure.testcontainers.Keycloak
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentInput
 import mayday.agents.domain.model.Delivery
-import mayday.agents.domain.model.LlmInput
+import mayday.infrastructure.llm.LlmInput
 import mayday.agents.domain.model.SubjectKind
 import mayday.api.v1.AuditServiceGrpcKt
 import mayday.api.v1.AuthServiceGrpcKt
@@ -160,7 +160,7 @@ class AuditStreamContractTest : ServerContract() {
         val inc = incidentService.declare(principal("member"), NewIncident("Audit ${unique()}", severity = Severity.SEV3, teamIds = listOf(team.id)))
         llm.toolCall("get_incident", buildJsonObject { put("ref", JsonPrimitive(inc.key)) })
         llm.answer("Looked at it.")
-        val run = agentRuns.trigger(principal("member"), AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "")
+        val run = invocation.invoke(principal("member"), AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "")
         val started = await("run.started") { it.action == "run.started" && it.target?.id == run.id }
         assertEquals("member@example.com", started.actor.email)
         val tool = await("internal tool call") { it.action == "tool:get_incident" && it.runId == run.id }

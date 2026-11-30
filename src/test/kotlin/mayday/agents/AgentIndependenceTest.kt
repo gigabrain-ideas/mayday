@@ -22,6 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import mayday.alerting.ports.primary.Alerts
 import mayday.incidents.ports.primary.Incidents
 import mayday.agents.domain.model.AgentAction
+import mayday.agents.ports.primary.AgentInvocation
 import mayday.agents.ports.primary.AgentRuns
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.SubjectKind
@@ -33,6 +34,7 @@ class AgentIndependenceTest {
     @Autowired private lateinit var agents: Agents
     @Autowired private lateinit var f: Fixture
     @Autowired private lateinit var agentRuns: AgentRuns
+    @Autowired private lateinit var invocation: AgentInvocation
     @Autowired private lateinit var incidents: Incidents
     @Autowired private lateinit var alerts: Alerts
     @Test
@@ -43,7 +45,7 @@ class AgentIndependenceTest {
         val inc = incidents.get(f.viewer, r.incidentKey!!)
         incidents.update(f.member, inc.key, IncidentPatch(status = IncidentStatus.RESOLVED))
         assertEquals(IncidentStatus.RESOLVED, incidents.get(f.viewer, inc.key).status)
-        val e = assertFailsWith<Unavailable> { agentRuns.trigger(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
+        val e = assertFailsWith<Unavailable> { invocation.invoke(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
         assertTrue(e.message!!.contains("Configure"))
         delay(100)
         assertTrue(f.store.runs.recent(10).isEmpty(), "no agent run starts when no agent is configured")

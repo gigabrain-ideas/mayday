@@ -1,11 +1,11 @@
 package mayday.infrastructure.json
 
 import kotlinx.serialization.Serializable
-import mayday.agents.domain.model.AuthStyle
-import mayday.agents.domain.model.ClientAuth
-import mayday.agents.domain.model.CredentialMode
-import mayday.agents.domain.model.LlmInput
-import mayday.agents.domain.model.OAuthGrant
+import mayday.infrastructure.credentials.AuthStyle
+import mayday.infrastructure.credentials.ClientAuth
+import mayday.infrastructure.credentials.CredentialMode
+import mayday.infrastructure.llm.LlmInput
+import mayday.infrastructure.credentials.OAuthGrant
 
 @Serializable
 data class LlmInputJson(

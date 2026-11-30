@@ -21,9 +21,10 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.serialization.Serializable
+import mayday.agents.ports.primary.AgentInvocation
 import mayday.agents.ports.primary.Agents
-import mayday.agents.ports.primary.LlmSettings
-import mayday.agents.ports.primary.McpServers
+import mayday.infrastructure.llm.LlmSettings
+import mayday.infrastructure.mcp.McpServers
 import mayday.agents.ports.primary.AgentRuns as DomainAgentRuns
 import mayday.alerting.ports.primary.Alerts
 import mayday.escalation.ports.primary.Escalations
@@ -71,7 +72,7 @@ import mayday.policy.domain.model.ORG_ID
 import mayday.reporting.domain.model.ReportQuery
 import mayday.runbooks.domain.model.RunbookInput
 import mayday.shared.domain.model.ResourceExhausted
-import mayday.agents.domain.model.LlmInput as DomainLlmInput
+import mayday.infrastructure.llm.LlmInput as DomainLlmInput
 import mayday.alerting.domain.model.AlertSignal as DomainAlertSignal
 import mayday.identity.domain.model.User as DomainUser
 import mayday.incidents.domain.model.IncidentPatch as DomainIncidentPatch
@@ -456,7 +457,7 @@ class AgentGrpc(private val agents: Agents, private val llm: LlmSettings, privat
 }
 
 @GrpcService
-class AgentRunGrpc(private val agents: DomainAgentRuns, private val incidents: Incidents) : AgentRunServiceGrpcKt.AgentRunServiceCoroutineImplBase() {
+class AgentRunGrpc(private val agents: DomainAgentRuns, private val invocation: AgentInvocation, private val incidents: Incidents) : AgentRunServiceGrpcKt.AgentRunServiceCoroutineImplBase() {
 
     override suspend fun listRuns(request: ListRunsRequest): AgentRuns {
         val p = caller()
@@ -474,7 +475,7 @@ class AgentRunGrpc(private val agents: DomainAgentRuns, private val incidents: I
         val action = request.action.toDomain<AgentAction>() ?: throw Invalid("action is required")
         val kind = request.subjectKind.toDomain<SubjectKind>() ?: throw Invalid("subject_kind is required")
         val agentId = if (request.hasAgentId()) request.agentId else null
-        return agents.trigger(caller(), action, kind, request.subjectRef, agentId, request.prompt).toJson().into(AgentRun.newBuilder()).build()
+        return invocation.invoke(caller(), action, kind, request.subjectRef, agentId, request.prompt).toJson().into(AgentRun.newBuilder()).build()
     }
 
     override suspend fun cancelRun(request: IdRequest): AgentRun = agents.cancel(caller(), request.id).toJson().into(AgentRun.newBuilder()).build()

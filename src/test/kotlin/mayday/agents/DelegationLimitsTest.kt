@@ -22,10 +22,11 @@ import mayday.identity.ports.primary.Identity
 import mayday.incidents.ports.primary.Incidents
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentInput
+import mayday.agents.ports.primary.AgentInvocation
 import mayday.agents.ports.primary.AgentRuns
 import mayday.agents.domain.model.SubjectKind
 import mayday.identity.domain.model.Principal
-import mayday.agents.domain.model.AgentConfig
+import mayday.agents.domain.model.Agent
 import mayday.identity.agentSignIn
 import mayday.identity.delegatedSignIn
 import kotlin.test.assertEquals
@@ -36,14 +37,15 @@ class DelegationLimitsTest {
     @Autowired private lateinit var agents: Agents
     @Autowired private lateinit var f: Fixture
     @Autowired private lateinit var agentRuns: AgentRuns
+    @Autowired private lateinit var invocation: AgentInvocation
     @Autowired private lateinit var alerts: Alerts
     @Autowired private lateinit var identity: Identity
     @Autowired private lateinit var incidents: Incidents
 
-    private suspend fun patchRunBy(person: Principal): Triple<String, String, AgentConfig> {
+    private suspend fun patchRunBy(person: Principal): Triple<String, String, Agent> {
         val creds = agents.create(f.admin, AgentInput("Fixer", endpointUrl = "https://agent.example.com/hook", actions = setOf(AgentAction.PATCH), clientId = "fixer"))
         val i = incidents.declare(f.member, NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
-        val run = agentRuns.trigger(person, AgentAction.PATCH, SubjectKind.INCIDENT, i.key, creds.agent.id, "")
+        val run = invocation.invoke(person, AgentAction.PATCH, SubjectKind.INCIDENT, i.key, creds.agent.id, "")
         eventually { f.dispatcher.sent.isNotEmpty() }
         return Triple(run.id, f.delegations.delegationOf(f.dispatcher.sent.single().second.delegatedToken!!), creds.agent)
     }

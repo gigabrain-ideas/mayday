@@ -1,6 +1,6 @@
 package mayday.infrastructure.credentials
 
-import mayday.agents.ports.secondary.CredentialProvider
+import mayday.infrastructure.credentials.CredentialProvider
 
 class StaticCredential(private val secret: String) : CredentialProvider {
     override suspend fun token() = secret

@@ -21,9 +21,10 @@ import mayday.Fixture
 import mayday.VERSION
 import mayday.adapters.mcp.McpServer
 import mayday.agents.domain.model.AgentAction
+import mayday.agents.ports.primary.AgentInvocation
 import mayday.agents.ports.primary.AgentRuns
-import mayday.agents.ports.primary.LlmSettings
-import mayday.agents.domain.model.LlmInput
+import mayday.infrastructure.llm.LlmSettings
+import mayday.infrastructure.llm.LlmInput
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.SubjectKind
 import mayday.alerting.ports.primary.Alerts
@@ -59,6 +60,7 @@ class TracingTest {
     @Autowired private lateinit var alerts: Alerts
     @Autowired private lateinit var incidents: Incidents
     @Autowired private lateinit var agentRuns: AgentRuns
+    @Autowired private lateinit var invocation: AgentInvocation
     @Autowired private lateinit var llmSettings: LlmSettings
     @Autowired private lateinit var policy: PolicyService
     @Autowired private lateinit var maydayTools: MaydayTools
@@ -124,7 +126,7 @@ class TracingTest {
         llm.answer("Nothing to change.")
         flushed().reset()
         val run = telemetry.span("POST /mayday.v1.AgentRunService/TriggerRun", kind = SpanKind.SERVER) {
-            agentRuns.trigger(member, AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "")
+            invocation.invoke(member, AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "")
         }
         eventually { f.runs.get(run.id)!!.status.terminal }
         eventually { spans().any { it.name.startsWith("invoke_agent") } }
@@ -160,7 +162,7 @@ class TracingTest {
         llm.answer("Summary: the pool is exhausted.")
         flushed().reset()
 
-        val run = agentRuns.trigger(member, AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "")
+        val run = invocation.invoke(member, AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "")
         eventually { f.runs.get(run.id)!!.status.terminal }
         eventually { spans().any { it.name.startsWith("invoke_agent") } }
         val done = f.runs.get(run.id)!!

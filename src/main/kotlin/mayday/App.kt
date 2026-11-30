@@ -1,6 +1,6 @@
 package mayday
 
-import mayday.agents.domain.model.LlmEnvironment
+import mayday.infrastructure.llm.LlmEnvironment
 import mayday.audit.domain.model.AuditSettings
 import mayday.identity.domain.model.GroupSyncSettings
 import org.springframework.boot.SpringBootConfiguration

@@ -1,5 +1,7 @@
 package mayday.infrastructure.postgres
 
+import mayday.infrastructure.storage.AdapterStore
+
 import com.zaxxer.hikari.HikariDataSource
 import javax.sql.DataSource
 import mayday.MaydayProperties
@@ -62,7 +64,7 @@ class PostgresConfiguration {
 
     @Bean
     @DependsOnDatabaseInitialization
-    fun postgresStore(dataSource: DataSource, @Qualifier("reportsDataSource") reports: DataSource): Store = PostgresStore(dataSource, reports)
+    fun postgresStore(dataSource: DataSource, @Qualifier("reportsDataSource") reports: DataSource): AdapterStore = PostgresStore(dataSource, reports)
 
     private fun hikari(connection: JdbcConnectionDetails) = DataSourceBuilder.create().type(HikariDataSource::class.java)
         .driverClassName(connection.driverClassName).url(connection.jdbcUrl).username(connection.username).password(connection.password).build()

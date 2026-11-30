@@ -1,7 +1,7 @@
 package mayday.infrastructure.audit
 
 import kotlinx.coroutines.runBlocking
-import mayday.agents.ports.secondary.CredentialProvider
+import mayday.infrastructure.credentials.CredentialProvider
 import mayday.audit.ports.secondary.AuditBatch
 import mayday.audit.ports.secondary.AuditSink
 import java.io.IOException

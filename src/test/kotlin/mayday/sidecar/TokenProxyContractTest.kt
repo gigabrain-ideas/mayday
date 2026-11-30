@@ -22,10 +22,10 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import mayday.infrastructure.credentials.Credentials
 import mayday.infrastructure.credentials.FakeTokenServer
-import mayday.agents.domain.model.AuthStyle
-import mayday.agents.domain.model.CredentialMode
-import mayday.agents.domain.model.CredentialSpec
-import mayday.agents.domain.model.GatewayAuth
+import mayday.infrastructure.credentials.AuthStyle
+import mayday.infrastructure.credentials.CredentialMode
+import mayday.infrastructure.credentials.CredentialSpec
+import mayday.infrastructure.credentials.GatewayAuth
 
 /** Contract of the token proxy sidecar: identity injection, 401 refresh, 429 pass-through and streaming. */
 class TokenProxyContractTest {
