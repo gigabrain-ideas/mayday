@@ -21,7 +21,7 @@ import mayday.agents.domain.model.LlmRequest
 import mayday.agents.domain.model.LlmResponse
 import mayday.shared.ports.secondary.SpanKind
 import mayday.shared.ports.secondary.Telemetry
-import mayday.agents.domain.logic.isHttpUrl
+import mayday.shared.domain.logic.isHttpUrl
 import mayday.infrastructure.llm.LlmClientFactory
 import mayday.audit.domain.logic.record
 import mayday.audit.domain.model.AuditCategory

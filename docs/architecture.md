@@ -167,9 +167,10 @@ sequenceDiagram
   participant AL as AlertService
   participant POL as PolicyService
   participant INC as IncidentService
-  participant AG as AgentRunService
-  participant LLM as LLM provider
-  participant T as MaydayTools
+  participant AG as AgentInvoker
+  participant B as AgentBuilder
+  participant LLM as LlmProvider (LLM gateway)
+  participant T as ToolCatalog
   Src->>API: POST /api/v1/alerts (integration token, scope mayday.alerts)
   API->>AL: ingest(signal)
   AL->>AL: deduplicate by fingerprint
@@ -179,7 +180,9 @@ sequenceDiagram
   Note over AL,AG: Returns at once. The run continues on an agent executor.
   AG->>POL: agents.auto_analysis
   AG->>AG: create run (identity of the agent)
-  AG->>LLM: task + tools
+  AG->>B: build(agent, run)
+  B-->>AG: instructions, task facts, subject, tools
+  AG->>LLM: instructions + task + tools
   LLM-->>AG: tool_use add_timeline_entry
   AG->>T: call(principal of agent)
   T->>INC: addEntry()
@@ -193,16 +196,16 @@ sequenceDiagram
 sequenceDiagram
   participant U as Person (browser)
   participant API as gRPC (through the gateway)
-  participant AG as AgentRunService
+  participant AG as AgentInvoker
   participant ID as IdentityService
   participant WH as Webhook dispatcher
   participant X as External agent
   participant M as MCP server
   U->>API: AgentRunService.StartRun {subject_ref: INC-42, action: PATCH}
-  API->>AG: trigger(principal of person)
+  API->>AG: AgentInvocation.invoke(principal of person)
   AG->>ID: delegate(user, agent, run, 1 h)
   ID-->>AG: signed token (sub=user, act=agent)
-  AG->>WH: dispatch(run, delegated token, snapshot)
+  AG->>WH: dispatch(run, delegated token, subject, instructions, task)
   WH->>X: POST signed webhook
   X->>M: tools/call with Bearer delegated token
   M->>ID: authenticate -> principal (user RBAC, actor = agent)
@@ -260,7 +263,7 @@ Design target: 1,000 to 10,000 incidents and alerts each day. **To be confirmed.
 ## Security
 
 - Authentication: OIDC with PKCE, JWT validation with JWKS (RS256, ES256), API tokens (stored as SHA-256), delegated tokens (HS256; run tokens have READ and WRITE only and stop when the run is finished).
-- Prompt injection: the built-in agent gets alert and incident data as untrusted JSON in `<subject_data>`, apart from the task text.
+- Prompt injection: the built-in agent gets alert and incident data as untrusted JSON in `<subject_data>`, apart from the task text. The instructions come from `prompts/*.md`: the general system prompt, then the guidance of the task. See [agents.md](agents.md).
 - gRPC authentication: metadata `authorization: Bearer <token>`. Browsers send the same header with gRPC-Web, and the gateway passes it on. One interceptor reads the credentials. Each service resolves the principal and applies RBAC.
 - CSRF: gRPC-Web requests need the content type `application/grpc-web+proto`. A cross-site page cannot send it without a CORS preflight, and the gateway and Mayday allow no cross-origin requests. Cookie sessions on the HTTP edges need the `X-Requested-With: mayday` header for changes.
 - Native gRPC is plaintext h2c by default. In Kubernetes it listens on 127.0.0.1 and Envoy ends mTLS. Elsewhere set `spring.grpc.server.ssl.*`.

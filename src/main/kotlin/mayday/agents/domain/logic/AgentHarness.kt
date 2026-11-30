@@ -11,14 +11,20 @@ import mayday.agents.domain.model.ToolOutcome
 import mayday.agents.ports.secondary.LlmProvider
 import mayday.agents.ports.secondary.SubjectRenderer
 import mayday.shared.ports.secondary.Telemetry
+import org.springframework.stereotype.Service
 
-/** The loop of the built-in agent: the task goes to the LLM, its tool calls go to the tools, until the LLM gives its result. */
-class InternalAgent(
+/**
+ * The built-in agent of Mayday. It works on the task that [AgentBuilder] set up: the task goes to the LLM, the tool calls go to the
+ * tools that the agent found, until the LLM gives its result. The LLM and the tools are ports.
+ */
+@Service
+class AgentHarness(
     private val llm: LlmProvider,
     private val telemetry: Telemetry,
     private val renderer: SubjectRenderer,
-    private val maxTurns: Int = 24,
 ) {
+    private val maxTurns = 24
+
     suspend fun run(task: AgentTask): String {
         val tools = task.tools.tools(task.principal, internal = true)
         val messages = mutableListOf(LlmMessage(LlmRole.USER, listOf(LlmBlock.Text(task.task), LlmBlock.Text(untrusted(task)))))

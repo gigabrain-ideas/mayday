@@ -5,7 +5,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import mayday.agents.domain.logic.AgentTask
-import mayday.agents.domain.logic.InternalAgent
+import mayday.agents.domain.logic.AgentHarness
 import mayday.agents.domain.logic.Prompts
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentRun
@@ -79,7 +79,7 @@ class InMemoryAgentUseCaseTest {
         val llm = InMemoryLlm()
         val tools = InMemoryTools()
 
-        val report = InternalAgent(llm, Telemetry.noop, renderer).run(task(tools))
+        val report = AgentHarness(llm, Telemetry.noop, renderer).run(task(tools))
 
         assertEquals("Summary: the disk of db-1 is full.", report)
         assertEquals(listOf("disk_usage"), tools.calls)
@@ -97,7 +97,7 @@ class InMemoryAgentUseCaseTest {
     @Test
     fun `a depleted budget stops the agent with the time to wait`() {
         val llm = InMemoryLlm().apply { budgetDepleted = true }
-        val e = assertFailsWith<BudgetDepletedError> { runBlocking { InternalAgent(llm, Telemetry.noop, renderer).run(task(InMemoryTools())) } }
+        val e = assertFailsWith<BudgetDepletedError> { runBlocking { AgentHarness(llm, Telemetry.noop, renderer).run(task(InMemoryTools())) } }
         assertEquals(Instant.parse("2026-11-30T10:15:00Z"), e.until)
     }
 

@@ -1,6 +1,6 @@
 package mayday.infrastructure.mcp
 
-import mayday.agents.domain.logic.isHttpUrl
+import mayday.shared.domain.logic.isHttpUrl
 
 import mayday.infrastructure.mcp.McpServerConfig
 import mayday.infrastructure.mcp.McpServerInput

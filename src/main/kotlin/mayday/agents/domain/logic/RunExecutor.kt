@@ -11,9 +11,7 @@ import mayday.agents.domain.model.Delivery
 import mayday.agents.domain.model.RunDispatch
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.ports.secondary.AgentDispatcher
-import mayday.agents.ports.secondary.LlmProvider
 import mayday.agents.ports.secondary.RunRepository
-import mayday.agents.ports.secondary.SubjectRenderer
 import mayday.shared.domain.logic.SecretBox
 import mayday.shared.ports.secondary.SpanKind
 import mayday.shared.ports.secondary.SpanScope
@@ -38,9 +36,8 @@ class RunExecutor(
     private val runs: RunRepository,
     private val ledger: RunLedger,
     private val builder: AgentBuilder,
-    private val llm: LlmProvider,
+    private val harness: AgentHarness,
     private val dispatcher: AgentDispatcher,
-    private val renderer: SubjectRenderer,
     private val box: SecretBox,
     private val telemetry: Telemetry,
     private val clock: Clock,
@@ -112,7 +109,7 @@ class RunExecutor(
             try {
                 val task = builder.build(agent, run)
                 if (run.runbookId != null && task.runbook == null) throw IllegalStateException("The runbook \"${run.runbookTitle}\" is no longer approved for autonomous work")
-                val result = InternalAgent(llm, telemetry, renderer).run(task)
+                val result = harness.run(task)
                 ledger.finish(runId, RunStatus.SUCCEEDED, result, "")
                 span.set("mayday.run.status", RunStatus.SUCCEEDED.name)
             } catch (e: CancellationException) {

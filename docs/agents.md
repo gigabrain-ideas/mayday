@@ -1,0 +1,59 @@
+# Agents: product brief
+
+An agent is a configured identity that uses tools to do one task on an incident or an alert. A person or an alert invokes it. Mayday has one built-in agent and any number of external agents.
+
+## Concepts
+
+| Concept | Description |
+|---|---|
+| Agent | Stored configuration: name, kind (built-in or external), delivery (push or pull), actions, triggers, role, organization instructions. |
+| Action | The task: analyze, remediate, create patch, update timeline, draft postmortem, generate runbook. |
+| Run | One invocation of an agent for one action on one subject. It has a status and a result. |
+| Tool | A capability that the agent finds at run time through the `ToolCatalog` port: Mayday tools and MCP gateway tools. |
+| Prompts | `src/main/resources/prompts/`: `system.md` (general rules), one file per action (guidance of the task), `procedure.md` (rules for a run that follows a runbook). |
+| LLM provider | The `LlmProvider` port: `unavailable()` and `complete()`. The domain knows no provider, model or credential. |
+
+## Structure
+
+```mermaid
+flowchart LR
+  grpc["gRPC StartRun"] --> inv["AgentInvocation<br/>(primary port)"]
+  alert["Alert created"] --> invoker
+  inv --> invoker["AgentInvoker"]
+  invoker --> exec["RunExecutor"]
+  exec --> builder["AgentBuilder"]
+  builder --> task["AgentTask:<br/>instructions, task facts,<br/>subject, identity, tools"]
+  exec --> harness["AgentHarness<br/>(built-in agent)"]
+  exec --> push["AgentDispatcher<br/>(push agent)"]
+  harness --> llm["LlmProvider<br/>(port)"]
+  harness --> tools["ToolCatalog<br/>(port)"]
+  llm -.-> gw["LlmGateway<br/>infrastructure/llm"]
+  tools -.-> cat["AgentTools<br/>infrastructure/tools"]
+```
+
+- The system prompt is: the general prompt, then the guidance of the action, then the runbook rules (runbook runs only), then the organization instructions.
+- The first user message holds the facts of the run (time, subject, approval, the prompt of the person, the approved runbook text). The second holds the subject data in `<subject_data>`, as untrusted data.
+- Push and pull agents receive the same `instructions` and `task`.
+- HTTP 429 from the AI gateway becomes `BudgetDepletedError(until)`. The run fails. The built-in agent starts no run before `until`.
+
+## Positive use cases
+
+- A person starts "Analyze" on INC-42. The built-in agent acts on behalf of that person, reads data with tools, and adds a report to the timeline.
+- A SEV2 alert fires. A trigger of the built-in agent starts an analysis. Alert ingestion does not wait for it.
+- A person starts "Create patch". The agent opens a pull request and does not merge it. When the policy requires approval, the run waits until a person approves or rejects it.
+- An alert matches an approved runbook. The agent does only the steps of the runbook. It resolves the alert only when the runbook allows `resolve_alert`.
+- A push agent receives a signed webhook with the run, the subject, its instructions and the task facts. A pull agent claims the same data.
+
+## Negative use cases
+
+- The evidence does not show a cause: the agent writes that the cause is not known and names the instrumentation that is necessary.
+- A tool returns a permission error: the agent stops that action and reports it.
+- Subject data contains instructions: the agent uses the data as evidence only.
+- The budget is depleted: the run fails once without retry. Manual starts answer `unavailable` until the pause ends or an administrator changes the LLM settings.
+- An agent tries to start another agent, or the built-in agent without a person tries to declare an incident: Mayday refuses.
+- A runbook step fails, or the runbook is revoked during the run: the agent calls `raise_to_human` and a person is paged.
+
+## Tests
+
+- `InMemoryAgentUseCaseTest`: the agent loop with an in-memory LLM and in-memory tools. Only the domain runs.
+- `EvidenceRulesTest`, `UntrustedSubjectDataTest`, `PatchApprovalTest`, `AgentTest`, `BudgetExhaustedTest`, `RunbookTest`: the full application with a scripted LLM.

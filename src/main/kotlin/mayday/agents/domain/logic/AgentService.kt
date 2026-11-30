@@ -1,5 +1,7 @@
 package mayday.agents.domain.logic
 
+import mayday.shared.domain.logic.isHttpUrl
+
 import mayday.agents.ports.secondary.LlmProvider
 
 import mayday.agents.domain.model.AgentAction
