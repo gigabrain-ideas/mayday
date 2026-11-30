@@ -179,6 +179,7 @@ class OAuth2Credential(
     private fun customize(form: MultiValueMap<String, String>) {
         spec.tokenParams.forEach { (k, v) -> if (k.lowercase() !in RESERVED_TOKEN_PARAMS) form.set(k, v) }
         if (spec.grant == OAuthGrant.TOKEN_EXCHANGE && "requested_token_type" !in spec.tokenParams) form.remove("requested_token_type")
+        if (spec.clientId.isEmpty()) form.remove("client_id")
         if (clientAuthentication() == "assertion") {
             form.set("client_id", spec.clientId)
             form.set("client_assertion_type", "urn:ietf:params:oauth:client-assertion-type:jwt-bearer")

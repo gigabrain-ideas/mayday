@@ -201,7 +201,7 @@ class CredentialsContractTest {
         val exp = now.plusSeconds(600).epochSecond
         tokens.respond = { _ ->
             val token = jwt("{\"n\":${tokensIssued.incrementAndGet()},\"exp\":$exp}")
-            200 to "{\"access_token\":\"$token\"}"
+            200 to "{\"access_token\":\"$token\",\"token_type\":\"Bearer\"}"
         }
         val provider = credentials.create(secretSpec())
         val first = provider.token()
