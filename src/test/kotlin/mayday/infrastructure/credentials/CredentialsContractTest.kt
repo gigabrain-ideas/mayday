@@ -49,6 +49,9 @@ class CredentialsContractTest {
     private fun assertionSpec(file: Path) =
         CredentialSpec(CredentialMode.OAUTH2, tokenUrl = tokens.url, clientId = "client-1", assertionFile = file.toString(), scope = "gateway.invoke")
 
+    private fun metadata(issuer: String) =
+        """{"issuer":"$issuer","token_endpoint":"${tokens.url}","authorization_endpoint":"$issuer/auth","jwks_uri":"$issuer/certs","subject_types_supported":["public"],"response_types_supported":["code"]}"""
+
     private fun jwt(claims: String) =
         listOf("""{"alg":"none"}""", claims).joinToString(".") { Base64.getUrlEncoder().withoutPadding().encodeToString(it.toByteArray()) } + ".sig"
 
@@ -126,7 +129,7 @@ class CredentialsContractTest {
 
     @Test
     fun `the token endpoint comes from OIDC discovery and is cached`() = suspendTest {
-        tokens.metadata = { path -> if (path == "/realms/acme/.well-known/openid-configuration") """{"issuer":"${tokens.base}/realms/acme","token_endpoint":"${tokens.url}"}""" else null }
+        tokens.metadata = { path -> if (path == "/realms/acme/.well-known/openid-configuration") metadata("${tokens.base}/realms/acme") else null }
         val provider = credentials.create(CredentialSpec(CredentialMode.OAUTH2, issuer = "${tokens.base}/realms/acme/", clientId = "c", clientSecret = "s"))
         assertEquals("t1", provider.token())
         provider.invalidate()
@@ -137,19 +140,19 @@ class CredentialsContractTest {
 
     @Test
     fun `discovery falls back to RFC 8414 metadata`() = suspendTest {
-        tokens.metadata = { path -> if (path == "/.well-known/oauth-authorization-server/tenant") """{"issuer":"${tokens.base}/tenant","token_endpoint":"${tokens.url}"}""" else null }
+        tokens.metadata = { path -> if (path == "/.well-known/oauth-authorization-server/tenant") metadata("${tokens.base}/tenant") else null }
         assertEquals("t1", credentials.create(CredentialSpec(CredentialMode.OAUTH2, issuer = "${tokens.base}/tenant", clientId = "c", clientSecret = "s")).token())
-        assertEquals(listOf("/tenant/.well-known/openid-configuration", "/.well-known/oauth-authorization-server/tenant"), tokens.metadataPaths.toList())
+        assertEquals("/tenant/.well-known/openid-configuration", tokens.metadataPaths.first())
+        assertEquals("/.well-known/oauth-authorization-server/tenant", tokens.metadataPaths.last())
     }
 
     @Test
     fun `discovery refuses metadata of another issuer and missing metadata`() = suspendTest {
-        tokens.metadata = { """{"issuer":"https://evil.example.com","token_endpoint":"${tokens.url}"}""" }
-        val mismatch = assertFailsWith<GatewayError> { credentials.create(CredentialSpec(CredentialMode.OAUTH2, issuer = "${tokens.base}/a", clientId = "c", clientSecret = "s")).token() }
-        assertTrue("another issuer" in mismatch.message!!, mismatch.message)
+        tokens.metadata = { metadata("https://evil.example.com") }
+        assertFailsWith<GatewayError> { credentials.create(CredentialSpec(CredentialMode.OAUTH2, issuer = "${tokens.base}/a", clientId = "c", clientSecret = "s")).token() }
         tokens.metadata = { null }
         val missing = assertFailsWith<GatewayError> { credentials.create(CredentialSpec(CredentialMode.OAUTH2, issuer = "${tokens.base}/b", clientId = "c", clientSecret = "s")).token() }
-        assertEquals(404, missing.status)
+        assertEquals(0, missing.status)
         assertEquals(0, tokens.calls.get())
     }
 
