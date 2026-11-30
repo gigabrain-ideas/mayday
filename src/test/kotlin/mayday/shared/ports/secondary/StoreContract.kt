@@ -584,7 +584,6 @@ abstract class StoreContract {
         val late = e(-1); val early = e(-5); val future = e(10); val stopped = e(-9, EscalationStatus.ACKNOWLEDGED); val other = e(-2, policy = p2)
         listOf(late, early, future, stopped, other).forEach { escalations.save(it, null) }
         assertEquals(early, escalations.get(early.id))
-        assertEquals(setOf(late.id, early.id, future.id), escalations.activeByPolicy(p1).map { it.id }.toSet())
         val lease = java.time.Duration.ofSeconds(30)
         val first = escalations.claimDue(now, 1, lease)
         assertEquals(listOf(early.id), first.map { it.id })

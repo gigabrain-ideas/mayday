@@ -23,6 +23,7 @@ import mayday.ServerContract
 import mayday.AGENT_CLIENT
 import mayday.infrastructure.testcontainers.Keycloak
 import mayday.agents.domain.model.BudgetExhausted
+import mayday.agents.domain.model.INTERNAL_AGENT_ID
 import mayday.api.v1.*
 import mayday.eventually
 import mayday.policy.domain.model.Keys
@@ -413,8 +414,8 @@ class GrpcContractTest : ServerContract() {
         val byPerson = alerts.acknowledgeAlert(id(alert.id), auth("member"))
         assertEquals(userOf("member").id, byPerson.acknowledgedBy.id)
         assertEquals(EscalationStatus.ESCALATION_STATUS_ACKNOWLEDGED, escalation.getEscalation(id(alert.id), auth("viewer")).status)
-        escalation.deletePolicy(id(p.id), auth("lead"))
-        oncall.deleteSchedule(id(s.id), auth("lead"))
+        assertStatus(Status.Code.ABORTED, "conflict") { escalation.deletePolicy(id(p.id), auth("lead")) }
+        assertStatus(Status.Code.ABORTED, "conflict") { oncall.deleteSchedule(id(s.id), auth("lead")) }
     }
 
     @Test
@@ -437,8 +438,7 @@ class GrpcContractTest : ServerContract() {
         assertEquals(EscalationStatus.ESCALATION_STATUS_ACKNOWLEDGED, stopped.status)
         assertFalse(stopped.hasNextAt())
         assertStatus(Status.Code.NOT_FOUND, "not_found") { escalation.getEscalation(id("missing"), auth("viewer")) }
-        escalation.deletePolicy(id(p.id), auth("lead"))
-        oncall.deleteSchedule(id(s.id), auth("lead"))
+        assertStatus(Status.Code.ABORTED, "conflict") { escalation.deletePolicy(id(p.id), auth("lead")) }
     }
 
     @Test
@@ -597,11 +597,9 @@ class GrpcContractTest : ServerContract() {
             val confirmed = alerts.acknowledgeAlert(id(other.id), auth("member"))
             assertEquals(AlertStatus.ALERT_STATUS_RESOLVED, confirmed.status)
             assertEquals(EscalationStatus.ESCALATION_STATUS_RESOLVED, escalation.getEscalation(id(other.id), auth("viewer")).status)
+            assertStatus(Status.Code.ABORTED, "conflict") { agents.deleteAgent(id(creds.agent.id), auth("admin")) }
         } finally {
-            agents.deleteAgent(id(creds.agent.id), auth("admin"))
-            escalation.deletePolicy(id(p.id), auth("lead"))
             policy.clearSetting(ClearSettingRequest.newBuilder().setScope(Scope.SCOPE_TEAM).setScopeId("checkout").setKey(Keys.AGENT_AUTO_REMEDIATION).build(), auth("admin"))
-            oncall.deleteSchedule(id(s.id), auth("lead"))
         }
     }
 
@@ -818,7 +816,7 @@ class GrpcContractTest : ServerContract() {
             synchronized(llm.script) { llm.script.addLast { throw BudgetExhausted(Duration.ofMinutes(10), "budget of agent-42") } }
             val i = incidents.declareIncident(declare("Budget ${unique()}"), auth("member"))
             val start = StartRunRequest.newBuilder().setSubjectKind(SubjectKind.SUBJECT_KIND_INCIDENT).setSubjectRef(i.key)
-                .setAction(AgentAction.AGENT_ACTION_ANALYZE).setAgentId("mayday").build()
+                .setAction(AgentAction.AGENT_ACTION_ANALYZE).setAgentId(INTERNAL_AGENT_ID).build()
             val run = runs.startRun(start, auth("member"))
             eventually { runs.getRun(id(run.id), auth("viewer")).status == RunStatus.RUN_STATUS_FAILED }
             assertTrue(runs.getRun(id(run.id), auth("viewer")).error.contains("paused"))

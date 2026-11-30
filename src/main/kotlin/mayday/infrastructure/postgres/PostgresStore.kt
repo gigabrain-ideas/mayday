@@ -1027,9 +1027,6 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
                 escalations { EscalationsT.alertId inList keys }.sortedBy { keys.indexOf(it.id) }
             }
         }
-        override suspend fun activeByPolicy(policyId: String) = if (!Uuids.valid(policyId)) emptyList() else io {
-            escalations { (EscalationsT.policyId eq policyId) and (EscalationsT.status eq EscalationStatus.ACTIVE.name) }
-        }
     }
 
     // ---- runbooks ----

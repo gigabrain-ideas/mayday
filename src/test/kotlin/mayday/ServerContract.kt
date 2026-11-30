@@ -1,5 +1,6 @@
 package mayday
 
+import mayday.agents.domain.model.AgentInput
 import mayday.agents.ports.primary.Agents
 import io.grpc.ManagedChannel
 import io.grpc.ManagedChannelBuilder
@@ -136,10 +137,12 @@ abstract class ServerContract {
         user("viewer@example.com", OrgRole.VIEWER)
     }
 
-    /** One agent at a time may use the Keycloak client [AGENT_CLIENT]. */
+    /** One agent at a time may use the Keycloak client [AGENT_CLIENT]. The audit trail keeps earlier agents, so they stop and move to a retired client ID. */
     @BeforeEach
     fun freeAgentClient() = runBlocking {
-        agentService.list(principal("admin")).filter { it.clientId == AGENT_CLIENT }.forEach { agentService.delete(principal("admin"), it.id) }
+        agentService.list(principal("admin")).filter { it.clientId == AGENT_CLIENT }.forEach {
+            agentService.update(principal("admin"), it.id, AgentInput(it.name, it.description, it.kind, it.delivery, it.endpointUrl, it.actions, it.triggers, it.role, enabled = false, it.instructions, clientId = "retired-${it.id}"))
+        }
     }
 
     /** The service account of the agent client: the agent signs in with its client credentials. */

@@ -21,7 +21,7 @@ interface IncidentAlerts {
      */
     suspend fun raiseForAddedTeams(incident: Incident, teamIds: List<String>, actor: Actor): List<RaisedAlert>
 
-    /** When the update that raised alerts fails to save: resolve those alerts. They were never announced. */
+    /** When the update that raised alerts fails to save: resolve those alerts and remove their link to the incident. They were never announced. */
     suspend fun withdraw(alertIds: List<String>, actor: Actor)
 
     /** After the incident is saved: announce the raised alerts and start their escalation. */

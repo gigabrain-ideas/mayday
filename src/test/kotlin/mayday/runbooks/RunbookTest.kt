@@ -110,8 +110,8 @@ class RunbookTest {
     }
 
     private suspend fun autoRun(): AgentRun {
-        eventually { agentRuns.recentRuns(f.viewer, 10).any { it.agentId == "mayday" && it.status.terminal } }
-        return agentRuns.recentRuns(f.viewer, 10).single { it.agentId == "mayday" }
+        eventually { agentRuns.recentRuns(f.viewer, 10).any { it.agentId == INTERNAL_AGENT_ID && it.status.terminal } }
+        return agentRuns.recentRuns(f.viewer, 10).single { it.agentId == INTERNAL_AGENT_ID }
     }
 
     // ---- approval ----
@@ -229,7 +229,7 @@ class RunbookTest {
         val alert = fire()
         val resolved = alerts.resolve(automaticAgent, alert.id, "Looks fine")
         assertEquals(AlertStatus.RESOLVED, resolved.status)
-        assertEquals("mayday", resolved.resolvedBy?.id)
+        assertEquals(INTERNAL_AGENT_ID, resolved.resolvedBy?.id)
         assertNull(resolved.resolvedUnderRunbook)
         assertTrue(resolved.waitsForHuman)
         assertEquals(EscalationStatus.ACTIVE, escalation.escalation(f.viewer, alert.id).status)
@@ -296,7 +296,7 @@ class RunbookTest {
         autonomy()
         val alert = fire(severity = Severity.SEV3)
         val agent = automaticAgent.actor
-        suspend fun run(status: RunStatus, agentId: String = "mayday", alertId: String = alert.id) = AgentRun(Ids.new(), agentId, "Agent", AgentAction.ANALYZE,
+        suspend fun run(status: RunStatus, agentId: String = INTERNAL_AGENT_ID, alertId: String = alert.id) = AgentRun(Ids.new(), agentId, "Agent", AgentAction.ANALYZE,
             SubjectKind.ALERT, alertId, "x", status, RunTrigger.AUTO, Actor.system, createdAt = clock.instant(), alertId = alertId, runbookId = rb.id).also { f.store.runs.save(it, null) }
         run(RunStatus.SUCCEEDED)
         run(RunStatus.RUNNING, agentId = "other")
@@ -317,7 +317,7 @@ class RunbookTest {
         autonomy()
         approved(input(tools = listOf("add_alert_update")))
         val alert = fire(severity = Severity.SEV3)
-        val r = AgentRun(Ids.new(), "mayday", "Mayday agent", AgentAction.ANALYZE, SubjectKind.ALERT, alert.id, "x", RunStatus.RUNNING, RunTrigger.AUTO, Actor.system,
+        val r = AgentRun(Ids.new(), INTERNAL_AGENT_ID, "Mayday agent", AgentAction.ANALYZE, SubjectKind.ALERT, alert.id, "x", RunStatus.RUNNING, RunTrigger.AUTO, Actor.system,
             createdAt = clock.instant(), alertId = alert.id, runbookId = runbooks.matchFor(alert)!!.id)
         f.store.runs.save(r, null)
         assertTrue(alerts.resolve(automaticAgent, alert.id).waitsForHuman)
@@ -385,7 +385,7 @@ class RunbookTest {
         autonomy()
         val rb = approved()
         val alert = fire(severity = Severity.SEV3)
-        val r = AgentRun(Ids.new(), "mayday", "Mayday agent", AgentAction.ANALYZE, SubjectKind.ALERT, alert.id, "x", RunStatus.RUNNING, RunTrigger.AUTO, Actor.system,
+        val r = AgentRun(Ids.new(), INTERNAL_AGENT_ID, "Mayday agent", AgentAction.ANALYZE, SubjectKind.ALERT, alert.id, "x", RunStatus.RUNNING, RunTrigger.AUTO, Actor.system,
             createdAt = clock.instant(), alertId = alert.id, runbookId = rb.id)
         f.store.runs.save(r, null)
         val resolved = alerts.resolve(automaticAgent, alert.id)

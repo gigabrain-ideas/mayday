@@ -13,6 +13,4 @@ interface EscalationRepository {
      * at + [lease] and saves a new version, so other instances skip it; a claim that is not handled is due again after the lease.
      */
     suspend fun claimDue(at: Instant, limit: Int, lease: Duration): List<Escalation>
-
-    suspend fun activeByPolicy(policyId: String): List<Escalation>
 }

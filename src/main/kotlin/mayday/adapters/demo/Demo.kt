@@ -185,8 +185,8 @@ class Demo(
             resolutionNotes = "We rolled back checkout-api to v2024.11.3. The connection pool limit to the card processor was restored to 200. Error rate went back to 0.1% within 4 minutes.",
             createdBy = Actor.system, createdAt = start.plus(Duration.ofMinutes(6)), updatedAt = now.minus(Duration.ofMinutes(5)),
         )
-        alerts.save(alert.copy(incidentId = current.id), null)
         incidents.save(current, null)
+        alerts.save(alert.copy(incidentId = current.id), null)
         val paged = alert.firstSeenAt
         escalations.save(Escalation(alert.id, checkout.id, checkoutPolicy.id, EscalationStatus.ACKNOWLEDGED, 1, 0, null,
             listOf(EscalationPage(paged, 1, 0, listOfNotNull(onCall.onCallFor(checkoutPrimary.id, paged))),
@@ -200,7 +200,7 @@ class Demo(
             14L to (EntryKind.AGENT to (agent to "Summary: checkout-api returns 502 for card payments only.\nEvidence: errors started 2 minutes after deploy v2024.11.4; upstream 'card-processor' connection pool is exhausted (pool_wait_seconds p99 = 30s).\nProbable cause: the deploy reduced the pool size from 200 to 20.\nNext steps: roll back checkout-api to v2024.11.3.")),
             19L to (EntryKind.STATUS to (actorAna to "Status changed from INVESTIGATING to IDENTIFIED.")),
             23L to (EntryKind.NOTE to (actorAna to "Rollback to v2024.11.3 started.")),
-            31L to (EntryKind.NOTE to (Actor(ActorKind.USER, "sam", "Sam Oncall") to "Error rate is at 0.1%. Monitoring.")),
+            31L to (EntryKind.NOTE to (Actor(ActorKind.USER, sam.id, sam.name) to "Error rate is at 0.1%. Monitoring.")),
         )
         tl.forEach { (m, v) -> timeline.append(TimelineEntry(Ids.new(), current.id, start.plus(Duration.ofMinutes(m)), v.first, v.second.first, v.second.second)) }
 

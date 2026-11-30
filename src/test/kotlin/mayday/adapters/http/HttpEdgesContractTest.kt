@@ -188,7 +188,6 @@ class HttpEdgesContractTest : ServerContract() {
             assertNull(resolved["resolvedUnderRunbook"], "an agent with no run on the alert does not follow the runbook")
         } finally {
             policyService.clear(principal("admin"), Scope.ORG, "org", Keys.MCP_WRITE)
-            agentService.delete(principal("admin"), agent.agent.id)
         }
     }
 

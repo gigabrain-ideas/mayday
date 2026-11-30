@@ -240,7 +240,7 @@ class AlertService(
         for (id in alertIds) {
             val a = alerts.get(id)?.takeIf { it.source == INCIDENT_SOURCE && it.status != AlertStatus.RESOLVED } ?: continue
             val now = clock.instant()
-            alerts.save(a.copy(status = AlertStatus.RESOLVED, resolvedAt = now, version = a.version + 1,
+            alerts.save(a.copy(status = AlertStatus.RESOLVED, resolvedAt = now, incidentId = null, version = a.version + 1,
                 updates = a.updates + AlertUpdate(now, actor, "Withdrawn: the incident update that raised this alert did not save.")), a.version)
         }
     }

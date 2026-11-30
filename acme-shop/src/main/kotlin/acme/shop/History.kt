@@ -1,11 +1,5 @@
 package acme.shop
 
-import kotlinx.serialization.json.JsonObjectBuilder
-import kotlinx.serialization.json.addJsonObject
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonArray
-import kotlinx.serialization.json.putJsonObject
 import java.security.MessageDigest
 import java.sql.Connection
 import java.sql.DriverManager
@@ -17,8 +11,8 @@ import kotlin.random.Random
 
 /**
  * The past of Acme Shop in Mayday: about 60 days of closed incidents with the alerts that opened them and their timelines, and
- * resolved alerts that opened no incident. Written with plain SQL directly into Mayday's PostgreSQL tables (Mayday does not take in
- * past data), in Mayday's row format: a JSON document plus the indexed columns.
+ * resolved alerts that opened no incident. Written with plain SQL directly into Mayday's normalized PostgreSQL tables (Mayday does
+ * not take in past data). Every reference points to a row: teams and the admin of Mayday's demo data.
  *
  * Idempotent: every row has a fixed id ([stableId]) and all rows go in one transaction. When the first incident of the history is
  * there, the history is complete and nothing is written. Needs Mayday's schema and the teams of Mayday's demo data
@@ -78,49 +72,44 @@ class History(private val connection: () -> Connection, private val rnd: Random 
     }
 
     private fun teams(c: Connection): List<Team> = c.createStatement().use { st ->
-        st.executeQuery("select id, doc->>'slug' from teams").use { rs -> buildList { while (rs.next()) add(Team(rs.getString(1), rs.getString(2))) } }
+        st.executeQuery("select id, slug from teams").use { rs -> buildList { while (rs.next()) add(Team(rs.getString(1), rs.getString(2))) } }
     }
 
     private fun exists(c: Connection, table: String, id: String): Boolean =
-        c.prepareStatement("select 1 from $table where id = ?").use { st -> st.setString(1, id); st.executeQuery().use { it.next() } }
+        c.prepareStatement("select 1 from $table where id = ?::uuid").use { st -> st.setString(1, id); st.executeQuery().use { it.next() } }
 
-    private fun JsonObjectBuilder.actor(kind: String, id: String, name: String) = putJsonObject("actor") { put("kind", kind); put("id", id); put("name", name) }
+    private fun exec(c: Connection, sql: String, vararg args: Any?) = c.prepareStatement(sql).use { st ->
+        args.forEachIndexed { i, a -> if (a is Instant) st.setTimestamp(i + 1, Timestamp.from(a)) else st.setObject(i + 1, a) }
+        st.executeUpdate()
+    }
+
+    private fun labels(c: Connection, table: String, owner: String, id: String, values: Map<String, String>) =
+        values.forEach { (k, v) -> exec(c, "insert into $table ($owner, key, value) values (?::uuid, ?, ?) on conflict do nothing", id, k, v) }
 
     private fun insert(c: Connection, now: Instant): Result {
         val team = teams(c).associateBy { it.slug }
-        val admin = c.prepareStatement("select id, doc->>'name' from users where email = ?").use { st ->
-            st.setString(1, "admin@example.com"); st.executeQuery().use { rs -> if (rs.next()) rs.getString(1) to rs.getString(2) else null }
+        val admin = c.prepareStatement("select id from users where email = ?").use { st ->
+            st.setString(1, "admin@example.com"); st.executeQuery().use { rs -> if (rs.next()) rs.getString(1) else null }
+        }
+        val prefix = c.createStatement().use { st ->
+            st.executeQuery("select value from settings where scope = 'ORG' and key = 'incident.key_prefix'").use { rs -> if (rs.next()) rs.getString(1) else "INC" }
         }
         var incidents = 0; var alerts = 0; var timeline = 0
 
         fun alertRow(id: String, slug: String, service: String, rule: String, severity: String, from: Instant, to: Instant, count: Long, incidentId: String?, source: String) {
-            val title = "$rule on $service"
-            val doc = buildJsonObject {
-                put("id", id); put("fingerprint", "acme-history-$rule-$service"); put("source", source); put("title", title)
-                put("description", "Rule $rule fired for $service."); put("severity", severity); put("status", "RESOLVED"); put("teamId", team.getValue(slug).id)
-                putJsonObject("labels") { put("app", "acme-shop"); put("service", service); put("alertname", rule) }
-                incidentId?.let { put("incidentId", it) }
-                put("firstSeenAt", from.toString()); put("lastSeenAt", to.toString()); put("count", count)
-                if (incidentId != null && admin != null) putJsonObject("acknowledgedBy") { put("kind", "USER"); put("id", admin.first); put("name", admin.second) }
-                put("resolvedAt", to.toString())
-                putJsonObject("resolvedBy") { put("kind", "SYSTEM"); put("id", "system"); put("name", "Mayday") }
-                putJsonArray("updates") {}; put("version", 1)
-            }
-            c.prepareStatement("insert into alerts (id, fingerprint, status, severity, team_id, first_seen_at, search, version, doc) values (?, ?, 'RESOLVED', ?, ?, ?, ?, 1, ?::jsonb) on conflict (id) do nothing").use { st ->
-                st.setString(1, id); st.setString(2, "acme-history-$rule-$service"); st.setString(3, severity); st.setString(4, team.getValue(slug).id)
-                st.setTimestamp(5, Timestamp.from(from)); st.setString(6, title.lowercase()); st.setString(7, doc.toString()); st.executeUpdate()
-            }
+            val acknowledger = admin.takeIf { incidentId != null }
+            exec(c, """insert into alerts (id, fingerprint, source, title, description, severity, status, team_id, incident_id, first_seen_at, last_seen_at, count,
+                    acknowledged_by_kind, acknowledged_by_user_id, resolved_at, resolved_by_kind, resolved_by_ref, resolved_by_name, version)
+                values (?::uuid, ?, ?, ?, ?, ?, 'RESOLVED', ?::uuid, ?::uuid, ?, ?, ?, ?, ?::uuid, ?, 'SYSTEM', 'system', 'Mayday', 1) on conflict (id) do nothing""",
+                id, "acme-history-$rule-$service", source, "$rule on $service", "Rule $rule fired for $service.", severity, team.getValue(slug).id, incidentId,
+                from, to, count, acknowledger?.let { "USER" }, acknowledger, to)
+            labels(c, "alert_labels", "alert_id", id, mapOf("app" to "acme-shop", "service" to service, "alertname" to rule))
             alerts++
         }
 
-        fun timelineRow(id: String, incidentId: String, at: Instant, kind: String, actorKind: String, actorId: String, actorName: String, text: String) {
-            val doc = buildJsonObject {
-                put("id", id); put("incidentId", incidentId); put("at", at.toString()); put("kind", kind); actor(actorKind, actorId, actorName); put("text", text)
-                putJsonObject("data") {}
-            }
-            c.prepareStatement("insert into timeline (id, incident_id, at, doc) values (?, ?, ?, ?::jsonb) on conflict (id) do nothing").use { st ->
-                st.setString(1, id); st.setString(2, incidentId); st.setTimestamp(3, Timestamp.from(at)); st.setString(4, doc.toString()); st.executeUpdate()
-            }
+        fun timelineRow(id: String, incidentId: String, at: Instant, kind: String, text: String) {
+            exec(c, """insert into timeline (id, incident_id, at, kind, actor_kind, actor_ref, actor_name, text)
+                values (?::uuid, ?::uuid, ?, ?, 'SYSTEM', 'system', 'Mayday', ?) on conflict (id) do nothing""", id, incidentId, at, kind, text)
             timeline++
         }
 
@@ -137,45 +126,33 @@ class History(private val connection: () -> Connection, private val rnd: Random 
             val reported = discovered.plus(Duration.ofMinutes(rnd.nextLong(1, 8)))
             val ack = reported.plus(Duration.ofMinutes(rnd.nextLong(1, 12)))
             val resolved = ack.plus(Duration.ofMinutes(rnd.nextLong(15, 360)))
-            val alertIds = (0 until rnd.nextInt(1, 4)).map { k ->
-                stableId("incident:$index:alert:$k").also { aid ->
-                    alertRow(aid, slug, service, if (k == 0) rule else "${rule}Secondary", severity, start.plus(Duration.ofMinutes(k.toLong())), resolved,
-                        rnd.nextLong(1, 40), id, sources[rnd.nextInt(sources.size)])
-                }
-            }
             val required = severity in setOf("SEV1", "SEV2")
             val published = required && rnd.nextInt(3) > 0
             val number = c.createStatement().use { st -> st.executeQuery("select nextval('incident_number')").use { rs -> rs.next(); rs.getLong(1) } }
-            val key = "INC-$number"
-            timelineRow(stableId("incident:$index:tl:alert"), id, start, "ALERT", "SYSTEM", "system", "Mayday", "Alert from acme-shop: $rule on $service")
-            timelineRow(stableId("incident:$index:tl:declared"), id, reported, "STATUS", "SYSTEM", "system", "Mayday", "Incident declared as $severity.")
-            timelineRow(stableId("incident:$index:tl:resolved"), id, resolved, "STATUS", "SYSTEM", "system", "Mayday", "Status changed from MONITORING to RESOLVED.")
-            val doc = buildJsonObject {
-                put("id", id); put("number", number); put("key", key); put("title", title)
-                put("description", "Customers of Acme Shop saw the problem. The on-call engineer confirmed it on the dashboards.")
-                put("severity", severity); put("status", "CLOSED")
-                putJsonArray("teamIds") { add(kotlinx.serialization.json.JsonPrimitive(team.getValue(slug).id)) }
-                admin?.let { put("commanderId", it.first) }
-                put("impactStartedAt", start.toString()); put("impactEndedAt", resolved.toString()); put("discoveredAt", discovered.toString())
-                put("reportedAt", reported.toString()); put("acknowledgedAt", ack.toString()); put("resolvedAt", resolved.toString())
-                put("postmortemRequired", required)
-                if (required) put("postmortemDueAt", resolved.plus(Duration.ofDays(7)).toString())
-                if (published) putJsonObject("postmortem") {
-                    put("status", "PUBLISHED"); put("summary", "$title for part of the customers."); put("impact", "Some requests to $service failed.")
-                    put("rootCause", "A change reduced the capacity of $service."); put("detection", "The rule $rule fired."); put("resolution", "We rolled back the change.")
-                    put("lessons", "Add a canary stage for $service.")
-                    putJsonArray("actionItems") { addJsonObject { put("text", "Add a canary stage for $service"); put("owner", "Team $slug"); put("done", false) } }
-                }
-                put("resolutionNotes", "We rolled back the change to $service.")
-                putJsonArray("alertIds") { alertIds.forEach { add(kotlinx.serialization.json.JsonPrimitive(it)) } }
-                putJsonObject("labels") { put("app", "acme-shop"); put("service", service) }
-                putJsonObject("createdBy") { put("kind", "SYSTEM"); put("id", "system"); put("name", "Mayday") }
-                put("createdAt", reported.toString()); put("updatedAt", resolved.toString()); put("version", 1)
+            exec(c, """insert into incidents (id, key_prefix, number, title, description, severity, status, commander_id, impact_started_at, impact_ended_at,
+                    discovered_at, reported_at, acknowledged_at, resolved_at, postmortem_required, postmortem_due_at, resolution_notes,
+                    created_by_kind, created_by_ref, created_by_name, created_at, updated_at, version)
+                values (?::uuid, ?, ?, ?, ?, ?, 'CLOSED', ?::uuid, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SYSTEM', 'system', 'Mayday', ?, ?, 1) on conflict (id) do nothing""",
+                id, prefix, number, title, "Customers of Acme Shop saw the problem. The on-call engineer confirmed it on the dashboards.", severity, admin,
+                start, resolved, discovered, reported, ack, resolved, required, if (required) resolved.plus(Duration.ofDays(7)) else null,
+                "We rolled back the change to $service.", reported, resolved)
+            exec(c, "insert into incident_teams (incident_id, team_id, ordinal) values (?::uuid, ?::uuid, 0) on conflict do nothing", id, team.getValue(slug).id)
+            labels(c, "incident_labels", "incident_id", id, mapOf("app" to "acme-shop", "service" to service))
+            if (published) {
+                exec(c, """insert into postmortems (incident_id, status, summary, impact, root_cause, detection, resolution, lessons)
+                    values (?::uuid, 'PUBLISHED', ?, ?, ?, ?, ?, ?) on conflict do nothing""", id, "$title for part of the customers.",
+                    "Some requests to $service failed.", "A change reduced the capacity of $service.", "The rule $rule fired.", "We rolled back the change.",
+                    "Add a canary stage for $service.")
+                exec(c, "insert into postmortem_action_items (incident_id, ordinal, text, owner, done) values (?::uuid, 0, ?, ?, false) on conflict do nothing",
+                    id, "Add a canary stage for $service", "Team $slug")
             }
-            c.prepareStatement("insert into incidents (id, number, status, severity, team_ids, reported_at, search, version, doc) values (?, ?, 'CLOSED', ?, ?, ?, ?, 1, ?::jsonb) on conflict (id) do nothing").use { st ->
-                st.setString(1, id); st.setLong(2, number); st.setString(3, severity); st.setArray(4, c.createArrayOf("text", arrayOf(team.getValue(slug).id)))
-                st.setTimestamp(5, Timestamp.from(reported)); st.setString(6, "$key $title".lowercase()); st.setString(7, doc.toString()); st.executeUpdate()
+            repeat(rnd.nextInt(1, 4)) { k ->
+                alertRow(stableId("incident:$index:alert:$k"), slug, service, if (k == 0) rule else "${rule}Secondary", severity, start.plus(Duration.ofMinutes(k.toLong())),
+                    resolved, rnd.nextLong(1, 40), id, sources[rnd.nextInt(sources.size)])
             }
+            timelineRow(stableId("incident:$index:tl:alert"), id, start, "ALERT", "Alert from acme-shop: $rule on $service")
+            timelineRow(stableId("incident:$index:tl:declared"), id, reported, "STATUS", "Incident declared as $severity.")
+            timelineRow(stableId("incident:$index:tl:resolved"), id, resolved, "STATUS", "Status changed from MONITORING to RESOLVED.")
             incidents++
         }
         repeat(120) { i ->

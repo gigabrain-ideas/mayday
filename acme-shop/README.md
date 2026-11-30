@@ -48,11 +48,11 @@ flowchart LR
   - dashboard "Acme Shop" (`acme-shop`): requests, error ratio, p95 by service, queue and failed sign-ins, the rules, failing traces.
   The rules are editable in Grafana (no provenance). Alerts reach Mayday through Grafana's notification policy.
 - **Metrics** reach the stack through a generic container label (`dev.local.metrics.port: "8090"`); the stack has no shop-specific config.
-- **History** (`acme-shop history`) writes Mayday's tables with plain SQL, in Mayday's row format (a JSON document plus indexed columns). Mayday does not take in past data, so the shop does not use Mayday's API for it.
+- **History** (`acme-shop history`) writes Mayday's normalized tables with plain SQL. Every reference points to an existing row (the demo teams and the demo admin). Mayday does not take in past data, so the shop does not use Mayday's API for it.
   - It waits up to 3 minutes for Mayday's schema and the teams of Mayday's demo data (checkout, billing, sre, identity), because Mayday creates them when it starts.
   - Idempotent: fixed ids, all rows in one transaction. When its first incident is there, it writes nothing.
   - Content: 30 closed incidents (1 to 3 resolved alerts each from Grafana, Sentry or CloudWatch, a timeline, postmortems for some SEV1 and SEV2), and 120 resolved alerts without an incident. Incident numbers come from Mayday's sequence.
-  - `HistoryContractTest` reads the rows back with Mayday's own store adapter and report service; a change of Mayday's row format fails this build.
+  - `HistoryContractTest` reads the rows back with Mayday's own store adapter and report service; a change of Mayday's schema fails this build.
 - **Direct alerts** use Mayday's demo alert token (`alerts_ingest` scope). Fingerprints are `acme-<scenario>-<rule>-<service>`, so repeats deduplicate and a flapping alert reopens.
 - **Demo load** runs Mayday's `load/LoadGen.java` (unchanged) as a child process: virtual users sign in, open the lists and read alerts and incidents at random. Defaults: 1,000 users, 60 s ramp, 300 s, reads only, run id `demo` (the same users come back). It refuses to start while Mayday's `make load` benchmark answers on port 18080; the benchmark uses its own containers and is never touched.
 

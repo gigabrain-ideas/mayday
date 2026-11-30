@@ -100,7 +100,6 @@ class EscalationService(
         val p = policies.get(id) ?: throw NotFound("Escalation policy")
         requireOwner(by, directory.team(p.teamId))
         policies.delete(p.id)
-        for (e in escalations.activeByPolicy(p.id)) stop(e.id, EscalationStatus.CANCELLED)
         changed(p.teamId, p.id)
     }
 
