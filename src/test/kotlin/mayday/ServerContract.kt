@@ -41,8 +41,9 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.context.annotation.Import
 import org.springframework.boot.test.web.server.LocalManagementPort
+import mayday.agents.ports.primary.AgentInvocation
 import mayday.agents.ports.primary.AgentRuns
-import mayday.agents.ports.primary.LlmSettings
+import mayday.connections.ports.primary.LlmSettings
 import mayday.agents.ports.secondary.RunRepository
 import mayday.alerting.ports.primary.Alerts
 import mayday.directory.ports.primary.Directory
@@ -88,6 +89,7 @@ abstract class ServerContract {
     @Autowired protected lateinit var agentService: Agents
     @Autowired protected lateinit var identityService: Identity
     @Autowired protected lateinit var agentRuns: AgentRuns
+    @Autowired protected lateinit var invocation: AgentInvocation
     @Autowired protected lateinit var llmSettings: LlmSettings
     @Autowired protected lateinit var incidentService: Incidents
     @Autowired protected lateinit var alertService: Alerts

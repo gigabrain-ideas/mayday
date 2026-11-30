@@ -144,7 +144,9 @@ Body:
   "maydayUrl": "https://mayday.example.com",
   "mcpUrl": "https://mayday.example.com/mcp",
   "delegatedToken": "<JWT or null for automatic runs>",
-  "subject": { "kind": "incident", "incident": { }, "timeline": [ ] }
+  "subject": { "kind": "incident", "incident": { }, "timeline": [ ] },
+  "instructions": "<general system prompt and the guidance of the task>",
+  "task": "<facts of the run>"
 }
 ```
 
@@ -173,7 +175,7 @@ Mayday sends each page once and does not retry it. A failed delivery does not st
 
 ## Pull agents
 
-The agent claims queued runs with its agent token: `AgentRunService.ClaimRuns {limit}` (gRPC) or the MCP tool `claim_agent_runs`. The response is a list of `{run, delegated_token, subject}`. Each run is handed out once. The agent reports with `ReportProgress` and `CompleteRun`, or with `report_agent_run`.
+The agent claims queued runs with its agent token: `AgentRunService.ClaimRuns {limit}` (gRPC) or the MCP tool `claim_agent_runs`. The response is a list of `{run, delegated_token, subject, instructions, task}`. `instructions` is the system prompt of the task, `task` holds the facts of the run. Each run is handed out once. The agent reports with `ReportProgress` and `CompleteRun`, or with `report_agent_run`.
 
 ## grpcurl
 

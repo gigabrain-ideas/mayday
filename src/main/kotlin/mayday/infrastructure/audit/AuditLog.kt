@@ -8,6 +8,7 @@ import mayday.audit.domain.model.AuditRecord
 import mayday.audit.domain.model.AuditSettings
 import mayday.audit.domain.model.AuditStats
 import mayday.audit.domain.model.SinkStats
+import mayday.audit.ports.primary.AuditHealth
 import mayday.audit.ports.primary.AuditTrail
 import mayday.audit.ports.secondary.AuditBatch
 import mayday.audit.ports.secondary.AuditSink
@@ -33,7 +34,7 @@ class AuditLog(
     private val clock: Clock = Clock.systemUTC(),
     private val traceId: () -> String? = { null },
     details: Map<String, String> = emptyMap(),
-) : AuditTrail, AutoCloseable {
+) : AuditTrail, AuditHealth, AutoCloseable {
     private val log = Logger.getLogger("mayday.audit")
     /**
      * Two lanes of [AuditSettings.capacity] each. Allowed reads are the bulk of the records under load (list reloads); they have their
@@ -62,8 +63,8 @@ class AuditLog(
             details = details + mapOf("sinks" to sinks.joinToString(",") { it.name }, "reads" to settings.reads.toString())))
     }
 
-    val instance: String get() = settings.instance
-    val reads: Boolean get() = settings.reads
+    override val instance: String get() = settings.instance
+    override val reads: Boolean get() = settings.reads
 
     override fun emit(entry: AuditEntry) {
         if (!running) return
@@ -75,7 +76,7 @@ class AuditLog(
         else { unhanded.decrementAndGet(); (if (read) readsDropped else securityDropped).incrementAndGet() }
     }
 
-    fun stats() = AuditStats(accepted.get(), securityDropped.get() + readsDropped.get(), workers.map { it.stats() }, securityDropped.get(), readsDropped.get())
+    override fun stats() = AuditStats(accepted.get(), securityDropped.get() + readsDropped.get(), workers.map { it.stats() }, securityDropped.get(), readsDropped.get())
 
     /** Waits until every accepted record reached every sink or [timeoutMs] passed. Returns true when all were delivered. */
     fun flush(timeoutMs: Long = 10_000): Boolean {

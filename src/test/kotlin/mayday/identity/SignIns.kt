@@ -1,6 +1,6 @@
 package mayday.identity
 
-import mayday.agents.domain.model.AgentConfig
+import mayday.agents.domain.model.Agent
 import mayday.identity.domain.model.Credential
 import mayday.identity.domain.model.IdentityClaims
 import mayday.identity.domain.model.Principal
@@ -39,7 +39,7 @@ suspend fun Identity.upsertSso(externalId: String, email: String, name: String, 
 suspend fun Identity.signInAs(user: User, scopes: Set<TokenScope> = TokenScope.entries.toSet()): Principal = signIn(SignIns.of(user, scopes))
 
 /** The agent signs in with its own client credentials. */
-suspend fun Identity.agentSignIn(agent: AgentConfig): Principal = signIn(SignIns.serviceAccount(agent.clientId!!))
+suspend fun Identity.agentSignIn(agent: Agent): Principal = signIn(SignIns.serviceAccount(agent.clientId!!))
 
 /** The agent run token of [user]: the person signed in before, so the account is linked to its identity provider subject. */
 suspend fun Identity.delegatedSignIn(user: User, delegationId: String, scopes: Set<TokenScope> = setOf(TokenScope.READ, TokenScope.WRITE)): Principal {

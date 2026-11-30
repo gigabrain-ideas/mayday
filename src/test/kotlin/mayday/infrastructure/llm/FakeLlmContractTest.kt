@@ -1,6 +1,6 @@
 package mayday.infrastructure.llm
 
-import mayday.agents.domain.model.AuthStyle
+import mayday.connections.domain.model.AuthStyle
 import io.opentelemetry.api.common.AttributeKey
 import io.opentelemetry.api.trace.StatusCode
 import io.opentelemetry.sdk.trace.data.SpanData
@@ -17,13 +17,14 @@ import mayday.ComponentTest
 import mayday.Fixture
 import mayday.MaydayProperties
 import mayday.agents.domain.model.AgentAction
+import mayday.agents.ports.primary.AgentInvocation
 import mayday.agents.ports.primary.AgentRuns
-import mayday.agents.ports.primary.LlmSettings
-import mayday.agents.domain.model.BudgetExhausted
-import mayday.agents.domain.model.GatewayAuth
+import mayday.connections.ports.primary.LlmSettings
+import mayday.infrastructure.llm.BudgetExhausted
+import mayday.infrastructure.credentials.GatewayAuth
 import mayday.agents.domain.model.LlmBlock
-import mayday.agents.domain.model.LlmConfig
-import mayday.agents.domain.model.LlmInput
+import mayday.connections.domain.model.LlmConfig
+import mayday.connections.domain.model.LlmInput
 import mayday.agents.domain.model.LlmMessage
 import mayday.agents.domain.model.LlmRequest
 import mayday.agents.domain.model.LlmRole
@@ -53,8 +54,8 @@ class FakeLlmContractTest {
         val provider = fake.create(LlmConfig(), GatewayAuth(AuthStyle.BEARER, null))
         repeat(3) {
             val r = provider.complete(request)
-            assertEquals(StopReason.END, r.stopReason)
-            assertEquals(listOf(LlmBlock.Text("Same answer")), r.message.blocks)
+            assertEquals(StopReason.END, r.response.stopReason)
+            assertEquals(listOf(LlmBlock.Text("Same answer")), r.response.message.blocks)
             assertEquals(FakeLlm.MODEL, r.model)
         }
     }
@@ -64,9 +65,8 @@ class FakeLlmContractTest {
         val fake = FakeLlm(FakeLlm.Mode.BUDGET_EXHAUSTED, retryAfter = Duration.ofSeconds(30))
         val e = assertFailsWith<BudgetExhausted> { fake.complete(request) }
         assertEquals(Duration.ofSeconds(30), e.retryAfter)
-        assertEquals("resource_exhausted", e.code)
         fake.mode = FakeLlm.Mode.REPLY
-        assertEquals(StopReason.END, fake.complete(request).stopReason)
+        assertEquals(StopReason.END, fake.complete(request).response.stopReason)
     }
 
     @Test
@@ -94,6 +94,7 @@ class FakeLlmContractTest {
     @Autowired private lateinit var telemetry: Telemetry
     @Autowired private lateinit var runs: RunRepository
     @Autowired private lateinit var agentRuns: AgentRuns
+    @Autowired private lateinit var invocation: AgentInvocation
     @Autowired private lateinit var llmSettings: LlmSettings
     @Autowired private lateinit var incidents: Incidents
 
@@ -109,13 +110,13 @@ class FakeLlmContractTest {
         llmSettings.updateLlm(admin, LlmInput(apiKey = "placeholder", enabled = true))
         val inc = incidents.declare(member, NewIncident("Budget test", severity = Severity.SEV3, teamIds = listOf(team.id)))
 
-        val ok = telemetry.span("POST /analyze") { agentRuns.trigger(member, AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
+        val ok = telemetry.span("POST /analyze") { invocation.invoke(member, AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
         eventually { runs.get(ok.id)!!.status.terminal }
         assertEquals(RunStatus.SUCCEEDED, runs.get(ok.id)!!.status)
 
         f.llm.fail(assertFailsWith<BudgetExhausted> { FakeLlm(FakeLlm.Mode.BUDGET_EXHAUSTED).complete(request) })
         flushed().reset()
-        val refused = telemetry.span("POST /analyze") { agentRuns.trigger(member, AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
+        val refused = telemetry.span("POST /analyze") { invocation.invoke(member, AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
         eventually { runs.get(refused.id)!!.status.terminal }
         eventually { spans().any { it.name.startsWith("invoke_agent") } }
         val done = runs.get(refused.id)!!

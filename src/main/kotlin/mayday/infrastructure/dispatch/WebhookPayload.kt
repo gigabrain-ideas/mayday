@@ -15,6 +15,8 @@ data class WebhookPayload(
     val mcpUrl: String,
     val delegatedToken: String? = null,
     val subject: JsonObject,
+    val instructions: String = "",
+    val task: String = "",
 )
 
-fun RunDispatch.toPayload() = WebhookPayload(event, run.toJson(), maydayUrl, mcpUrl, delegatedToken, subject.toJson())
+fun RunDispatch.toPayload() = WebhookPayload(event, run.toJson(), maydayUrl, mcpUrl, delegatedToken, subject.toJson(), instructions, task)

@@ -1,5 +1,7 @@
 package mayday.infrastructure.postgres
 
+import mayday.infrastructure.storage.AdapterStore
+
 import java.sql.SQLException
 import java.time.Duration
 import java.time.Instant
@@ -8,24 +10,24 @@ import javax.sql.DataSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import mayday.agents.domain.model.AgentAction
-import mayday.agents.domain.model.AgentConfig
+import mayday.agents.domain.model.Agent
 import mayday.agents.domain.model.AgentKind
 import mayday.agents.domain.model.AgentRun
 import mayday.agents.domain.model.AgentTrigger
-import mayday.agents.domain.model.AuthStyle
-import mayday.agents.domain.model.ClientAuth
-import mayday.agents.domain.model.CredentialMode
+import mayday.connections.domain.model.AuthStyle
+import mayday.connections.domain.model.ClientAuth
+import mayday.connections.domain.model.CredentialMode
 import mayday.agents.domain.model.Delivery
-import mayday.agents.domain.model.LlmConfig
-import mayday.agents.domain.model.McpServerConfig
-import mayday.agents.domain.model.OAuthGrant
+import mayday.connections.domain.model.LlmConfig
+import mayday.connections.domain.model.McpServerConfig
+import mayday.connections.domain.model.OAuthGrant
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.RunTrigger
 import mayday.agents.domain.model.SubjectKind
 import mayday.agents.domain.model.TriggerEvent
 import mayday.agents.ports.secondary.AgentRepository
-import mayday.agents.ports.secondary.ConfigRepository
-import mayday.agents.ports.secondary.McpServerRepository
+import mayday.connections.ports.secondary.LlmConfigRepository
+import mayday.connections.ports.secondary.McpServerRepository
 import mayday.agents.ports.secondary.RunRepository
 import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertFilter
@@ -108,7 +110,7 @@ import org.springframework.jdbc.support.SQLErrorCodeSQLExceptionTranslator
  * Flyway owns the schema (`db/migration`); the store expects it migrated. Each repository maps rows to domain objects.
  * [reports] is a small separate pool for report queries, so many open report pages cannot take the connections of list and detail pages.
  */
-class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : Store {
+class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : AdapterStore {
     private val db = Database.connect(dataSource, PostgreSqlDialect())
     private val reportDb = Database.connect(reports, PostgreSqlDialect())
 
@@ -655,7 +657,7 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
 
     // ---- agents ----
 
-    private fun Database.agents(where: () -> ColumnDeclaring<Boolean>): List<AgentConfig> {
+    private fun Database.agents(where: () -> ColumnDeclaring<Boolean>): List<Agent> {
         val rows = from(AgentsT).select().where(where).orderBy(AgentsT.createdAt.asc()).rows(AgentsT.columns)
         if (rows.isEmpty()) return emptyList()
         val keys = rows.map { it[AgentsT.id]!! }
@@ -670,7 +672,7 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
         }.groupBy({ it.first }, { it.second })
         return rows.map { r ->
             val id = r[AgentsT.id]!!
-            AgentConfig(id, r[AgentsT.name]!!, r[AgentsT.description]!!, AgentKind.valueOf(r[AgentsT.kind]!!), Delivery.valueOf(r[AgentsT.delivery]!!),
+            Agent(id, r[AgentsT.name]!!, r[AgentsT.description]!!, AgentKind.valueOf(r[AgentsT.kind]!!), Delivery.valueOf(r[AgentsT.delivery]!!),
                 r[AgentsT.endpointUrl], r[AgentsT.secretSealed]!!, actions[id].orEmpty().toSet(), triggers[id].orEmpty(), OrgRole.valueOf(r[AgentsT.role]!!),
                 r[AgentsT.enabled]!!, r[AgentsT.instructions]!!, r[AgentsT.clientId], r[AgentsT.createdAt]!!, r[AgentsT.updatedAt]!!)
         }
@@ -683,7 +685,7 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
         override suspend fun get(id: String) = if (!Uuids.valid(id)) null else io { agents { AgentsT.id eq id }.firstOrNull() }
         override suspend fun list() = io { agents { AgentsT.id.isNotNull() } }
         override suspend fun byClientId(clientId: String) = io { agents { AgentsT.clientId eq clientId }.firstOrNull() }
-        override suspend fun save(agent: AgentConfig) {
+        override suspend fun save(agent: Agent) {
             val a = agent
             io(unique = "An agent with this client exists") {
                 useTransaction {
@@ -816,7 +818,7 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
         override suspend fun delete(id: String) { if (Uuids.valid(id)) io(foreign = IN_USE) { delete(McpServersT) { it.id eq id } } }
     }
 
-    override val config = object : ConfigRepository {
+    override val config = object : LlmConfigRepository {
         override suspend fun llm() = io {
             val r = from(LlmConfigT).select().rows(LlmConfigT.columns).firstOrNull() ?: return@io null
             val params = from(LlmConfigParamsT).select().map { Triple(it[LlmConfigParamsT.kind]!!, it[LlmConfigParamsT.key]!!, it[LlmConfigParamsT.value]!!) }

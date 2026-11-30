@@ -14,9 +14,9 @@ import java.net.http.HttpResponse
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
-import mayday.agents.domain.model.BudgetExhausted
-import mayday.agents.domain.model.GatewayAuth
-import mayday.agents.domain.model.GatewayError
+import mayday.infrastructure.llm.BudgetExhausted
+import mayday.infrastructure.credentials.GatewayAuth
+import mayday.infrastructure.credentials.GatewayError
 import mayday.shared.ports.secondary.Telemetry
 import java.net.SocketTimeoutException
 import java.net.http.HttpConnectTimeoutException

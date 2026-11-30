@@ -31,7 +31,7 @@ For development and load tests, `make up` starts a full monitoring stack next to
 | `incident.update` | INTERNAL | `mayday.incident.id`, `.key`, `.status.from`, `.status.to`, `.severity`, `mayday.actor.kind`; events `incident.resolved`, `incident.reopened` | request or `execute_tool` |
 | `agent.alert_triggers` | INTERNAL | `mayday.alert.id` | `alert.ingest` (background) |
 | `invoke_agent <agent>` | INTERNAL | `gen_ai.operation.name=invoke_agent`, `gen_ai.agent.id`, `gen_ai.agent.name`, `gen_ai.conversation.id` (run id), `gen_ai.provider.name`, `gen_ai.request.model`, `mayday.run.*` | the span that started the run: `agent.alert_triggers`, the request, or `tools/call` (background run) |
-| `chat` | CLIENT | `gen_ai.operation.name=chat`, `gen_ai.response.model`, `gen_ai.response.finish_reasons`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `mayday.agent.turn` | `invoke_agent` |
+| `chat` | CLIENT | `gen_ai.operation.name=chat`, `gen_ai.response.model`, `gen_ai.response.finish_reasons`, `gen_ai.usage.input_tokens`, `gen_ai.usage.output_tokens`, `gen_ai.provider.name`, `gen_ai.request.model`, `mayday.agent.tools` | `invoke_agent` |
 | `execute_tool <tool>` | INTERNAL | `gen_ai.operation.name=execute_tool`, `gen_ai.tool.name`, `gen_ai.tool.call.id`, `mayday.tool.error` | `invoke_agent` |
 | `agent.dispatch <agent>` | PRODUCER | `gen_ai.agent.*`, `mayday.run.*` | the span that started the run (background run) |
 | `POST webhook` | CLIENT | `http.request.method`, `server.address`, `server.port`, `http.response.status_code`, `http.request.resend_count`, `mayday.agent.id`, `mayday.run.id` | `agent.dispatch` |
@@ -187,7 +187,7 @@ flowchart LR
 |---|---|---|
 | Traces | Mayday (`mayday`), web interface (`mayday-web`), any OTLP client on `localhost:4318` | Tempo. A run in Mayday links to its trace in Grafana (`MAYDAY_TRACE_URL_TEMPLATE`). |
 | Metrics | `/metrics` of Mayday (job `mayday`), PostgreSQL (job `postgres-exporter`), span metrics (`traces_spanmetrics_*`) and service graph (`traces_service_graph_*`) from Tempo | Prometheus, data source uid `mimir`. Latency histograms are on (`MAYDAY_METRICS_HISTOGRAMS=true`). |
-| Logs | Any OTLP client on `localhost:4318`. The stack does not collect container logs: use `docker compose logs`. | Loki, label `service_name`. A record with a trace id links to the trace. |
+| Logs | Mayday sends its log records over OTLP when `MAYDAY_OTEL_ENDPOINT` is set. Any OTLP client on `localhost:4318`. The stack does not collect container logs: use `docker compose logs`. | Loki, label `service_name`. A record with a trace id links to the trace. |
 | Audit | Loki sink of the audit stream | Loki, `service_name="mayday-audit"` |
 
 ### Provisioned content

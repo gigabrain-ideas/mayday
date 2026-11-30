@@ -3,6 +3,7 @@
 | Document | Content |
 |---|---|
 | [architecture.md](architecture.md) | Bounded contexts, ports and adapters, interaction diagrams, scale, security |
+| [agents.md](agents.md) | Product brief of the agents domain: agent, tools, prompts, invocation, positive and negative use cases |
 | [c4.md](c4.md) | C4 model: system context, containers, components, code |
 | [api.md](api.md) | gRPC services, the gRPC-Web gateway, HTTP endpoints, errors, webhook and pull contracts |
 | [deployment.md](deployment.md) | Ports, configuration, probes, metrics, local run, Docker, Helm, Terraform, enterprise AI gateway, sizing |

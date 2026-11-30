@@ -15,21 +15,21 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import mayday.agents.domain.model.AuthStyle
+import mayday.connections.domain.model.AuthStyle
 import mayday.infrastructure.inmemory.FakeGateway
-import mayday.agents.domain.model.GatewayAuth
-import mayday.agents.domain.model.LlmApi
+import mayday.infrastructure.credentials.GatewayAuth
+import mayday.connections.domain.model.LlmApi
 import mayday.agents.domain.model.LlmBlock
-import mayday.agents.domain.model.LlmConfig
+import mayday.connections.domain.model.LlmConfig
 import mayday.agents.domain.model.LlmMessage
-import mayday.agents.LlmProviderContract
+
 import mayday.agents.domain.model.LlmRole
 import mayday.agents.domain.model.StopReason
 import mayday.agents.domain.model.ToolSpec
 import mayday.shared.ports.secondary.Telemetry
 import mayday.suspendTest
 
-class AnthropicProviderContractTest : LlmProviderContract() {
+class AnthropicProviderContractTest : LlmClientContract() {
     override val api = LlmApi.ANTHROPIC
     override val prefix = "/gw/anthropic"
     override val endpoint = "/v1/messages"

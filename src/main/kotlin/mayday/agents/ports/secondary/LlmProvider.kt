@@ -1,15 +1,16 @@
 package mayday.agents.ports.secondary
 
-import mayday.agents.domain.model.BudgetExhausted
-import mayday.agents.domain.model.GatewayAuth
-import mayday.agents.domain.model.GatewayError
+import mayday.agents.domain.model.BudgetDepletedError
 import mayday.agents.domain.model.LlmRequest
 import mayday.agents.domain.model.LlmResponse
 
 /**
- * Provider contract: send [GatewayAuth.headers] on every call; on HTTP 401 call [GatewayAuth.invalidate] and retry once;
- * on HTTP 429 throw [BudgetExhausted] and never retry; other failures throw [GatewayError].
+ * The language model of the built-in agent. The adapter owns the provider, the model and the credentials.
+ * [complete] throws [BudgetDepletedError] when the budget is depleted and never retries.
  */
 interface LlmProvider {
+    /** Null when the provider takes calls now, otherwise the reason. */
+    suspend fun unavailable(): String?
+
     suspend fun complete(request: LlmRequest): LlmResponse
 }

@@ -20,7 +20,7 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
-import mayday.infrastructure.telemetry.TelemetryConfiguration
+import mayday.shared.domain.logic.otlpSignalUrl
 
 /**
  * Relays OTLP/HTTP traces of the web interface to the collector (MAYDAY_OTEL_BROWSER=true). The page may call only its
@@ -29,7 +29,7 @@ import mayday.infrastructure.telemetry.TelemetryConfiguration
 @RestController
 class BrowserTraces(props: MaydayProperties) {
     private val target: URI? = props.telemetry.takeIf { it.browser && it.endpoint.isNotBlank() }
-        ?.let { URI(TelemetryConfiguration.signalUrl(it.endpoint, true, "traces")) }
+        ?.let { URI(otlpSignalUrl(it.endpoint, true, "traces")) }
     private val client: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build()
 
     @PostMapping(PATH)

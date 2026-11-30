@@ -2,12 +2,13 @@ package mayday.infrastructure.inmemory
 
 import org.springframework.boot.test.context.TestComponent
 import org.springframework.context.annotation.Primary
-import mayday.agents.domain.model.GatewayAuth
+import mayday.infrastructure.credentials.GatewayAuth
 import mayday.agents.domain.model.LlmBlock
-import mayday.agents.domain.model.LlmConfig
+import mayday.connections.domain.model.LlmConfig
 import mayday.agents.domain.model.LlmMessage
-import mayday.agents.ports.secondary.LlmProvider
-import mayday.agents.ports.secondary.LlmProviderFactory
+import mayday.infrastructure.llm.LlmClient
+import mayday.infrastructure.llm.LlmCompletion
+import mayday.infrastructure.llm.LlmClientFactory
 import mayday.agents.domain.model.LlmRequest
 import mayday.agents.domain.model.LlmResponse
 import mayday.agents.domain.model.LlmRole
@@ -18,7 +19,7 @@ import mayday.shared.domain.model.Ids
 /** Scripted LLM: returns the queued responses in order and records the requests. */
 @TestComponent
 @Primary
-class ScriptedLlm : LlmProvider, LlmProviderFactory {
+class ScriptedLlm : LlmClient, LlmClientFactory {
     val requests = CopyOnWriteArrayList<LlmRequest>()
     val script = ArrayDeque<(LlmRequest) -> LlmResponse>()
     val auths = CopyOnWriteArrayList<GatewayAuth>()
@@ -28,11 +29,11 @@ class ScriptedLlm : LlmProvider, LlmProviderFactory {
 
     override fun create(config: LlmConfig, auth: GatewayAuth) = this.also { auths += auth }
 
-    override suspend fun complete(request: LlmRequest): LlmResponse {
+    override suspend fun complete(request: LlmRequest): LlmCompletion {
         requests += request
         gate?.await()
-        val next = synchronized(script) { script.removeFirstOrNull() } ?: return text("done")
-        return next(request)
+        val next = synchronized(script) { script.removeFirstOrNull() } ?: return LlmCompletion(text("done"))
+        return LlmCompletion(next(request))
     }
 
     fun toolCall(name: String, input: kotlinx.serialization.json.JsonObject) = synchronized(script) {

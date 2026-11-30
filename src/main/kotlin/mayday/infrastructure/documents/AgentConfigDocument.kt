@@ -2,7 +2,7 @@ package mayday.infrastructure.documents
 
 import kotlinx.serialization.Serializable
 import mayday.agents.domain.model.AgentAction
-import mayday.agents.domain.model.AgentConfig
+import mayday.agents.domain.model.Agent
 import mayday.agents.domain.model.AgentKind
 import mayday.agents.domain.model.Delivery
 import mayday.identity.domain.model.OrgRole
@@ -27,13 +27,13 @@ data class AgentConfigDocument(
     val updatedAt: Ts,
 )
 
-fun AgentConfig.toDocument() = AgentConfigDocument(
+fun Agent.toDocument() = AgentConfigDocument(
     id = id, name = name, description = description, kind = kind, delivery = delivery, endpointUrl = endpointUrl,
     secretSealed = secretSealed, actions = actions, triggers = triggers.map { it.toDocument() }, role = role, enabled = enabled,
     instructions = instructions, clientId = clientId, createdAt = createdAt, updatedAt = updatedAt,
 )
 
-fun AgentConfigDocument.toDomain() = AgentConfig(
+fun AgentConfigDocument.toDomain() = Agent(
     id = id, name = name, description = description, kind = kind, delivery = delivery, endpointUrl = endpointUrl,
     secretSealed = secretSealed, actions = actions, triggers = triggers.map { it.toDomain() }, role = role, enabled = enabled,
     instructions = instructions, clientId = clientId, createdAt = createdAt, updatedAt = updatedAt,

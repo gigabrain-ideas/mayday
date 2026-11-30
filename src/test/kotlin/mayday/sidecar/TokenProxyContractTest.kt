@@ -22,10 +22,10 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import mayday.infrastructure.credentials.Credentials
 import mayday.infrastructure.credentials.FakeTokenServer
-import mayday.agents.domain.model.AuthStyle
-import mayday.agents.domain.model.CredentialMode
-import mayday.agents.domain.model.CredentialSpec
-import mayday.agents.domain.model.GatewayAuth
+import mayday.connections.domain.model.AuthStyle
+import mayday.connections.domain.model.CredentialMode
+import mayday.connections.domain.model.CredentialSpec
+import mayday.infrastructure.credentials.GatewayAuth
 
 /** Contract of the token proxy sidecar: identity injection, 401 refresh, 429 pass-through and streaming. */
 class TokenProxyContractTest {
@@ -124,7 +124,7 @@ class TokenProxyContractTest {
     @Test
     fun `generic OAuth 2 variables configure discovery and token exchange`() {
         val file = Files.createTempFile("workload-token", "").also { Files.writeString(it, "platform-jwt") }
-        tokens.metadata = { path -> if (path == "/idp/.well-known/openid-configuration") """{"issuer":"${tokens.base}/idp","token_endpoint":"${tokens.url}"}""" else null }
+        tokens.metadata = { path -> if (path == "/idp/.well-known/openid-configuration") """{"issuer":"${tokens.base}/idp","token_endpoint":"${tokens.url}","authorization_endpoint":"${tokens.base}/idp/auth","jwks_uri":"${tokens.base}/idp/certs","subject_types_supported":["public"],"response_types_supported":["code"]}""" else null }
         val running = TokenProxy.start(
             TokenProxy.fromEnv(
                 mapOf(

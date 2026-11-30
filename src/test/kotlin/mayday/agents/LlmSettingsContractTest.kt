@@ -13,12 +13,12 @@ import mayday.shared.domain.model.Invalid
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource
-import mayday.agents.ports.primary.LlmSettings
-import mayday.agents.domain.model.AuthStyle
-import mayday.agents.domain.model.ClientAuth
-import mayday.agents.domain.model.CredentialMode
-import mayday.agents.domain.model.LlmInput
-import mayday.agents.domain.model.OAuthGrant
+import mayday.connections.ports.primary.LlmSettings
+import mayday.connections.domain.model.AuthStyle
+import mayday.connections.domain.model.ClientAuth
+import mayday.connections.domain.model.CredentialMode
+import mayday.connections.domain.model.LlmInput
+import mayday.connections.domain.model.OAuthGrant
 
 /** LLM settings that the environment sets: they win over stored values, show as managed and cannot change through UpdateLlm. */
 @ComponentTest

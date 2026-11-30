@@ -12,15 +12,15 @@ import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mayday.infrastructure.inmemory.FakeGateway
-import mayday.agents.domain.model.LlmApi
+import mayday.connections.domain.model.LlmApi
 import mayday.agents.domain.model.LlmBlock
 import mayday.agents.domain.model.LlmMessage
-import mayday.agents.LlmProviderContract
+
 import mayday.agents.domain.model.LlmRole
 import mayday.agents.domain.model.StopReason
 import mayday.suspendTest
 
-class OpenAiProviderContractTest : LlmProviderContract() {
+class OpenAiProviderContractTest : LlmClientContract() {
     override val api = LlmApi.OPENAI
     override val prefix = "/gw/openai/v1"
     override val endpoint = "/chat/completions"

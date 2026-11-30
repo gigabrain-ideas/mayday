@@ -1,7 +1,7 @@
 package mayday.infrastructure.llm
 
 import mayday.MaydayProperties
-import mayday.agents.ports.secondary.LlmProviderFactory
+import mayday.infrastructure.llm.LlmClientFactory
 import mayday.shared.ports.secondary.Telemetry
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
@@ -11,7 +11,7 @@ import java.util.logging.Logger
 class LlmConfiguration {
     /** MAYDAY_LLM_FAKE replaces every provider with [FakeLlm]. Only for local runs and tests. */
     @Bean
-    fun llmProviders(props: MaydayProperties, telemetry: Telemetry): LlmProviderFactory =
+    fun llmProviders(props: MaydayProperties, telemetry: Telemetry): LlmClientFactory =
         props.llm.fakeLlm()?.also { Logger.getLogger("mayday").warning("MAYDAY_LLM_FAKE=${props.llm.fake}: agents use a fake LLM. Only for local runs and tests.") }
             ?: LlmProviders(telemetry)
 }

@@ -1,17 +1,17 @@
 package mayday.infrastructure.llm
 
 import kotlinx.coroutines.delay
-import mayday.agents.domain.model.BudgetExhausted
-import mayday.agents.domain.model.GatewayAuth
+import mayday.infrastructure.llm.BudgetExhausted
+import mayday.infrastructure.credentials.GatewayAuth
 import mayday.agents.domain.model.LlmBlock
-import mayday.agents.domain.model.LlmConfig
+import mayday.connections.domain.model.LlmConfig
 import mayday.agents.domain.model.LlmMessage
-import mayday.agents.ports.secondary.LlmProvider
-import mayday.agents.ports.secondary.LlmProviderFactory
+
+import mayday.infrastructure.llm.LlmClientFactory
 import mayday.agents.domain.model.LlmRequest
 import mayday.agents.domain.model.LlmResponse
 import mayday.agents.domain.model.LlmRole
-import mayday.agents.domain.model.LlmUsage
+import mayday.infrastructure.llm.LlmUsage
 import mayday.agents.domain.model.StopReason
 import java.time.Duration
 
@@ -25,17 +25,16 @@ class FakeLlm(
     val reply: String = DEFAULT_REPLY,
     val latency: Duration = Duration.ZERO,
     val retryAfter: Duration? = null,
-) : LlmProviderFactory, LlmProvider {
+) : LlmClientFactory, LlmClient {
     enum class Mode { REPLY, BUDGET_EXHAUSTED }
 
-    override fun create(config: LlmConfig, auth: GatewayAuth): LlmProvider = this
+    override fun create(config: LlmConfig, auth: GatewayAuth): LlmClient = this
 
-    override suspend fun complete(request: LlmRequest): LlmResponse {
+    override suspend fun complete(request: LlmRequest): LlmCompletion {
         if (!latency.isZero) delay(latency.toMillis())
         if (mode == Mode.BUDGET_EXHAUSTED) throw BudgetExhausted(retryAfter, "Simulated by MAYDAY_LLM_FAKE.")
-        return LlmResponse(
-            LlmMessage(LlmRole.ASSISTANT, listOf(LlmBlock.Text(reply))),
-            StopReason.END,
+        return LlmCompletion(
+            LlmResponse(LlmMessage(LlmRole.ASSISTANT, listOf(LlmBlock.Text(reply))), StopReason.END),
             LlmUsage(inputTokens = request.messages.size.toLong(), outputTokens = reply.length.toLong() / 4 + 1),
             MODEL,
         )

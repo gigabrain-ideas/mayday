@@ -11,16 +11,16 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
-import mayday.agents.domain.model.GatewayAuth
-import mayday.agents.domain.model.GatewayError
+import mayday.infrastructure.credentials.GatewayAuth
+import mayday.infrastructure.credentials.GatewayError
 import mayday.agents.domain.model.LlmBlock
-import mayday.agents.domain.model.LlmConfig
+import mayday.connections.domain.model.LlmConfig
 import mayday.agents.domain.model.LlmMessage
-import mayday.agents.ports.secondary.LlmProvider
+
 import mayday.agents.domain.model.LlmRequest
 import mayday.agents.domain.model.LlmResponse
 import mayday.agents.domain.model.LlmRole
-import mayday.agents.domain.model.LlmUsage
+import mayday.infrastructure.llm.LlmUsage
 import mayday.agents.domain.model.StopReason
 import mayday.shared.ports.secondary.Telemetry
 import java.net.URI
@@ -36,11 +36,11 @@ class OpenAiProvider internal constructor(
     auth: GatewayAuth,
     telemetry: Telemetry,
     retry: RetryPolicy,
-) : LlmProvider {
+) : LlmClient {
     private val caller = GatewayCaller(auth, telemetry, retry)
     private val endpoint = URI.create(config.baseUrl.trim().trimEnd('/').ifEmpty { OPENAI_URL } + "/chat/completions")
 
-    override suspend fun complete(request: LlmRequest): LlmResponse {
+    override suspend fun complete(request: LlmRequest): LlmCompletion {
         val body = Json.encodeToString(JsonObject.serializer(), body(request))
         val resp = caller.call { headers -> postJson(client, endpoint, body, headers) }
         val json = runCatching { Json.parseToJsonElement(resp).jsonObject }.getOrElse { throw GatewayError(200, "AI gateway answered with invalid JSON") }
@@ -105,7 +105,7 @@ class OpenAiProvider internal constructor(
         return out
     }
 
-    private fun toResponse(json: JsonObject): LlmResponse {
+    private fun toResponse(json: JsonObject): LlmCompletion {
         val choice = (json["choices"] as? JsonArray)?.firstOrNull() as? JsonObject
             ?: throw GatewayError(200, "AI gateway answered without choices")
         val message = choice["message"] as? JsonObject ?: JsonObject(emptyMap())
@@ -133,9 +133,8 @@ class OpenAiProvider internal constructor(
         }
         val usage = json["usage"] as? JsonObject
         val raw = JsonObject(message.filter { (k, v) -> k in ROUND_TRIP_KEYS && v !is JsonNull || k == "content" } + ("role" to JsonPrimitive("assistant")))
-        return LlmResponse(
-            LlmMessage(LlmRole.ASSISTANT, blocks, raw),
-            stop,
+        return LlmCompletion(
+            LlmResponse(LlmMessage(LlmRole.ASSISTANT, blocks, raw), stop),
             LlmUsage(usage?.long("prompt_tokens") ?: 0, usage?.long("completion_tokens") ?: 0),
             json.string("model").orEmpty(),
         )

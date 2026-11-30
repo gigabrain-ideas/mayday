@@ -27,6 +27,7 @@ import mayday.identity.ports.primary.Identity
 import mayday.incidents.ports.primary.Incidents
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentInput
+import mayday.agents.ports.primary.AgentInvocation
 import mayday.agents.ports.primary.AgentRuns
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.SubjectKind
@@ -37,6 +38,7 @@ class PatchApprovalTest {
     @Autowired private lateinit var agents: Agents
     @Autowired private lateinit var f: Fixture
     @Autowired private lateinit var agentRuns: AgentRuns
+    @Autowired private lateinit var invocation: AgentInvocation
     @Autowired private lateinit var identity: Identity
     @Autowired private lateinit var incidents: Incidents
 
@@ -51,7 +53,7 @@ class PatchApprovalTest {
     fun `a reported patch waits for approval by default and the agent loses its token`() = suspendTest {
         val creds = patchAgent()
         val i = incident()
-        val run = agentRuns.trigger(f.member, AgentAction.PATCH, SubjectKind.INCIDENT, i.key, creds.agent.id, "")
+        val run = invocation.invoke(f.member, AgentAction.PATCH, SubjectKind.INCIDENT, i.key, creds.agent.id, "")
         assertTrue(run.requiresApproval)
         eventually { f.dispatcher.sent.isNotEmpty() }
         val payload = f.dispatcher.sent.single().second
@@ -69,7 +71,7 @@ class PatchApprovalTest {
     @Test
     fun `only a person with write access approves or rejects a patch`() = suspendTest {
         val creds = patchAgent()
-        val run = agentRuns.trigger(f.member, AgentAction.PATCH, SubjectKind.INCIDENT, incident().key, creds.agent.id, "")
+        val run = invocation.invoke(f.member, AgentAction.PATCH, SubjectKind.INCIDENT, incident().key, creds.agent.id, "")
         eventually { f.dispatcher.sent.isNotEmpty() }
         val agent = identity.agentSignIn(creds.agent)
         agentRuns.complete(agent, run.id, true, "PR #12 opened", "")
@@ -91,7 +93,7 @@ class PatchApprovalTest {
     fun `a rejected patch ends as rejected with the reason`() = suspendTest {
         val creds = patchAgent()
         val i = incident()
-        val run = agentRuns.trigger(f.member, AgentAction.PATCH, SubjectKind.INCIDENT, i.key, creds.agent.id, "")
+        val run = invocation.invoke(f.member, AgentAction.PATCH, SubjectKind.INCIDENT, i.key, creds.agent.id, "")
         eventually { f.dispatcher.sent.isNotEmpty() }
         agentRuns.complete(identity.agentSignIn(creds.agent), run.id, true, "PR #12 opened", "")
 
@@ -106,7 +108,7 @@ class PatchApprovalTest {
     @Test
     fun `runs that wait for approval are not reaped as stale`() = suspendTest {
         val creds = patchAgent()
-        val run = agentRuns.trigger(f.member, AgentAction.PATCH, SubjectKind.INCIDENT, incident().key, creds.agent.id, "")
+        val run = invocation.invoke(f.member, AgentAction.PATCH, SubjectKind.INCIDENT, incident().key, creds.agent.id, "")
         eventually { f.dispatcher.sent.isNotEmpty() }
         agentRuns.complete(identity.agentSignIn(creds.agent), run.id, true, "PR #12 opened", "")
         agentRuns.reapStale(java.time.Duration.ZERO)
@@ -117,7 +119,7 @@ class PatchApprovalTest {
     fun `with the policy off a reported patch is done at once`() = suspendTest {
         f.policy.set(f.admin, Scope.TEAM, f.team.id, Keys.AGENT_PATCH_APPROVAL, "false", Enforcement.NONE)
         val creds = patchAgent()
-        val run = agentRuns.trigger(f.member, AgentAction.PATCH, SubjectKind.INCIDENT, incident().key, creds.agent.id, "")
+        val run = invocation.invoke(f.member, AgentAction.PATCH, SubjectKind.INCIDENT, incident().key, creds.agent.id, "")
         assertFalse(run.requiresApproval)
         eventually { f.dispatcher.sent.isNotEmpty() }
         val done = agentRuns.complete(identity.agentSignIn(creds.agent), run.id, true, "PR #12 merged", "")
@@ -129,14 +131,14 @@ class PatchApprovalTest {
         f.policy.set(f.admin, Scope.TEAM, f.team.id, Keys.AGENT_PATCH_APPROVAL, "false", Enforcement.NONE)
         val creds = patchAgent()
         val i = incidents.declare(f.member, NewIncident("Both", severity = Severity.SEV2, teamIds = listOf(f.team.id, f.other.id)))
-        val run = agentRuns.trigger(f.member, AgentAction.PATCH, SubjectKind.INCIDENT, i.key, creds.agent.id, "")
+        val run = invocation.invoke(f.member, AgentAction.PATCH, SubjectKind.INCIDENT, i.key, creds.agent.id, "")
         assertTrue(run.requiresApproval)
     }
 
     @Test
     fun `other actions never wait for approval`() = suspendTest {
         val creds = agents.create(f.admin, AgentInput("Analyst", clientId = "analyst", endpointUrl = "https://agent.example.com/hook", actions = setOf(AgentAction.ANALYZE)))
-        val run = agentRuns.trigger(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, incident().key, creds.agent.id, "")
+        val run = invocation.invoke(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, incident().key, creds.agent.id, "")
         assertFalse(run.requiresApproval)
         eventually { f.dispatcher.sent.isNotEmpty() }
         val done = agentRuns.complete(identity.agentSignIn(creds.agent), run.id, true, "Root cause found", "")
@@ -147,10 +149,11 @@ class PatchApprovalTest {
     fun `the built-in agent is told not to merge and its patch waits for approval`() = suspendTest {
         f.enableLlm()
         f.llm.answer("Opened PR #7")
-        val run = agentRuns.trigger(f.member, AgentAction.PATCH, SubjectKind.INCIDENT, incident().key, null, "")
+        val run = invocation.invoke(f.member, AgentAction.PATCH, SubjectKind.INCIDENT, incident().key, null, "")
         awaitStatus(run.id, RunStatus.AWAITING_APPROVAL)
-        val task = f.llm.requests.first().messages.first().blocks.first().toString()
-        assertTrue(task.contains("Do not merge or deploy"), task)
+        val request = f.llm.requests.first()
+        assertTrue(request.system.contains("Do not merge or deploy"), request.system)
+        val task = request.messages.first().blocks.first().toString()
         assertTrue(task.contains("approve"), task)
     }
 }

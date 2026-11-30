@@ -1,8 +1,6 @@
 package mayday.shared.ports.secondary
 
 import mayday.agents.ports.secondary.AgentRepository
-import mayday.agents.ports.secondary.ConfigRepository
-import mayday.agents.ports.secondary.McpServerRepository
 import mayday.agents.ports.secondary.RunRepository
 import mayday.alerting.ports.secondary.AlertRepository
 import mayday.directory.ports.secondary.ProjectRepository
@@ -33,12 +31,10 @@ interface Store {
     val reportSource: ReportSource
     val agents: AgentRepository
     val runs: RunRepository
-    val mcpServers: McpServerRepository
     val schedules: ScheduleRepository
     val overrides: OverrideRepository
     val escalationPolicies: EscalationPolicyRepository
     val runbooks: RunbookRepository
     val escalations: EscalationRepository
     val groups: GroupRepository
-    val config: ConfigRepository
 }

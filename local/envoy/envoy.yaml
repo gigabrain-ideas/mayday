@@ -123,7 +123,7 @@ static_resources:
       dns_lookup_family: V4_PREFERRED
       connect_timeout: 2s
       per_connection_buffer_limit_bytes: 32768
-      health_checks: [{ timeout: 1s, interval: 2s, unhealthy_threshold: 1, healthy_threshold: 1, http_health_check: { path: /readyz } }]
+      health_checks: [{ timeout: 1s, interval: 2s, unhealthy_threshold: 1, healthy_threshold: 1, http_health_check: { path: /readyz, host: localhost } }]
       load_assignment:
         cluster_name: mayday_http
         endpoints:

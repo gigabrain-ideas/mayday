@@ -15,7 +15,7 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentRun
-import mayday.agents.domain.model.LlmConfig
+import mayday.connections.domain.model.LlmConfig
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.RunTrigger
 import mayday.agents.domain.model.SubjectKind
@@ -39,7 +39,7 @@ import mayday.shared.domain.model.Severity
 import mayday.reporting.domain.model.AlertCount
 import mayday.reporting.ports.secondary.ReportSource
 import mayday.suspendTest
-import mayday.agents.ports.secondary.ConfigRepository
+import mayday.connections.ports.secondary.LlmConfigRepository
 import mayday.agents.ports.secondary.RunRepository
 import mayday.alerting.ports.secondary.AlertRepository
 import mayday.alerting.ports.primary.Alerts
@@ -48,7 +48,7 @@ import mayday.directory.ports.secondary.TeamRepository
 import mayday.escalation.ports.secondary.EscalationPolicyRepository
 import mayday.escalation.ports.secondary.EscalationRepository
 import mayday.agents.ports.secondary.AgentRepository
-import mayday.agents.domain.model.AgentConfig
+import mayday.agents.domain.model.Agent
 import mayday.agents.domain.model.AgentKind
 import mayday.identity.ports.secondary.UserRepository
 import mayday.incidents.ports.secondary.IncidentRepository
@@ -98,7 +98,7 @@ abstract class StoreContract {
     @Autowired private lateinit var timeline: TimelineRepository
     @Autowired private lateinit var alerts: AlertRepository
     @Autowired private lateinit var runs: RunRepository
-    @Autowired private lateinit var config: ConfigRepository
+    @Autowired private lateinit var config: LlmConfigRepository
     @Autowired private lateinit var schedules: ScheduleRepository
     @Autowired private lateinit var overrides: OverrideRepository
     @Autowired private lateinit var escalationPolicies: EscalationPolicyRepository
@@ -119,7 +119,7 @@ abstract class StoreContract {
         User(Ids.new(), "${name.lowercase()}-${Ids.new().takeLast(8)}@example.com", name, createdAt = now).also { users.save(it) }.id
 
     private suspend fun agent(name: String = "A", id: String = Ids.new()): String =
-        AgentConfig(id, name, kind = AgentKind.INTERNAL, actions = setOf(AgentAction.ANALYZE), createdAt = now, updatedAt = now).also { agentStore.save(it) }.id
+        Agent(id, name, kind = AgentKind.INTERNAL, actions = setOf(AgentAction.ANALYZE), createdAt = now, updatedAt = now).also { agentStore.save(it) }.id
 
     private fun incident(number: Long, teams: List<String>, status: IncidentStatus = IncidentStatus.INVESTIGATING, sev: Severity = Severity.SEV2,
                          title: String = "Incident $number", at: Instant = now) =
@@ -427,7 +427,7 @@ abstract class StoreContract {
     @Test
     fun `agents are found by their identity provider client`() = suspendTest {
         val t = team()
-        val a = AgentConfig(Ids.new(), "Bot", kind = AgentKind.EXTERNAL, actions = setOf(AgentAction.ANALYZE), clientId = "bot-client",
+        val a = Agent(Ids.new(), "Bot", kind = AgentKind.EXTERNAL, actions = setOf(AgentAction.ANALYZE), clientId = "bot-client",
             triggers = listOf(AgentTrigger(teamIds = listOf(t))), createdAt = now, updatedAt = now)
         agentStore.save(a)
         assertEquals(a, agentStore.byClientId("bot-client"))

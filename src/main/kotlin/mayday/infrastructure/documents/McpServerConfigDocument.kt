@@ -1,7 +1,7 @@
 package mayday.infrastructure.documents
 
 import kotlinx.serialization.Serializable
-import mayday.agents.domain.model.McpServerConfig
+import mayday.connections.domain.model.McpServerConfig
 import mayday.infrastructure.json.Ts
 
 @Serializable

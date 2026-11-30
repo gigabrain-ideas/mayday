@@ -2,8 +2,8 @@ package mayday.infrastructure.storage
 
 import mayday.MaydayProperties
 import mayday.agents.ports.secondary.AgentRepository
-import mayday.agents.ports.secondary.ConfigRepository
-import mayday.agents.ports.secondary.McpServerRepository
+import mayday.connections.ports.secondary.LlmConfigRepository
+import mayday.connections.ports.secondary.McpServerRepository
 import mayday.agents.ports.secondary.RunRepository
 import mayday.alerting.ports.secondary.AlertRepository
 import mayday.directory.ports.secondary.ProjectRepository
@@ -36,7 +36,7 @@ import org.springframework.context.annotation.Bean
 class StorageConfiguration {
     @Bean
     @ConditionalOnMissingBean(Store::class)
-    fun memoryStore(props: MaydayProperties): Store = MemoryStore(props.journalDir)
+    fun memoryStore(props: MaydayProperties): AdapterStore = MemoryStore(props.journalDir)
 
     @Bean fun projectRepository(store: Store): ProjectRepository = store.projects
     @Bean fun teamRepository(store: Store): TeamRepository = store.teams
@@ -49,14 +49,14 @@ class StorageConfiguration {
     @Bean fun reportSource(store: Store): ReportSource = store.reportSource
     @Bean fun agentRepository(store: Store): AgentRepository = store.agents
     @Bean fun runRepository(store: Store): RunRepository = store.runs
-    @Bean fun mcpServerRepository(store: Store): McpServerRepository = store.mcpServers
+    @Bean fun mcpServerRepository(store: AdapterStore): McpServerRepository = store.mcpServers
     @Bean fun scheduleRepository(store: Store): ScheduleRepository = store.schedules
     @Bean fun overrideRepository(store: Store): OverrideRepository = store.overrides
     @Bean fun escalationPolicyRepository(store: Store): EscalationPolicyRepository = store.escalationPolicies
     @Bean fun runbookRepository(store: Store): RunbookRepository = store.runbooks
     @Bean fun escalationRepository(store: Store): EscalationRepository = store.escalations
     @Bean fun groupRepository(store: Store): GroupRepository = store.groups
-    @Bean fun configRepository(store: Store): ConfigRepository = store.config
+    @Bean fun configRepository(store: AdapterStore): LlmConfigRepository = store.config
 
     @Bean
     fun eventBus(telemetry: Telemetry): EventBus = TracedEventBus(InProcessEventBus(), telemetry)

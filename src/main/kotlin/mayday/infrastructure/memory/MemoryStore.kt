@@ -1,5 +1,7 @@
 package mayday.infrastructure.memory
 
+import mayday.infrastructure.storage.AdapterStore
+
 import mayday.shared.ports.secondary.Store
 import mayday.infrastructure.documents.DocumentCodec
 import mayday.infrastructure.documents.Documents
@@ -10,13 +12,13 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import mayday.agents.domain.model.AgentConfig
+import mayday.agents.domain.model.Agent
 import mayday.agents.ports.secondary.AgentRepository
 import mayday.agents.domain.model.AgentRun
-import mayday.agents.ports.secondary.ConfigRepository
-import mayday.agents.domain.model.LlmConfig
-import mayday.agents.domain.model.McpServerConfig
-import mayday.agents.ports.secondary.McpServerRepository
+import mayday.connections.ports.secondary.LlmConfigRepository
+import mayday.connections.domain.model.LlmConfig
+import mayday.connections.domain.model.McpServerConfig
+import mayday.connections.ports.secondary.McpServerRepository
 import mayday.agents.ports.secondary.RunRepository
 import mayday.agents.domain.model.RunStatus
 import mayday.alerting.domain.model.Alert
@@ -134,7 +136,7 @@ class Coll<T>(val name: String, private val ser: DocumentCodec<T, *>, private va
     fun dump(): Sequence<String> = map.entries.asSequence().map { (id, v) -> Journal.line(name, id, ser.encodeToElement(v)) }
 }
 
-class MemoryStore(dataDir: Path?) : Store, AutoCloseable {
+class MemoryStore(dataDir: Path?) : AdapterStore, AutoCloseable {
     private val journal = Journal(dataDir?.resolve("mayday.journal"))
 
     private val projectsC = Coll("projects", Documents.project, journal)
@@ -380,7 +382,7 @@ class MemoryStore(dataDir: Path?) : Store, AutoCloseable {
         override suspend fun get(id: String) = agentsC.map[id]
         override suspend fun list() = agentsC.map.values.toList()
         override suspend fun byClientId(clientId: String) = agentsC.map.values.firstOrNull { it.clientId == clientId }
-        override suspend fun save(agent: AgentConfig) = agentsC.put(agent.id, agent)
+        override suspend fun save(agent: Agent) = agentsC.put(agent.id, agent)
         override suspend fun delete(id: String) {
             keep(runsC.map.values.any { it.agentId == id } || historyActors().any { it.kind == ActorKind.AGENT && it.id == id })
             agentsC.remove(id)
@@ -498,7 +500,7 @@ class MemoryStore(dataDir: Path?) : Store, AutoCloseable {
         override suspend fun delete(id: String) = groupsC.remove(id)
     }
 
-    override val config = object : ConfigRepository {
+    override val config = object : LlmConfigRepository {
         override suspend fun llm() = configC.map["llm"]
         override suspend fun saveLlm(config: LlmConfig) = configC.put("llm", config)
     }

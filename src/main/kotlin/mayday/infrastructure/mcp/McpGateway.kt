@@ -7,11 +7,11 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import mayday.agents.domain.model.AuthStyle
-import mayday.agents.ports.secondary.CredentialProvider
-import mayday.agents.domain.model.GatewayAuth
-import mayday.agents.domain.model.McpServerConfig
-import mayday.agents.ports.secondary.McpServerRepository
+import mayday.connections.domain.model.AuthStyle
+import mayday.infrastructure.credentials.CredentialProvider
+import mayday.infrastructure.credentials.GatewayAuth
+import mayday.connections.domain.model.McpServerConfig
+import mayday.connections.ports.secondary.McpServerRepository
 import mayday.agents.ports.secondary.ToolCatalog
 import mayday.agents.domain.model.ToolOutcome
 import mayday.agents.domain.model.ToolSpec
@@ -24,7 +24,7 @@ import mayday.shared.ports.secondary.SpanKind
 import mayday.shared.ports.secondary.SpanScope
 import mayday.shared.ports.secondary.Telemetry
 import java.net.URI
-import mayday.agents.ports.primary.GatewayIdentity
+import mayday.infrastructure.credentials.GatewayIdentity
 import org.springframework.context.annotation.Fallback
 import org.springframework.core.annotation.Order
 import org.springframework.stereotype.Component

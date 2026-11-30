@@ -10,7 +10,7 @@ import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Unavailable
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.security.oauth2.client.endpoint.TokenExchangeGrantRequest
-import org.springframework.security.oauth2.client.endpoint.RestClientTokenExchangeTokenResponseClient
+import mayday.infrastructure.oauth.OAuthTokens
 import org.springframework.security.oauth2.client.registration.ClientRegistration
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository
 import org.springframework.security.oauth2.core.OAuth2AccessToken
@@ -27,8 +27,8 @@ import org.springframework.stereotype.Component
 class KeycloakDelegationTokens(
     private val registrations: ObjectProvider<ClientRegistrationRepository>,
     private val decoder: ObjectProvider<JwtDecoder>,
+    private val tokens: OAuthTokens,
 ) : DelegationTokens {
-    private val client = RestClientTokenExchangeTokenResponseClient()
 
     override suspend fun exchange(subject: Credential, scopes: Set<TokenScope>): Delegation = withContext(Dispatchers.IO) {
         val registration = registrations.ifAvailable?.findByRegistrationId(REGISTRATION)
@@ -39,7 +39,7 @@ class KeycloakDelegationTokens(
             null,
         )
         val token = try {
-            client.getTokenResponse(request).accessToken
+            tokens.exchange(request).accessToken
         } catch (e: OAuth2AuthorizationException) {
             throw Forbidden("The identity provider refused the delegation: ${e.error.errorCode}")
         }
