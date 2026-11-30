@@ -25,6 +25,11 @@ import org.springframework.boot.micrometer.tracing.opentelemetry.autoconfigure.o
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import java.util.logging.Logger
+import ch.qos.logback.classic.LoggerContext
+import io.opentelemetry.instrumentation.logback.appender.v1_0.OpenTelemetryAppender
+import org.slf4j.LoggerFactory
+import org.springframework.boot.opentelemetry.autoconfigure.logging.otlp.OtlpLoggingConnectionDetails
+import org.springframework.boot.opentelemetry.autoconfigure.logging.otlp.Transport as LoggingTransport
 
 /**
  * Parent-based ratio sampling. A root span of an agent run is always sampled when [agentRuns] is true:
@@ -85,6 +90,24 @@ class TelemetryConfiguration {
         override fun getUrl() = otlpSignalUrl(endpoint, true, "metrics")
     }
 
+    @Bean
+    @ConditionalOnExpression("!'\${mayday.telemetry.endpoint:}'.isBlank()")
+    fun maydayOtlpLogging(@Value("\${mayday.telemetry.endpoint}") endpoint: String) = object : OtlpLoggingConnectionDetails {
+        override fun getUrl(transport: LoggingTransport) = otlpSignalUrl(endpoint, transport == LoggingTransport.HTTP, "logs")
+    }
+
+    /** Sends the log records of Logback to the OpenTelemetry SDK, which exports them with the trace id of the current span. */
+    @Bean
+    @ConditionalOnExpression("!'\${mayday.telemetry.endpoint:}'.isBlank()")
+    fun logExport(openTelemetry: OpenTelemetry) = InitializingBean {
+        val context = LoggerFactory.getILoggerFactory() as? LoggerContext ?: return@InitializingBean
+        val root = context.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME)
+        if (root.getAppender(LOG_APPENDER) == null) {
+            root.addAppender(OpenTelemetryAppender().apply { this.context = context; name = LOG_APPENDER; start() })
+        }
+        OpenTelemetryAppender.install(openTelemetry)
+    }
+
     /** Probes, metric scrapes and the browser trace relay make no spans: they run every few seconds and tell nothing about requests. */
     @Bean
     fun quietPaths() = io.micrometer.observation.ObservationPredicate { _, ctx ->
@@ -93,5 +116,6 @@ class TelemetryConfiguration {
     }
 
     companion object {
-        val QUIET_PATHS = listOf("/metrics", "/healthz", "/livez", "/readyz", "/telemetry")    }
+        val QUIET_PATHS = listOf("/metrics", "/healthz", "/livez", "/readyz", "/telemetry")
+        private const val LOG_APPENDER = "OTEL"    }
 }
