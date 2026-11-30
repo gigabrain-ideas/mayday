@@ -1,5 +1,6 @@
 package mayday.runbooks
 
+import mayday.agents.domain.model.INTERNAL_AGENT_ID
 import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -80,7 +81,7 @@ class RunbookTest {
     @Autowired private lateinit var incidents: Incidents
     @Autowired private lateinit var onCall: OnCallSchedules
 
-    private val automaticAgent = Principal(Actor(ActorKind.AGENT, "mayday", "Mayday agent"), null, OrgRole.MEMBER, setOf(TokenScope.READ, TokenScope.WRITE), "run-x")
+    private val automaticAgent = Principal(Actor(ActorKind.AGENT, INTERNAL_AGENT_ID, "Mayday agent"), null, OrgRole.MEMBER, setOf(TokenScope.READ, TokenScope.WRITE), "run-x")
 
     private fun input(source: String = "prometheus", tools: List<String> = listOf(Runbook.RESOLVE), labels: Map<String, String> = emptyMap(), team: String = f.team.id) =
         RunbookInput(team, "Disk full", "1. Delete old logs.\n2. Verify that disk use is below 80%.", AlertMatch(source, labels), tools)
@@ -123,7 +124,7 @@ class RunbookTest {
         assertFailsWith<Forbidden> { runbooks.approve(f.member, d.id, d.version) }
         val otherOwner = identity.principalForUser(f.teamAdminUser.copy(teams = mapOf(f.other.id to TeamRole.ADMIN)))
         assertFailsWith<Forbidden> { runbooks.approve(otherOwner, d.id, d.version) }
-        val delegated = Principal(Actor(ActorKind.AGENT, "mayday", "Mayday agent", onBehalfOf = f.adminUser.id), f.adminUser, OrgRole.ADMIN, Principal.ALL, "run-1")
+        val delegated = Principal(Actor(ActorKind.AGENT, INTERNAL_AGENT_ID, "Mayday agent", onBehalfOf = f.adminUser.id), f.adminUser, OrgRole.ADMIN, Principal.ALL, "run-1")
         assertFailsWith<Forbidden> { runbooks.approve(delegated, d.id, d.version) }
         val agentAdmin = Principal(Actor(ActorKind.AGENT, "ops", "Ops agent"), null, OrgRole.ADMIN, Principal.ALL)
         assertFailsWith<Forbidden> { runbooks.approve(agentAdmin, d.id, d.version) }

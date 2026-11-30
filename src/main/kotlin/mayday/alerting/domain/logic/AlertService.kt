@@ -160,7 +160,7 @@ class AlertService(
                     alertIds = listOf(created.id),
                 ),
             )
-            result = linkNew(created.id, inc.id)
+            result = alerts.get(created.id) ?: created
             incidentKey = inc.key
             incidents.systemEntry(inc.id, EntryKind.ALERT, Actor.system, "Alert from ${created.source}: ${created.title}", mapOf("alertId" to created.id))
         }
@@ -169,6 +169,9 @@ class AlertService(
         runCatching { automation.onAlertCreated(result) }
         return IngestResult(result, true, incidentKey)
     }
+
+    override suspend fun link(incident: Incident, alertIds: List<String>): List<String> =
+        alertIds.distinct().filter { alerts.get(it) != null }.onEach { linkNew(it, incident.id) }
 
     /** A concurrent signal may count a new alert before its incident is linked, so the link reads the alert again on a conflict. */
     private suspend fun linkNew(id: String, incidentId: String): Alert {

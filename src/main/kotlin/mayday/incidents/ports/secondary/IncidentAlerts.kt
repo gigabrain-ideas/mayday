@@ -4,9 +4,15 @@ import mayday.shared.domain.model.Actor
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.RaisedAlert
 
-/** Port that the alerting context implements: a declared incident raises alerts for its responder teams, and they follow its status. */
+/**
+ * Port that the alerting context implements: a declared incident raises alerts for its responder teams, and they follow its status.
+ * The alerts of an incident are the alerts that point to it, so the incident is saved first.
+ */
 interface IncidentAlerts {
-    /** Saves the alerts for a new incident before the incident is saved, so the incident is written once with its links. */
+    /** After a new incident is saved: point the existing [alertIds] to it. Returns the ids of the alerts that exist. */
+    suspend fun link(incident: Incident, alertIds: List<String>): List<String>
+
+    /** After a new incident is saved: save one alert for each responder team that points to it. */
     suspend fun raiseFor(incident: Incident): List<RaisedAlert>
 
     /**
@@ -15,7 +21,7 @@ interface IncidentAlerts {
      */
     suspend fun raiseForAddedTeams(incident: Incident, teamIds: List<String>, actor: Actor): List<RaisedAlert>
 
-    /** When the update that raised alerts fails to save: resolve those alerts. They were never linked or announced. */
+    /** When the update that raised alerts fails to save: resolve those alerts. They were never announced. */
     suspend fun withdraw(alertIds: List<String>, actor: Actor)
 
     /** After the incident is saved: announce the raised alerts and start their escalation. */
