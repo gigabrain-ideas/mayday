@@ -16,7 +16,8 @@ The C4 diagrams (system context, containers, components, code) are in [c4.md](c4
 - `mayday.infrastructure` holds the driven (secondary) adapters: storage, LLM providers, credentials, webhooks, paging, audit sinks, MCP client, token signing and telemetry.
 - The domain has no serialization. Each adapter owns its data transfer objects (DTOs) and converts them at the port:
   - `infrastructure/json`: `*Json` DTOs, the wire format of gRPC, MCP tools, HTTP edges, run subjects and claimed runs. `toJson()` maps a domain object to its DTO; input DTOs also have `toDomain()`.
-  - `infrastructure/documents`: `*Document` DTOs, the stored JSON of `MemoryStore` and `PostgresStore`. `Documents` holds one `DocumentCodec` per stored type.
+  - `infrastructure/documents`: `*Document` DTOs, the stored JSON of the journal of `MemoryStore`. `Documents` holds one `DocumentCodec` per stored type.
+  - `infrastructure/postgres`: `Tables.kt` maps each table of the normalized schema to a Ktorm table object. `PostgresStore` queries with the Ktorm DSL and maps rows to domain objects at the port.
   - Adapter-local messages: `AuditRecordLine` (audit line and hash chain), `DomainEventMessage` (Postgres event bus), `PageNoticeMessage` (paging webhook), `WebhookPayload` (push agents).
 - A context calls another context only through its primary port, never through its repositories.
 - The domain uses Spring stereotypes (`@Service`, `@Component`) and constructor injection only. `@Lazy` on a callback port breaks a cycle between two contexts. A port with more than one adapter has one main bean; the other beans are `@Fallback`.
@@ -124,6 +125,37 @@ flowchart TB
 
 The front-end (nginx, `web/nginx/`) serves the web interface, its page headers and `/config.json`. It is not part of the back-end, so it stays reachable when the back-end is down.
 
+### Storage
+
+Both stores sit behind the same repository ports, and `StoreContract` runs the same tests against each (`MemoryStoreContractTest`, `PostgresStoreContractTest`).
+
+```mermaid
+erDiagram
+  projects ||--o{ teams : groups
+  teams ||--o{ user_teams : has
+  users ||--o{ user_teams : joins
+  incidents ||--o{ incident_teams : involves
+  incidents ||--o{ alerts : links
+  incidents ||--o{ timeline : records
+  alerts ||--o{ alert_updates : records
+  alerts ||--o| escalations : pages
+  escalation_policies ||--o{ escalations : drives
+  agents ||--o{ agent_runs : runs
+```
+
+- One table per entity and one table per list (labels, teams, updates, pages). Primary and foreign keys align, and no value is stored twice. The store derives these values with joins:
+  - The alert IDs of an incident come from `alerts.incident_id`, oldest first.
+  - The team of an escalation comes from its policy. The team of a schedule override comes from its schedule.
+  - The agent name, subject label and runbook title of a run come from their rows.
+  - The names of user and agent actors come from `users` and `agents`. The memory store keeps the saved name.
+- An incident has its own ID. Its key (for example `INC-42`) is `key_prefix` plus `number`, and `number` is unique.
+- ID columns are `uuid`. The domain ID is the same 128 bits as 32 hex characters. A lookup with an ID that is not hex finds nothing.
+- An actor is stored as columns: kind, user or agent foreign key, reference, name and `on_behalf_of`. The check `actor_valid` accepts only complete sets.
+- History is never deleted. A team, project, agent, runbook, schedule or escalation policy that incidents, alerts, timeline entries, runs or escalations refer to cannot be deleted: both stores answer `Conflict`. Deleting an unused one works.
+- Search uses `pg_trgm` GIN indexes on user names and e-mails, alert titles and the generated column `incidents.search` (key and title).
+- Alert updates and escalation pages only grow: a save adds the new entries.
+- Due runs and escalations are claimed with `FOR UPDATE SKIP LOCKED`, so parallel ticks claim each row once.
+
 ## Key interactions
 
 ### An alert fires and an agent analyzes it
@@ -218,9 +250,9 @@ Design target: 1,000 to 10,000 incidents and alerts each day. **To be confirmed.
 - The first page of the alert and incident lists comes from a shared cache; users and tokens come from a 5-second cache.
 - The gRPC server runs calls on virtual threads (Spring gRPC executor). Native connections have keepalive and age limits (`spring.grpc.server.keepalive.*`). Tomcat closes a keep-alive connection that sends nothing for 75 seconds, and the gateway closes a stream that sends nothing for 75 seconds.
 - Each `EventService.Subscribe` stream has a bounded buffer of 256 events. When it is full, the buffer is emptied and the client gets one `events.resync`: a slow client reloads, and the server keeps no memory for it. Each ping (every 25 seconds, `MAYDAY_LIVE_PING_INTERVAL`) checks the credentials again, so an expired session or a disabled user ends the stream.
-- The PostgreSQL adapter uses two Spring Boot Hikari data sources: the main pool (`MAYDAY_DATABASE_POOL`) and a small report pool (`MAYDAY_DATABASE_REPORT_POOL`). `spring.datasource.hikari.*` and `spring.datasource.reports.hikari.*` in `application.yaml` configure them. The adapter code knows only `javax.sql.DataSource`. JDBC calls run on the IO dispatcher. Blocking work never runs on an event loop. No connection is held for long: a borrow runs the statements and copies the raw rows, and decoding happens after the release. A caller that gets no connection in 2 seconds fails with `unavailable`. A report scans many rows, so reports use their own pool and cannot take the connections of list and detail pages. Each connection has `statement_timeout` 3 s (reports 15 s), `idle_in_transaction_session_timeout` 5 s and `lock_timeout` 2 s. Spring's SQL exception translator classifies errors: no free connection, lost connections, timeouts, lock timeouts and server shutdowns are `unavailable` (retry), never `unauthenticated` or `internal`.
+- The PostgreSQL adapter uses two Spring Boot Hikari data sources: the main pool (`MAYDAY_DATABASE_POOL`) and a small report pool (`MAYDAY_DATABASE_REPORT_POOL`). `spring.datasource.hikari.*` and `spring.datasource.reports.hikari.*` in `application.yaml` configure them. The adapter code knows only `javax.sql.DataSource`. JDBC calls run on the IO dispatcher. Blocking work never runs on an event loop. No connection is held for long: a borrow runs the statements and copies each row (Ktorm reuses one cursor), and mapping to domain objects happens after the release. A caller that gets no connection in 2 seconds fails with `unavailable`. A report scans many rows, so reports use their own pool and cannot take the connections of list and detail pages. Each connection has `statement_timeout` 3 s (reports 15 s), `idle_in_transaction_session_timeout` 5 s and `lock_timeout` 2 s. Spring's SQL exception translator classifies errors: no free connection, lost connections, timeouts, lock timeouts and server shutdowns are `unavailable` (retry), never `unauthenticated` or `internal`.
 - List queries use keyset pagination (`number` for incidents, `(first_seen_at, id)` for alerts) and indexes.
-- Report queries stream rows with a server-side cursor and a statement timeout of 15 s. They do not load all rows into memory. **To be changed:** the cursor holds a connection for the whole report; reports move to SQL aggregates.
+- Reports read incidents in keyset batches of 500 on the report pool, with a statement timeout of 15 s. They do not load all rows into memory, and no connection is held between batches. Alert counts per day are one SQL aggregate.
 - Writes use optimistic concurrency (`version`) instead of locks. Pull agents claim runs with `FOR UPDATE SKIP LOCKED`.
 - Static assets of the front-end have content hashes and immutable cache headers. HTTP responses above 1 KiB use gzip. gRPC messages are binary protobuf.
 - Settings resolution uses an in-memory cache. A `setting.changed` event clears it.

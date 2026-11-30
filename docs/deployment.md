@@ -36,7 +36,9 @@ flowchart LR
 | Journal | RAM + append-only file in `MAYDAY_DATA_DIR` | 1 | Small teams, bare metal, a single VM |
 | PostgreSQL | `MAYDAY_DATABASE_URL` | 1 | Production and large organizations |
 
-On start, Flyway applies the schema migrations in `src/main/resources/db/migration` (`V<n>__<name>.sql`) and records them in `flyway_schema_history`. Replicas that start at the same time wait for each other. To change the schema, add a new versioned file. Do not edit an applied one.
+On start, Flyway applies the schema migrations in `src/main/resources/db/migration` (`V<n>__<name>.sql`) and records them in `flyway_schema_history`. To change the schema, add a new versioned file. Do not edit an applied one.
+
+The first migration runs `create extension if not exists pg_trgm` for the search indexes. The database user must be allowed to create it, or an administrator creates it first. Put the extension in a schema on the `search_path` of Mayday (for example `public`).
 
 Rules for migrations that are safe to roll back:
 
@@ -178,6 +180,12 @@ make up
 ```
 
 Both open http://localhost:8080 with sample data and email sign-in.
+
+The local database keeps its data between runs. When Flyway reports a changed or missing migration (for example after the first migration changed before a release), remove the demo data and start again:
+
+```bash
+docker compose down -v
+```
 
 `docker compose` also starts a monitoring stack in one `grafana/otel-lgtm` container: Grafana on http://localhost:3000 with Tempo (traces), Prometheus (metrics), Loki (logs) and an OpenTelemetry Collector (OTLP on ports 4317 and 4318). The dashboard "Mayday performance" and the alert rules are provisioned, and Grafana sends its alerts to Mayday. A run in the interface links to its trace in Grafana. See [observability.md](observability.md#local-monitoring-stack).
 
