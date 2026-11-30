@@ -34,9 +34,11 @@ flowchart LR
 |---|---|---|---|
 | Memory | RAM only (`MAYDAY_DATA_DIR=none`) | 1 | Demos and tests |
 | Journal | RAM + append-only file in `MAYDAY_DATA_DIR` | 1 | Small teams, bare metal, a single VM |
-| PostgreSQL | `MAYDAY_DATABASE_URL` | 1 to many | Production and large organizations |
+| PostgreSQL | `MAYDAY_DATABASE_URL` | 1 | Production and large organizations |
 
-On start, Flyway applies the schema migrations in `src/main/resources/db/migration` (`V<n>__<name>.sql`) and records them in `flyway_schema_history`. Replicas that start at the same time wait for each other. To change the schema, add a new versioned file. Do not edit an applied one.
+On start, Flyway applies the schema migrations in `src/main/resources/db/migration` (`V<n>__<name>.sql`) and records them in `flyway_schema_history`. To change the schema, add a new versioned file. Do not edit an applied one.
+
+The first migration runs `create extension if not exists pg_trgm` for the search indexes. The database user must be allowed to create it, or an administrator creates it first. Put the extension in a schema on the `search_path` of Mayday (for example `public`).
 
 Rules for migrations that are safe to roll back:
 
@@ -57,8 +59,8 @@ Rules for migrations that are safe to roll back:
 | `MAYDAY_SECRET_KEY` | development key (single machine only) | Signs sessions and delegated tokens, encrypts stored secrets. Use 32+ random characters. Keep it stable. Required with `MAYDAY_DATABASE_URL` or `MAYDAY_OIDC_ISSUER`: without it Mayday does not start, because the development key is public. |
 | `MAYDAY_DATA_DIR` | `./data` | Journal directory. `none` = memory only. |
 | `MAYDAY_DATABASE_URL` | – | `postgresql://host:5432/db` or a JDBC URL |
-| `MAYDAY_DATABASE_USER`, `MAYDAY_DATABASE_PASSWORD`, `MAYDAY_DATABASE_POOL` | –, –, 20 | Database access. A fifth of the pool is kept for alert intake and paging. |
-| `MAYDAY_DATABASE_REPORT_POOL` | 3 | Separate connections for report queries (statement timeout 15 s). Connections per replica: pool + report pool + 1 (live events). Keep replicas × that number below the database `max_connections`. |
+| `MAYDAY_DATABASE_USER`, `MAYDAY_DATABASE_PASSWORD`, `MAYDAY_DATABASE_POOL` | –, –, 20 | Database access. `MAYDAY_DATABASE_POOL` is the size of the main connection pool. |
+| `MAYDAY_DATABASE_REPORT_POOL` | 3 | Separate connections for report queries (statement timeout 15 s). Connections: pool + report pool. Keep that number below the database `max_connections`. |
 | `MAYDAY_DATABASE_REPORT_ACQUIRE_TIMEOUT` | 10s | Longest wait of a report query for a connection of the report pool |
 | `MAYDAY_OIDC_ISSUER`, `MAYDAY_OIDC_CLIENT_ID`, `MAYDAY_OIDC_CLIENT_SECRET` | – | Single sign-on. Redirect URI: `<public URL>/auth/callback` |
 | `MAYDAY_OIDC_SCOPES` | `openid email profile` | Requested scopes |
@@ -147,7 +149,7 @@ MAYDAY_AUDIT_KEY=... java -jar mayday.jar audit-verify audit.jsonl
 | `MAYDAY_METRICS_HISTOGRAMS` | `true` adds histogram buckets to `http_server_requests_seconds` and `grpc_server` for p95 and p99. Default `false`. |
 | `MAYDAY_TRACE_URL_TEMPLATE` | Link from a run to its trace, for example `https://grafana.example.com/explore?traceId={traceId}`. Without it, the interface shows the trace ID for copying. |
 
-Spring Boot reads all other `spring.*` and `server.*` properties from the environment too, for example `spring.grpc.server.ssl.*` (as `SPRING_GRPC_SERVER_SSL_*`) for TLS on the gRPC port. The defaults are in `src/main/resources/application.yaml`. Each `mayday.*` setting there has the environment variable of the same name: `MAYDAY_DATABASE_POOL` sets `mayday.database.pool`.
+Spring Boot reads all other `spring.*` and `server.*` properties from the environment too, for example `spring.grpc.server.ssl.*` (as `SPRING_GRPC_SERVER_SSL_*`) for TLS on the gRPC port, or `spring.datasource.hikari.*` and `spring.datasource.reports.hikari.*` (as `SPRING_DATASOURCE_HIKARI_*` and `SPRING_DATASOURCE_REPORTS_HIKARI_*`) for the database pools. The defaults are in `src/main/resources/application.yaml`. Each `mayday.*` setting there has the environment variable of the same name: `MAYDAY_DATABASE_POOL` sets `mayday.database.pool`.
 
 Native gRPC connections have limits: a keepalive ping after 60 s without data (`spring.grpc.server.keepalive.time`), at most 30 minutes per connection (`spring.grpc.server.keepalive.connection.max-age`), 10 minutes idle (`spring.grpc.server.keepalive.connection.max-idle-time`) and 100 concurrent calls per connection. To change them, set the `SPRING_GRPC_SERVER_KEEPALIVE_*` variables.
 
@@ -161,7 +163,7 @@ Native gRPC connections have limits: a keepalive ping after 60 s without data (`
 | `/metrics` (9091) | Prometheus text format. The metrics show audit drops and pool use, so they stay off the public port. |
 | `grpc.health.v1.Health/Check` (port 9090) | gRPC health for gRPC load balancers |
 
-Important metrics: `http_server_requests_seconds` (HTTP; tag `uri` is the route), `grpc_server_*` (gRPC calls, also the gRPC-Web calls of browsers), `mayday_live_connections` (open event streams), `mayday_audit_accepted`, `mayday_audit_dropped`, `mayday_audit_sink_delivered`, `_failures`, `_dropped`, `_pending` (tag `sink`), `hikaricp_connections_*` (database pool; `hikaricp_connections_pending` counts callers that wait), `mayday_db_connection_hold_seconds` (time each caller holds a connection), `jvm_*`. Alert when an audit `dropped` metric is above 0.
+Important metrics: `http_server_requests_seconds` (HTTP; tag `uri` is the route), `grpc_server_*` (gRPC calls, also the gRPC-Web calls of browsers), `mayday_live_connections` (open event streams), `mayday_audit_accepted`, `mayday_audit_dropped`, `mayday_audit_sink_delivered`, `_failures`, `_dropped`, `_pending` (tag `sink`), `hikaricp_connections_*` (database pools, tag `pool` is `mayday` or `mayday-reports`; `hikaricp_connections_pending` counts callers that wait), `hikaricp_connections_usage_seconds` (time each caller holds a connection), `jvm_*`. Alert when an audit `dropped` metric is above 0.
 
 ## On your machine
 
@@ -178,6 +180,12 @@ make up
 ```
 
 Both open http://localhost:8080 with sample data and email sign-in.
+
+The local database keeps its data between runs. When Flyway reports a changed or missing migration (for example after the first migration changed before a release), remove the demo data and start again:
+
+```bash
+docker compose down -v
+```
 
 `docker compose` also starts a monitoring stack in one `grafana/otel-lgtm` container: Grafana on http://localhost:3000 with Tempo (traces), Prometheus (metrics), Loki (logs) and an OpenTelemetry Collector (OTLP on ports 4317 and 4318). The dashboard "Mayday performance" and the alert rules are provisioned, and Grafana sends its alerts to Mayday. A run in the interface links to its trace in Grafana. See [observability.md](observability.md#local-monitoring-stack).
 
@@ -223,8 +231,8 @@ helm install mayday deploy/helm/mayday --set secretKey=$(openssl rand -hex 32) -
 
 The chart needs Kubernetes 1.30 or later (native sidecars, `preStop.sleep`) and the Gateway API with `BackendTLSPolicy` (v1).
 
-- With `database.url`, the chart runs two or more replicas, a PodDisruptionBudget and (optional) a HorizontalPodAutoscaler.
-- Without it, the chart forces one replica and the `Recreate` strategy. Set `persistence.enabled=true` to keep the journal.
+- The chart runs one Mayday replica. With `database.url` it uses the `RollingUpdate` strategy.
+- Without `database.url`, the chart uses the `Recreate` strategy. Set `persistence.enabled=true` to keep the journal.
 - Each Mayday pod has Envoy as a native sidecar (`envoy.*`). Envoy listens on 8443 and asks for a client certificate signed by `ca.crt`. It checks the Keycloak token (issuer `oidc.issuer`, audience `oidc.audience`, keys `oidc.jwksUri` or the issuer's default JWKS URI) and applies RBAC. Unknown paths get 404. The configuration is `files/envoy.yaml`; a change restarts the pods. `envoy.trustedProxyHops` is the number of proxies in front of Envoy (default 1, the Gateway). `envoy.maxConnections` is the limit of open client connections per pod (default 50,000).
 - Mayday binds HTTP and gRPC to 127.0.0.1 (`MAYDAY_HOST`). Only the management port (9091) is open to the cluster network, for the probes (`/healthz/readiness`, `/healthz/liveness`) and Prometheus.
 - The service has one port `https` (443, `appProtocol: https`) to Envoy.

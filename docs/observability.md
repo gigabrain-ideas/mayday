@@ -71,7 +71,7 @@ flowchart TD
 - A run continues the trace that started it. `AgentRun.traceId` is that trace: the run opens the whole story from the alert or click to the change that the agent made.
 - Runs last seconds to minutes, so a trace can be longer than its first request. The request span keeps its own duration; the latency of requests stays correct in metrics and in the span.
 - Sampling: when the trigger is sampled, the run is a child. When the trigger is not sampled (`MAYDAY_OTEL_SAMPLING` below 1), the run starts its own trace, is always sampled (`MAYDAY_OTEL_SAMPLE_AGENT_RUNS`), and links to the trigger: the span attribute `mayday.link.traceparent` becomes a span link and is not stored.
-- Events: `TracedEventBus` adds the `traceparent` of the current span to each domain event. The PostgreSQL fan-out carries it to other replicas, and `EventService.Subscribe` sends it to browsers (`Event.traceparent`). An event from another replica keeps its parent.
+- Events: `TracedEventBus` adds the `traceparent` of the current span to each domain event. `EventService.Subscribe` sends it to browsers (`Event.traceparent`).
 - A push agent receives the `traceparent` header of `POST webhook`, so the trace of the agent continues the run trace.
 - Each open browser tab that reacts to an event adds a `live` span and its reloads to the trace of the event. With many open tabs, keep `MAYDAY_OTEL_BROWSER` off or use tail sampling in the collector.
 

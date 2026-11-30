@@ -332,11 +332,12 @@ class EscalationTest {
     }
 
     @Test
-    fun `deleting a policy cancels its escalations`() = suspendTest {
+    fun `a policy that paged stays, so its escalations keep their policy`() = suspendTest {
         val p = twoLevels()
         val alert = fire()
-        esc.delete(f.lead, p.id)
-        assertEquals(EscalationStatus.CANCELLED, esc.escalation(f.viewer, alert.id).status)
+        assertFailsWith<Conflict> { esc.delete(f.lead, p.id) }
+        assertEquals(EscalationStatus.ACTIVE, esc.escalation(f.viewer, alert.id).status)
+        assertEquals(p.id, esc.escalation(f.viewer, alert.id).policyId)
     }
 
     @Test

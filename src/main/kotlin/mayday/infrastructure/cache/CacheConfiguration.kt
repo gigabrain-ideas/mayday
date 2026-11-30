@@ -15,8 +15,8 @@ import java.time.Duration
 
 /**
  * The read caches of the storage ports, in Caffeine. Async mode, because the ports are suspend functions.
- * Identity rows live [IDENTITY_TTL]: a write on another replica (SCIM, group sync, a disabled user) shows after at most that time.
- * List pages live [PAGES_TTL]: [RemoteChangeEviction] clears them on each change event, and the TTL bounds an event that was lost.
+ * Identity rows live [IDENTITY_TTL]: a write that skips the cache (SCIM, group sync, a disabled user) shows after at most that time.
+ * List pages live [PAGES_TTL]: each save evicts them, and the TTL bounds anything else.
  */
 @Configuration(proxyBeanMethods = false)
 @EnableCaching

@@ -44,7 +44,6 @@ import mayday.alerting.domain.model.AlertUpdate
 import mayday.alerting.domain.model.IngestResult
 import mayday.alerting.ports.secondary.RunbookCoverage
 import mayday.identity.domain.model.OrgRole
-import mayday.shared.domain.model.CriticalWork
 
 @Service
 class AlertService(
@@ -68,7 +67,7 @@ class AlertService(
 
     override suspend fun count(by: Principal, filter: AlertFilter): Long = Access.requireRead(by).let { alerts.count(filter) }
 
-    override suspend fun ingest(by: Principal, signal: AlertSignal): IngestResult = kotlinx.coroutines.withContext(CriticalWork) {
+    override suspend fun ingest(by: Principal, signal: AlertSignal): IngestResult =
         telemetry.span("alert.ingest", mapOf("mayday.alert.source" to signal.source, "mayday.alert.severity" to signal.severity.name, "mayday.alert.status" to signal.status.name)) { span ->
             ingest(by, signal, span).also { r ->
                 span.set("mayday.alert.id", r.alert.id)
@@ -77,7 +76,6 @@ class AlertService(
                 span.set("mayday.incident.key", r.incidentKey)
             }
         }
-    }
 
     /** A personal token with only ALERTS_INGEST sends alerts for the teams of its owner. Agents, integrations and administrators are not limited. */
     private fun requireIngestTeam(by: Principal, teamId: String, projectId: String?) {
@@ -162,7 +160,7 @@ class AlertService(
                     alertIds = listOf(created.id),
                 ),
             )
-            result = linkNew(created.id, inc.id)
+            result = alerts.get(created.id) ?: created
             incidentKey = inc.key
             incidents.systemEntry(inc.id, EntryKind.ALERT, Actor.system, "Alert from ${created.source}: ${created.title}", mapOf("alertId" to created.id))
         }
@@ -171,6 +169,9 @@ class AlertService(
         runCatching { automation.onAlertCreated(result) }
         return IngestResult(result, true, incidentKey)
     }
+
+    override suspend fun link(incident: Incident, alertIds: List<String>): List<String> =
+        alertIds.distinct().filter { alerts.get(it) != null }.onEach { linkNew(it, incident.id) }
 
     /** A concurrent signal may count a new alert before its incident is linked, so the link reads the alert again on a conflict. */
     private suspend fun linkNew(id: String, incidentId: String): Alert {
@@ -239,7 +240,7 @@ class AlertService(
         for (id in alertIds) {
             val a = alerts.get(id)?.takeIf { it.source == INCIDENT_SOURCE && it.status != AlertStatus.RESOLVED } ?: continue
             val now = clock.instant()
-            alerts.save(a.copy(status = AlertStatus.RESOLVED, resolvedAt = now, version = a.version + 1,
+            alerts.save(a.copy(status = AlertStatus.RESOLVED, resolvedAt = now, incidentId = null, version = a.version + 1,
                 updates = a.updates + AlertUpdate(now, actor, "Withdrawn: the incident update that raised this alert did not save.")), a.version)
         }
     }

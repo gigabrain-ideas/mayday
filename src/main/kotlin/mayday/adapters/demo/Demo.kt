@@ -1,5 +1,6 @@
 package mayday.adapters.demo
 
+import mayday.agents.domain.model.INTERNAL_AGENT_ID
 import org.springframework.stereotype.Component
 import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.logic.alertFingerprint
@@ -90,7 +91,7 @@ class Demo(
         user("vic@example.com", "Vic Viewer", OrgRole.VIEWER, emptyMap())
         val actorAna = Actor(ActorKind.USER, ana.id, ana.name)
         val actorAdmin = Actor(ActorKind.USER, admin.id, admin.name)
-        val agent = Actor(ActorKind.AGENT, "mayday", "Mayday agent", ana.id)
+        val agent = Actor(ActorKind.AGENT, INTERNAL_AGENT_ID, "Mayday agent", ana.id)
 
         settings.save(SettingValue(Scope.ORG, "org", Keys.POSTMORTEM_MIN_SEVERITY, "SEV2", Enforcement.MINIMUM, updatedBy = actorAdmin, updatedAt = now))
         settings.save(SettingValue(Scope.ORG, "org", Keys.AGENT_AUTO_REMEDIATION, "false", Enforcement.LOCKED, updatedBy = actorAdmin, updatedAt = now))
@@ -184,8 +185,8 @@ class Demo(
             resolutionNotes = "We rolled back checkout-api to v2024.11.3. The connection pool limit to the card processor was restored to 200. Error rate went back to 0.1% within 4 minutes.",
             createdBy = Actor.system, createdAt = start.plus(Duration.ofMinutes(6)), updatedAt = now.minus(Duration.ofMinutes(5)),
         )
-        alerts.save(alert.copy(incidentId = current.id), null)
         incidents.save(current, null)
+        alerts.save(alert.copy(incidentId = current.id), null)
         val paged = alert.firstSeenAt
         escalations.save(Escalation(alert.id, checkout.id, checkoutPolicy.id, EscalationStatus.ACKNOWLEDGED, 1, 0, null,
             listOf(EscalationPage(paged, 1, 0, listOfNotNull(onCall.onCallFor(checkoutPrimary.id, paged))),
@@ -194,12 +195,12 @@ class Demo(
         val tl = listOf(
             3L to (EntryKind.ALERT to (Actor.system to "Alert from prometheus: CheckoutHighErrorRate: 5xx ratio above 5% for 5m")),
             6L to (EntryKind.STATUS to (Actor.system to "Incident declared as SEV1 with status INVESTIGATING.")),
-            7L to (EntryKind.AGENT to (Actor(ActorKind.AGENT, "mayday", "Mayday agent") to "Mayday agent started automatically: Analyze.")),
+            7L to (EntryKind.AGENT to (Actor(ActorKind.AGENT, INTERNAL_AGENT_ID, "Mayday agent") to "Mayday agent started automatically: Analyze.")),
             9L to (EntryKind.NOTE to (actorAna to "I am incident commander. Joining the bridge.")),
             14L to (EntryKind.AGENT to (agent to "Summary: checkout-api returns 502 for card payments only.\nEvidence: errors started 2 minutes after deploy v2024.11.4; upstream 'card-processor' connection pool is exhausted (pool_wait_seconds p99 = 30s).\nProbable cause: the deploy reduced the pool size from 200 to 20.\nNext steps: roll back checkout-api to v2024.11.3.")),
             19L to (EntryKind.STATUS to (actorAna to "Status changed from INVESTIGATING to IDENTIFIED.")),
             23L to (EntryKind.NOTE to (actorAna to "Rollback to v2024.11.3 started.")),
-            31L to (EntryKind.NOTE to (Actor(ActorKind.USER, "sam", "Sam Oncall") to "Error rate is at 0.1%. Monitoring.")),
+            31L to (EntryKind.NOTE to (Actor(ActorKind.USER, sam.id, sam.name) to "Error rate is at 0.1%. Monitoring.")),
         )
         tl.forEach { (m, v) -> timeline.append(TimelineEntry(Ids.new(), current.id, start.plus(Duration.ofMinutes(m)), v.first, v.second.first, v.second.second)) }
 

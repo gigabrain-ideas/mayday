@@ -82,7 +82,7 @@ class HistoryContractTest {
 
     private fun checksum(url: String): String = DriverManager.getConnection(url, db.username, db.password).use { c ->
         c.createStatement().use { st ->
-            st.executeQuery("select md5(coalesce((select string_agg(id || doc::text, '' order by id) from incidents), '') || coalesce((select string_agg(id || doc::text, '' order by id) from alerts), '') || coalesce((select string_agg(id || doc::text, '' order by id) from timeline), ''))")
+            st.executeQuery("select md5(" + listOf("incidents", "alerts", "timeline", "alert_labels", "incident_teams").joinToString(" || ") { "coalesce((select string_agg(t::text, '' order by t::text) from $it t), '')" } + ")")
                 .use { rs -> rs.next(); rs.getString(1) }
         }
     }
@@ -111,7 +111,7 @@ class HistoryContractTest {
                 assertTrue(!a.firstSeenAt.isAfter(inc.reportedAt))
             }
             assertTrue(timelineStore.list(inc.id).size == 3, "${inc.key} has its timeline")
-            assertEquals(inc, incidentStore.byNumber(inc.number), "the number column and the document agree")
+            assertEquals(inc, incidentStore.byNumber(inc.number), "the incident reads the same by id and by number")
         }
         assertEquals(120, alerts.count { it.labels["app"] == "acme-shop" && it.incidentId == null })
         assertTrue(acme.map { it.key }.toSet().size == 30)

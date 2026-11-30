@@ -103,9 +103,10 @@ class IncidentService(
             createdAt = now,
             updatedAt = now,
         )
+        incidents.save(draft.copy(alertIds = emptyList()), null)
+        val linked = alerts.link(draft, draft.alertIds)
         val raised = if (raiseAlerts) runCatching { alerts.raiseFor(draft) }.getOrDefault(emptyList()) else emptyList()
-        val incident = draft.copy(alertIds = draft.alertIds + raised.map { it.alertId })
-        incidents.save(incident, null)
+        val incident = draft.copy(alertIds = linked + raised.map { it.alertId })
         record(incident, EntryKind.STATUS, actor, "Incident declared as ${incident.severity} with status ${incident.status}.")
         raised.forEach { record(incident, EntryKind.ALERT, Actor.system, it.note, null, mapOf("alertId" to it.alertId)) }
         publish("incident.created", incident)

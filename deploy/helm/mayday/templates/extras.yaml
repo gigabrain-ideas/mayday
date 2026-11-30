@@ -60,30 +60,3 @@ spec:
   {{- end }}
   resources: { requests: { storage: {{ .Values.persistence.size }} } }
 {{- end }}
-{{- if and .Values.autoscaling.enabled .Values.database.url }}
----
-apiVersion: autoscaling/v2
-kind: HorizontalPodAutoscaler
-metadata:
-  name: {{ include "mayday.fullname" . }}
-  labels: {{- include "mayday.labels" . | nindent 4 }}
-spec:
-  scaleTargetRef: { apiVersion: apps/v1, kind: Deployment, name: {{ include "mayday.fullname" . }} }
-  minReplicas: {{ .Values.autoscaling.minReplicas }}
-  maxReplicas: {{ .Values.autoscaling.maxReplicas }}
-  metrics:
-    - type: Resource
-      resource: { name: cpu, target: { type: Utilization, averageUtilization: {{ .Values.autoscaling.targetCPUUtilizationPercentage }} } }
-{{- end }}
-{{- if and .Values.podDisruptionBudget.enabled .Values.database.url }}
----
-apiVersion: policy/v1
-kind: PodDisruptionBudget
-metadata:
-  name: {{ include "mayday.fullname" . }}
-  labels: {{- include "mayday.labels" . | nindent 4 }}
-spec:
-  minAvailable: {{ .Values.podDisruptionBudget.minAvailable }}
-  selector:
-    matchLabels: {{- include "mayday.selector" . | nindent 6 }}
-{{- end }}

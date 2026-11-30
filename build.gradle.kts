@@ -38,6 +38,8 @@ dependencies {
     implementation(kotlin("reflect"))
     implementation("com.zaxxer:HikariCP")
     implementation("org.postgresql:postgresql")
+    implementation("org.ktorm:ktorm-core:4.1.1")
+    implementation("org.ktorm:ktorm-support-postgresql:4.1.1")
     implementation("org.springframework.boot:spring-boot-starter-flyway")
     implementation("org.flywaydb:flyway-database-postgresql")
     implementation("org.springframework.boot:spring-boot-starter-opentelemetry")

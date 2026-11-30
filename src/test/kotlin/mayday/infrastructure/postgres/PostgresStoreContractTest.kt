@@ -14,7 +14,6 @@ import org.springframework.test.annotation.DirtiesContext
 @PostgresTest
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class PostgresStoreContractTest : StoreContract() {
-    @Autowired private lateinit var store: PostgresStore
     @Autowired private lateinit var flyway: Flyway
     @Autowired private lateinit var caches: CacheManager
 

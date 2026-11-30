@@ -4,7 +4,7 @@ import mayday.infrastructure.inmemory.ExtraTools
 import java.time.Clock
 import java.time.Instant
 import kotlinx.coroutines.runBlocking
-import mayday.infrastructure.memory.MemoryStore
+import mayday.shared.ports.secondary.Store
 import mayday.agents.domain.model.AgentRun
 import mayday.agents.ports.primary.Agents
 import mayday.agents.ports.primary.LlmSettings
@@ -33,7 +33,7 @@ import org.springframework.context.annotation.Lazy
 @TestComponent
 @Lazy
 class Fixture(
-    val store: MemoryStore,
+    val store: Store,
     val directory: Directory,
     val users: UserRepository,
     val runs: RunRepository,

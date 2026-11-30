@@ -37,6 +37,7 @@ import mayday.incidents.ports.primary.Incidents
 import mayday.adapters.mcp.MaydayTools
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentInput
+import mayday.agents.domain.model.INTERNAL_AGENT_ID
 import mayday.agents.ports.primary.AgentRuns
 import mayday.agents.domain.model.AgentTrigger
 import mayday.agents.domain.model.Delivery
@@ -103,8 +104,8 @@ class AgentTest {
         f.llm.toolCall("create_incident", buildJsonObject { put("title", "Another problem"); put("severity", "SEV2"); put("teams", JsonArray(listOf(JsonPrimitive("checkout")))) })
         f.llm.answer("tried")
         alerts.ingest(f.member, AlertSignal("Errors", Severity.SEV2, "checkout"))
-        eventually { agentRuns.recentRuns(f.viewer, 10).any { it.agentId == "mayday" && it.status.terminal } }
-        val run = agentRuns.recentRuns(f.viewer, 10).single { it.agentId == "mayday" }
+        eventually { agentRuns.recentRuns(f.viewer, 10).any { it.agentId == INTERNAL_AGENT_ID && it.status.terminal } }
+        val run = agentRuns.recentRuns(f.viewer, 10).single { it.agentId == INTERNAL_AGENT_ID }
         assertNull(run.onBehalfOf)
         assertTrue(f.llm.requests.first().tools.none { it.name == "create_incident" }, "the tool is not offered")
         assertTrue(incidents.list(f.admin, IncidentFilter(), null, 100).items.none { it.title == "Another problem" })
@@ -113,13 +114,13 @@ class AgentTest {
     @Test
     fun `the built-in agent declares incidents only on behalf of a person`() = suspendTest {
         val teams = buildJsonObject { put("title", "Another problem"); put("severity", "SEV2"); put("teams", JsonArray(listOf(JsonPrimitive("checkout")))) }
-        val alone = Principal(Actor(ActorKind.AGENT, "mayday", "Mayday agent"), null, OrgRole.MEMBER, setOf(TokenScope.READ, TokenScope.WRITE), "run-1")
+        val alone = Principal(Actor(ActorKind.AGENT, INTERNAL_AGENT_ID, "Mayday agent"), null, OrgRole.MEMBER, setOf(TokenScope.READ, TokenScope.WRITE), "run-1")
         assertTrue(tools.tools(alone, true).none { it.name == "create_incident" })
         val refused = tools.call(alone, "create_incident", teams, true)
         assertTrue(refused.isError)
         assertEquals("not_found", refused.code, "a hidden tool cannot be called")
         assertTrue(incidents.list(f.admin, IncidentFilter(), null, 100).items.isEmpty())
-        val forPerson = Principal(Actor(ActorKind.AGENT, "mayday", "Mayday agent", onBehalfOf = f.memberUser.id), f.memberUser, OrgRole.MEMBER, Principal.DELEGATED, "run-2")
+        val forPerson = Principal(Actor(ActorKind.AGENT, INTERNAL_AGENT_ID, "Mayday agent", onBehalfOf = f.memberUser.id), f.memberUser, OrgRole.MEMBER, Principal.DELEGATED, "run-2")
         assertTrue(tools.tools(forPerson, true).any { it.name == "create_incident" })
         assertFalse(tools.call(forPerson, "create_incident", teams, true).isError)
         assertEquals("forbidden", maydayTools.call(alone, "create_incident", teams, true).code, "the tool refuses even when called directly")
