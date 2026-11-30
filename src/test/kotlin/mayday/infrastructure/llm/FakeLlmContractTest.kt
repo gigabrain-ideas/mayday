@@ -1,6 +1,6 @@
 package mayday.infrastructure.llm
 
-import mayday.infrastructure.credentials.AuthStyle
+import mayday.connections.domain.model.AuthStyle
 import io.opentelemetry.api.common.AttributeKey
 import io.opentelemetry.api.trace.StatusCode
 import io.opentelemetry.sdk.trace.data.SpanData
@@ -19,12 +19,12 @@ import mayday.MaydayProperties
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.ports.primary.AgentInvocation
 import mayday.agents.ports.primary.AgentRuns
-import mayday.infrastructure.llm.LlmSettings
+import mayday.connections.ports.primary.LlmSettings
 import mayday.infrastructure.llm.BudgetExhausted
 import mayday.infrastructure.credentials.GatewayAuth
 import mayday.agents.domain.model.LlmBlock
-import mayday.infrastructure.llm.LlmConfig
-import mayday.infrastructure.llm.LlmInput
+import mayday.connections.domain.model.LlmConfig
+import mayday.connections.domain.model.LlmInput
 import mayday.agents.domain.model.LlmMessage
 import mayday.agents.domain.model.LlmRequest
 import mayday.agents.domain.model.LlmRole

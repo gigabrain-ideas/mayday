@@ -23,8 +23,8 @@ import mayday.adapters.mcp.McpServer
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.ports.primary.AgentInvocation
 import mayday.agents.ports.primary.AgentRuns
-import mayday.infrastructure.llm.LlmSettings
-import mayday.infrastructure.llm.LlmInput
+import mayday.connections.ports.primary.LlmSettings
+import mayday.connections.domain.model.LlmInput
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.SubjectKind
 import mayday.alerting.ports.primary.Alerts

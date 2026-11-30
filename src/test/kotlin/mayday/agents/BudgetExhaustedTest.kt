@@ -27,10 +27,10 @@ import mayday.incidents.ports.primary.Incidents
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.ports.primary.AgentInvocation
 import mayday.agents.ports.primary.AgentRuns
-import mayday.infrastructure.llm.LlmSettings
+import mayday.connections.ports.primary.LlmSettings
 import mayday.infrastructure.llm.BudgetExhausted
 import mayday.agents.domain.model.LlmBlock
-import mayday.infrastructure.llm.LlmInput
+import mayday.connections.domain.model.LlmInput
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.SubjectKind
 import mayday.agents.ports.secondary.ToolCatalog

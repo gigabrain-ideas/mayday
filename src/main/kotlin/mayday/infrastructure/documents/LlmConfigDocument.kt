@@ -1,11 +1,11 @@
 package mayday.infrastructure.documents
 
 import kotlinx.serialization.Serializable
-import mayday.infrastructure.credentials.AuthStyle
-import mayday.infrastructure.credentials.ClientAuth
-import mayday.infrastructure.credentials.CredentialMode
-import mayday.infrastructure.llm.LlmConfig
-import mayday.infrastructure.credentials.OAuthGrant
+import mayday.connections.domain.model.AuthStyle
+import mayday.connections.domain.model.ClientAuth
+import mayday.connections.domain.model.CredentialMode
+import mayday.connections.domain.model.LlmConfig
+import mayday.connections.domain.model.OAuthGrant
 
 @Serializable
 data class LlmConfigDocument(

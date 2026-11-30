@@ -1,9 +1,9 @@
-package mayday.infrastructure.llm
+package mayday.connections.domain.model
 
-import mayday.infrastructure.credentials.AuthStyle
-import mayday.infrastructure.credentials.ClientAuth
-import mayday.infrastructure.credentials.CredentialMode
-import mayday.infrastructure.credentials.OAuthGrant
+import mayday.connections.domain.model.AuthStyle
+import mayday.connections.domain.model.ClientAuth
+import mayday.connections.domain.model.CredentialMode
+import mayday.connections.domain.model.OAuthGrant
 
 import java.time.Instant
 

@@ -117,7 +117,7 @@ class RunExecutor(
             } catch (e: BudgetDepletedError) {
                 span.set("mayday.run.status", RunStatus.FAILED.name)
                 span.fail(e.message ?: "budget depleted", e)
-                span.set("error.type", "budget_depleted")
+                span.set("error.type", "budget_exhausted")
                 ledger.finish(runId, RunStatus.FAILED, "", "${e.message} Mayday does not retry. The agent is paused.")
             } catch (e: Exception) {
                 span.set("mayday.run.status", RunStatus.FAILED.name)

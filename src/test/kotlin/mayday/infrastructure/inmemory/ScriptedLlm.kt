@@ -4,7 +4,7 @@ import org.springframework.boot.test.context.TestComponent
 import org.springframework.context.annotation.Primary
 import mayday.infrastructure.credentials.GatewayAuth
 import mayday.agents.domain.model.LlmBlock
-import mayday.infrastructure.llm.LlmConfig
+import mayday.connections.domain.model.LlmConfig
 import mayday.agents.domain.model.LlmMessage
 import mayday.infrastructure.llm.LlmClient
 import mayday.infrastructure.llm.LlmCompletion

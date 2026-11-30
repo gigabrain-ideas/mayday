@@ -15,7 +15,7 @@ import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentRun
-import mayday.infrastructure.llm.LlmConfig
+import mayday.connections.domain.model.LlmConfig
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.RunTrigger
 import mayday.agents.domain.model.SubjectKind
@@ -39,7 +39,7 @@ import mayday.shared.domain.model.Severity
 import mayday.reporting.domain.model.AlertCount
 import mayday.reporting.ports.secondary.ReportSource
 import mayday.suspendTest
-import mayday.infrastructure.llm.LlmConfigRepository
+import mayday.connections.ports.secondary.LlmConfigRepository
 import mayday.agents.ports.secondary.RunRepository
 import mayday.alerting.ports.secondary.AlertRepository
 import mayday.alerting.ports.primary.Alerts

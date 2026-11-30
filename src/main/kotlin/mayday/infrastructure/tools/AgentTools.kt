@@ -1,5 +1,7 @@
 package mayday.infrastructure.tools
 
+import mayday.agents.domain.logic.AuditedTools
+
 import kotlinx.serialization.json.JsonObject
 import mayday.agents.domain.model.ToolOutcome
 import mayday.agents.domain.model.ToolSpec

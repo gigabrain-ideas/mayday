@@ -1,6 +1,6 @@
 package mayday.infrastructure.credentials
 
-import mayday.infrastructure.credentials.CredentialSpec
+import mayday.connections.domain.model.CredentialSpec
 
 fun interface CredentialProviderFactory {
     /** Returns a shared provider per spec, so concurrent runs reuse one token. */

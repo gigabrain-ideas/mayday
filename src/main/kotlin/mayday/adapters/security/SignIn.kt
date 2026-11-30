@@ -4,7 +4,7 @@ import kotlinx.coroutines.runBlocking
 import mayday.identity.domain.logic.audit
 import mayday.identity.domain.model.Principal
 import mayday.identity.ports.primary.Identity
-import mayday.infrastructure.keycloak.KeycloakClaims
+import mayday.identity.ports.secondary.TokenClaims
 import mayday.shared.domain.model.Unauthenticated
 import org.springframework.core.convert.converter.Converter
 import org.springframework.security.authentication.AbstractAuthenticationToken
@@ -28,7 +28,7 @@ class CallerAuthentication(private val caller: Principal, private val token: Jwt
  * the gRPC caller interceptor calls [of] for gRPC.
  */
 @Component
-class SignIn(private val identity: Identity, private val claims: KeycloakClaims) : Converter<Jwt, AbstractAuthenticationToken> {
+class SignIn(private val identity: Identity, private val claims: TokenClaims) : Converter<Jwt, AbstractAuthenticationToken> {
     override fun convert(jwt: Jwt): AbstractAuthenticationToken = runBlocking {
         try {
             of(jwt)
@@ -38,7 +38,7 @@ class SignIn(private val identity: Identity, private val claims: KeycloakClaims)
     }
 
     suspend fun of(jwt: Jwt): CallerAuthentication {
-        val c = claims.of(jwt)
+        val c = claims.read(jwt.tokenValue, jwt.claims)
         val credential = when {
             c.delegationId != null -> "delegated_token"
             c.serviceAccount -> "service_account"

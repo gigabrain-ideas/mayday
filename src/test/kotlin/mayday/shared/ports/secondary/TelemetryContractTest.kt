@@ -1,5 +1,6 @@
 package mayday.shared.ports.secondary
 
+import mayday.shared.domain.logic.otlpSignalUrl
 import io.opentelemetry.api.common.AttributeKey
 import io.opentelemetry.api.trace.StatusCode
 import io.opentelemetry.sdk.OpenTelemetrySdk
@@ -252,8 +253,8 @@ class TelemetryContractTest {
 
     @Test
     fun `the OTLP base URL gets the signal path for HTTP only`() {
-        assertEquals("http://collector:4318/v1/traces", TelemetryConfiguration.signalUrl("http://collector:4318/", true, "traces"))
-        assertEquals("http://collector:4318/v1/traces", TelemetryConfiguration.signalUrl("http://collector:4318/v1/traces", true, "traces"))
-        assertEquals("http://collector:4317", TelemetryConfiguration.signalUrl("http://collector:4317", false, "traces"))
+        assertEquals("http://collector:4318/v1/traces", otlpSignalUrl("http://collector:4318/", true, "traces"))
+        assertEquals("http://collector:4318/v1/traces", otlpSignalUrl("http://collector:4318/v1/traces", true, "traces"))
+        assertEquals("http://collector:4317", otlpSignalUrl("http://collector:4317", false, "traces"))
     }
 }

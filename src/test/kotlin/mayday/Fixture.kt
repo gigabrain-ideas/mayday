@@ -7,8 +7,8 @@ import kotlinx.coroutines.runBlocking
 import mayday.shared.ports.secondary.Store
 import mayday.agents.domain.model.AgentRun
 import mayday.agents.ports.primary.Agents
-import mayday.infrastructure.llm.LlmSettings
-import mayday.infrastructure.llm.LlmInput
+import mayday.connections.ports.primary.LlmSettings
+import mayday.connections.domain.model.LlmInput
 import mayday.infrastructure.inmemory.RecordingDispatcher
 import mayday.agents.ports.secondary.RunRepository
 import mayday.infrastructure.inmemory.ScriptedLlm

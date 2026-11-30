@@ -1,6 +1,6 @@
-package mayday.infrastructure.llm
+package mayday.connections.ports.secondary
 
-import mayday.infrastructure.llm.LlmConfig
+import mayday.connections.domain.model.LlmConfig
 
 interface LlmConfigRepository {
     suspend fun llm(): LlmConfig?

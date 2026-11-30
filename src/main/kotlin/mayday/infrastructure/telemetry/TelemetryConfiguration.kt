@@ -1,5 +1,6 @@
 package mayday.infrastructure.telemetry
 
+import mayday.shared.domain.logic.otlpSignalUrl
 import io.opentelemetry.api.GlobalOpenTelemetry
 import io.opentelemetry.api.OpenTelemetry
 import io.opentelemetry.api.common.Attributes
@@ -75,13 +76,13 @@ class TelemetryConfiguration {
     @Bean
     @ConditionalOnExpression("!'\${mayday.telemetry.endpoint:}'.isBlank()")
     fun maydayOtlpTracing(@Value("\${mayday.telemetry.endpoint}") endpoint: String) = object : OtlpTracingConnectionDetails {
-        override fun getUrl(transport: Transport) = signalUrl(endpoint, transport == Transport.HTTP, "traces")
+        override fun getUrl(transport: Transport) = otlpSignalUrl(endpoint, transport == Transport.HTTP, "traces")
     }
 
     @Bean
     @ConditionalOnExpression("!'\${mayday.telemetry.endpoint:}'.isBlank()")
     fun maydayOtlpMetrics(@Value("\${mayday.telemetry.endpoint}") endpoint: String) = object : OtlpMetricsConnectionDetails {
-        override fun getUrl() = signalUrl(endpoint, true, "metrics")
+        override fun getUrl() = otlpSignalUrl(endpoint, true, "metrics")
     }
 
     /** Probes, metric scrapes and the browser trace relay make no spans: they run every few seconds and tell nothing about requests. */
@@ -92,11 +93,5 @@ class TelemetryConfiguration {
     }
 
     companion object {
-        val QUIET_PATHS = listOf("/metrics", "/healthz", "/livez", "/readyz", "/telemetry")
-
-        fun signalUrl(endpoint: String, http: Boolean, signal: String): String {
-            val base = endpoint.trim().trimEnd('/')
-            return if (!http || base.endsWith("/v1/$signal")) base else "$base/v1/$signal"
-        }
-    }
+        val QUIET_PATHS = listOf("/metrics", "/healthz", "/livez", "/readyz", "/telemetry")    }
 }

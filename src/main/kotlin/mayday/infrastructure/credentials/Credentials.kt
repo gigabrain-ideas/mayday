@@ -9,13 +9,13 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
-import mayday.infrastructure.credentials.CredentialMode
+import mayday.connections.domain.model.CredentialMode
 import mayday.infrastructure.credentials.CredentialProvider
 import mayday.infrastructure.credentials.CredentialProviderFactory
-import mayday.infrastructure.credentials.CredentialSpec
+import mayday.connections.domain.model.CredentialSpec
 import mayday.infrastructure.credentials.GatewayError
-import mayday.infrastructure.credentials.OAuthGrant
-import mayday.infrastructure.credentials.RESERVED_TOKEN_PARAMS
+import mayday.connections.domain.model.OAuthGrant
+import mayday.connections.domain.model.RESERVED_TOKEN_PARAMS
 import mayday.infrastructure.credentials.StaticCredential
 import mayday.shared.ports.secondary.SpanKind
 import mayday.shared.ports.secondary.Telemetry

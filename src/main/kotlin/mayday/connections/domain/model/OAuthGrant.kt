@@ -1,4 +1,4 @@
-package mayday.infrastructure.credentials
+package mayday.connections.domain.model
 
 
 /**

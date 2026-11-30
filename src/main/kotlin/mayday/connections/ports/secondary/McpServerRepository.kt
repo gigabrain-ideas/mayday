@@ -1,6 +1,6 @@
-package mayday.infrastructure.mcp
+package mayday.connections.ports.secondary
 
-import mayday.infrastructure.mcp.McpServerConfig
+import mayday.connections.domain.model.McpServerConfig
 
 interface McpServerRepository {
     suspend fun get(id: String): McpServerConfig?

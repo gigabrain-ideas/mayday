@@ -1,7 +1,7 @@
 package mayday.infrastructure.storage
 
-import mayday.infrastructure.llm.LlmConfigRepository
-import mayday.infrastructure.mcp.McpServerRepository
+import mayday.connections.ports.secondary.LlmConfigRepository
+import mayday.connections.ports.secondary.McpServerRepository
 import mayday.shared.ports.secondary.Store
 
 /** The [Store] of the domains plus the settings of the infrastructure adapters: the LLM gateway and the MCP servers. */

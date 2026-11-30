@@ -18,11 +18,11 @@ import kotlin.test.assertTrue
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import mayday.infrastructure.credentials.ClientAuth
-import mayday.infrastructure.credentials.CredentialMode
-import mayday.infrastructure.credentials.CredentialSpec
+import mayday.connections.domain.model.ClientAuth
+import mayday.connections.domain.model.CredentialMode
+import mayday.connections.domain.model.CredentialSpec
 import mayday.infrastructure.credentials.GatewayError
-import mayday.infrastructure.credentials.OAuthGrant
+import mayday.connections.domain.model.OAuthGrant
 import mayday.shared.ports.secondary.SpanKind
 import mayday.suspendTest
 

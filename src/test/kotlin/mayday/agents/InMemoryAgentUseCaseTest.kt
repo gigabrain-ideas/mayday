@@ -50,7 +50,7 @@ class InMemoryAgentUseCaseTest {
         override suspend fun unavailable(): String? = null
         override suspend fun complete(request: LlmRequest): LlmResponse {
             if (budgetDepleted) throw BudgetDepletedError(Instant.parse("2026-11-30T10:15:00Z"), "The budget is depleted.")
-            requests += request
+            requests += request.copy(messages = request.messages.toList())
             val sawResult = request.messages.any { m -> m.blocks.any { it is LlmBlock.ToolResult } }
             return if (!sawResult && request.tools.isNotEmpty()) {
                 LlmResponse(LlmMessage(LlmRole.ASSISTANT, listOf(LlmBlock.ToolUse("c1", request.tools.first().name, buildJsonObject { put("host", "db-1") }))), StopReason.TOOL_USE)

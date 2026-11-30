@@ -7,11 +7,11 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import mayday.infrastructure.credentials.AuthStyle
+import mayday.connections.domain.model.AuthStyle
 import mayday.infrastructure.credentials.CredentialProvider
 import mayday.infrastructure.credentials.GatewayAuth
-import mayday.infrastructure.mcp.McpServerConfig
-import mayday.infrastructure.mcp.McpServerRepository
+import mayday.connections.domain.model.McpServerConfig
+import mayday.connections.ports.secondary.McpServerRepository
 import mayday.agents.ports.secondary.ToolCatalog
 import mayday.agents.domain.model.ToolOutcome
 import mayday.agents.domain.model.ToolSpec

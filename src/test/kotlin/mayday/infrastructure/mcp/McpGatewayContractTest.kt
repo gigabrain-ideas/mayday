@@ -23,12 +23,12 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import mayday.infrastructure.inmemory.RecordingTelemetry
-import mayday.infrastructure.credentials.AuthStyle
+import mayday.connections.domain.model.AuthStyle
 import mayday.infrastructure.credentials.CredentialProvider
 import mayday.infrastructure.credentials.GatewayAuth
 import mayday.infrastructure.credentials.GatewayIdentity
-import mayday.infrastructure.mcp.McpServerConfig
-import mayday.infrastructure.mcp.McpServerRepository
+import mayday.connections.domain.model.McpServerConfig
+import mayday.connections.ports.secondary.McpServerRepository
 import mayday.agents.domain.model.ToolOutcome
 import mayday.identity.domain.model.OrgRole
 import mayday.identity.domain.model.Principal

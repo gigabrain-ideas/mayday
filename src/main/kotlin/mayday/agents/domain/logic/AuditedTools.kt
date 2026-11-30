@@ -1,4 +1,4 @@
-package mayday.infrastructure.tools
+package mayday.agents.domain.logic
 
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject

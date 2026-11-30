@@ -1,7 +1,7 @@
-package mayday.infrastructure.llm
+package mayday.connections.ports.primary
 
-import mayday.infrastructure.llm.LlmInput
-import mayday.infrastructure.llm.LlmView
+import mayday.connections.domain.model.LlmInput
+import mayday.connections.domain.model.LlmView
 import mayday.identity.domain.model.Principal
 
 /** The LLM provider of the built-in agent. Environment settings override the stored settings and lock them. */

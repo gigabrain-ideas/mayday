@@ -2,8 +2,8 @@ package mayday.infrastructure.documents
 
 import mayday.agents.domain.model.Agent
 import mayday.agents.domain.model.AgentRun
-import mayday.infrastructure.llm.LlmConfig
-import mayday.infrastructure.mcp.McpServerConfig
+import mayday.connections.domain.model.LlmConfig
+import mayday.connections.domain.model.McpServerConfig
 import mayday.alerting.domain.model.Alert
 import mayday.directory.domain.model.Project
 import mayday.directory.domain.model.Team

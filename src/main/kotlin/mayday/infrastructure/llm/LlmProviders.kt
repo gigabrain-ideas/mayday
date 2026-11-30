@@ -1,8 +1,8 @@
 package mayday.infrastructure.llm
 
 import mayday.infrastructure.credentials.GatewayAuth
-import mayday.infrastructure.llm.LlmApi
-import mayday.infrastructure.llm.LlmConfig
+import mayday.connections.domain.model.LlmApi
+import mayday.connections.domain.model.LlmConfig
 
 import mayday.infrastructure.llm.LlmClientFactory
 import mayday.shared.ports.secondary.Telemetry

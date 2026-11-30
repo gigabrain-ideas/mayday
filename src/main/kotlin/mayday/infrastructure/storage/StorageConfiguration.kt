@@ -2,8 +2,8 @@ package mayday.infrastructure.storage
 
 import mayday.MaydayProperties
 import mayday.agents.ports.secondary.AgentRepository
-import mayday.infrastructure.llm.LlmConfigRepository
-import mayday.infrastructure.mcp.McpServerRepository
+import mayday.connections.ports.secondary.LlmConfigRepository
+import mayday.connections.ports.secondary.McpServerRepository
 import mayday.agents.ports.secondary.RunRepository
 import mayday.alerting.ports.secondary.AlertRepository
 import mayday.directory.ports.secondary.ProjectRepository

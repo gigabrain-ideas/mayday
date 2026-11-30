@@ -22,7 +22,7 @@ import mayday.infrastructure.testcontainers.Keycloak
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentInput
 import mayday.agents.domain.model.Delivery
-import mayday.infrastructure.llm.LlmInput
+import mayday.connections.domain.model.LlmInput
 import mayday.agents.domain.model.SubjectKind
 import mayday.api.v1.AuditServiceGrpcKt
 import mayday.api.v1.AuthServiceGrpcKt

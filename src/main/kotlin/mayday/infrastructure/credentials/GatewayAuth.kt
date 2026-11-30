@@ -1,5 +1,7 @@
 package mayday.infrastructure.credentials
 
+import mayday.connections.domain.model.AuthStyle
+
 import mayday.infrastructure.credentials.CredentialProvider
 
 /**

@@ -14,7 +14,7 @@ import kotlinx.serialization.json.putJsonObject
 import mayday.infrastructure.credentials.GatewayAuth
 import mayday.infrastructure.credentials.GatewayError
 import mayday.agents.domain.model.LlmBlock
-import mayday.infrastructure.llm.LlmConfig
+import mayday.connections.domain.model.LlmConfig
 import mayday.agents.domain.model.LlmMessage
 
 import mayday.agents.domain.model.LlmRequest

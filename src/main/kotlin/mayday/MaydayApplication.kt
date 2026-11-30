@@ -1,13 +1,13 @@
 package mayday
 
 import kotlinx.coroutines.runBlocking
-import mayday.infrastructure.credentials.AuthStyle
-import mayday.infrastructure.credentials.ClientAuth
-import mayday.infrastructure.credentials.CredentialMode
-import mayday.infrastructure.llm.LlmApi
-import mayday.infrastructure.llm.LlmEnvironment
-import mayday.infrastructure.credentials.OAuthGrant
-import mayday.infrastructure.credentials.RESERVED_TOKEN_PARAMS
+import mayday.connections.domain.model.AuthStyle
+import mayday.connections.domain.model.ClientAuth
+import mayday.connections.domain.model.CredentialMode
+import mayday.connections.domain.model.LlmApi
+import mayday.connections.domain.model.LlmEnvironment
+import mayday.connections.domain.model.OAuthGrant
+import mayday.connections.domain.model.RESERVED_TOKEN_PARAMS
 import mayday.agents.ports.primary.Agents
 import org.springframework.boot.ApplicationRunner
 import org.springframework.boot.context.properties.ConfigurationProperties

@@ -1,4 +1,4 @@
-package mayday.infrastructure.credentials
+package mayday.connections.domain.model
 
 
 /** How the credential goes on the wire. API_KEY = `x-api-key` (Anthropic style), BEARER = `Authorization: Bearer` (OpenAI style). */

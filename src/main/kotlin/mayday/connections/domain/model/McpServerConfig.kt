@@ -1,4 +1,4 @@
-package mayday.infrastructure.mcp
+package mayday.connections.domain.model
 
 import java.time.Instant
 

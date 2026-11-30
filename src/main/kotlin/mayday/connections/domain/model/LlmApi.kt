@@ -1,4 +1,4 @@
-package mayday.infrastructure.llm
+package mayday.connections.domain.model
 
 import mayday.shared.domain.model.Invalid
 

@@ -19,13 +19,13 @@ import mayday.infrastructure.llm.LlmProviders
 import mayday.infrastructure.llm.RetryPolicy
 import mayday.shared.ports.secondary.Telemetry
 import mayday.suspendTest
-import mayday.infrastructure.credentials.AuthStyle
+import mayday.connections.domain.model.AuthStyle
 import mayday.infrastructure.llm.BudgetExhausted
 import mayday.infrastructure.credentials.GatewayAuth
 import mayday.infrastructure.credentials.GatewayError
-import mayday.infrastructure.llm.LlmApi
+import mayday.connections.domain.model.LlmApi
 import mayday.agents.domain.model.LlmBlock
-import mayday.infrastructure.llm.LlmConfig
+import mayday.connections.domain.model.LlmConfig
 import mayday.agents.domain.model.LlmMessage
 
 import mayday.agents.domain.model.LlmRequest

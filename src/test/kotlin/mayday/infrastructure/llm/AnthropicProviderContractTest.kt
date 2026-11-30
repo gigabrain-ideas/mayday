@@ -15,12 +15,12 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import mayday.infrastructure.credentials.AuthStyle
+import mayday.connections.domain.model.AuthStyle
 import mayday.infrastructure.inmemory.FakeGateway
 import mayday.infrastructure.credentials.GatewayAuth
-import mayday.infrastructure.llm.LlmApi
+import mayday.connections.domain.model.LlmApi
 import mayday.agents.domain.model.LlmBlock
-import mayday.infrastructure.llm.LlmConfig
+import mayday.connections.domain.model.LlmConfig
 import mayday.agents.domain.model.LlmMessage
 
 import mayday.agents.domain.model.LlmRole

@@ -1,9 +1,9 @@
-package mayday.infrastructure.llm
+package mayday.connections.domain.model
 
-import mayday.infrastructure.credentials.AuthStyle
-import mayday.infrastructure.credentials.ClientAuth
-import mayday.infrastructure.credentials.CredentialMode
-import mayday.infrastructure.credentials.OAuthGrant
+import mayday.connections.domain.model.AuthStyle
+import mayday.connections.domain.model.ClientAuth
+import mayday.connections.domain.model.CredentialMode
+import mayday.connections.domain.model.OAuthGrant
 
 /** Environment settings of the internal agent. A non-null value overrides the stored setting and locks it in the UI. */
 data class LlmEnvironment(

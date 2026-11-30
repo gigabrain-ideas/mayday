@@ -1,7 +1,7 @@
-package mayday.infrastructure.mcp
+package mayday.connections.ports.primary
 
-import mayday.infrastructure.mcp.McpServerInput
-import mayday.infrastructure.mcp.McpServerView
+import mayday.connections.domain.model.McpServerInput
+import mayday.connections.domain.model.McpServerView
 import mayday.identity.domain.model.Principal
 
 /** The remote MCP servers whose tools the built-in agent calls. */

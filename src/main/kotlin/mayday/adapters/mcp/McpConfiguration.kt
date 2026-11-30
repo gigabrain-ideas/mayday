@@ -1,7 +1,7 @@
 package mayday.adapters.mcp
 
 import mayday.VERSION
-import mayday.infrastructure.tools.AuditedTools
+import mayday.agents.domain.logic.AuditedTools
 import mayday.audit.ports.primary.AuditTrail
 import mayday.shared.ports.secondary.Telemetry
 import org.springframework.context.annotation.Bean

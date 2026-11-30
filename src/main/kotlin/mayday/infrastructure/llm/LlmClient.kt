@@ -1,5 +1,7 @@
 package mayday.infrastructure.llm
 
+import mayday.connections.domain.model.LlmConfig
+
 import mayday.agents.domain.model.LlmRequest
 import mayday.agents.domain.model.LlmResponse
 import mayday.infrastructure.credentials.GatewayAuth

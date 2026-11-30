@@ -62,7 +62,7 @@ class AgentInvoker(
         if (by.isDelegated) throw Forbidden("An agent cannot invoke another agent")
         val agent = if (agentId.isNullOrBlank()) {
             configs.eligible(action).firstOrNull()?.let { agents.get(it.id) }
-                ?: throw Unavailable("No agent can ${action.label.lowercase()}. Configure the LLM provider or an external agent.")
+                ?: throw Unavailable("No agent can ${action.label.lowercase()}. ${llm.unavailable()?.let { "$it " }.orEmpty()}Configure the LLM provider or an external agent.")
         } else {
             agents.get(agentId) ?: throw NotFound("Agent")
         }

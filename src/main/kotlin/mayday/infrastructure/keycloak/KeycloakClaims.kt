@@ -2,6 +2,7 @@ package mayday.infrastructure.keycloak
 
 import mayday.identity.domain.model.Credential
 import mayday.identity.domain.model.IdentityClaims
+import mayday.identity.ports.secondary.TokenClaims
 import mayday.MaydayProperties
 import org.springframework.boot.security.oauth2.client.autoconfigure.OAuth2ClientProperties
 import org.springframework.beans.factory.ObjectProvider
@@ -13,24 +14,27 @@ import org.springframework.stereotype.Component
  * tokens (service accounts). A token that Mayday's own client exchanged belongs to an agent run.
  */
 @Component
-class KeycloakClaims(props: MaydayProperties, clients: ObjectProvider<OAuth2ClientProperties>) {
+class KeycloakClaims(props: MaydayProperties, clients: ObjectProvider<OAuth2ClientProperties>) : TokenClaims {
     private val groupsClaim = props.groups.claim
     private val exchangeClient = clients.ifAvailable?.registration?.get(KeycloakDelegationTokens.REGISTRATION)?.clientId
 
-    fun of(jwt: Jwt): IdentityClaims {
-        val email = jwt.getClaimAsString("email")
-        val client = jwt.getClaimAsString("azp")
+    fun of(jwt: Jwt): IdentityClaims = read(jwt.tokenValue, jwt.claims)
+
+    override fun read(token: String, claims: Map<String, Any?>): IdentityClaims {
+        fun text(name: String) = claims[name]?.toString()
+        val email = text("email")
+        val client = text("azp")
         return IdentityClaims(
-            externalId = "${jwt.issuer}|${jwt.subject}",
-            email = email ?: jwt.getClaimAsString("preferred_username") ?: jwt.getClaimAsString("upn"),
-            emailVerified = email != null && (jwt.claims["email_verified"]?.toString() == "true" || jwt.claims["xms_edov"]?.toString() == "true"),
-            name = jwt.getClaimAsString("name"),
-            groups = groups(jwt.claims, groupsClaim),
-            scopes = KeycloakScopes.of(jwt.getClaimAsString("scope")),
+            externalId = "${text("iss")}|${text("sub")}",
+            email = email ?: text("preferred_username") ?: text("upn"),
+            emailVerified = email != null && (text("email_verified") == "true" || text("xms_edov") == "true"),
+            name = text("name"),
+            groups = groups(claims, groupsClaim),
+            scopes = KeycloakScopes.of(text("scope")),
             client = client,
-            serviceAccount = jwt.hasClaim("client_id"),
-            delegationId = jwt.id?.takeIf { client != null && client == exchangeClient },
-            credential = Credential(jwt.tokenValue),
+            serviceAccount = "client_id" in claims,
+            delegationId = text("jti")?.takeIf { client != null && client == exchangeClient },
+            credential = Credential(token),
         )
     }
 
