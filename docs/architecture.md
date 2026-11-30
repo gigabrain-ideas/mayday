@@ -25,7 +25,7 @@ The C4 diagrams (system context, containers, components, code) are in [c4.md](c4
 - Ports and services are `suspend` functions. Blocking work (JDBC, LLM and identity-provider calls) runs on the IO dispatcher.
 - The API contract is in `proto/mayday/v1/*.proto`. Scripts and services use it through native gRPC. The web interface uses gRPC-Web through the gateway (Envoy), which turns each call into native gRPC.
 - Each port has a contract test suite.
-- The service is stateless when it uses PostgreSQL. Sessions are signed cookies. Live events use PostgreSQL `LISTEN/NOTIFY`. You can run many replicas.
+- Mayday runs as one replica. Sessions are signed cookies. Live events go through an in-process event bus. Scale-out and fan-out between instances are infrastructure matters.
 
 ## Context map
 
@@ -95,7 +95,7 @@ flowchart TB
     LLM[Anthropic or OpenAI-compatible<br/>infrastructure/llm]
     WH[Webhook dispatcher<br/>infrastructure/dispatch]
     GW[MCP client gateway<br/>infrastructure/mcp/McpGateway]
-    BUS[Event bus<br/>in-process or PgEventBus]
+    BUS[Event bus<br/>in-process]
     AUDS[Audit sinks<br/>stdout, file, Loki, Sentinel, HTTP<br/>infrastructure/audit]
   end
   GRPC --> SVC
@@ -203,9 +203,9 @@ sequenceDiagram
   L-)K: batch per sink, retries with backoff
 ```
 
-### Live updates across replicas
+### Live updates
 
-Each service publishes a `DomainEvent`. `PgEventBus` sends it to local listeners and to `pg_notify`. The other replicas receive it with `LISTEN` and give it to their `EventService.Subscribe` streams. Each browser holds one gRPC-Web stream. Alert and incident events carry the changed row as the lists show it (an allow-list of fields, at most 1 KB), so open lists patch themselves without a database query; other pages reload what an event concerns (see `docs/domains/web.md`).
+Each service publishes a `DomainEvent`. The in-process event bus gives it to the `EventService.Subscribe` streams. Each browser holds one gRPC-Web stream. Alert and incident events carry the changed row as the lists show it (an allow-list of fields, at most 1 KB), so open lists patch themselves without a database query; other pages reload what an event concerns (see `docs/domains/web.md`).
 
 ## Scale
 
@@ -223,7 +223,7 @@ Design target: 1,000 to 10,000 incidents and alerts each day. **To be confirmed.
 - Report queries stream rows with a server-side cursor and a statement timeout of 15 s. They do not load all rows into memory. **To be changed:** the cursor holds a connection for the whole report; reports move to SQL aggregates.
 - Writes use optimistic concurrency (`version`) instead of locks. Pull agents claim runs with `FOR UPDATE SKIP LOCKED`.
 - Static assets of the front-end have content hashes and immutable cache headers. HTTP responses above 1 KiB use gzip. gRPC messages are binary protobuf.
-- Settings resolution uses an in-memory cache. A `setting.changed` event clears it on all replicas.
+- Settings resolution uses an in-memory cache. A `setting.changed` event clears it.
 
 ## Security
 

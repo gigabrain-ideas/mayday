@@ -34,7 +34,7 @@ flowchart LR
 |---|---|---|---|
 | Memory | RAM only (`MAYDAY_DATA_DIR=none`) | 1 | Demos and tests |
 | Journal | RAM + append-only file in `MAYDAY_DATA_DIR` | 1 | Small teams, bare metal, a single VM |
-| PostgreSQL | `MAYDAY_DATABASE_URL` | 1 to many | Production and large organizations |
+| PostgreSQL | `MAYDAY_DATABASE_URL` | 1 | Production and large organizations |
 
 On start, Flyway applies the schema migrations in `src/main/resources/db/migration` (`V<n>__<name>.sql`) and records them in `flyway_schema_history`. Replicas that start at the same time wait for each other. To change the schema, add a new versioned file. Do not edit an applied one.
 
@@ -58,7 +58,7 @@ Rules for migrations that are safe to roll back:
 | `MAYDAY_DATA_DIR` | `./data` | Journal directory. `none` = memory only. |
 | `MAYDAY_DATABASE_URL` | – | `postgresql://host:5432/db` or a JDBC URL |
 | `MAYDAY_DATABASE_USER`, `MAYDAY_DATABASE_PASSWORD`, `MAYDAY_DATABASE_POOL` | –, –, 20 | Database access. `MAYDAY_DATABASE_POOL` is the size of the main connection pool. |
-| `MAYDAY_DATABASE_REPORT_POOL` | 3 | Separate connections for report queries (statement timeout 15 s). Connections per replica: pool + report pool + 1 (live events). Keep replicas × that number below the database `max_connections`. |
+| `MAYDAY_DATABASE_REPORT_POOL` | 3 | Separate connections for report queries (statement timeout 15 s). Connections: pool + report pool. Keep that number below the database `max_connections`. |
 | `MAYDAY_DATABASE_REPORT_ACQUIRE_TIMEOUT` | 10s | Longest wait of a report query for a connection of the report pool |
 | `MAYDAY_OIDC_ISSUER`, `MAYDAY_OIDC_CLIENT_ID`, `MAYDAY_OIDC_CLIENT_SECRET` | – | Single sign-on. Redirect URI: `<public URL>/auth/callback` |
 | `MAYDAY_OIDC_SCOPES` | `openid email profile` | Requested scopes |
@@ -223,8 +223,8 @@ helm install mayday deploy/helm/mayday --set secretKey=$(openssl rand -hex 32) -
 
 The chart needs Kubernetes 1.30 or later (native sidecars, `preStop.sleep`) and the Gateway API with `BackendTLSPolicy` (v1).
 
-- With `database.url`, the chart runs two or more replicas, a PodDisruptionBudget and (optional) a HorizontalPodAutoscaler.
-- Without it, the chart forces one replica and the `Recreate` strategy. Set `persistence.enabled=true` to keep the journal.
+- The chart runs one Mayday replica. With `database.url` it uses the `RollingUpdate` strategy.
+- Without `database.url`, the chart uses the `Recreate` strategy. Set `persistence.enabled=true` to keep the journal.
 - Each Mayday pod has Envoy as a native sidecar (`envoy.*`). Envoy listens on 8443 and asks for a client certificate signed by `ca.crt`. It checks the Keycloak token (issuer `oidc.issuer`, audience `oidc.audience`, keys `oidc.jwksUri` or the issuer's default JWKS URI) and applies RBAC. Unknown paths get 404. The configuration is `files/envoy.yaml`; a change restarts the pods. `envoy.trustedProxyHops` is the number of proxies in front of Envoy (default 1, the Gateway). `envoy.maxConnections` is the limit of open client connections per pod (default 50,000).
 - Mayday binds HTTP and gRPC to 127.0.0.1 (`MAYDAY_HOST`). Only the management port (9091) is open to the cluster network, for the probes (`/healthz/readiness`, `/healthz/liveness`) and Prometheus.
 - The service has one port `https` (443, `appProtocol: https`) to Envoy.
