@@ -1,4 +1,4 @@
-package mayday.alerting.ports.secondary
+package mayday.alerting.domain.secondary
 
 import org.springframework.cache.annotation.CacheEvict
 import org.springframework.cache.annotation.Cacheable

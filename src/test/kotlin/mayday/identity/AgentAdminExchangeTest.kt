@@ -15,7 +15,7 @@ import mayday.policy.domain.model.Scope
 import mayday.shared.domain.model.Forbidden
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.alerting.ports.primary.Alerts
+import mayday.alerting.domain.primary.Alerts
 import mayday.incidents.ports.primary.Incidents
 import mayday.identity.ports.primary.Identity
 import mayday.shared.domain.model.Ids

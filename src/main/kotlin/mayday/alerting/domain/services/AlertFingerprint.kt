@@ -1,4 +1,4 @@
-package mayday.alerting.domain.logic
+package mayday.alerting.domain.services
 
 import mayday.shared.domain.services.Crypto
 

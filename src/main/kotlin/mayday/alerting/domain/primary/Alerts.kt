@@ -1,4 +1,4 @@
-package mayday.alerting.ports.primary
+package mayday.alerting.domain.primary
 
 import mayday.identity.domain.model.Principal
 import mayday.shared.domain.model.Actor

@@ -1,4 +1,4 @@
-package mayday.alerting
+package mayday.alerting.domain.primary
 
 import kotlin.test.Test
 import mayday.identity.signInAs
@@ -24,7 +24,7 @@ import mayday.identity.ports.primary.Identity
 import mayday.incidents.ports.primary.Incidents
 import mayday.shared.application.mcp.MaydayTools
 import mayday.alerting.domain.model.AlertFilter
-import mayday.alerting.ports.primary.Alerts
+import mayday.alerting.domain.primary.Alerts
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.model.AlertStatus
 import mayday.shared.domain.model.Conflict

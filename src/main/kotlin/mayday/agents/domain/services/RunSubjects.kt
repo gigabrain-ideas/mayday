@@ -6,7 +6,7 @@ import mayday.agents.domain.model.AlertSubject
 import mayday.agents.domain.model.IncidentSubject
 import mayday.agents.domain.model.RunSubject
 import mayday.agents.domain.model.SubjectKind
-import mayday.alerting.ports.primary.Alerts
+import mayday.alerting.domain.primary.Alerts
 import mayday.identity.domain.model.Principal
 import mayday.incidents.domain.model.EntryKind
 import mayday.incidents.ports.primary.Incidents

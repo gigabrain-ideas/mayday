@@ -14,7 +14,7 @@ import mayday.agents.domain.secondary.AgentRepository
 import mayday.agents.domain.secondary.LlmProvider
 import mayday.agents.domain.secondary.RunRepository
 import mayday.alerting.domain.model.Alert
-import mayday.alerting.ports.secondary.AlertAutomation
+import mayday.alerting.domain.secondary.AlertAutomation
 import mayday.audit.domain.logic.record
 import mayday.audit.domain.model.AuditActor
 import mayday.audit.domain.model.AuditCategory

@@ -1,4 +1,4 @@
-package mayday.alerting
+package mayday.alerting.domain.primary
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -8,7 +8,7 @@ import kotlinx.coroutines.runBlocking
 import mayday.ComponentTest
 import mayday.Fixture
 import mayday.alerting.domain.model.AlertSignal
-import mayday.alerting.ports.primary.Alerts
+import mayday.alerting.domain.primary.Alerts
 import mayday.identity.SignIns
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.model.TokenScope

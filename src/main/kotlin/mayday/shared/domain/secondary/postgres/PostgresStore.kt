@@ -33,7 +33,7 @@ import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertFilter
 import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.model.AlertUpdate
-import mayday.alerting.ports.secondary.AlertRepository
+import mayday.alerting.domain.secondary.AlertRepository
 import mayday.directory.domain.model.Project
 import mayday.directory.domain.model.Team
 import mayday.directory.ports.secondary.ProjectRepository

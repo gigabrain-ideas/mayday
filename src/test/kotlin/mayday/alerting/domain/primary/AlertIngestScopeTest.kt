@@ -1,4 +1,4 @@
-package mayday.alerting
+package mayday.alerting.domain.primary
 
 import kotlin.test.Test
 import mayday.identity.signInAs
@@ -13,7 +13,7 @@ import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import mayday.identity.ports.primary.Identity
 import mayday.incidents.ports.primary.Incidents
-import mayday.alerting.ports.primary.Alerts
+import mayday.alerting.domain.primary.Alerts
 import mayday.alerting.domain.model.AlertSignal
 
 /** A token that only sends alerts can send them only for the teams of its owner. */

@@ -3,7 +3,7 @@ package mayday.shared.application.demo
 import mayday.agents.domain.model.INTERNAL_AGENT_ID
 import org.springframework.stereotype.Component
 import mayday.alerting.domain.model.Alert
-import mayday.alerting.domain.logic.alertFingerprint
+import mayday.alerting.domain.services.alertFingerprint
 import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.model.AlertUpdate
 import mayday.identity.domain.model.OrgRole
@@ -27,7 +27,7 @@ import mayday.shared.domain.model.Severity
 import java.time.Duration
 import java.time.Instant
 import kotlin.random.Random
-import mayday.alerting.ports.secondary.AlertRepository
+import mayday.alerting.domain.secondary.AlertRepository
 import mayday.directory.domain.model.Team
 import mayday.directory.ports.primary.Directory
 import mayday.escalation.domain.model.Escalation

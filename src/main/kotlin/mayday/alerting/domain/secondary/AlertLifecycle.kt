@@ -1,4 +1,4 @@
-package mayday.alerting.ports.secondary
+package mayday.alerting.domain.secondary
 
 import mayday.alerting.domain.model.Alert
 

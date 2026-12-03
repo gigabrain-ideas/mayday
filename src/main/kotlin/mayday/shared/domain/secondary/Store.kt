@@ -2,7 +2,7 @@ package mayday.shared.domain.secondary
 
 import mayday.agents.domain.secondary.AgentRepository
 import mayday.agents.domain.secondary.RunRepository
-import mayday.alerting.ports.secondary.AlertRepository
+import mayday.alerting.domain.secondary.AlertRepository
 import mayday.directory.ports.secondary.ProjectRepository
 import mayday.directory.ports.secondary.TeamRepository
 import mayday.escalation.ports.secondary.EscalationPolicyRepository

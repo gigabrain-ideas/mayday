@@ -1,4 +1,4 @@
-package mayday.alerting.domain.logic
+package mayday.alerting.domain.services
 
 import org.springframework.stereotype.Service
 import org.springframework.context.annotation.Lazy
@@ -31,18 +31,18 @@ import kotlinx.coroutines.delay
 import java.time.Duration
 import kotlin.random.Random
 import java.time.Instant
-import mayday.alerting.ports.primary.Alerts
+import mayday.alerting.domain.primary.Alerts
 import mayday.shared.domain.model.Page
 import mayday.alerting.domain.model.Alert
-import mayday.alerting.ports.secondary.AlertAutomation
+import mayday.alerting.domain.secondary.AlertAutomation
 import mayday.alerting.domain.model.AlertFilter
-import mayday.alerting.ports.secondary.AlertLifecycle
-import mayday.alerting.ports.secondary.AlertRepository
+import mayday.alerting.domain.secondary.AlertLifecycle
+import mayday.alerting.domain.secondary.AlertRepository
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.model.AlertUpdate
 import mayday.alerting.domain.model.IngestResult
-import mayday.alerting.ports.secondary.RunbookCoverage
+import mayday.alerting.domain.secondary.RunbookCoverage
 import mayday.identity.domain.model.OrgRole
 
 @Service

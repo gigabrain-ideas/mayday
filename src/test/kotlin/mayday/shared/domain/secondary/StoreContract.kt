@@ -41,8 +41,8 @@ import mayday.reporting.ports.secondary.ReportSource
 import mayday.suspendTest
 import mayday.connections.ports.secondary.LlmConfigRepository
 import mayday.agents.domain.secondary.RunRepository
-import mayday.alerting.ports.secondary.AlertRepository
-import mayday.alerting.ports.primary.Alerts
+import mayday.alerting.domain.secondary.AlertRepository
+import mayday.alerting.domain.primary.Alerts
 import mayday.directory.ports.primary.Directory
 import mayday.directory.ports.secondary.TeamRepository
 import mayday.escalation.ports.secondary.EscalationPolicyRepository

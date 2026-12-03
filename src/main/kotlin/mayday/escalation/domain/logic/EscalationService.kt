@@ -3,8 +3,8 @@ package mayday.escalation.domain.logic
 import mayday.AppSettings
 import org.springframework.stereotype.Service
 import mayday.alerting.domain.model.Alert
-import mayday.alerting.ports.secondary.AlertLifecycle
-import mayday.alerting.ports.primary.Alerts
+import mayday.alerting.domain.secondary.AlertLifecycle
+import mayday.alerting.domain.primary.Alerts
 import mayday.escalation.ports.primary.Escalations
 import mayday.alerting.domain.model.AlertStatus
 import mayday.directory.ports.primary.Directory

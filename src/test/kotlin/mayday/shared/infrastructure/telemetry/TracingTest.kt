@@ -27,7 +27,7 @@ import mayday.connections.ports.primary.LlmSettings
 import mayday.connections.domain.model.LlmInput
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.SubjectKind
-import mayday.alerting.ports.primary.Alerts
+import mayday.alerting.domain.primary.Alerts
 import mayday.alerting.domain.model.AlertSignal
 import mayday.eventually
 import mayday.incidents.domain.model.IncidentPatch

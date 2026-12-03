@@ -4,7 +4,7 @@ import mayday.agents.domain.model.AgentRun
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.SubjectKind
 import mayday.agents.domain.secondary.RunRepository
-import mayday.alerting.ports.primary.Alerts
+import mayday.alerting.domain.primary.Alerts
 import mayday.audit.domain.logic.record
 import mayday.audit.domain.model.AuditActor
 import mayday.audit.domain.model.AuditCategory

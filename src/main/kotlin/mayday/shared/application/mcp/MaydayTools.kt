@@ -24,7 +24,7 @@ import mayday.agents.domain.secondary.ToolCatalog
 import mayday.agents.domain.model.ToolOutcome
 import mayday.agents.domain.model.ToolSpec
 import mayday.alerting.domain.model.AlertFilter
-import mayday.alerting.ports.primary.Alerts
+import mayday.alerting.domain.primary.Alerts
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.model.AlertStatus
 import mayday.directory.ports.primary.Directory

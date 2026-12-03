@@ -38,7 +38,7 @@ import org.springframework.web.ErrorResponse
 import org.springframework.web.server.ResponseStatusException
 import java.util.logging.Level
 import java.util.logging.Logger
-import mayday.alerting.ports.primary.Alerts
+import mayday.alerting.domain.primary.Alerts
 
 private inline fun <reified T> json(value: T, status: HttpStatus = HttpStatus.OK): ResponseEntity<String> =
     ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(JSON.encodeToString(serializer<T>(), value))
