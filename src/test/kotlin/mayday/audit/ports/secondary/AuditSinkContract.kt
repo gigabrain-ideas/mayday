@@ -1,6 +1,6 @@
 package mayday.audit.ports.secondary
 
-import mayday.infrastructure.inmemory.RecordingSink
+import mayday.shared.domain.secondary.inmemory.RecordingSink
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -15,7 +15,7 @@ import mayday.audit.domain.model.AuditEntry
 import mayday.audit.domain.model.AuditOutcome
 import mayday.audit.domain.model.AuditParty
 import mayday.audit.domain.model.AuditSettings
-import mayday.infrastructure.json.JSON
+import mayday.shared.infrastructure.json.JSON
 
 /**
  * Every audit sink adapter passes this contract: the destination receives every record of a batch unchanged and in order,

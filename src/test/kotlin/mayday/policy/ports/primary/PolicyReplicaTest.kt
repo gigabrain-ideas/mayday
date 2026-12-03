@@ -13,7 +13,7 @@ import mayday.agents.ports.secondary.ToolCatalog
 import mayday.alerting.ports.primary.Alerts
 import mayday.identity.ports.primary.Identity
 import mayday.incidents.ports.primary.Incidents
-import mayday.adapters.mcp.MaydayTools
+import mayday.shared.application.mcp.MaydayTools
 import mayday.audit.ports.primary.AuditTrail
 import mayday.directory.domain.logic.DirectoryService
 import mayday.policy.domain.logic.PolicyService

@@ -1,6 +1,6 @@
 package mayday.agents.domain.logic
 
-import mayday.shared.domain.logic.isHttpUrl
+import mayday.shared.domain.services.isHttpUrl
 
 import mayday.agents.ports.secondary.LlmProvider
 
@@ -21,14 +21,14 @@ import mayday.identity.domain.logic.Access
 import mayday.identity.domain.logic.audit
 import mayday.identity.domain.model.OrgRole
 import mayday.identity.domain.model.Principal
-import mayday.shared.domain.logic.SecretBox
+import mayday.shared.domain.services.SecretBox
 import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.model.Severity
-import mayday.shared.ports.secondary.EventPublisher
+import mayday.shared.domain.secondary.EventPublisher
 import org.springframework.stereotype.Service
 import java.time.Clock
 

@@ -10,7 +10,7 @@ import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Unavailable
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.security.oauth2.client.endpoint.TokenExchangeGrantRequest
-import mayday.infrastructure.oauth.OAuthTokens
+import mayday.shared.infrastructure.oauth.OAuthTokens
 import org.springframework.security.oauth2.client.registration.ClientRegistration
 import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository
 import org.springframework.security.oauth2.core.OAuth2AccessToken

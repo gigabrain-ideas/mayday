@@ -5,7 +5,7 @@ import mayday.audit.domain.model.AUDIT_SCHEMA
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.model.AuditOutcome
 import mayday.audit.domain.model.AuditRecord
-import mayday.infrastructure.json.Ts
+import mayday.shared.infrastructure.json.Ts
 
 /** One line of the audit stream. The schema is stable: fields are only added. The hash covers this JSON form. */
 @Serializable

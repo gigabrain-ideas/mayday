@@ -20,9 +20,9 @@ import mayday.alerting.domain.model.Alert
 import mayday.shared.domain.model.Severity
 import mayday.agents.domain.model.RunTrigger
 import mayday.agents.domain.model.SubjectKind
-import mayday.shared.domain.logic.Crypto
+import mayday.shared.domain.services.Crypto
 import mayday.shared.domain.model.Actor
-import mayday.infrastructure.json.JSON
+import mayday.shared.infrastructure.json.JSON
 import mayday.suspendTest
 
 /** Contract for push agents: what a receiver gets and how it verifies it. */

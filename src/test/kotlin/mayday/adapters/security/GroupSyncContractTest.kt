@@ -15,8 +15,8 @@ import kotlinx.serialization.json.jsonPrimitive
 import mayday.ServerContract
 import mayday.api.v1.AuthServiceGrpcKt
 import mayday.identity.domain.model.TeamRole
-import mayday.infrastructure.json.JSON
-import mayday.infrastructure.testcontainers.Keycloak
+import mayday.shared.infrastructure.json.JSON
+import mayday.shared.infrastructure.testcontainers.Keycloak
 import mayday.suspendTest
 import org.springframework.test.context.TestPropertySource
 

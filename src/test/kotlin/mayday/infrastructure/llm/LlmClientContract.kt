@@ -1,7 +1,7 @@
 package mayday.infrastructure.llm
 
-import mayday.infrastructure.inmemory.RotatingCredential
-import mayday.infrastructure.inmemory.FakeGateway
+import mayday.shared.domain.secondary.inmemory.RotatingCredential
+import mayday.shared.domain.secondary.inmemory.FakeGateway
 import java.net.ServerSocket
 import java.time.Duration
 import kotlin.test.AfterTest
@@ -17,12 +17,12 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mayday.infrastructure.llm.LlmProviders
 import mayday.infrastructure.llm.RetryPolicy
-import mayday.shared.ports.secondary.Telemetry
+import mayday.shared.domain.secondary.Telemetry
 import mayday.suspendTest
 import mayday.connections.domain.model.AuthStyle
 import mayday.infrastructure.llm.BudgetExhausted
-import mayday.infrastructure.credentials.GatewayAuth
-import mayday.infrastructure.credentials.GatewayError
+import mayday.shared.infrastructure.credentials.GatewayAuth
+import mayday.shared.infrastructure.credentials.GatewayError
 import mayday.connections.domain.model.LlmApi
 import mayday.agents.domain.model.LlmBlock
 import mayday.connections.domain.model.LlmConfig

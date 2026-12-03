@@ -1,6 +1,6 @@
 package mayday.alerting.domain.logic
 
-import mayday.shared.domain.logic.Crypto
+import mayday.shared.domain.services.Crypto
 
 /** The fingerprint of a signal that brings none: equal source, title, team and labels make the same alert. */
 fun alertFingerprint(source: String, title: String, teamId: String, labels: Map<String, String>): String {

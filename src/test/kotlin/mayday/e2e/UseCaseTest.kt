@@ -15,7 +15,7 @@ import mayday.oncall.domain.model.ScheduleInput
 import mayday.oncall.domain.model.ShiftUnit
 import org.springframework.test.context.TestPropertySource
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.infrastructure.inmemory.RecordingPager
+import mayday.shared.domain.secondary.inmemory.RecordingPager
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentRun
 import mayday.agents.domain.model.RunStatus
@@ -41,7 +41,7 @@ import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Severity
-import mayday.shared.ports.secondary.EventBus
+import mayday.shared.domain.secondary.EventBus
 
 /** The main flows of work, as a user does them in the web interface. See docs/testing.md#use-case-tests. */
 @TestPropertySource(properties = ["mayday.test.context=e2e-use-cases"])

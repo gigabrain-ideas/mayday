@@ -8,7 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import mayday.infrastructure.json.JSON
+import mayday.shared.infrastructure.json.JSON
 
 class LokiSinkContractTest : HttpDestinationContract() {
     override fun sink() = LokiSink(URI(base), tenant = "acme", headers = mapOf("Authorization" to LokiSink.basic("u", "p")), labels = mapOf("env" to "prod"))

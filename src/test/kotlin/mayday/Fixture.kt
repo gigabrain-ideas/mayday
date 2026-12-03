@@ -1,21 +1,21 @@
 package mayday
 
-import mayday.infrastructure.inmemory.ExtraTools
+import mayday.shared.domain.secondary.inmemory.ExtraTools
 import java.time.Clock
 import java.time.Instant
 import kotlinx.coroutines.runBlocking
-import mayday.shared.ports.secondary.Store
+import mayday.shared.domain.secondary.Store
 import mayday.agents.domain.model.AgentRun
 import mayday.agents.ports.primary.Agents
 import mayday.connections.ports.primary.LlmSettings
 import mayday.connections.domain.model.LlmInput
-import mayday.infrastructure.inmemory.RecordingDispatcher
+import mayday.shared.domain.secondary.inmemory.RecordingDispatcher
 import mayday.agents.ports.secondary.RunRepository
-import mayday.infrastructure.inmemory.ScriptedLlm
-import mayday.infrastructure.inmemory.RecordingSink
+import mayday.shared.domain.secondary.inmemory.ScriptedLlm
+import mayday.shared.domain.secondary.inmemory.RecordingSink
 import mayday.directory.ports.primary.Directory
-import mayday.infrastructure.inmemory.RecordingPager
-import mayday.infrastructure.inmemory.RecordingDelegations
+import mayday.shared.domain.secondary.inmemory.RecordingPager
+import mayday.shared.domain.secondary.inmemory.RecordingDelegations
 import mayday.identity.ports.primary.Identity
 import mayday.identity.domain.model.Credential
 import mayday.identity.domain.model.OrgRole
@@ -25,7 +25,7 @@ import mayday.identity.domain.model.User
 import mayday.identity.ports.secondary.UserRepository
 import mayday.policy.domain.logic.PolicyService
 import mayday.shared.domain.model.Ids
-import mayday.shared.ports.secondary.EventBus
+import mayday.shared.domain.secondary.EventBus
 import org.springframework.boot.test.context.TestComponent
 import org.springframework.context.annotation.Lazy
 

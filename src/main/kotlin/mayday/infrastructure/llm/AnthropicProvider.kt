@@ -10,8 +10,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonObject
-import mayday.infrastructure.credentials.GatewayAuth
-import mayday.infrastructure.credentials.GatewayError
+import mayday.shared.infrastructure.credentials.GatewayAuth
+import mayday.shared.infrastructure.credentials.GatewayError
 import mayday.agents.domain.model.LlmBlock
 import mayday.connections.domain.model.LlmConfig
 import mayday.agents.domain.model.LlmMessage
@@ -21,7 +21,7 @@ import mayday.agents.domain.model.LlmResponse
 import mayday.agents.domain.model.LlmRole
 import mayday.infrastructure.llm.LlmUsage
 import mayday.agents.domain.model.StopReason
-import mayday.shared.ports.secondary.Telemetry
+import mayday.shared.domain.secondary.Telemetry
 import java.net.URI
 import java.net.http.HttpClient
 

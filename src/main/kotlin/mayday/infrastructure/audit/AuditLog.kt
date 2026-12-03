@@ -12,7 +12,7 @@ import mayday.audit.ports.primary.AuditHealth
 import mayday.audit.ports.primary.AuditTrail
 import mayday.audit.ports.secondary.AuditBatch
 import mayday.audit.ports.secondary.AuditSink
-import mayday.infrastructure.json.JSON
+import mayday.shared.infrastructure.json.JSON
 import java.time.Clock
 import java.time.Instant
 import java.util.concurrent.ArrayBlockingQueue

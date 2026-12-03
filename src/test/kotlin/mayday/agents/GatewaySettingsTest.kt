@@ -1,6 +1,6 @@
 package mayday.agents
 
-import mayday.infrastructure.json.toJson
+import mayday.shared.infrastructure.json.toJson
 import mayday.agents.ports.primary.Agents
 import java.time.Duration
 import java.time.Instant
@@ -18,21 +18,21 @@ import org.springframework.beans.factory.annotation.Autowired
 import mayday.alerting.ports.primary.Alerts
 import mayday.incidents.ports.primary.Incidents
 import mayday.connections.ports.primary.LlmSettings
-import mayday.infrastructure.credentials.GatewayIdentity
+import mayday.shared.infrastructure.credentials.GatewayIdentity
 import mayday.connections.ports.primary.McpServers
 import mayday.connections.domain.model.AuthStyle
 import mayday.connections.domain.model.CredentialMode
 import mayday.infrastructure.ratelimit.DEFAULT_COOLDOWN
-import mayday.infrastructure.credentials.GatewayAuth
+import mayday.shared.infrastructure.credentials.GatewayAuth
 import mayday.connections.domain.model.LlmInput
 import mayday.connections.domain.model.LlmView
 import mayday.connections.domain.model.McpServerInput
 import mayday.connections.domain.model.OAuthGrant
-import mayday.infrastructure.credentials.StaticCredential
+import mayday.shared.infrastructure.credentials.StaticCredential
 import mayday.infrastructure.ratelimit.parseRetryAfter
 import mayday.infrastructure.ratelimit.statedCooldown
 import mayday.shared.domain.model.Forbidden
-import mayday.infrastructure.json.JSON
+import mayday.shared.infrastructure.json.JSON
 
 @ComponentTest
 class GatewaySettingsTest {

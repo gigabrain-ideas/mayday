@@ -13,13 +13,13 @@ import mayday.shared.domain.model.ActorKind
 import java.time.Clock
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.DomainEvent
-import mayday.shared.ports.secondary.EventPublisher
+import mayday.shared.domain.secondary.EventPublisher
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.model.Severity
-import mayday.shared.ports.secondary.SpanScope
-import mayday.shared.ports.secondary.Telemetry
+import mayday.shared.domain.secondary.SpanScope
+import mayday.shared.domain.secondary.Telemetry
 import java.time.Duration
 import mayday.incidents.ports.primary.Incidents
 import mayday.shared.domain.model.Page

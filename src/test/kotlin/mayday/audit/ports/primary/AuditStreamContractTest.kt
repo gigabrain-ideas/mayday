@@ -18,7 +18,7 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mayday.ServerContract
 import mayday.AGENT_CLIENT
-import mayday.infrastructure.testcontainers.Keycloak
+import mayday.shared.infrastructure.testcontainers.Keycloak
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentInput
 import mayday.agents.domain.model.Delivery
@@ -37,7 +37,7 @@ import mayday.infrastructure.audit.AuditChain
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.model.AuditOutcome
 import mayday.audit.domain.model.AuditRecord
-import mayday.infrastructure.inmemory.RecordingSink
+import mayday.shared.domain.secondary.inmemory.RecordingSink
 import mayday.eventually
 import mayday.identity.domain.model.TokenScope
 import mayday.incidents.domain.model.NewIncident

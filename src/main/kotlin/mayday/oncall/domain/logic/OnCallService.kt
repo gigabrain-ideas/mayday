@@ -11,7 +11,7 @@ import mayday.oncall.ports.primary.OnCallSchedules
 import java.time.Clock
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.DomainEvent
-import mayday.shared.ports.secondary.EventPublisher
+import mayday.shared.domain.secondary.EventPublisher
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid

@@ -29,7 +29,7 @@ import mayday.policy.ports.primary.PolicyReader
 import mayday.runbooks.domain.model.Runbook
 import mayday.runbooks.ports.primary.Runbooks
 import mayday.shared.domain.model.Ids
-import mayday.shared.domain.logic.SecretBox
+import mayday.shared.domain.services.SecretBox
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Forbidden

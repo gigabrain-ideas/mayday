@@ -21,7 +21,7 @@ import mayday.identity.domain.model.DirectoryGroup
 import mayday.identity.domain.model.ProvisionedUser
 import mayday.shared.domain.model.DomainException
 import mayday.shared.domain.model.Invalid
-import mayday.infrastructure.json.JSON
+import mayday.shared.infrastructure.json.JSON
 import mayday.shared.domain.model.Unauthenticated
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus

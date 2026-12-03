@@ -2,7 +2,7 @@ package mayday.agents.domain.logic
 
 import org.springframework.context.annotation.Lazy
 
-import mayday.shared.domain.logic.SecretBox
+import mayday.shared.domain.services.SecretBox
 
 import mayday.identity.ports.primary.Identity
 

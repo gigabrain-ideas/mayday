@@ -4,7 +4,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertTrue
-import mayday.infrastructure.testcontainers.Postgres
+import mayday.shared.infrastructure.testcontainers.Postgres
 import org.flywaydb.core.Flyway
 import org.springframework.boot.builder.SpringApplicationBuilder
 

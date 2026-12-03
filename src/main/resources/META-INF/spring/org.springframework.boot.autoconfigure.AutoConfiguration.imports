@@ -1,3 +1,3 @@
-mayday.infrastructure.postgres.PostgresConnectionConfiguration
-mayday.infrastructure.postgres.PostgresConfiguration
-mayday.infrastructure.storage.StorageConfiguration
+mayday.shared.domain.secondary.postgres.PostgresConnectionConfiguration
+mayday.shared.domain.secondary.postgres.PostgresConfiguration
+mayday.shared.infrastructure.storage.StorageConfiguration

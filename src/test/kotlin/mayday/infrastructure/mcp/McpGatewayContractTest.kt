@@ -22,24 +22,24 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import mayday.infrastructure.inmemory.RecordingTelemetry
+import mayday.shared.domain.secondary.inmemory.RecordingTelemetry
 import mayday.connections.domain.model.AuthStyle
-import mayday.infrastructure.credentials.CredentialProvider
-import mayday.infrastructure.credentials.GatewayAuth
-import mayday.infrastructure.credentials.GatewayIdentity
+import mayday.shared.infrastructure.credentials.CredentialProvider
+import mayday.shared.infrastructure.credentials.GatewayAuth
+import mayday.shared.infrastructure.credentials.GatewayIdentity
 import mayday.connections.domain.model.McpServerConfig
 import mayday.connections.ports.secondary.McpServerRepository
 import mayday.agents.domain.model.ToolOutcome
 import mayday.identity.domain.model.OrgRole
 import mayday.identity.domain.model.Principal
-import mayday.shared.domain.logic.SecretBox
+import mayday.shared.domain.services.SecretBox
 import mayday.shared.domain.model.Actor
-import mayday.infrastructure.json.JSON
-import mayday.shared.ports.secondary.SpanKind
-import mayday.shared.ports.secondary.SpanScope
-import mayday.shared.ports.secondary.Telemetry
+import mayday.shared.infrastructure.json.JSON
+import mayday.shared.domain.secondary.SpanKind
+import mayday.shared.domain.secondary.SpanScope
+import mayday.shared.domain.secondary.Telemetry
 import mayday.suspendTest
-import mayday.infrastructure.inmemory.TestClock
+import mayday.shared.domain.secondary.inmemory.TestClock
 
 /** Contract of the tool gateway against a remote MCP server (company tools gateway) over Streamable HTTP. */
 class McpGatewayContractTest {

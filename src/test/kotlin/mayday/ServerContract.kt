@@ -19,20 +19,20 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNull
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonElement
-import mayday.adapters.grpc.CallThreads
-import mayday.adapters.grpc.Grpc
-import mayday.adapters.grpc.GrpcPort
-import mayday.infrastructure.inmemory.RecordingDispatcher
-import mayday.infrastructure.inmemory.RecordingPager
-import mayday.infrastructure.inmemory.RecordingSink
-import mayday.infrastructure.inmemory.ScriptedLlm
+import mayday.shared.application.grpc.CallThreads
+import mayday.shared.application.grpc.Grpc
+import mayday.shared.application.grpc.GrpcPort
+import mayday.shared.domain.secondary.inmemory.RecordingDispatcher
+import mayday.shared.domain.secondary.inmemory.RecordingPager
+import mayday.shared.domain.secondary.inmemory.RecordingSink
+import mayday.shared.domain.secondary.inmemory.ScriptedLlm
 import mayday.directory.domain.model.Team
 import mayday.identity.domain.model.OrgRole
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.model.TeamRole
 import mayday.identity.domain.model.User
 import mayday.shared.domain.model.Ids
-import mayday.infrastructure.json.JSON
+import mayday.shared.infrastructure.json.JSON
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.TestInstance
@@ -55,13 +55,13 @@ import mayday.incidents.ports.primary.Incidents
 import mayday.oncall.ports.primary.OnCallSchedules
 import mayday.policy.ports.primary.Policy
 import mayday.runbooks.ports.primary.Runbooks
-import mayday.shared.ports.secondary.EventBus
-import mayday.shared.ports.secondary.Telemetry
-import mayday.adapters.mcp.MaydayTools
-import mayday.infrastructure.testcontainers.Keycloak
+import mayday.shared.domain.secondary.EventBus
+import mayday.shared.domain.secondary.Telemetry
+import mayday.shared.application.mcp.MaydayTools
+import mayday.shared.infrastructure.testcontainers.Keycloak
 import mayday.infrastructure.keycloak.KeycloakScopes
 import mayday.identity.domain.model.TokenScope
-import mayday.infrastructure.testcontainers.KeycloakTest
+import mayday.shared.infrastructure.testcontainers.KeycloakTest
 
 /**
  * Starts the real Spring Boot application on random HTTP and gRPC ports with in-memory storage, a fake LLM and a recording dispatcher.

@@ -28,7 +28,7 @@ import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.model.Severity
-import mayday.shared.ports.secondary.EventBus
+import mayday.shared.domain.secondary.EventBus
 import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Service
 import java.time.Clock

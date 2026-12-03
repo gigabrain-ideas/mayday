@@ -27,7 +27,7 @@ import mayday.alerting.domain.model.Alert
 import mayday.identity.domain.model.Principal
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.Severity
-import mayday.shared.ports.secondary.Telemetry
+import mayday.shared.domain.secondary.Telemetry
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals

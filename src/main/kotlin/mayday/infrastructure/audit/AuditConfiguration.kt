@@ -3,9 +3,9 @@ package mayday.infrastructure.audit
 import mayday.AppSettings
 import mayday.MaydayProperties
 import mayday.VERSION
-import mayday.infrastructure.credentials.CredentialProviderFactory
+import mayday.shared.infrastructure.credentials.CredentialProviderFactory
 import mayday.audit.ports.secondary.AuditSink
-import mayday.shared.ports.secondary.Telemetry
+import mayday.shared.domain.secondary.Telemetry
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration

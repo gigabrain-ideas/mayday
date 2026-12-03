@@ -1,0 +1,47 @@
+package mayday.shared.domain.secondary.inmemory.documents
+
+import kotlinx.serialization.Serializable
+import mayday.alerting.domain.model.Alert
+import mayday.alerting.domain.model.AlertStatus
+import mayday.shared.infrastructure.json.Ts
+import mayday.shared.domain.model.Severity
+
+@Serializable
+data class AlertDocument(
+    val id: String,
+    val fingerprint: String,
+    val source: String,
+    val title: String,
+    val description: String = "",
+    val severity: Severity,
+    val status: AlertStatus = AlertStatus.FIRING,
+    val teamId: String,
+    val labels: Map<String, String> = emptyMap(),
+    val externalUrl: String? = null,
+    val incidentId: String? = null,
+    val firstSeenAt: Ts,
+    val lastSeenAt: Ts,
+    val count: Long = 1,
+    val acknowledgedBy: ActorDocument? = null,
+    val resolvedAt: Ts? = null,
+    val resolvedBy: ActorDocument? = null,
+    val resolvedUnderRunbook: String? = null,
+    val updates: List<AlertUpdateDocument> = emptyList(),
+    val version: Long = 1,
+)
+
+fun Alert.toDocument() = AlertDocument(
+    id = id, fingerprint = fingerprint, source = source, title = title, description = description, severity = severity,
+    status = status, teamId = teamId, labels = labels, externalUrl = externalUrl, incidentId = incidentId, firstSeenAt = firstSeenAt,
+    lastSeenAt = lastSeenAt, count = count, acknowledgedBy = acknowledgedBy?.toDocument(), resolvedAt = resolvedAt,
+    resolvedBy = resolvedBy?.toDocument(), resolvedUnderRunbook = resolvedUnderRunbook, updates = updates.map { it.toDocument() },
+    version = version,
+)
+
+fun AlertDocument.toDomain() = Alert(
+    id = id, fingerprint = fingerprint, source = source, title = title, description = description, severity = severity,
+    status = status, teamId = teamId, labels = labels, externalUrl = externalUrl, incidentId = incidentId, firstSeenAt = firstSeenAt,
+    lastSeenAt = lastSeenAt, count = count, acknowledgedBy = acknowledgedBy?.toDomain(), resolvedAt = resolvedAt,
+    resolvedBy = resolvedBy?.toDomain(), resolvedUnderRunbook = resolvedUnderRunbook, updates = updates.map { it.toDomain() },
+    version = version,
+)

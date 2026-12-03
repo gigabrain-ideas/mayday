@@ -7,9 +7,9 @@ import kotlin.test.assertEquals
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import mayday.infrastructure.inmemory.TestClock
-import mayday.infrastructure.memory.InProcessEventBus
-import mayday.infrastructure.memory.MemoryStore
+import mayday.shared.domain.secondary.inmemory.TestClock
+import mayday.shared.domain.secondary.inmemory.InProcessEventBus
+import mayday.shared.domain.secondary.inmemory.MemoryStore
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.ORG_ID
 import mayday.policy.domain.model.Scope

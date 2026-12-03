@@ -2,7 +2,7 @@ package mayday.infrastructure.audit
 
 import mayday.connections.domain.model.ClientAuth
 import mayday.connections.domain.model.CredentialMode
-import mayday.infrastructure.credentials.CredentialProviderFactory
+import mayday.shared.infrastructure.credentials.CredentialProviderFactory
 import mayday.connections.domain.model.CredentialSpec
 import mayday.connections.domain.model.OAuthGrant
 import mayday.audit.ports.secondary.AuditSink

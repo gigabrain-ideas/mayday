@@ -3,8 +3,8 @@ package mayday.infrastructure.dispatch
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonObject
 import mayday.agents.domain.model.RunDispatch
-import mayday.infrastructure.json.AgentRunJson
-import mayday.infrastructure.json.toJson
+import mayday.shared.infrastructure.json.AgentRunJson
+import mayday.shared.infrastructure.json.toJson
 
 /** The body of a push delivery. */
 @Serializable

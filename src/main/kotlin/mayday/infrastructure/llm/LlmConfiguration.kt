@@ -2,7 +2,7 @@ package mayday.infrastructure.llm
 
 import mayday.MaydayProperties
 import mayday.infrastructure.llm.LlmClientFactory
-import mayday.shared.ports.secondary.Telemetry
+import mayday.shared.domain.secondary.Telemetry
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import java.util.logging.Logger

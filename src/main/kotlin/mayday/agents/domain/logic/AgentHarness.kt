@@ -10,7 +10,7 @@ import mayday.agents.domain.model.StopReason
 import mayday.agents.domain.model.ToolOutcome
 import mayday.agents.ports.secondary.LlmProvider
 import mayday.agents.ports.secondary.SubjectRenderer
-import mayday.shared.ports.secondary.Telemetry
+import mayday.shared.domain.secondary.Telemetry
 import org.springframework.stereotype.Service
 
 /**

@@ -4,7 +4,7 @@ import mayday.connections.domain.model.LlmConfig
 
 import mayday.agents.domain.model.LlmRequest
 import mayday.agents.domain.model.LlmResponse
-import mayday.infrastructure.credentials.GatewayAuth
+import mayday.shared.infrastructure.credentials.GatewayAuth
 
 data class LlmUsage(val inputTokens: Long = 0, val outputTokens: Long = 0)
 
@@ -16,7 +16,7 @@ data class LlmCompletion(val response: LlmResponse, val usage: LlmUsage = LlmUsa
 
 /**
  * One API protocol of a provider. Contract: send [GatewayAuth.headers] on every call; on HTTP 401 call [GatewayAuth.invalidate]
- * and retry once; on HTTP 429 throw [BudgetExhausted] and never retry; other failures throw [mayday.infrastructure.credentials.GatewayError].
+ * and retry once; on HTTP 429 throw [BudgetExhausted] and never retry; other failures throw [mayday.shared.infrastructure.credentials.GatewayError].
  */
 fun interface LlmClient {
     suspend fun complete(request: LlmRequest): LlmCompletion

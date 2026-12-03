@@ -12,7 +12,7 @@ import com.microsoft.playwright.options.AriaRole
 import java.nio.file.Files
 import java.nio.file.Path
 import mayday.ServerContract
-import mayday.infrastructure.testcontainers.Gateway
+import mayday.shared.infrastructure.testcontainers.Gateway
 import org.junit.jupiter.api.AfterAll
 import org.junit.jupiter.api.AfterEach
 import org.junit.jupiter.api.BeforeAll

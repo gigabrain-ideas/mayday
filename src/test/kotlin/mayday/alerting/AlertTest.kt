@@ -22,7 +22,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import mayday.agents.ports.secondary.ToolCatalog
 import mayday.identity.ports.primary.Identity
 import mayday.incidents.ports.primary.Incidents
-import mayday.adapters.mcp.MaydayTools
+import mayday.shared.application.mcp.MaydayTools
 import mayday.alerting.domain.model.AlertFilter
 import mayday.alerting.ports.primary.Alerts
 import mayday.alerting.domain.model.AlertSignal

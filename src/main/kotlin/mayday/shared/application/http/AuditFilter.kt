@@ -1,0 +1,102 @@
+package mayday.shared.application.http
+
+import jakarta.servlet.FilterChain
+import jakarta.servlet.http.HttpServletRequest
+import jakarta.servlet.http.HttpServletResponse
+import mayday.adapters.security.CallerAuthentication
+import mayday.audit.domain.model.AuditActor
+import mayday.audit.domain.model.AuditCategory
+import mayday.audit.domain.model.AuditContext
+import mayday.audit.domain.model.AuditEntry
+import mayday.audit.domain.model.AuditOutcome
+import mayday.audit.domain.model.AuditSource
+import mayday.audit.domain.model.AuditTarget
+import mayday.audit.ports.primary.AuditTrail
+import mayday.shared.domain.secondary.Telemetry
+import org.springframework.security.core.context.SecurityContextHolder
+import org.springframework.stereotype.Component
+import org.springframework.web.filter.OncePerRequestFilter
+import org.springframework.web.servlet.HandlerMapping
+
+/**
+ * Records each request to the HTTP API (MCP transport, alert intake, SCIM) with the caller that Spring Security
+ * signed in and the result. [AuditContext.current] holds the context on the request thread, and context propagation
+ * ([AuditContextAccessor]) gives it to the handler coroutine.
+ * A suspend handler answers in an async dispatch, so the record is made when the last dispatch ends.
+ */
+@Component
+class AuditFilter(private val audit: AuditTrail, private val telemetry: Telemetry) : OncePerRequestFilter() {
+    override fun shouldNotFilterAsyncDispatch() = false
+
+    override fun shouldNotFilter(request: HttpServletRequest) = AUDITED.none { path(request).startsWith(it) }
+
+    override fun doFilterInternal(request: HttpServletRequest, response: HttpServletResponse, chain: FilterChain) {
+        val ctx = request.getAttribute(CONTEXT) as? AuditContext ?: start(request)
+        var failed = false
+        AuditContext.current.set(ctx)
+        try {
+            chain.doFilter(request, response)
+        } catch (e: Exception) {
+            failed = true
+            throw e
+        } finally {
+            AuditContext.current.remove()
+            if (!request.isAsyncStarted) runCatching { record(request, response, ctx, failed) }
+        }
+    }
+
+    private fun start(request: HttpServletRequest): AuditContext {
+        val path = path(request)
+        val channel = when {
+            path.startsWith("/mcp") -> "mcp"
+            path.startsWith("/scim/") -> "scim"
+            else -> "http"
+        }
+        val ctx = AuditContext(AuditSource(
+            channel,
+            request.remoteAddr,
+            request.getHeader("X-Forwarded-For")?.take(300),
+            request.getHeader("User-Agent")?.take(300),
+        ))
+        ctx.caller = (SecurityContextHolder.getContext().authentication as? CallerAuthentication)?.audit()
+        request.setAttribute(CONTEXT, ctx)
+        request.setAttribute(TRACE_ID, telemetry.currentTraceId().ifEmpty { null })
+        return ctx
+    }
+
+    private fun record(request: HttpServletRequest, response: HttpServletResponse, ctx: AuditContext, failed: Boolean) {
+        val path = path(request)
+        val method = request.method
+        val status = if (failed && response.status < 400) 500 else response.status
+        val pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE)?.toString() ?: path
+        @Suppress("UNCHECKED_CAST")
+        val vars = (request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE) as? Map<String, String>).orEmpty()
+        val outcome = when (status) {
+            in 200..399 -> AuditOutcome.SUCCESS
+            401, 403 -> AuditOutcome.DENIED
+            else -> AuditOutcome.FAILURE
+        }
+        val reason = request.getAttribute(REASON) as? String ?: if (status >= 400) HttpErrors.codeOf(status) else null
+        audit.emit(AuditEntry(
+            category = AuditCategory.AUTHORIZATION,
+            action = "http:$method $pattern",
+            by = ctx.caller ?: AuditActor.anonymous,
+            outcome = outcome,
+            target = vars["id"]?.let { AuditTarget(pattern.substringBefore("/{").substringAfterLast('/').lowercase().removeSuffix("s"), it) },
+            details = mapOf("status" to status.toString()) + vars.mapKeys { "path.${it.key}" },
+            reason = reason,
+            source = ctx.source,
+            traceId = request.getAttribute(TRACE_ID) as? String,
+            read = method == "GET" || method == "HEAD" || path == "/mcp",
+        ))
+    }
+
+    private fun path(request: HttpServletRequest) = request.requestURI.removePrefix(request.contextPath)
+
+    companion object {
+        const val REASON = "mayday.audit.reason"
+        const val CONTEXT = "mayday.audit.context"
+        private const val TRACE_ID = "mayday.audit.trace-id"
+        private val AUDITED = listOf("/api/", "/mcp", "/scim/")
+    }
+}

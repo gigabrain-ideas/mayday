@@ -12,7 +12,7 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import mayday.ComponentTest
 import mayday.Fixture
-import mayday.infrastructure.inmemory.TestClock
+import mayday.shared.domain.secondary.inmemory.TestClock
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.model.AlertStatus
 import mayday.incidents.domain.model.IncidentPatch

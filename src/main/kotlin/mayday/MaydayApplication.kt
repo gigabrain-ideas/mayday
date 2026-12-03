@@ -16,7 +16,7 @@ import org.springframework.context.annotation.Configuration
 import java.nio.file.Path
 import java.time.Duration
 import java.util.logging.Logger
-import mayday.adapters.demo.Demo
+import mayday.shared.application.demo.Demo
 import mayday.audit.domain.model.AuditSettings
 import mayday.identity.domain.model.GroupSyncSettings
 import mayday.infrastructure.audit.AuditSinkConfig

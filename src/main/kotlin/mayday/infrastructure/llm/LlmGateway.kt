@@ -7,12 +7,12 @@ import mayday.agents.domain.model.LlmResponse
 import mayday.agents.ports.secondary.LlmProvider
 import mayday.connections.domain.model.CredentialMode
 import mayday.connections.ports.primary.LlmConnection
-import mayday.infrastructure.credentials.CredentialProviderFactory
-import mayday.infrastructure.credentials.GatewayAuth
-import mayday.infrastructure.credentials.GatewayIdentity
+import mayday.shared.infrastructure.credentials.CredentialProviderFactory
+import mayday.shared.infrastructure.credentials.GatewayAuth
+import mayday.shared.infrastructure.credentials.GatewayIdentity
 import mayday.shared.domain.model.Unavailable
-import mayday.shared.ports.secondary.SpanKind
-import mayday.shared.ports.secondary.Telemetry
+import mayday.shared.domain.secondary.SpanKind
+import mayday.shared.domain.secondary.Telemetry
 import org.springframework.stereotype.Service
 
 /** The [LlmProvider] of the built-in agent: one chat call through the AI gateway, in a `chat` span. */

@@ -19,10 +19,10 @@ import mayday.audit.domain.model.AuditRecord
 import mayday.audit.domain.model.AuditSettings
 import mayday.audit.ports.secondary.AuditBatch
 import mayday.audit.ports.secondary.AuditSink
-import mayday.infrastructure.inmemory.RecordingSink
-import mayday.infrastructure.json.JSON
+import mayday.shared.domain.secondary.inmemory.RecordingSink
+import mayday.shared.infrastructure.json.JSON
 import mayday.adapters.cli.AuditVerify
-import mayday.shared.domain.logic.Crypto
+import mayday.shared.domain.services.Crypto
 
 /** The audit stream port: order, completeness, tamper evidence, isolation of sinks and the reads switch. */
 class AuditLogContractTest {

@@ -15,7 +15,7 @@ import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.NotFound
-import mayday.shared.ports.secondary.EventPublisher
+import mayday.shared.domain.secondary.EventPublisher
 import org.springframework.stereotype.Component
 import java.time.Clock
 

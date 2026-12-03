@@ -12,9 +12,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import mayday.adapters.telemetry.BrowserTraces
+import mayday.shared.application.telemetry.BrowserTraces
 import mayday.alerting.domain.model.AlertFilter
-import mayday.infrastructure.testcontainers.Keycloak
+import mayday.shared.infrastructure.testcontainers.Keycloak
 import mayday.shared.domain.model.Severity
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
@@ -23,7 +23,7 @@ import org.springframework.mock.web.MockHttpServletRequest
 import org.springframework.mock.web.MockHttpServletResponse
 import org.springframework.test.context.TestPropertySource
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.infrastructure.telemetry.TelemetryConfiguration
+import mayday.shared.infrastructure.telemetry.TelemetryConfiguration
 
 /**
  * The local monitoring stack (compose.yaml): the web interface sends its spans through Mayday to the collector, and

@@ -3,7 +3,7 @@ package mayday
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import mayday.adapters.grpc.GrpcApiProperties
+import mayday.shared.application.grpc.GrpcApiProperties
 import org.springframework.boot.context.properties.bind.Binder
 import org.springframework.boot.env.YamlPropertySourceLoader
 import org.springframework.core.env.StandardEnvironment

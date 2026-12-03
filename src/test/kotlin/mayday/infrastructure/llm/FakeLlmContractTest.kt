@@ -21,7 +21,7 @@ import mayday.agents.ports.primary.AgentInvocation
 import mayday.agents.ports.primary.AgentRuns
 import mayday.connections.ports.primary.LlmSettings
 import mayday.infrastructure.llm.BudgetExhausted
-import mayday.infrastructure.credentials.GatewayAuth
+import mayday.shared.infrastructure.credentials.GatewayAuth
 import mayday.agents.domain.model.LlmBlock
 import mayday.connections.domain.model.LlmConfig
 import mayday.connections.domain.model.LlmInput
@@ -35,9 +35,9 @@ import mayday.agents.domain.model.SubjectKind
 import mayday.eventually
 import mayday.incidents.ports.primary.Incidents
 import mayday.incidents.domain.model.NewIncident
-import mayday.infrastructure.inmemory.InMemorySpans
+import mayday.shared.domain.secondary.inmemory.InMemorySpans
 import mayday.shared.domain.model.Severity
-import mayday.shared.ports.secondary.Telemetry
+import mayday.shared.domain.secondary.Telemetry
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Import

@@ -13,7 +13,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import mayday.ComponentTest
 import mayday.Fixture
-import mayday.infrastructure.inmemory.TestClock
+import mayday.shared.domain.secondary.inmemory.TestClock
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentRun
 import mayday.agents.domain.model.LlmBlock
@@ -22,7 +22,7 @@ import mayday.agents.domain.model.LlmResponse
 import mayday.agents.domain.model.LlmRole
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.RunTrigger
-import mayday.infrastructure.inmemory.ScriptedLlm
+import mayday.shared.domain.secondary.inmemory.ScriptedLlm
 import mayday.agents.domain.model.StopReason
 import mayday.agents.domain.model.SubjectKind
 import mayday.alerting.domain.model.AlertSignal

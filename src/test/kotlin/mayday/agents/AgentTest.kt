@@ -34,7 +34,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import mayday.alerting.ports.primary.Alerts
 import mayday.identity.ports.primary.Identity
 import mayday.incidents.ports.primary.Incidents
-import mayday.adapters.mcp.MaydayTools
+import mayday.shared.application.mcp.MaydayTools
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentInput
 import mayday.agents.domain.model.INTERNAL_AGENT_ID

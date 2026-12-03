@@ -15,9 +15,9 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import mayday.infrastructure.llm.BudgetExhausted
-import mayday.infrastructure.credentials.GatewayAuth
-import mayday.infrastructure.credentials.GatewayError
-import mayday.shared.ports.secondary.Telemetry
+import mayday.shared.infrastructure.credentials.GatewayAuth
+import mayday.shared.infrastructure.credentials.GatewayError
+import mayday.shared.domain.secondary.Telemetry
 import java.net.SocketTimeoutException
 import java.net.http.HttpConnectTimeoutException
 import java.net.http.HttpTimeoutException

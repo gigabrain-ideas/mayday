@@ -7,7 +7,7 @@ import kotlin.test.assertEquals
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mayday.audit.ports.secondary.AuditSinkContract
-import mayday.infrastructure.json.JSON
+import mayday.shared.infrastructure.json.JSON
 
 class FileSinkContractTest : AuditSinkContract() {
     private val dir: Path = Files.createTempDirectory("audit")

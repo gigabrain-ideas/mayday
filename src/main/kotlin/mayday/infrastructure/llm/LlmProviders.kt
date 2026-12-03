@@ -1,11 +1,11 @@
 package mayday.infrastructure.llm
 
-import mayday.infrastructure.credentials.GatewayAuth
+import mayday.shared.infrastructure.credentials.GatewayAuth
 import mayday.connections.domain.model.LlmApi
 import mayday.connections.domain.model.LlmConfig
 
 import mayday.infrastructure.llm.LlmClientFactory
-import mayday.shared.ports.secondary.Telemetry
+import mayday.shared.domain.secondary.Telemetry
 
 /** Selects the adapter for the configured API protocol. */
 class LlmProviders(private val telemetry: Telemetry, private val retry: RetryPolicy = RetryPolicy.DEFAULT) : LlmClientFactory {

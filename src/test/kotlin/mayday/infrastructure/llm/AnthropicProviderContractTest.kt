@@ -16,8 +16,8 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import mayday.connections.domain.model.AuthStyle
-import mayday.infrastructure.inmemory.FakeGateway
-import mayday.infrastructure.credentials.GatewayAuth
+import mayday.shared.domain.secondary.inmemory.FakeGateway
+import mayday.shared.infrastructure.credentials.GatewayAuth
 import mayday.connections.domain.model.LlmApi
 import mayday.agents.domain.model.LlmBlock
 import mayday.connections.domain.model.LlmConfig
@@ -26,7 +26,7 @@ import mayday.agents.domain.model.LlmMessage
 import mayday.agents.domain.model.LlmRole
 import mayday.agents.domain.model.StopReason
 import mayday.agents.domain.model.ToolSpec
-import mayday.shared.ports.secondary.Telemetry
+import mayday.shared.domain.secondary.Telemetry
 import mayday.suspendTest
 
 class AnthropicProviderContractTest : LlmClientContract() {
