@@ -8,9 +8,9 @@ For development and load tests, `make up` starts a full monitoring stack next to
 
 ## Design
 
-- The domain uses the `Telemetry` port (`mayday.shared.ports.secondary.Telemetry`). It has no OpenTelemetry types.
-- `infrastructure/telemetry/OtelTelemetry` implements the port with the OpenTelemetry API. The span is current in the coroutine context (`asContextElement()`), so it stays the parent across `delay`, `withContext` and dispatcher changes.
-- `infrastructure/telemetry/TelemetryConfiguration` adds Mayday settings to Spring Boot's OpenTelemetry auto-configuration (`spring-boot-starter-opentelemetry`): sampler, resource attributes, `MAYDAY_OTEL_ENDPOINT`, and the global SDK instance.
+- The domain uses the `Telemetry` port (`mayday.shared.domain.secondary.Telemetry`). It has no OpenTelemetry types.
+- `shared/infrastructure/telemetry/OtelTelemetry` implements the port with the OpenTelemetry API. The span is current in the coroutine context (`asContextElement()`), so it stays the parent across `delay`, `withContext` and dispatcher changes.
+- `shared/infrastructure/telemetry/TelemetryConfiguration` adds Mayday settings to Spring Boot's OpenTelemetry auto-configuration (`spring-boot-starter-opentelemetry`): sampler, resource attributes, `MAYDAY_OTEL_ENDPOINT`, and the global SDK instance.
 - `TelemetryConfiguration` declares the `Telemetry` bean. Spring injects it into the services, the webhook dispatcher, the credentials and the LLM adapters.
 - Spring observations make the server spans for HTTP and gRPC (also the gRPC-Web calls of browsers, which arrive as gRPC through the gateway). Spring Security makes no spans (`management.observations.enable.spring.security=false`). Domain spans of a request are children of its server span.
 - Spring context propagation (`spring.reactor.context-propagation: auto`) gives each suspend handler the HTTP server span and the `AuditContext` of its request (`AuditContextAccessor`). Without it, a suspend handler that resumes on another thread (after a PostgreSQL call on the IO dispatcher) loses the span, and its domain spans start new traces.

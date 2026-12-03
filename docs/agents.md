@@ -27,8 +27,8 @@ flowchart LR
   exec --> push["AgentDispatcher<br/>(push agent)"]
   harness --> llm["LlmProvider<br/>(port)"]
   harness --> tools["ToolCatalog<br/>(port)"]
-  llm -.-> gw["LlmGateway<br/>infrastructure/llm"]
-  tools -.-> cat["AgentTools<br/>infrastructure/tools"]
+  llm -.-> gw["LlmGateway<br/>agents/infrastructure/llm"]
+  tools -.-> cat["AgentTools<br/>agents/infrastructure/tools"]
 ```
 
 - The system prompt is: the general prompt, then the guidance of the action, then the runbook rules (runbook runs only), then the organization instructions.
