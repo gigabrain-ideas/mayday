@@ -50,13 +50,13 @@ import mayday.escalation.domain.secondary.EscalationRepository
 import mayday.agents.domain.secondary.AgentRepository
 import mayday.agents.domain.model.Agent
 import mayday.agents.domain.model.AgentKind
-import mayday.identity.ports.secondary.UserRepository
+import mayday.identity.domain.secondary.UserRepository
 import mayday.incidents.ports.secondary.IncidentRepository
 import mayday.incidents.ports.secondary.TimelineRepository
 import mayday.oncall.ports.secondary.OverrideRepository
 import mayday.oncall.ports.secondary.ScheduleRepository
 import mayday.policy.ports.secondary.SettingRepository
-import mayday.identity.ports.secondary.GroupRepository
+import mayday.identity.domain.secondary.GroupRepository
 import mayday.runbooks.ports.secondary.RunbookRepository
 import org.springframework.beans.factory.annotation.Autowired
 import mayday.alerting.domain.model.AlertSignal

@@ -3,7 +3,7 @@ package mayday.shared.domain.secondary.inmemory
 import mayday.identity.domain.model.Credential
 import mayday.identity.domain.model.Delegation
 import mayday.identity.domain.model.TokenScope
-import mayday.identity.ports.secondary.DelegationTokens
+import mayday.identity.domain.secondary.DelegationTokens
 import mayday.shared.domain.model.Ids
 import org.springframework.boot.test.context.TestComponent
 import org.springframework.context.annotation.Primary

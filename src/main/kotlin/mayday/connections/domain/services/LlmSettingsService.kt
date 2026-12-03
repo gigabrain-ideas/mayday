@@ -15,8 +15,8 @@ import mayday.connections.domain.model.RESERVED_TOKEN_PARAMS
 import mayday.connections.domain.primary.LlmConnection
 import mayday.connections.domain.primary.LlmSettings
 import mayday.connections.domain.secondary.LlmConfigRepository
-import mayday.identity.domain.logic.Access
-import mayday.identity.domain.logic.audit
+import mayday.identity.domain.services.Access
+import mayday.identity.domain.services.audit
 import mayday.identity.domain.model.Principal
 import mayday.shared.domain.services.SecretBox
 import mayday.shared.domain.services.isHttpUrl

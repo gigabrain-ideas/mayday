@@ -7,7 +7,7 @@ import mayday.agents.domain.model.RunSubject
 import mayday.agents.domain.model.SubjectKind
 import mayday.agents.domain.secondary.ToolCatalog
 import mayday.identity.domain.model.Principal
-import mayday.identity.ports.primary.Identity
+import mayday.identity.domain.primary.Identity
 import mayday.runbooks.domain.model.Runbook
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind

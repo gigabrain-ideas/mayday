@@ -3,7 +3,7 @@ package mayday.alerting.domain.services
 import org.springframework.stereotype.Service
 import org.springframework.context.annotation.Lazy
 import mayday.directory.domain.primary.Directory
-import mayday.identity.domain.logic.Access
+import mayday.identity.domain.services.Access
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.model.TokenScope
 import mayday.incidents.domain.model.EntryKind

@@ -51,8 +51,8 @@ import mayday.identity.domain.model.DirectoryGroup
 import mayday.identity.domain.model.OrgRole
 import mayday.identity.domain.model.TeamRole
 import mayday.identity.domain.model.User
-import mayday.identity.ports.secondary.GroupRepository
-import mayday.identity.ports.secondary.UserRepository
+import mayday.identity.domain.secondary.GroupRepository
+import mayday.identity.domain.secondary.UserRepository
 import mayday.incidents.domain.model.ActionItem
 import mayday.incidents.domain.model.EntryKind
 import mayday.incidents.domain.model.Incident

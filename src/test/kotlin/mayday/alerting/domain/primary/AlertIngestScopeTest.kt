@@ -1,7 +1,7 @@
 package mayday.alerting.domain.primary
 
 import kotlin.test.Test
-import mayday.identity.signInAs
+import mayday.identity.domain.primary.signInAs
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import mayday.ComponentTest
@@ -11,7 +11,7 @@ import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.identity.ports.primary.Identity
+import mayday.identity.domain.primary.Identity
 import mayday.incidents.ports.primary.Incidents
 import mayday.alerting.domain.primary.Alerts
 import mayday.alerting.domain.model.AlertSignal

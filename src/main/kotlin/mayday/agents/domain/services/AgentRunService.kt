@@ -4,7 +4,7 @@ import org.springframework.context.annotation.Lazy
 
 import mayday.shared.domain.services.SecretBox
 
-import mayday.identity.ports.primary.Identity
+import mayday.identity.domain.primary.Identity
 
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.Agent
@@ -27,12 +27,12 @@ import mayday.audit.domain.services.record
 import mayday.audit.domain.model.AuditActor
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.primary.AuditTrail
-import mayday.identity.domain.logic.Access
-import mayday.identity.domain.logic.audit
+import mayday.identity.domain.services.Access
+import mayday.identity.domain.services.audit
 import mayday.identity.domain.model.AgentIdentity
 import mayday.identity.domain.model.DelegatedRun
 import mayday.identity.domain.model.Principal
-import mayday.identity.ports.secondary.AgentIdentityLookup
+import mayday.identity.domain.secondary.AgentIdentityLookup
 import mayday.policy.domain.model.Keys
 import mayday.policy.ports.primary.PolicyReader
 import mayday.runbooks.domain.model.Runbook

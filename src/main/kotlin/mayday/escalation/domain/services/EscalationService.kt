@@ -9,9 +9,9 @@ import mayday.escalation.domain.primary.Escalations
 import mayday.alerting.domain.model.AlertStatus
 import mayday.directory.domain.primary.Directory
 import mayday.directory.domain.model.Team
-import mayday.identity.domain.logic.Access
+import mayday.identity.domain.services.Access
 import mayday.identity.domain.model.Principal
-import mayday.identity.ports.primary.Identity
+import mayday.identity.domain.primary.Identity
 import mayday.oncall.ports.primary.OnCallSchedules
 import mayday.policy.domain.model.Keys
 import mayday.policy.ports.primary.PolicyReader

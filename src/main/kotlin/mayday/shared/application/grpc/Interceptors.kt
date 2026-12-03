@@ -11,7 +11,7 @@ import io.grpc.kotlin.CoroutineContextServerInterceptor
 import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import mayday.adapters.security.SignIn
+import mayday.identity.application.security.SignIn
 import mayday.audit.domain.model.AuditActor
 import mayday.audit.domain.model.auditContext
 import mayday.shared.domain.model.Unauthenticated

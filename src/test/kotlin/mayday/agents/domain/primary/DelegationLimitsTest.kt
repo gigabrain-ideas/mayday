@@ -18,7 +18,7 @@ import mayday.shared.domain.model.Unauthenticated
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import mayday.alerting.domain.primary.Alerts
-import mayday.identity.ports.primary.Identity
+import mayday.identity.domain.primary.Identity
 import mayday.incidents.ports.primary.Incidents
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentInput
@@ -27,8 +27,8 @@ import mayday.agents.domain.primary.AgentRuns
 import mayday.agents.domain.model.SubjectKind
 import mayday.identity.domain.model.Principal
 import mayday.agents.domain.model.Agent
-import mayday.identity.agentSignIn
-import mayday.identity.delegatedSignIn
+import mayday.identity.domain.primary.agentSignIn
+import mayday.identity.domain.primary.delegatedSignIn
 import kotlin.test.assertEquals
 
 /** Delegated tokens give the agent only what the run needs, and only while the run is active. */

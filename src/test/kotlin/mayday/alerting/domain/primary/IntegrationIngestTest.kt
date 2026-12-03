@@ -9,10 +9,10 @@ import mayday.ComponentTest
 import mayday.Fixture
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.primary.Alerts
-import mayday.identity.SignIns
+import mayday.identity.domain.primary.SignIns
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.model.TokenScope
-import mayday.identity.ports.primary.Identity
+import mayday.identity.domain.primary.Identity
 import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Severity

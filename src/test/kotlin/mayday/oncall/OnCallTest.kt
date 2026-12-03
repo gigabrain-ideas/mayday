@@ -14,7 +14,7 @@ import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Invalid
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.identity.ports.primary.Identity
+import mayday.identity.domain.primary.Identity
 import mayday.oncall.ports.primary.OnCallSchedules
 import mayday.oncall.domain.model.OverrideInput
 import mayday.oncall.domain.model.ScheduleInput

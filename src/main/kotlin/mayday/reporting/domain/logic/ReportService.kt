@@ -3,7 +3,7 @@ package mayday.reporting.domain.logic
 import org.springframework.stereotype.Service
 import mayday.alerting.domain.model.AlertFilter
 import mayday.directory.domain.primary.Directory
-import mayday.identity.domain.logic.Access
+import mayday.identity.domain.services.Access
 import mayday.identity.domain.model.Principal
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.reporting.ports.secondary.ReportSource

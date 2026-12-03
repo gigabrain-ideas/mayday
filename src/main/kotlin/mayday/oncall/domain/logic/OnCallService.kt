@@ -3,10 +3,10 @@ package mayday.oncall.domain.logic
 import org.springframework.stereotype.Service
 import mayday.directory.domain.primary.Directory
 import mayday.directory.domain.model.Team
-import mayday.identity.domain.logic.Access
+import mayday.identity.domain.services.Access
 import mayday.identity.domain.model.Principal
-import mayday.identity.ports.secondary.TeamMembershipListener
-import mayday.identity.ports.primary.Identity
+import mayday.identity.domain.secondary.TeamMembershipListener
+import mayday.identity.domain.primary.Identity
 import mayday.oncall.ports.primary.OnCallSchedules
 import java.time.Clock
 import mayday.shared.domain.model.Conflict

@@ -17,8 +17,8 @@ import mayday.agents.domain.secondary.AgentRepository
 import mayday.audit.domain.services.record
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.primary.AuditTrail
-import mayday.identity.domain.logic.Access
-import mayday.identity.domain.logic.audit
+import mayday.identity.domain.services.Access
+import mayday.identity.domain.services.audit
 import mayday.identity.domain.model.OrgRole
 import mayday.identity.domain.model.Principal
 import mayday.shared.domain.services.SecretBox

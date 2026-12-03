@@ -10,8 +10,8 @@ import mayday.directory.domain.secondary.ProjectRepository
 import mayday.directory.domain.secondary.TeamRepository
 import mayday.escalation.domain.secondary.EscalationPolicyRepository
 import mayday.escalation.domain.secondary.EscalationRepository
-import mayday.identity.ports.secondary.GroupRepository
-import mayday.identity.ports.secondary.UserRepository
+import mayday.identity.domain.secondary.GroupRepository
+import mayday.identity.domain.secondary.UserRepository
 import mayday.incidents.ports.secondary.IncidentRepository
 import mayday.incidents.ports.secondary.TimelineRepository
 import mayday.shared.domain.secondary.inmemory.InProcessEventBus

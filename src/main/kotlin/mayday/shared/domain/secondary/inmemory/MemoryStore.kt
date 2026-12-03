@@ -30,7 +30,7 @@ import mayday.directory.domain.secondary.ProjectRepository
 import mayday.directory.domain.model.Team
 import mayday.directory.domain.secondary.TeamRepository
 import mayday.identity.domain.model.User
-import mayday.identity.ports.secondary.UserRepository
+import mayday.identity.domain.secondary.UserRepository
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.ports.secondary.IncidentRepository
@@ -53,7 +53,7 @@ import mayday.escalation.domain.model.EscalationStatus
 import mayday.identity.domain.model.DirectoryGroup
 import mayday.runbooks.domain.model.Runbook
 import mayday.runbooks.ports.secondary.RunbookRepository
-import mayday.identity.ports.secondary.GroupRepository
+import mayday.identity.domain.secondary.GroupRepository
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind

@@ -3,7 +3,7 @@ package mayday.shared.application.http
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
-import mayday.adapters.security.CallerAuthentication
+import mayday.identity.application.security.CallerAuthentication
 import mayday.audit.domain.model.AuditActor
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.model.AuditContext

@@ -29,17 +29,17 @@ import mayday.connections.domain.primary.McpServers
 import mayday.agents.domain.primary.AgentRuns as DomainAgentRuns
 import mayday.alerting.domain.primary.Alerts
 import mayday.escalation.domain.primary.Escalations
-import mayday.identity.ports.primary.Identity
+import mayday.identity.domain.primary.Identity
 import mayday.incidents.ports.primary.Incidents
 import mayday.oncall.ports.primary.OnCallSchedules
-import mayday.identity.ports.primary.Provisioning
+import mayday.identity.domain.primary.Provisioning
 import mayday.reporting.ports.primary.Reports
 import mayday.runbooks.ports.primary.Runbooks
 import mayday.MaydayProperties
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerProperties
 import org.springframework.beans.factory.ObjectProvider
 import mayday.api.v1.*
-import mayday.identity.domain.logic.Access
+import mayday.identity.domain.services.Access
 import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.secondary.EventBus
 import mayday.shared.domain.model.Forbidden

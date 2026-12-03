@@ -7,9 +7,9 @@ import mayday.audit.domain.model.AuditTarget
 import mayday.audit.domain.primary.AuditTrail
 import mayday.audit.domain.services.record
 import mayday.directory.domain.primary.Directory
-import mayday.identity.domain.logic.Access
+import mayday.identity.domain.services.Access
 import mayday.identity.domain.model.Principal
-import mayday.identity.domain.logic.audit
+import mayday.identity.domain.services.audit
 import java.time.Clock
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.DomainEvent

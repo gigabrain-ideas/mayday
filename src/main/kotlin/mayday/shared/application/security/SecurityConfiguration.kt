@@ -17,7 +17,7 @@ import org.springframework.security.web.AuthenticationEntryPoint
 import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy
 import org.springframework.security.web.SecurityFilterChain
 import org.springframework.security.web.savedrequest.NullRequestCache
-import mayday.adapters.security.SignIn
+import mayday.identity.application.security.SignIn
 
 /**
  * Mayday is a stateless OAuth 2.0 resource server: each request carries a Keycloak access token

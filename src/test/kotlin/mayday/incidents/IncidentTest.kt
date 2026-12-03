@@ -20,7 +20,7 @@ import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import mayday.agents.domain.secondary.ToolCatalog
 import mayday.alerting.domain.primary.Alerts
-import mayday.identity.ports.primary.Identity
+import mayday.identity.domain.primary.Identity
 import mayday.shared.application.mcp.MaydayTools
 import mayday.incidents.domain.model.EntryKind
 import mayday.incidents.domain.model.IncidentPatch

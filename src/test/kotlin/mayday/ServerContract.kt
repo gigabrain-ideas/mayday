@@ -48,8 +48,8 @@ import mayday.agents.domain.secondary.RunRepository
 import mayday.alerting.domain.primary.Alerts
 import mayday.directory.domain.primary.Directory
 import mayday.escalation.domain.primary.Escalations
-import mayday.identity.ports.primary.Identity
-import mayday.identity.ports.secondary.UserRepository
+import mayday.identity.domain.primary.Identity
+import mayday.identity.domain.secondary.UserRepository
 import mayday.incidents.ports.secondary.IncidentRepository
 import mayday.incidents.ports.primary.Incidents
 import mayday.oncall.ports.primary.OnCallSchedules
@@ -59,7 +59,7 @@ import mayday.shared.domain.secondary.EventBus
 import mayday.shared.domain.secondary.Telemetry
 import mayday.shared.application.mcp.MaydayTools
 import mayday.shared.infrastructure.testcontainers.Keycloak
-import mayday.infrastructure.keycloak.KeycloakScopes
+import mayday.identity.infrastructure.keycloak.KeycloakScopes
 import mayday.identity.domain.model.TokenScope
 import mayday.shared.infrastructure.testcontainers.KeycloakTest
 

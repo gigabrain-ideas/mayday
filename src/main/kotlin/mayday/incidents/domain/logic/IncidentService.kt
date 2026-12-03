@@ -4,7 +4,7 @@ import org.springframework.stereotype.Service
 import org.springframework.context.annotation.Lazy
 import kotlinx.coroutines.CancellationException
 import mayday.directory.domain.primary.Directory
-import mayday.identity.domain.logic.Access
+import mayday.identity.domain.services.Access
 import mayday.identity.domain.model.Principal
 import mayday.policy.domain.model.Keys
 import mayday.policy.ports.primary.PolicyReader

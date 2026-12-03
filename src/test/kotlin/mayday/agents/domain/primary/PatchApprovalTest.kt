@@ -2,8 +2,8 @@ package mayday.agents.domain.primary
 
 import mayday.agents.domain.primary.Agents
 import kotlin.test.Test
-import mayday.identity.agentSignIn
-import mayday.identity.delegatedSignIn
+import mayday.identity.domain.primary.agentSignIn
+import mayday.identity.domain.primary.delegatedSignIn
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
@@ -23,7 +23,7 @@ import mayday.shared.domain.model.Severity
 import mayday.shared.domain.model.Unauthenticated
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.identity.ports.primary.Identity
+import mayday.identity.domain.primary.Identity
 import mayday.incidents.ports.primary.Incidents
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentInput

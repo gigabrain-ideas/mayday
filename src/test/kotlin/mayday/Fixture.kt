@@ -16,13 +16,13 @@ import mayday.shared.domain.secondary.inmemory.RecordingSink
 import mayday.directory.domain.primary.Directory
 import mayday.shared.domain.secondary.inmemory.RecordingPager
 import mayday.shared.domain.secondary.inmemory.RecordingDelegations
-import mayday.identity.ports.primary.Identity
+import mayday.identity.domain.primary.Identity
 import mayday.identity.domain.model.Credential
 import mayday.identity.domain.model.OrgRole
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.model.TeamRole
 import mayday.identity.domain.model.User
-import mayday.identity.ports.secondary.UserRepository
+import mayday.identity.domain.secondary.UserRepository
 import mayday.policy.domain.logic.PolicyService
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.secondary.EventBus
