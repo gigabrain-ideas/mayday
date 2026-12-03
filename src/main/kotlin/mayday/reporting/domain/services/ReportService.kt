@@ -1,4 +1,4 @@
-package mayday.reporting.domain.logic
+package mayday.reporting.domain.services
 
 import org.springframework.stereotype.Service
 import mayday.alerting.domain.model.AlertFilter
@@ -6,7 +6,7 @@ import mayday.directory.domain.primary.Directory
 import mayday.identity.domain.services.Access
 import mayday.identity.domain.model.Principal
 import mayday.incidents.domain.model.IncidentFilter
-import mayday.reporting.ports.secondary.ReportSource
+import mayday.reporting.domain.secondary.ReportSource
 import mayday.incidents.domain.model.PostmortemStatus
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.Severity
@@ -22,7 +22,7 @@ import mayday.reporting.domain.model.IncidentDuration
 import mayday.reporting.domain.model.Report
 import mayday.reporting.domain.model.ReportQuery
 import mayday.reporting.domain.model.TeamStats
-import mayday.reporting.ports.primary.Reports
+import mayday.reporting.domain.primary.Reports
 
 @Service
 class ReportService(

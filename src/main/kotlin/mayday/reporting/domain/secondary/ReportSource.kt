@@ -1,4 +1,4 @@
-package mayday.reporting.ports.secondary
+package mayday.reporting.domain.secondary
 
 import mayday.alerting.domain.model.AlertFilter
 import mayday.incidents.domain.model.Incident

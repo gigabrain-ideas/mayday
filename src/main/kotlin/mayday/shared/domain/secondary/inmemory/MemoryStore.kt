@@ -72,7 +72,7 @@ import java.util.concurrent.ConcurrentSkipListMap
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.atomic.AtomicLong
 import mayday.reporting.domain.model.AlertCount
-import mayday.reporting.ports.secondary.ReportSource
+import mayday.reporting.domain.secondary.ReportSource
 
 /**
  * Single-node store: all data lives in memory, every change is appended to a JSON-lines journal.

@@ -1,4 +1,4 @@
-package mayday.reporting.ports.primary
+package mayday.reporting.domain.primary
 
 import mayday.identity.domain.model.Principal
 import mayday.reporting.domain.model.Report

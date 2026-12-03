@@ -77,7 +77,7 @@ import mayday.policy.domain.model.SettingValue
 import mayday.policy.domain.secondary.ChangeRequestRepository
 import mayday.policy.domain.secondary.SettingRepository
 import mayday.reporting.domain.model.AlertCount
-import mayday.reporting.ports.secondary.ReportSource
+import mayday.reporting.domain.secondary.ReportSource
 import mayday.runbooks.domain.model.AlertMatch
 import mayday.runbooks.domain.model.Runbook
 import mayday.runbooks.domain.model.RunbookStatus

@@ -21,7 +21,7 @@ import mayday.oncall.domain.secondary.OverrideRepository
 import mayday.oncall.domain.secondary.ScheduleRepository
 import mayday.policy.domain.secondary.ChangeRequestRepository
 import mayday.policy.domain.secondary.SettingRepository
-import mayday.reporting.ports.secondary.ReportSource
+import mayday.reporting.domain.secondary.ReportSource
 import mayday.runbooks.ports.secondary.RunbookRepository
 import mayday.shared.domain.services.TracedEventBus
 import mayday.shared.domain.secondary.EventBus

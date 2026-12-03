@@ -33,7 +33,7 @@ import mayday.identity.domain.primary.Identity
 import mayday.incidents.domain.primary.Incidents
 import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.identity.domain.primary.Provisioning
-import mayday.reporting.ports.primary.Reports
+import mayday.reporting.domain.primary.Reports
 import mayday.runbooks.ports.primary.Runbooks
 import mayday.MaydayProperties
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerProperties
