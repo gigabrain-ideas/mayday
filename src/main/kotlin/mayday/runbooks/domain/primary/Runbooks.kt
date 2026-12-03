@@ -7,23 +7,23 @@ import mayday.runbooks.domain.model.RunbookInput
 
 /** Runbooks that teams write and approve, and that automated agents follow. */
 interface Runbooks {
-    suspend fun list(by: Principal, teamRef: String): List<Runbook>
+    suspend fun list(teamRef: String): List<Runbook>
 
-    suspend fun get(by: Principal, id: String): Runbook
+    suspend fun get(id: String): Runbook
 
     /** Everyone with write access drafts runbooks, also agents. A new runbook is a DRAFT. */
-    suspend fun create(by: Principal, input: RunbookInput): Runbook
+    suspend fun create(input: RunbookInput): Runbook
 
     /** A change of an approved runbook needs a team owner and makes it a DRAFT again: a person must approve the new text. */
-    suspend fun update(by: Principal, id: String, input: RunbookInput, expectedVersion: Long?): Runbook
+    suspend fun update(id: String, input: RunbookInput, expectedVersion: Long?): Runbook
 
     /**
      * A team owner approves the runbook for agentic use. Only a person decides: agents, delegated tokens and the system cannot.
      * [expectedVersion] is the version that the person read, so nobody approves a text that they did not see.
      */
-    suspend fun approve(by: Principal, id: String, expectedVersion: Long): Runbook
+    suspend fun approve(id: String, expectedVersion: Long): Runbook
 
-    suspend fun revoke(by: Principal, id: String): Runbook
+    suspend fun revoke(id: String): Runbook
 
     /** The approved runbook of the alert's team that covers the alert. The most specific match wins, then the latest approval. */
     suspend fun matchFor(alert: Alert): Runbook?

@@ -12,27 +12,27 @@ import java.time.Instant
 
 /** On-call schedules, overrides, shifts and who is on call. */
 interface OnCallSchedules {
-    suspend fun schedules(by: Principal, teamId: String?): List<Schedule>
+    suspend fun schedules(teamId: String?): List<Schedule>
 
-    suspend fun schedule(by: Principal, id: String): Schedule
+    suspend fun schedule(id: String): Schedule
 
-    suspend fun create(by: Principal, input: ScheduleInput): Schedule
+    suspend fun create(input: ScheduleInput): Schedule
 
-    suspend fun update(by: Principal, id: String, input: ScheduleInput, expectedVersion: Long?): Schedule
+    suspend fun update(id: String, input: ScheduleInput, expectedVersion: Long?): Schedule
 
-    suspend fun delete(by: Principal, id: String)
+    suspend fun delete(id: String)
 
     /** Team owners plug in any team member. Team members plug in only themselves. */
-    suspend fun createOverride(by: Principal, input: OverrideInput): ScheduleOverride
+    suspend fun createOverride(input: OverrideInput): ScheduleOverride
 
-    suspend fun deleteOverride(by: Principal, id: String)
+    suspend fun deleteOverride(id: String)
 
-    suspend fun overrides(by: Principal, scheduleId: String, from: Instant, to: Instant): List<ScheduleOverride>
+    suspend fun overrides(scheduleId: String, from: Instant, to: Instant): List<ScheduleOverride>
 
-    suspend fun shifts(by: Principal, scheduleId: String, from: Instant, to: Instant): List<Shift>
+    suspend fun shifts(scheduleId: String, from: Instant, to: Instant): List<Shift>
 
     /** Who is on call at [at] for each schedule of the teams. No teams means all teams. */
-    suspend fun onCall(by: Principal, teamIds: List<String>, at: Instant?): List<OnCall>
+    suspend fun onCall(teamIds: List<String>, at: Instant?): List<OnCall>
 
     /** The person on call for the schedule at [at], or null. No access check: for other bounded contexts. */
     suspend fun onCallFor(scheduleId: String, at: Instant): String?

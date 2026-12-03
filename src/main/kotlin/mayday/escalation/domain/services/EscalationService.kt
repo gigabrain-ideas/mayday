@@ -23,6 +23,10 @@ import mayday.escalation.domain.secondary.Pager
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.primary.Identity
 import mayday.identity.domain.services.Access
+import mayday.identity.domain.services.CanRead
+import mayday.identity.domain.services.CanWrite
+import mayday.identity.domain.services.asCaller
+import mayday.identity.domain.services.caller
 import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.primary.PolicyReader
@@ -63,17 +67,18 @@ class EscalationService(
 ) : Escalations, AlertLifecycle {
     private val publicUrl = app.publicUrl
 
-    override suspend fun policies(by: Principal, teamId: String): List<EscalationPolicy> {
-        Access.requireRead(by)
+    @CanRead
+    override suspend fun policies(teamId: String): List<EscalationPolicy> {
         return policies.byTeam(directory.team(teamId).id).sortedWith(compareBy({ !it.teamDefault }, { it.name.lowercase() }))
     }
 
-    override suspend fun policy(by: Principal, id: String): EscalationPolicy {
-        Access.requireRead(by)
+    @CanRead
+    override suspend fun policy(id: String): EscalationPolicy {
         return policies.get(id) ?: throw NotFound("Escalation policy")
     }
 
-    override suspend fun create(by: Principal, input: EscalationPolicyInput): EscalationPolicy {
+    override suspend fun create(input: EscalationPolicyInput): EscalationPolicy {
+        val by = caller()
         val team = directory.team(input.teamId)
         requireOwner(by, team)
         val now = clock.instant()
@@ -84,7 +89,8 @@ class EscalationService(
         return p
     }
 
-    override suspend fun update(by: Principal, id: String, input: EscalationPolicyInput, expectedVersion: Long?): EscalationPolicy {
+    override suspend fun update(id: String, input: EscalationPolicyInput, expectedVersion: Long?): EscalationPolicy {
+        val by = caller()
         val cur = policies.get(id) ?: throw NotFound("Escalation policy")
         requireOwner(by, directory.team(cur.teamId))
         if (expectedVersion != null && expectedVersion != cur.version) throw Conflict("The escalation policy changed. Reload and try again.")
@@ -96,21 +102,23 @@ class EscalationService(
         return p
     }
 
-    override suspend fun delete(by: Principal, id: String) {
+    override suspend fun delete(id: String) {
+        val by = caller()
         val p = policies.get(id) ?: throw NotFound("Escalation policy")
         requireOwner(by, directory.team(p.teamId))
         policies.delete(p.id)
         changed(p.teamId, p.id)
     }
 
-    override suspend fun escalation(by: Principal, alertId: String): Escalation {
-        Access.requireRead(by)
+    @CanRead
+    override suspend fun escalation(alertId: String): Escalation {
         return escalations.get(alertId) ?: throw NotFound("Escalation")
     }
 
-    override suspend fun escalateNow(by: Principal, alertId: String): Escalation {
-        Access.requireWrite(by)
-        val alert = alerts.get(by, alertId)
+    @CanWrite
+    override suspend fun escalateNow(alertId: String): Escalation {
+        val by = caller()
+        val alert = alerts.get(alertId)
         if (!alert.waitsForHuman) throw Invalid("Only an alert that waits for a person can be escalated")
         val cur = escalations.get(alert.id)
         if (cur == null || cur.status != EscalationStatus.ACTIVE) {
@@ -161,7 +169,7 @@ class EscalationService(
     }
 
     private suspend fun alertOrNull(id: String): Alert? = try {
-        alerts.get(Principal.system, id)
+        asCaller(Principal.system) { alerts.get(id) }
     } catch (_: NotFound) {
         null
     }

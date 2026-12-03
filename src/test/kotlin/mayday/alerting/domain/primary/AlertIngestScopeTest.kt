@@ -7,6 +7,7 @@ import mayday.alerting.domain.primary.Alerts
 import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.primary.Identity
 import mayday.identity.domain.primary.signInAs
+import mayday.identity.domain.services.asCaller
 import mayday.incidents.domain.primary.Incidents
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Severity
@@ -28,7 +29,7 @@ class AlertIngestScopeTest {
     fun `an ingest token cannot send alerts for a team its owner is not in`() = suspendTest {
         val p = identity.signInAs(f.memberUser, setOf(TokenScope.ALERTS_INGEST))
         assertFalse(f.memberUser.teams.containsKey(f.other.id))
-        alerts.ingest(p, AlertSignal("Own team", Severity.SEV3, "checkout"))
-        assertFailsWith<Forbidden> { alerts.ingest(p, AlertSignal("Fake SEV1", Severity.SEV1, "sre")) }
+        asCaller(p) { alerts.ingest(AlertSignal("Own team", Severity.SEV3, "checkout")) }
+        assertFailsWith<Forbidden> { asCaller(p) { alerts.ingest(AlertSignal("Fake SEV1", Severity.SEV1, "sre")) } }
     }
 }

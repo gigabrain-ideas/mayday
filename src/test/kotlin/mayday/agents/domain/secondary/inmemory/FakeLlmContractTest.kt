@@ -25,6 +25,7 @@ import mayday.connections.domain.model.LlmConfig
 import mayday.connections.domain.model.LlmInput
 import mayday.connections.domain.primary.LlmSettings
 import mayday.eventually
+import mayday.identity.domain.services.asCaller
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.primary.Incidents
 import mayday.shared.domain.model.Severity
@@ -107,16 +108,16 @@ class FakeLlmContractTest {
         val team = f.team
         val admin = f.admin
         val member = f.member
-        llmSettings.updateLlm(admin, LlmInput(apiKey = "placeholder", enabled = true))
-        val inc = incidents.declare(member, NewIncident("Budget test", severity = Severity.SEV3, teamIds = listOf(team.id)))
+        asCaller(admin) { llmSettings.updateLlm(LlmInput(apiKey = "placeholder", enabled = true)) }
+        val inc = asCaller(member) { incidents.declare(NewIncident("Budget test", severity = Severity.SEV3, teamIds = listOf(team.id))) }
 
-        val ok = telemetry.span("POST /analyze") { invocation.invoke(member, AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
+        val ok = telemetry.span("POST /analyze") { asCaller(member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") } }
         eventually { runs.get(ok.id)!!.status.terminal }
         assertEquals(RunStatus.SUCCEEDED, runs.get(ok.id)!!.status)
 
         f.llm.fail(assertFailsWith<BudgetExhausted> { FakeLlm(FakeLlm.Mode.BUDGET_EXHAUSTED).complete(request) })
         flushed().reset()
-        val refused = telemetry.span("POST /analyze") { invocation.invoke(member, AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
+        val refused = telemetry.span("POST /analyze") { asCaller(member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") } }
         eventually { runs.get(refused.id)!!.status.terminal }
         eventually { spans().any { it.name.startsWith("invoke_agent") } }
         val done = runs.get(refused.id)!!

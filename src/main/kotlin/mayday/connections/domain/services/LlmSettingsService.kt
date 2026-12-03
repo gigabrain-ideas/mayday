@@ -17,7 +17,10 @@ import mayday.connections.domain.primary.LlmSettings
 import mayday.connections.domain.secondary.LlmConfigRepository
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.services.Access
+import mayday.identity.domain.services.CanRead
+import mayday.identity.domain.services.IsAdmin
 import mayday.identity.domain.services.audit
+import mayday.identity.domain.services.caller
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.services.SecretBox
 import mayday.shared.domain.services.isHttpUrl
@@ -37,10 +40,12 @@ class LlmSettingsService(
 ) : LlmSettings, LlmConnection {
     private val env = app.llm
 
-    override suspend fun llm(by: Principal): LlmView = Access.requireRead(by).let { view(effective()) }
+    @CanRead
+    override suspend fun llm(): LlmView = view(effective())
 
-    override suspend fun updateLlm(by: Principal, input: LlmInput): LlmView {
-        Access.requireAdmin(by)
+    @IsAdmin
+    override suspend fun updateLlm(input: LlmInput): LlmView {
+        val by = caller()
         val cur = config.llm() ?: LlmConfig()
         requireUnmanaged(input)
         val effort = input.effort ?: cur.effort

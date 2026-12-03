@@ -8,13 +8,13 @@ import io.grpc.ServerInterceptor
 import io.grpc.Status
 import io.grpc.kotlin.CoroutineContextServerInterceptor
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withContext
 import kotlinx.serialization.SerializationException
 import mayday.audit.domain.model.AuditActor
-import mayday.audit.domain.model.auditContext
 import mayday.identity.application.security.SignIn
-import mayday.identity.domain.model.Principal
+import mayday.identity.domain.services.CallerContext
+import mayday.identity.domain.services.CallerToken
 import mayday.shared.domain.model.DomainException
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.Unauthenticated
@@ -27,8 +27,8 @@ import org.springframework.security.oauth2.jwt.JwtException
 import org.springframework.stereotype.Component
 import java.util.logging.Level
 import java.util.logging.Logger
-import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
+import kotlin.coroutines.EmptyCoroutineContext
 
 object Grpc {
     val AUTHORIZATION: Metadata.Key<String> = Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER)
@@ -47,36 +47,36 @@ object Grpc {
     }
 }
 
-/** The caller of the current gRPC call. A service asks for it, so calls without credentials stay possible. */
-class Caller(private val signIn: suspend () -> Principal) : AbstractCoroutineContextElement(Key) {
-    companion object Key : CoroutineContext.Key<Caller>
-
-    suspend operator fun invoke(): Principal = signIn()
-}
-
-suspend fun caller(): Principal = currentCoroutineContext()[Caller]?.invoke() ?: throw Unauthenticated()
-
-/** Gives each call a [Caller] that verifies the bearer token of the call and signs its caller in. */
+/**
+ * Signs in the caller of each call that carries a bearer token and puts it in the Spring Security context of the call's coroutine,
+ * where method security and the domain read it. A call without a valid token runs without a caller: services that need one refuse it.
+ */
 @Component
 @GlobalServerInterceptor
 @Order(Ordered.HIGHEST_PRECEDENCE + 22)
 class CallerInterceptor(private val signIn: SignIn, private val decoder: ObjectProvider<JwtDecoder>) : CoroutineContextServerInterceptor() {
     override fun coroutineContext(call: ServerCall<*, *>, headers: Metadata): CoroutineContext {
-        val authorization = headers.get(Grpc.AUTHORIZATION)
-        return Caller { authenticate(authorization) }
+        val authorization = headers.get(Grpc.AUTHORIZATION) ?: return EmptyCoroutineContext
+        val audit = AuditHeaders.CONTEXT.get()
+        audit?.caller = AuditActor.anonymous.copy(credential = "access_token")
+        return try {
+            val token = runBlocking { authenticate(authorization) }
+            audit?.caller = token.audit()
+            CallerContext(token)
+        } catch (e: DomainException) {
+            EmptyCoroutineContext
+        }
     }
 
-    private suspend fun authenticate(authorization: String?): Principal {
-        val audit = auditContext()
-        audit?.caller = AuditActor.anonymous.copy(credential = "access_token")
-        val token = authorization?.takeIf { it.startsWith("Bearer ", ignoreCase = true) }?.substring(7)?.trim() ?: throw Unauthenticated()
+    private suspend fun authenticate(authorization: String): CallerToken {
+        val token = authorization.takeIf { it.startsWith("Bearer ", ignoreCase = true) }?.substring(7)?.trim() ?: throw Unauthenticated()
         val jwt = try {
             val d = decoder.ifAvailable ?: throw Unauthenticated("Sign-in is not configured")
             withContext(Dispatchers.IO) { d.decode(token) }
         } catch (e: JwtException) {
             throw Unauthenticated("Invalid token")
         }
-        return signIn.of(jwt).also { audit?.caller = it.audit() }.principal
+        return signIn.of(jwt)
     }
 }
 

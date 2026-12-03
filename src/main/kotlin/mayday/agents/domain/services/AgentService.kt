@@ -17,7 +17,10 @@ import mayday.audit.domain.services.record
 import mayday.identity.domain.model.OrgRole
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.services.Access
+import mayday.identity.domain.services.CanRead
+import mayday.identity.domain.services.IsAdmin
 import mayday.identity.domain.services.audit
+import mayday.identity.domain.services.caller
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Ids
@@ -57,12 +60,15 @@ class AgentService(
         )
     }
 
-    override suspend fun list(by: Principal): List<Agent> = Access.requireRead(by).let { agents.list().sortedBy { it.name.lowercase() }.map(::redact) }
+    @CanRead
+    override suspend fun list(): List<Agent> = agents.list().sortedBy { it.name.lowercase() }.map(::redact)
 
-    override suspend fun get(by: Principal, id: String) = Access.requireRead(by).let { redact(agents.get(id) ?: throw NotFound("Agent")) }
+    @CanRead
+    override suspend fun get(id: String) = redact(agents.get(id) ?: throw NotFound("Agent"))
 
-    override suspend fun create(by: Principal, input: AgentInput): AgentCredentials {
-        Access.requireAdmin(by)
+    @IsAdmin
+    override suspend fun create(input: AgentInput): AgentCredentials {
+        val by = caller()
         if (input.kind == AgentKind.INTERNAL) throw Invalid("The built-in agent exists already. Create external agents only.")
         validate(input, null)
         val now = clock.instant()
@@ -90,8 +96,9 @@ class AgentService(
         return AgentCredentials(redact(agent), secret)
     }
 
-    override suspend fun update(by: Principal, id: String, input: AgentInput): Agent {
-        Access.requireAdmin(by)
+    @IsAdmin
+    override suspend fun update(id: String, input: AgentInput): Agent {
+        val by = caller()
         val cur = agents.get(id) ?: throw NotFound("Agent")
         val external = cur.kind == AgentKind.EXTERNAL
         if (external) validate(input, id)
@@ -117,8 +124,9 @@ class AgentService(
         return redact(next)
     }
 
-    override suspend fun rotateCredentials(by: Principal, id: String): AgentCredentials {
-        Access.requireAdmin(by)
+    @IsAdmin
+    override suspend fun rotateCredentials(id: String): AgentCredentials {
+        val by = caller()
         val cur = agents.get(id) ?: throw NotFound("Agent")
         if (cur.kind != AgentKind.EXTERNAL) throw Invalid("The built-in agent has no credentials")
         val secret = Ids.secret(32)
@@ -128,8 +136,9 @@ class AgentService(
         return AgentCredentials(redact(next), secret)
     }
 
-    override suspend fun delete(by: Principal, id: String) {
-        Access.requireAdmin(by)
+    @IsAdmin
+    override suspend fun delete(id: String) {
+        val by = caller()
         if (id == INTERNAL_AGENT_ID) throw Invalid("Disable the built-in agent instead of deleting it")
         val gone = agents.get(id) ?: throw NotFound("Agent")
         agents.delete(id)

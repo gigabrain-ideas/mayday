@@ -11,7 +11,7 @@ import mayday.audit.domain.model.AuditOutcome
 import mayday.audit.domain.model.AuditSource
 import mayday.audit.domain.model.AuditTarget
 import mayday.audit.domain.primary.AuditTrail
-import mayday.identity.application.security.CallerAuthentication
+import mayday.identity.domain.services.CallerToken
 import mayday.shared.domain.secondary.Telemetry
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Component
@@ -58,7 +58,7 @@ class AuditFilter(private val audit: AuditTrail, private val telemetry: Telemetr
             request.getHeader("X-Forwarded-For")?.take(300),
             request.getHeader("User-Agent")?.take(300),
         ))
-        ctx.caller = (SecurityContextHolder.getContext().authentication as? CallerAuthentication)?.audit()
+        ctx.caller = (SecurityContextHolder.getContext().authentication as? CallerToken)?.audit()
         request.setAttribute(CONTEXT, ctx)
         request.setAttribute(TRACE_ID, telemetry.currentTraceId().ifEmpty { null })
         return ctx

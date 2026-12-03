@@ -19,6 +19,7 @@ import mayday.agents.infrastructure.llm.BudgetExhausted
 import mayday.api.v1.*
 import mayday.api.v1.Event
 import mayday.eventually
+import mayday.identity.domain.services.asCaller
 import mayday.policy.domain.model.Keys
 import mayday.shared.application.http.HttpErrors
 import mayday.shared.domain.model.Ids
@@ -951,7 +952,7 @@ class GrpcContractTest : ServerContract() {
             runCatching { withTimeout(10_000) { events.subscribe(SubscribeRequest.getDefaultInstance(), bearer(secret)).collect { first.complete(Unit) } } }
         }
         withTimeout(5_000) { first.await() }
-        identityService.updateUser(principal("admin"), u.id, disabled = true)
+        asCaller(principal("admin")) { identityService.updateUser(u.id, disabled = true) }
         val start = System.nanoTime()
         val e = ended.await().exceptionOrNull()
         assertTrue(e is io.grpc.StatusException && e.status.code == Status.Code.PERMISSION_DENIED, "stream ended with $e")

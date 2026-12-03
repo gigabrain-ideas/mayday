@@ -34,6 +34,7 @@ import mayday.audit.infrastructure.AuditLog
 import mayday.connections.domain.model.LlmInput
 import mayday.eventually
 import mayday.identity.domain.model.TokenScope
+import mayday.identity.domain.services.asCaller
 import mayday.incidents.domain.model.NewIncident
 import mayday.policy.domain.model.Keys
 import mayday.shared.domain.model.Severity
@@ -118,11 +119,11 @@ class AuditStreamContractTest : ServerContract() {
 
     @Test
     fun `admin opt-in for agents is recorded`() = suspendTest {
-        policyService.set(principal("admin"), DomainScope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, "true", DomainEnforcement.NONE)
+        asCaller(principal("admin")) { policyService.set(DomainScope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, "true", DomainEnforcement.NONE) }
         UserServiceGrpcKt.UserServiceCoroutineStub(channel).setAgentAdmin(SetAgentAdminRequest.newBuilder().setAllow(true).build(), auth("admin"))
         val r = await("agent_admin.enabled") { it.action == "agent_admin.enabled" }
         assertEquals("admin@example.com", r.actor.email)
-        policyService.set(principal("admin"), DomainScope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, "false", DomainEnforcement.NONE)
+        asCaller(principal("admin")) { policyService.set(DomainScope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, "false", DomainEnforcement.NONE) }
         val cleared = await("agent_admin.cleared") { it.action == "agent_admin.cleared" }
         assertEquals("system", cleared.actor.type)
         assertTrue(userOf("admin").id in cleared.details.getValue("users"))
@@ -130,7 +131,7 @@ class AuditStreamContractTest : ServerContract() {
 
     @Test
     fun `an agent acting on behalf of a person is recorded with both identities on every tool call`() = suspendTest {
-        val creds = agentService.create(principal("admin"), AgentInput("Auditor ${unique()}", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE), clientId = AGENT_CLIENT))
+        val creds = asCaller(principal("admin")) { agentService.create(AgentInput("Auditor ${unique()}", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE), clientId = AGENT_CLIENT)) }
         await("agent.created") { it.action == "agent.created" && it.target?.id == creds.agent.id }
         val delegated = Keycloak.tokenThrough(AGENT_CLIENT, "member")
 
@@ -156,11 +157,11 @@ class AuditStreamContractTest : ServerContract() {
 
     @Test
     fun `a person starts the built-in agent and its tool calls name the person and the run`() = suspendTest {
-        llmSettings.updateLlm(principal("admin"), LlmInput(apiKey = "sk-test", enabled = true))
-        val inc = incidentService.declare(principal("member"), NewIncident("Audit ${unique()}", severity = Severity.SEV3, teamIds = listOf(team.id)))
+        asCaller(principal("admin")) { llmSettings.updateLlm(LlmInput(apiKey = "sk-test", enabled = true)) }
+        val inc = asCaller(principal("member")) { incidentService.declare(NewIncident("Audit ${unique()}", severity = Severity.SEV3, teamIds = listOf(team.id))) }
         llm.toolCall("get_incident", buildJsonObject { put("ref", JsonPrimitive(inc.key)) })
         llm.answer("Looked at it.")
-        val run = invocation.invoke(principal("member"), AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "")
+        val run = asCaller(principal("member")) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
         val started = await("run.started") { it.action == "run.started" && it.target?.id == run.id }
         assertEquals("member@example.com", started.actor.email)
         val tool = await("internal tool call") { it.action == "tool:get_incident" && it.runId == run.id }

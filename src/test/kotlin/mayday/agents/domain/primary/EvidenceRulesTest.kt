@@ -10,6 +10,7 @@ import mayday.agents.domain.primary.AgentInvocation
 import mayday.agents.domain.primary.AgentRuns
 import mayday.agents.domain.services.Prompts
 import mayday.eventually
+import mayday.identity.domain.services.asCaller
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.primary.Incidents
 import mayday.shared.domain.model.Severity
@@ -28,10 +29,10 @@ class EvidenceRulesTest {
 
     private suspend fun requestFor(action: AgentAction): LlmRequest {
         f.enableLlm()
-        val i = incidents.declare(f.member, NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
+        val i = asCaller(f.member) { incidents.declare(NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
         val before = f.llm.requests.size
         f.llm.answer("done")
-        invocation.invoke(f.member, action, SubjectKind.INCIDENT, i.key, null, "")
+        asCaller(f.member) { invocation.invoke(action, SubjectKind.INCIDENT, i.key, null, "") }
         eventually { f.llm.requests.size > before }
         return f.llm.requests.last()
     }

@@ -24,6 +24,7 @@ import mayday.alerting.domain.primary.Alerts
 import mayday.connections.domain.model.LlmInput
 import mayday.connections.domain.primary.LlmSettings
 import mayday.eventually
+import mayday.identity.domain.services.asCaller
 import mayday.incidents.domain.model.IncidentPatch
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
@@ -83,8 +84,8 @@ class TracingTest {
 
     @Test
     fun `alert intake records the outcome and the automatic incident`() = suspendTest {
-        alerts.ingest(admin, AlertSignal("DB down", Severity.SEV1, "checkout", source = "prometheus"))
-        alerts.ingest(admin, AlertSignal("DB down", Severity.SEV1, "checkout", source = "prometheus"))
+        asCaller(admin) { alerts.ingest(AlertSignal("DB down", Severity.SEV1, "checkout", source = "prometheus")) }
+        asCaller(admin) { alerts.ingest(AlertSignal("DB down", Severity.SEV1, "checkout", source = "prometheus")) }
 
         val ingests = spans().filter { it.name == "alert.ingest" }
         assertEquals(listOf("created", "deduplicated"), ingests.map { it.str("mayday.alert.outcome") })
@@ -99,7 +100,7 @@ class TracingTest {
 
     @Test
     fun `agent triggers of an alert are part of the alert trace`() = suspendTest {
-        alerts.ingest(admin, AlertSignal("Queue full", Severity.SEV2, "checkout", source = "prometheus"))
+        asCaller(admin) { alerts.ingest(AlertSignal("Queue full", Severity.SEV2, "checkout", source = "prometheus")) }
         eventually { spans().any { it.name == "agent.alert_triggers" } }
         val ingest = named("alert.ingest")
         val triggers = named("agent.alert_triggers")
@@ -112,7 +113,7 @@ class TracingTest {
     fun `domain events carry the span that published them`() = suspendTest {
         val got = CopyOnWriteArrayList<DomainEvent>()
         events.subscribe { got += it }
-        val inc = incidents.declare(member, NewIncident("Traced event", severity = Severity.SEV3, teamIds = listOf(team.id)))
+        val inc = asCaller(member) { incidents.declare(NewIncident("Traced event", severity = Severity.SEV3, teamIds = listOf(team.id))) }
         val declare = named("incident.declare")
         val event = got.first { it.type.startsWith("incident.") && it.subjectId == inc.id }
         assertEquals(declare.traceId, event.traceparent.split('-')[1])
@@ -121,12 +122,12 @@ class TracingTest {
 
     @Test
     fun `a run started inside a request continues the request trace`() = suspendTest {
-        llmSettings.updateLlm(admin, LlmInput(apiKey = "sk-test", enabled = true))
-        val inc = incidents.declare(member, NewIncident("Request run", severity = Severity.SEV3, teamIds = listOf(team.id)))
+        asCaller(admin) { llmSettings.updateLlm(LlmInput(apiKey = "sk-test", enabled = true)) }
+        val inc = asCaller(member) { incidents.declare(NewIncident("Request run", severity = Severity.SEV3, teamIds = listOf(team.id))) }
         llm.answer("Nothing to change.")
         flushed().reset()
         val run = telemetry.span("POST /mayday.v1.AgentRunService/TriggerRun", kind = SpanKind.SERVER) {
-            invocation.invoke(member, AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "")
+            asCaller(member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
         }
         eventually { f.runs.get(run.id)!!.status.terminal }
         eventually { spans().any { it.name.startsWith("invoke_agent") } }
@@ -139,8 +140,8 @@ class TracingTest {
 
     @Test
     fun `incident status changes and denied requests are visible`() = suspendTest {
-        val inc = incidents.declare(member, NewIncident("Checkout slow", severity = Severity.SEV3, teamIds = listOf(team.id)))
-        incidents.update(member, inc.key, IncidentPatch(status = IncidentStatus.RESOLVED))
+        val inc = asCaller(member) { incidents.declare(NewIncident("Checkout slow", severity = Severity.SEV3, teamIds = listOf(team.id))) }
+        asCaller(member) { incidents.update(inc.key, IncidentPatch(status = IncidentStatus.RESOLVED)) }
         val update = named("incident.update")
         assertEquals("INVESTIGATING", update.str("mayday.incident.status.from"))
         assertEquals("RESOLVED", update.str("mayday.incident.status.to"))
@@ -148,7 +149,7 @@ class TracingTest {
         assertEquals("manual", named("incident.declare").str("mayday.incident.trigger"))
 
         val viewer = f.viewer
-        runCatching { incidents.declare(viewer, NewIncident("No", severity = Severity.SEV3, teamIds = listOf(team.id))) }
+        runCatching { asCaller(viewer) { incidents.declare(NewIncident("No", severity = Severity.SEV3, teamIds = listOf(team.id))) } }
         val denied = awaitSpan { it.name == "incident.declare" && it.str("mayday.incident.id") == null }
         assertEquals(StatusCode.ERROR, denied.status.statusCode)
         assertEquals("forbidden", denied.str("error.type"))
@@ -156,13 +157,13 @@ class TracingTest {
 
     @Test
     fun `an internal agent run is one trace with chat and tool spans`() = suspendTest {
-        llmSettings.updateLlm(admin, LlmInput(apiKey = "sk-test", enabled = true))
-        val inc = incidents.declare(member, NewIncident("Pool exhausted", severity = Severity.SEV3, teamIds = listOf(team.id)))
+        asCaller(admin) { llmSettings.updateLlm(LlmInput(apiKey = "sk-test", enabled = true)) }
+        val inc = asCaller(member) { incidents.declare(NewIncident("Pool exhausted", severity = Severity.SEV3, teamIds = listOf(team.id))) }
         llm.toolCall("update_incident", buildJsonObject { put("ref", inc.key); put("status", "IDENTIFIED") })
         llm.answer("Summary: the pool is exhausted.")
         flushed().reset()
 
-        val run = invocation.invoke(member, AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "")
+        val run = asCaller(member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
         eventually { f.runs.get(run.id)!!.status.terminal }
         eventually { spans().any { it.name.startsWith("invoke_agent") } }
         val done = f.runs.get(run.id)!!
@@ -224,7 +225,7 @@ class TracingTest {
     fun `an MCP tool call continues the trace of the caller in _meta and the domain span is below it`() = suspendTest {
         val mcp = McpServer(maydayTools, VERSION, telemetry)
         val caller = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
-        policy.set(admin, Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE)
+        asCaller(admin) { policy.set(Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE) }
         val args = buildJsonObject { put("title", "Checkout slow"); put("severity", "SEV3"); putJsonArray("teams") { add("checkout") } }
         var http = ""
         telemetry.span("POST /mcp") {

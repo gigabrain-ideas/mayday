@@ -9,6 +9,7 @@ import mayday.identity.domain.model.Principal
 import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.primary.Identity
 import mayday.identity.domain.primary.SignIns
+import mayday.identity.domain.services.asCaller
 import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Severity
@@ -41,8 +42,8 @@ class IntegrationIngestTest {
 
     @Test
     fun `an integration sends alerts for any team`() = suspendTest {
-        alerts.ingest(integration, AlertSignal("Checkout is slow", Severity.SEV2, f.team.slug))
-        alerts.ingest(integration, AlertSignal("Node down", Severity.SEV1, f.other.slug))
+        asCaller(integration) { alerts.ingest(AlertSignal("Checkout is slow", Severity.SEV2, f.team.slug)) }
+        asCaller(integration) { alerts.ingest(AlertSignal("Node down", Severity.SEV1, f.other.slug)) }
     }
 
     @Test
@@ -67,8 +68,8 @@ class IntegrationIngestTest {
     @Test
     fun `a personal ingest token keeps the limit to the teams of its owner`() = suspendTest {
         val p = identity.signIn(SignIns.of(f.memberUser, Principal.INTEGRATION))
-        alerts.ingest(p, AlertSignal("Own team", Severity.SEV3, f.team.slug))
-        assertFailsWith<Forbidden> { alerts.ingest(p, AlertSignal("Fake SEV1", Severity.SEV1, f.other.slug)) }
+        asCaller(p) { alerts.ingest(AlertSignal("Own team", Severity.SEV3, f.team.slug)) }
+        assertFailsWith<Forbidden> { asCaller(p) { alerts.ingest(AlertSignal("Fake SEV1", Severity.SEV1, f.other.slug)) } }
     }
 
     private companion object {

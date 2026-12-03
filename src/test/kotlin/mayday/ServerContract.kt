@@ -28,6 +28,7 @@ import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.model.User
 import mayday.identity.domain.primary.Identity
 import mayday.identity.domain.secondary.UserRepository
+import mayday.identity.domain.services.asCaller
 import mayday.incidents.domain.primary.Incidents
 import mayday.incidents.domain.secondary.IncidentRepository
 import mayday.oncall.domain.primary.OnCallSchedules
@@ -141,8 +142,8 @@ abstract class ServerContract {
     /** One agent at a time may use the Keycloak client [AGENT_CLIENT]. The audit trail keeps earlier agents, so they stop and move to a retired client ID. */
     @BeforeEach
     fun freeAgentClient() = runBlocking {
-        agentService.list(principal("admin")).filter { it.clientId == AGENT_CLIENT }.forEach {
-            agentService.update(principal("admin"), it.id, AgentInput(it.name, it.description, it.kind, it.delivery, it.endpointUrl, it.actions, it.triggers, it.role, enabled = false, it.instructions, clientId = "retired-${it.id}"))
+        asCaller(principal("admin")) { agentService.list() }.filter { it.clientId == AGENT_CLIENT }.forEach {
+            asCaller(principal("admin")) { agentService.update(it.id, AgentInput(it.name, it.description, it.kind, it.delivery, it.endpointUrl, it.actions, it.triggers, it.role, enabled = false, it.instructions, clientId = "retired-${it.id}")) }
         }
     }
 

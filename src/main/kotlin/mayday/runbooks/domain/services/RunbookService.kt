@@ -8,7 +8,10 @@ import mayday.audit.domain.services.record
 import mayday.directory.domain.primary.Directory
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.services.Access
+import mayday.identity.domain.services.CanRead
+import mayday.identity.domain.services.CanWrite
 import mayday.identity.domain.services.audit
+import mayday.identity.domain.services.caller
 import mayday.runbooks.domain.model.AlertMatch
 import mayday.runbooks.domain.model.Runbook
 import mayday.runbooks.domain.model.RunbookInput
@@ -36,15 +39,17 @@ class RunbookService(
     private val clock: Clock,
     private val audit: AuditTrail,
 ) : Runbooks {
-    override suspend fun list(by: Principal, teamRef: String): List<Runbook> {
-        Access.requireRead(by)
+    @CanRead
+    override suspend fun list(teamRef: String): List<Runbook> {
         return runbooks.byTeam(directory.team(teamRef).id).sortedBy { it.title.lowercase() }
     }
 
-    override suspend fun get(by: Principal, id: String): Runbook = Access.requireRead(by).let { runbooks.get(id) ?: throw NotFound("Runbook") }
+    @CanRead
+    override suspend fun get(id: String): Runbook = runbooks.get(id) ?: throw NotFound("Runbook")
 
-    override suspend fun create(by: Principal, input: RunbookInput): Runbook {
-        Access.requireWrite(by)
+    @CanWrite
+    override suspend fun create(input: RunbookInput): Runbook {
+        val by = caller()
         val team = directory.team(input.teamId)
         val now = clock.instant()
         val rb = validated(Runbook(Ids.new(), team.id, input.title.trim(), input.body.trim(), input.match.trimmed(), input.allowedTools.map { it.trim() }.distinct(),
@@ -54,8 +59,9 @@ class RunbookService(
         return rb
     }
 
-    override suspend fun update(by: Principal, id: String, input: RunbookInput, expectedVersion: Long?): Runbook {
-        Access.requireWrite(by)
+    @CanWrite
+    override suspend fun update(id: String, input: RunbookInput, expectedVersion: Long?): Runbook {
+        val by = caller()
         val cur = runbooks.get(id) ?: throw NotFound("Runbook")
         if (cur.approved) requireOwner(by, cur.teamId)
         if (expectedVersion != null && expectedVersion != cur.version) throw Conflict("The runbook changed. Reload and try again.")
@@ -67,7 +73,9 @@ class RunbookService(
         return next
     }
 
-    override suspend fun approve(by: Principal, id: String, expectedVersion: Long): Runbook {
+    @CanWrite
+    override suspend fun approve(id: String, expectedVersion: Long): Runbook {
+        val by = caller()
         val cur = runbooks.get(id) ?: throw NotFound("Runbook")
         requireOwner(by, cur.teamId)
         if (by.user == null || by.isAgent) throw Forbidden("Only a person can approve a runbook for agentic use")
@@ -81,7 +89,9 @@ class RunbookService(
         return next
     }
 
-    override suspend fun revoke(by: Principal, id: String): Runbook {
+    @CanWrite
+    override suspend fun revoke(id: String): Runbook {
+        val by = caller()
         val cur = runbooks.get(id) ?: throw NotFound("Runbook")
         requireOwner(by, cur.teamId)
         if (!cur.approved) throw Conflict("The runbook is not approved")
@@ -99,7 +109,6 @@ class RunbookService(
     override suspend fun approved(id: String): Runbook? = runbooks.get(id)?.takeIf { it.approved }
 
     private suspend fun requireOwner(by: Principal, teamId: String) {
-        Access.requireWrite(by)
         val team = directory.teamOrNull(teamId)
         if (!Access.isTeamAdmin(by, teamId, team?.projectId)) throw Forbidden("Only team owners approve, revoke or change approved runbooks")
     }

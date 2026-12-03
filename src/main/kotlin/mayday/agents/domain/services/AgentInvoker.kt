@@ -23,7 +23,10 @@ import mayday.identity.domain.model.AgentIdentity
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.primary.Identity
 import mayday.identity.domain.services.Access
+import mayday.identity.domain.services.CanWrite
+import mayday.identity.domain.services.asCaller
 import mayday.identity.domain.services.audit
+import mayday.identity.domain.services.caller
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.primary.PolicyReader
 import mayday.runbooks.domain.model.Runbook
@@ -56,8 +59,9 @@ class AgentInvoker(
     @Lazy private val identity: Identity,
     private val box: SecretBox,
 ) : AgentInvocation, AlertAutomation {
-    override suspend fun invoke(by: Principal, action: AgentAction, subjectKind: SubjectKind, subjectRef: String, agentId: String?, prompt: String): AgentRun {
-        Access.requireWrite(by)
+    @CanWrite
+    override suspend fun invoke(action: AgentAction, subjectKind: SubjectKind, subjectRef: String, agentId: String?, prompt: String): AgentRun {
+        val by = caller()
         val user = by.user ?: throw Forbidden("Only a person can invoke an agent")
         if (by.isDelegated) throw Forbidden("An agent cannot invoke another agent")
         val agent = if (agentId.isNullOrBlank()) {
@@ -69,7 +73,7 @@ class AgentInvoker(
         if (!agent.enabled) throw Conflict("${agent.name} is disabled")
         if (action !in agent.actions) throw Invalid("${agent.name} does not support '${action.label}'")
         if (agent.kind == AgentKind.INTERNAL) llm.unavailable()?.let { throw Unavailable("${agent.name} cannot start: $it") }
-        val subject = subjects.of(by, subjectKind, subjectRef)
+        val subject = subjects.of(subjectKind, subjectRef)
         val run = AgentRun(
             id = Ids.new(),
             agentId = agent.id,
@@ -99,7 +103,7 @@ class AgentInvoker(
     /** An external agent acts for the person who invokes it: the identity provider exchanges the token of that person for one with fewer scopes. */
     private suspend fun delegated(by: Principal, agent: Agent, run: AgentRun): AgentRun {
         if (agent.kind != AgentKind.EXTERNAL) return run
-        val delegation = identity.delegate(by, AgentIdentity(agent.id, agent.name, agent.role, agent.enabled), run.id, Principal.DELEGATED) ?: return run
+        val delegation = identity.delegate(AgentIdentity(agent.id, agent.name, agent.role, agent.enabled), run.id, Principal.DELEGATED) ?: return run
         return run.copy(delegationId = delegation.id, delegatedTokenSealed = box.seal(delegation.token))
     }
 
@@ -123,7 +127,7 @@ class AgentInvoker(
 
     private suspend fun startAutomatic(agent: Agent, t: AgentTrigger, alert: Alert, runbook: Runbook?) {
         val (kind, ref) = alert.incidentId?.let { SubjectKind.INCIDENT to it } ?: (SubjectKind.ALERT to alert.id)
-        val subject = subjects.of(Principal.system, kind, ref)
+        val subject = asCaller(Principal.system) { subjects.of(kind, ref) }
         val run = AgentRun(
             id = Ids.new(),
             agentId = agent.id,

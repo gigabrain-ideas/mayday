@@ -33,14 +33,16 @@ class ProvisioningService(
     app: AppSettings,
 ) : Provisioning {
     private val bootstrapAdmins = app.adminEmails
-    override fun requireScim(by: Principal) {
+    override fun requireScim() {
+        val by = caller()
         if (by.isAgent || !by.has(TokenScope.SCIM) || by.role != OrgRole.ADMIN) throw Forbidden("SCIM needs an administrator token with the SCIM scope")
     }
 
     // ---- users ----
 
-    override suspend fun users(by: Principal, attribute: String?, value: String?, startIndex: Int, count: Int): Listing<User> {
-        requireScim(by)
+    override suspend fun users(attribute: String?, value: String?, startIndex: Int, count: Int): Listing<User> {
+        val by = caller()
+        requireScim()
         if (attribute != null) {
             val u = when (attribute.lowercase()) {
                 "username", "emails", "emails.value" -> users.byEmail(value.orEmpty().trim().lowercase())
@@ -61,13 +63,15 @@ class ProvisioningService(
         return Listing(out.drop(startIndex - 1).take(count), users.count())
     }
 
-    override suspend fun user(by: Principal, id: String): User {
-        requireScim(by)
+    override suspend fun user(id: String): User {
+        val by = caller()
+        requireScim()
         return users.get(id) ?: throw NotFound("User")
     }
 
-    override suspend fun createUser(by: Principal, input: ProvisionedUser): User {
-        requireScim(by)
+    override suspend fun createUser(input: ProvisionedUser): User {
+        val by = caller()
+        requireScim()
         val email = email(input.email)
         if (users.byEmail(email) != null) throw Conflict("A user with this email exists")
         val role = if (email in bootstrapAdmins) OrgRole.ADMIN else OrgRole.MEMBER
@@ -77,8 +81,9 @@ class ProvisioningService(
         return u
     }
 
-    override suspend fun updateUser(by: Principal, id: String, input: ProvisionedUser): User {
-        requireScim(by)
+    override suspend fun updateUser(id: String, input: ProvisionedUser): User {
+        val by = caller()
+        requireScim()
         val u = users.get(id) ?: throw NotFound("User")
         if (u.id == by.user?.id && !input.active) throw Conflict("You cannot deactivate the owner of this SCIM token")
         val next = u.copy(email = email(input.email), name = input.name.ifBlank { u.name }, disabled = !input.active,
@@ -87,8 +92,9 @@ class ProvisioningService(
         return next
     }
 
-    override suspend fun deleteUser(by: Principal, id: String) {
-        requireScim(by)
+    override suspend fun deleteUser(id: String) {
+        val by = caller()
+        requireScim()
         val u = users.get(id) ?: throw NotFound("User")
         if (u.id == by.user?.id) throw Conflict("You cannot delete the owner of this SCIM token")
         val next = u.copy(disabled = true, scimGroups = emptySet())
@@ -98,8 +104,9 @@ class ProvisioningService(
 
     // ---- groups ----
 
-    override suspend fun groups(by: Principal, attribute: String?, value: String?, startIndex: Int, count: Int): Listing<DirectoryGroup> {
-        requireScim(by)
+    override suspend fun groups(attribute: String?, value: String?, startIndex: Int, count: Int): Listing<DirectoryGroup> {
+        val by = caller()
+        requireScim()
         val all = groups.list().sortedBy { it.displayName.lowercase() }
         val filtered = when (attribute?.lowercase()) {
             null -> all
@@ -111,15 +118,17 @@ class ProvisioningService(
         return Listing(filtered.drop(startIndex - 1).take(count), filtered.size.toLong())
     }
 
-    override suspend fun group(by: Principal, id: String): DirectoryGroup {
-        requireScim(by)
+    override suspend fun group(id: String): DirectoryGroup {
+        val by = caller()
+        requireScim()
         return groups.get(id) ?: throw NotFound("Group")
     }
 
     override suspend fun members(group: DirectoryGroup): List<User> = users.withGroups(setOf(group.key)).filter { group.key in it.scimGroups }
 
-    override suspend fun createGroup(by: Principal, displayName: String, externalId: String?, memberIds: Set<String>): DirectoryGroup {
-        requireScim(by)
+    override suspend fun createGroup(displayName: String, externalId: String?, memberIds: Set<String>): DirectoryGroup {
+        val by = caller()
+        requireScim()
         if (displayName.isBlank()) throw Invalid("displayName is required")
         val now = clock.instant()
         val g = DirectoryGroup(Ids.new(), displayName.trim(), externalId?.trim()?.ifEmpty { null }, now, now)
@@ -130,8 +139,9 @@ class ProvisioningService(
         return g
     }
 
-    override suspend fun updateGroup(by: Principal, id: String, displayName: String, externalId: String?): DirectoryGroup {
-        requireScim(by)
+    override suspend fun updateGroup(id: String, displayName: String, externalId: String?): DirectoryGroup {
+        val by = caller()
+        requireScim()
         val g = groups.get(id) ?: throw NotFound("Group")
         if (displayName.isBlank()) throw Invalid("displayName is required")
         val next = g.copy(displayName = displayName.trim(), externalId = externalId?.trim()?.ifEmpty { null }, updatedAt = clock.instant())
@@ -147,15 +157,17 @@ class ProvisioningService(
         return next
     }
 
-    override suspend fun changeMembers(by: Principal, id: String, add: Set<String>, remove: Set<String>, replace: Set<String>?) {
-        requireScim(by)
+    override suspend fun changeMembers(id: String, add: Set<String>, remove: Set<String>, replace: Set<String>?) {
+        val by = caller()
+        requireScim()
         val g = groups.get(id) ?: throw NotFound("Group")
         val current = members(g).map { it.id }.toSet()
         setMembers(g, (replace ?: current) + add - remove)
     }
 
-    override suspend fun deleteGroup(by: Principal, id: String) {
-        requireScim(by)
+    override suspend fun deleteGroup(id: String) {
+        val by = caller()
+        requireScim()
         val g = groups.get(id) ?: throw NotFound("Group")
         setMembers(g, emptySet())
         groups.delete(g.id)
@@ -178,8 +190,8 @@ class ProvisioningService(
 
     // ---- team links (administrators, from the web interface or gRPC) ----
 
-    override suspend fun linkTeam(by: Principal, teamId: String, memberGroups: Set<String>, ownerGroups: Set<String>): Team {
-        Access.requireAdmin(by)
+    @IsAdmin
+    override suspend fun linkTeam(teamId: String, memberGroups: Set<String>, ownerGroups: Set<String>): Team {
         val before = directory.team(teamId)
         val after = directory.setTeamGroups(before.id, memberGroups, ownerGroups)
         sync.teamGroupsChanged(after, before.groups)

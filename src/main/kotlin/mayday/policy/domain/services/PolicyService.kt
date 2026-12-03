@@ -7,7 +7,10 @@ import mayday.audit.domain.services.record
 import mayday.directory.domain.primary.Directory
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.services.Access
+import mayday.identity.domain.services.CanWrite
+import mayday.identity.domain.services.IsAdmin
 import mayday.identity.domain.services.audit
+import mayday.identity.domain.services.caller
 import mayday.policy.domain.model.ChangeRequest
 import mayday.policy.domain.model.ChangeRequestStatus
 import mayday.policy.domain.model.EffectiveSetting
@@ -93,7 +96,8 @@ class PolicyService(
 
     override suspend fun string(key: String) = effective(emptyList())[key] ?: SettingCatalog.def(key).default
 
-    override suspend fun set(by: Principal, scope: Scope, scopeId: String, key: String, value: String, enforcement: Enforcement): SettingValue {
+    override suspend fun set(scope: Scope, scopeId: String, key: String, value: String, enforcement: Enforcement): SettingValue {
+        val by = caller()
         val def = SettingCatalog.def(key)
         val id = normalizeScopeId(scope, scopeId)
         requireScope(def, scope)
@@ -113,7 +117,8 @@ class PolicyService(
         return sv
     }
 
-    override suspend fun clear(by: Principal, scope: Scope, scopeId: String, key: String) {
+    override suspend fun clear(scope: Scope, scopeId: String, key: String) {
+        val by = caller()
         SettingCatalog.def(key)
         val id = normalizeScopeId(scope, scopeId)
         requireManage(by, scope, id)
@@ -125,8 +130,9 @@ class PolicyService(
         changed(existing)
     }
 
-    override suspend fun requestChange(by: Principal, scope: Scope, scopeId: String, key: String, proposed: String, reason: String): ChangeRequest {
-        Access.requireWrite(by)
+    @CanWrite
+    override suspend fun requestChange(scope: Scope, scopeId: String, key: String, proposed: String, reason: String): ChangeRequest {
+        val by = caller()
         val def = SettingCatalog.def(key)
         val id = normalizeScopeId(scope, scopeId)
         requireScope(def, scope)
@@ -140,8 +146,9 @@ class PolicyService(
 
     override suspend fun changeRequests(status: ChangeRequestStatus?) = requests.list(status).sortedByDescending { it.createdAt }
 
-    override suspend fun decide(by: Principal, id: String, approve: Boolean, note: String): ChangeRequest {
-        Access.requireAdmin(by)
+    @IsAdmin
+    override suspend fun decide(id: String, approve: Boolean, note: String): ChangeRequest {
+        val by = caller()
         val cr = requests.get(id) ?: throw NotFound("Change request")
         if (cr.status != ChangeRequestStatus.PENDING) throw Invalid("This request is already decided")
         if (approve) {

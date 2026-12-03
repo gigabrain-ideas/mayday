@@ -19,6 +19,7 @@ import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.model.User
 import mayday.identity.domain.primary.Identity
 import mayday.identity.domain.secondary.UserRepository
+import mayday.identity.domain.services.asCaller
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
@@ -90,7 +91,7 @@ class TracingServerTest {
         runBlocking {
             if (directory.teamOrNull("checkout") == null) directory.createTeam("Checkout", "checkout", null)
             val u = User(Ids.new(), "admin@example.com", "admin", OrgRole.ADMIN, createdAt = Instant.now()).also { users.save(it) }
-            policy.set(identity.principalForUser(u), Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE)
+            asCaller(identity.principalForUser(u)) { policy.set(Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE) }
             Keycloak.token("admin")
         }
     }

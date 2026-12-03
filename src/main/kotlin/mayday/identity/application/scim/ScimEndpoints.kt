@@ -109,33 +109,33 @@ class ScimEndpoints(private val svc: Provisioning, props: MaydayProperties) {
     ) = scim(a) { p ->
         val (attr, value) = filter(filter, USER_FILTERS)
         val start = (startIndex ?: 1).coerceAtLeast(1)
-        val r = svc.users(p, attr, value, start, (count ?: 100).coerceIn(0, 500))
+        val r = svc.users(attr, value, start, (count ?: 100).coerceIn(0, 500))
         ok(list(r.items.map(::user), r.total, start))
     }
 
     @GetMapping("/Users/{id}")
     suspend fun getUser(@AuthenticationPrincipal a: Principal, @PathVariable id: String) =
-        scim(a) { p -> ok(user(svc.user(p, id))) }
+        scim(a) { p -> ok(user(svc.user(id))) }
 
     @PostMapping("/Users")
     suspend fun createUser(@AuthenticationPrincipal a: Principal, @RequestBody(required = false) body: String?) =
-        scim(a) { p -> ok(user(svc.createUser(p, provisioned(body(body)))), HttpStatus.CREATED) }
+        scim(a) { p -> ok(user(svc.createUser(provisioned(body(body)))), HttpStatus.CREATED) }
 
     @PutMapping("/Users/{id}")
     suspend fun replaceUser(@AuthenticationPrincipal a: Principal, @PathVariable id: String, @RequestBody(required = false) body: String?) =
-        scim(a) { p -> ok(user(svc.updateUser(p, id, provisioned(body(body))))) }
+        scim(a) { p -> ok(user(svc.updateUser(id, provisioned(body(body))))) }
 
     @PatchMapping("/Users/{id}")
     suspend fun patchUser(@AuthenticationPrincipal a: Principal, @PathVariable id: String, @RequestBody(required = false) body: String?) =
         scim(a) { p ->
-            val doc = user(svc.user(p, id)).toMutableMap()
+            val doc = user(svc.user(id)).toMutableMap()
             for (op in operations(body(body))) applyUserOp(doc, op)
-            ok(user(svc.updateUser(p, id, provisioned(JsonObject(doc)))))
+            ok(user(svc.updateUser(id, provisioned(JsonObject(doc)))))
         }
 
     @DeleteMapping("/Users/{id}")
     suspend fun deleteUser(@AuthenticationPrincipal a: Principal, @PathVariable id: String) =
-        scim(a) { p -> svc.deleteUser(p, id); ResponseEntity.noContent().build<String>() }
+        scim(a) { p -> svc.deleteUser(id); ResponseEntity.noContent().build<String>() }
 
     // ---- groups ----
 
@@ -149,7 +149,7 @@ class ScimEndpoints(private val svc: Provisioning, props: MaydayProperties) {
     ) = scim(a) { p ->
         val (attr, value) = filter(filter, GROUP_FILTERS)
         val start = (startIndex ?: 1).coerceAtLeast(1)
-        val r = svc.groups(p, attr, value, start, (count ?: 100).coerceIn(0, 500))
+        val r = svc.groups(attr, value, start, (count ?: 100).coerceIn(0, 500))
         ok(list(r.items.map { group(it, withMembers(excludedAttributes)) }, r.total, start))
     }
 
@@ -157,58 +157,58 @@ class ScimEndpoints(private val svc: Provisioning, props: MaydayProperties) {
     suspend fun getGroup(
         @AuthenticationPrincipal a: Principal, @PathVariable id: String,
         @RequestParam(required = false) excludedAttributes: String?,
-    ) = scim(a) { p -> ok(group(svc.group(p, id), withMembers(excludedAttributes))) }
+    ) = scim(a) { p -> ok(group(svc.group(id), withMembers(excludedAttributes))) }
 
     @PostMapping("/Groups")
     suspend fun createGroup(@AuthenticationPrincipal a: Principal, @RequestBody(required = false) body: String?) =
         scim(a) { p ->
             val b = body(body)
-            ok(group(svc.createGroup(p, b.str("displayName").orEmpty(), b.str("externalId"), memberIds(b["members"])), true), HttpStatus.CREATED)
+            ok(group(svc.createGroup(b.str("displayName").orEmpty(), b.str("externalId"), memberIds(b["members"])), true), HttpStatus.CREATED)
         }
 
     @PutMapping("/Groups/{id}")
     suspend fun replaceGroup(@AuthenticationPrincipal a: Principal, @PathVariable id: String, @RequestBody(required = false) body: String?) =
         scim(a) { p ->
             val b = body(body)
-            val g = svc.updateGroup(p, id, b.str("displayName").orEmpty(), b.str("externalId"))
-            svc.changeMembers(p, g.id, replace = memberIds(b["members"]))
-            ok(group(svc.group(p, g.id), true))
+            val g = svc.updateGroup(id, b.str("displayName").orEmpty(), b.str("externalId"))
+            svc.changeMembers(g.id, replace = memberIds(b["members"]))
+            ok(group(svc.group(g.id), true))
         }
 
     @PatchMapping("/Groups/{id}")
     suspend fun patchGroup(@AuthenticationPrincipal a: Principal, @PathVariable id: String, @RequestBody(required = false) body: String?) =
         scim(a) { p ->
-            var g = svc.group(p, id)
+            var g = svc.group(id)
             for (op in operations(body(body))) {
                 val kind = op.str("op")?.lowercase() ?: throw Invalid("Each operation needs 'op'")
                 val path = op.str("path")?.trim()
                 val value = op["value"]
                 val member = path?.let { MEMBER_PATH.matchEntire(it) }?.groupValues?.get(1)
                 when {
-                    member != null && kind == "remove" -> svc.changeMembers(p, g.id, remove = setOf(member))
+                    member != null && kind == "remove" -> svc.changeMembers(g.id, remove = setOf(member))
                     path.equals("members", true) -> when (kind) {
-                        "add" -> svc.changeMembers(p, g.id, add = memberIds(value))
-                        "remove" -> if (value == null || value is JsonNull) svc.changeMembers(p, g.id, replace = emptySet()) else svc.changeMembers(p, g.id, remove = memberIds(value))
-                        "replace" -> svc.changeMembers(p, g.id, replace = memberIds(value))
+                        "add" -> svc.changeMembers(g.id, add = memberIds(value))
+                        "remove" -> if (value == null || value is JsonNull) svc.changeMembers(g.id, replace = emptySet()) else svc.changeMembers(g.id, remove = memberIds(value))
+                        "replace" -> svc.changeMembers(g.id, replace = memberIds(value))
                         else -> throw Invalid("Unknown operation '$kind'")
                     }
-                    path.equals("displayName", true) -> g = svc.updateGroup(p, g.id, value.text() ?: g.displayName, g.externalId)
-                    path.equals("externalId", true) -> g = svc.updateGroup(p, g.id, g.displayName, if (kind == "remove") null else value.text())
+                    path.equals("displayName", true) -> g = svc.updateGroup(g.id, value.text() ?: g.displayName, g.externalId)
+                    path.equals("externalId", true) -> g = svc.updateGroup(g.id, g.displayName, if (kind == "remove") null else value.text())
                     path == null && value is JsonObject -> {
                         if (value.containsKey("displayName") || value.containsKey("externalId")) {
-                            g = svc.updateGroup(p, g.id, value.str("displayName") ?: g.displayName, if (value.containsKey("externalId")) value.str("externalId") else g.externalId)
+                            g = svc.updateGroup(g.id, value.str("displayName") ?: g.displayName, if (value.containsKey("externalId")) value.str("externalId") else g.externalId)
                         }
-                        value["members"]?.let { m -> if (kind == "add") svc.changeMembers(p, g.id, add = memberIds(m)) else svc.changeMembers(p, g.id, replace = memberIds(m)) }
+                        value["members"]?.let { m -> if (kind == "add") svc.changeMembers(g.id, add = memberIds(m)) else svc.changeMembers(g.id, replace = memberIds(m)) }
                     }
                     else -> Unit
                 }
             }
-            ok(group(svc.group(p, g.id), true))
+            ok(group(svc.group(g.id), true))
         }
 
     @DeleteMapping("/Groups/{id}")
     suspend fun deleteGroup(@AuthenticationPrincipal a: Principal, @PathVariable id: String) =
-        scim(a) { p -> svc.deleteGroup(p, id); ResponseEntity.noContent().build<String>() }
+        scim(a) { p -> svc.deleteGroup(id); ResponseEntity.noContent().build<String>() }
 
     // ---- mapping ----
 
@@ -323,7 +323,7 @@ class ScimEndpoints(private val svc: Provisioning, props: MaydayProperties) {
         ResponseEntity.status(status).contentType(SCIM_JSON).body(JSON.encodeToString(JsonElement.serializer(), body))
 
     private suspend fun scim(principal: Principal, block: suspend (Principal) -> ResponseEntity<String>): ResponseEntity<String> = try {
-        svc.requireScim(principal)
+        svc.requireScim()
         block(principal)
     } catch (e: DomainException) {
         val (status, type) = when {

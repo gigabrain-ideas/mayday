@@ -27,6 +27,7 @@ import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.primary.Identity
 import mayday.identity.domain.primary.agentSignIn
 import mayday.identity.domain.primary.delegatedSignIn
+import mayday.identity.domain.services.asCaller
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.primary.Incidents
@@ -62,12 +63,12 @@ class AgentTest {
     @Autowired private lateinit var maydayTools: MaydayTools
     @Autowired private lateinit var tools: ToolCatalog
 
-    private suspend fun incident() = incidents.declare(f.member, NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
+    private suspend fun incident() = asCaller(f.member) { incidents.declare(NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
 
     @Test
     fun `without an LLM provider the built-in agent is not available`() = suspendTest {
         val i = incident()
-        assertFailsWith<Unavailable> { invocation.invoke(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "") }
+        assertFailsWith<Unavailable> { asCaller(f.member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "") } }
     }
 
     @Test
@@ -76,11 +77,11 @@ class AgentTest {
         val i = incident()
         f.llm.toolCall("add_timeline_entry", buildJsonObject { put("ref", i.key); put("text", "Found errors in logs") })
         f.llm.answer("Summary: the pool is exhausted.")
-        val run = invocation.invoke(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "Focus on the database")
+        val run = asCaller(f.member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "Focus on the database") }
         val done = f.awaitRun(run.id)
         assertEquals(RunStatus.SUCCEEDED, done.status, done.error)
         assertEquals(f.memberUser.id, done.onBehalfOf)
-        val entries = incidents.timeline(f.viewer, i.key)
+        val entries = asCaller(f.viewer) { incidents.timeline(i.key) }
         val toolEntry = entries.first { it.text == "Found errors in logs" }
         assertEquals(ActorKind.AGENT, toolEntry.actor.kind)
         assertEquals(f.memberUser.id, toolEntry.actor.onBehalfOf)
@@ -94,7 +95,7 @@ class AgentTest {
         val i = incident()
         f.llm.toolCall("set_setting", buildJsonObject { put("scope", "ORG"); put("key", Keys.MCP_WRITE); put("value", "true") })
         f.llm.answer("tried")
-        val done = f.awaitRun(invocation.invoke(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "").id)
+        val done = f.awaitRun(asCaller(f.member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "") }.id)
         assertEquals("false", f.policy.effective(emptyList())[Keys.MCP_WRITE])
         assertTrue(f.llm.requests.first().tools.none { it.name == "set_setting" })
         assertEquals(RunStatus.SUCCEEDED, done.status)
@@ -105,12 +106,12 @@ class AgentTest {
         f.enableLlm()
         f.llm.toolCall("create_incident", buildJsonObject { put("title", "Another problem"); put("severity", "SEV2"); put("teams", JsonArray(listOf(JsonPrimitive("checkout")))) })
         f.llm.answer("tried")
-        alerts.ingest(f.member, AlertSignal("Errors", Severity.SEV2, "checkout"))
-        eventually { agentRuns.recentRuns(f.viewer, 10).any { it.agentId == INTERNAL_AGENT_ID && it.status.terminal } }
-        val run = agentRuns.recentRuns(f.viewer, 10).single { it.agentId == INTERNAL_AGENT_ID }
+        asCaller(f.member) { alerts.ingest(AlertSignal("Errors", Severity.SEV2, "checkout")) }
+        eventually { asCaller(f.viewer) { agentRuns.recentRuns(10) }.any { it.agentId == INTERNAL_AGENT_ID && it.status.terminal } }
+        val run = asCaller(f.viewer) { agentRuns.recentRuns(10) }.single { it.agentId == INTERNAL_AGENT_ID }
         assertNull(run.onBehalfOf)
         assertTrue(f.llm.requests.first().tools.none { it.name == "create_incident" }, "the tool is not offered")
-        assertTrue(incidents.list(f.admin, IncidentFilter(), null, 100).items.none { it.title == "Another problem" })
+        assertTrue(asCaller(f.admin) { incidents.list(IncidentFilter(), null, 100) }.items.none { it.title == "Another problem" })
     }
 
     @Test
@@ -121,7 +122,7 @@ class AgentTest {
         val refused = tools.call(alone, "create_incident", teams, true)
         assertTrue(refused.isError)
         assertEquals("not_found", refused.code, "a hidden tool cannot be called")
-        assertTrue(incidents.list(f.admin, IncidentFilter(), null, 100).items.isEmpty())
+        assertTrue(asCaller(f.admin) { incidents.list(IncidentFilter(), null, 100) }.items.isEmpty())
         val forPerson = Principal(Actor(ActorKind.AGENT, INTERNAL_AGENT_ID, "Mayday agent", onBehalfOf = f.memberUser.id), f.memberUser, OrgRole.MEMBER, Principal.DELEGATED, "run-2")
         assertTrue(tools.tools(forPerson, true).any { it.name == "create_incident" })
         assertFalse(tools.call(forPerson, "create_incident", teams, true).isError)
@@ -130,9 +131,9 @@ class AgentTest {
 
     @Test
     fun `external agents keep the tool to declare incidents`() = suspendTest {
-        val creds = agents.create(f.admin, AgentInput("Watcher", clientId = "watcher", delivery = Delivery.PULL, role = OrgRole.MEMBER))
+        val creds = asCaller(f.admin) { agents.create(AgentInput("Watcher", clientId = "watcher", delivery = Delivery.PULL, role = OrgRole.MEMBER)) }
         val external = identity.agentSignIn(creds.agent)
-        f.policy.set(f.admin, Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE)
+        asCaller(f.admin) { f.policy.set(Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE) }
         assertTrue(tools.tools(external, false).any { it.name == "create_incident" })
         val out = tools.call(external, "create_incident",
             buildJsonObject { put("title", "Disk is full"); put("severity", "SEV3"); put("teams", JsonArray(listOf(JsonPrimitive("checkout")))) }, false)
@@ -143,14 +144,14 @@ class AgentTest {
     fun `viewers cannot start agents`() = suspendTest {
         f.enableLlm()
         val i = incident()
-        assertFailsWith<Forbidden> { invocation.invoke(f.viewer, AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "") }
+        assertFailsWith<Forbidden> { asCaller(f.viewer) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "") } }
     }
 
     @Test
     fun `push agents receive a delegated token that acts as the user`() = suspendTest {
-        val creds = agents.create(f.admin, AgentInput("Fixer", clientId = "fixer", endpointUrl = "https://agent.example.com/hook", actions = setOf(AgentAction.PATCH)))
+        val creds = asCaller(f.admin) { agents.create(AgentInput("Fixer", clientId = "fixer", endpointUrl = "https://agent.example.com/hook", actions = setOf(AgentAction.PATCH))) }
         val i = incident()
-        val run = invocation.invoke(f.member, AgentAction.PATCH, SubjectKind.INCIDENT, i.key, creds.agent.id, "")
+        val run = asCaller(f.member) { invocation.invoke(AgentAction.PATCH, SubjectKind.INCIDENT, i.key, creds.agent.id, "") }
         eventually { f.dispatcher.sent.isNotEmpty() }
         val payload = f.dispatcher.sent.single().second
         assertEquals(run.id, payload.run.id)
@@ -158,49 +159,49 @@ class AgentTest {
         val p = identity.delegatedSignIn(f.memberUser, f.delegations.delegationOf(payload.delegatedToken!!))
         assertEquals(f.memberUser.id, p.user!!.id)
         assertEquals(run.id, p.runId)
-        agentRuns.complete(identity.agentSignIn(creds.agent), run.id, true, "PR #12 opened", "")
-        assertEquals(RunStatus.AWAITING_APPROVAL, agentRuns.run(f.viewer, run.id).status)
-        assertEquals(RunStatus.SUCCEEDED, agentRuns.approve(f.member, run.id).status)
+        asCaller(identity.agentSignIn(creds.agent)) { agentRuns.complete(run.id, true, "PR #12 opened", "") }
+        assertEquals(RunStatus.AWAITING_APPROVAL, asCaller(f.viewer) { agentRuns.run(run.id) }.status)
+        assertEquals(RunStatus.SUCCEEDED, asCaller(f.member) { agentRuns.approve(run.id) }.status)
     }
 
     @Test
     fun `failed deliveries mark the run as failed`() = suspendTest {
         f.dispatcher.fail = true
-        val creds = agents.create(f.admin, AgentInput("Down", clientId = "down", endpointUrl = "https://agent.example.com/hook", actions = setOf(AgentAction.ANALYZE)))
-        val run = invocation.invoke(f.member, AgentAction.ANALYZE, SubjectKind.INCIDENT, incident().key, creds.agent.id, "")
+        val creds = asCaller(f.admin) { agents.create(AgentInput("Down", clientId = "down", endpointUrl = "https://agent.example.com/hook", actions = setOf(AgentAction.ANALYZE))) }
+        val run = asCaller(f.member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, incident().key, creds.agent.id, "") }
         assertEquals(RunStatus.FAILED, f.awaitRun(run.id).status)
     }
 
     @Test
     fun `pull agents claim queued runs and only the owner completes them`() = suspendTest {
-        val a = agents.create(f.admin, AgentInput("Puller", clientId = "puller", delivery = Delivery.PULL, actions = setOf(AgentAction.RUNBOOK)))
-        val b = agents.create(f.admin, AgentInput("Other", clientId = "other", delivery = Delivery.PULL, actions = setOf(AgentAction.RUNBOOK)))
-        val run = invocation.invoke(f.member, AgentAction.RUNBOOK, SubjectKind.INCIDENT, incident().key, a.agent.id, "")
+        val a = asCaller(f.admin) { agents.create(AgentInput("Puller", clientId = "puller", delivery = Delivery.PULL, actions = setOf(AgentAction.RUNBOOK))) }
+        val b = asCaller(f.admin) { agents.create(AgentInput("Other", clientId = "other", delivery = Delivery.PULL, actions = setOf(AgentAction.RUNBOOK))) }
+        val run = asCaller(f.member) { invocation.invoke(AgentAction.RUNBOOK, SubjectKind.INCIDENT, incident().key, a.agent.id, "") }
         val pa = identity.agentSignIn(a.agent)
         val pb = identity.agentSignIn(b.agent)
-        assertTrue(agentRuns.claim(pb, 5).isEmpty())
-        val claimed = agentRuns.claim(pa, 5).single()
+        assertTrue(asCaller(pb) { agentRuns.claim(5) }.isEmpty())
+        val claimed = asCaller(pa) { agentRuns.claim(5) }.single()
         assertEquals(run.id, claimed.run.id)
         assertNotNull(claimed.delegatedToken)
-        assertFailsWith<Forbidden> { agentRuns.complete(pb, run.id, true, "x", "") }
-        agentRuns.complete(pa, run.id, true, "Runbook saved", "")
-        assertFailsWith<Conflict> { agentRuns.complete(pa, run.id, true, "again", "") }
+        assertFailsWith<Forbidden> { asCaller(pb) { agentRuns.complete(run.id, true, "x", "") } }
+        asCaller(pa) { agentRuns.complete(run.id, true, "Runbook saved", "") }
+        assertFailsWith<Conflict> { asCaller(pa) { agentRuns.complete(run.id, true, "again", "") } }
     }
 
     @Test
     fun `alerts trigger automatic analysis only when policy allows`() = suspendTest {
-        val creds = agents.create(f.admin, AgentInput("Auto", clientId = "auto", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE, AgentAction.REMEDIATE),
-            triggers = listOf(AgentTrigger(minSeverity = Severity.SEV3, action = AgentAction.ANALYZE), AgentTrigger(minSeverity = Severity.SEV3, action = AgentAction.REMEDIATE))))
-        alerts.ingest(f.member, AlertSignal("Errors", Severity.SEV2, "checkout"))
-        eventually { agentRuns.recentRuns(f.viewer, 10).any { it.agentId == creds.agent.id } }
+        val creds = asCaller(f.admin) { agents.create(AgentInput("Auto", clientId = "auto", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE, AgentAction.REMEDIATE),
+            triggers = listOf(AgentTrigger(minSeverity = Severity.SEV3, action = AgentAction.ANALYZE), AgentTrigger(minSeverity = Severity.SEV3, action = AgentAction.REMEDIATE)))) }
+        asCaller(f.member) { alerts.ingest(AlertSignal("Errors", Severity.SEV2, "checkout")) }
+        eventually { asCaller(f.viewer) { agentRuns.recentRuns(10) }.any { it.agentId == creds.agent.id } }
         delay(100)
-        val runs = agentRuns.recentRuns(f.viewer, 10).filter { it.agentId == creds.agent.id }
+        val runs = asCaller(f.viewer) { agentRuns.recentRuns(10) }.filter { it.agentId == creds.agent.id }
         assertEquals(listOf(AgentAction.ANALYZE), runs.map { it.action }, "remediation is off by default")
         assertNull(runs.single().onBehalfOf)
-        f.policy.set(f.admin, Scope.ORG, "org", Keys.AGENT_AUTO_ANALYSIS, "false", Enforcement.NONE)
-        alerts.ingest(f.member, AlertSignal("Other errors", Severity.SEV2, "checkout"))
+        asCaller(f.admin) { f.policy.set(Scope.ORG, "org", Keys.AGENT_AUTO_ANALYSIS, "false", Enforcement.NONE) }
+        asCaller(f.member) { alerts.ingest(AlertSignal("Other errors", Severity.SEV2, "checkout")) }
         delay(200)
-        assertEquals(1, agentRuns.recentRuns(f.viewer, 10).count { it.agentId == creds.agent.id })
+        assertEquals(1, asCaller(f.viewer) { agentRuns.recentRuns(10) }.count { it.agentId == creds.agent.id })
     }
 
     @Test
@@ -209,12 +210,12 @@ class AgentTest {
         val i = incident()
         f.llm.toolCall("set_postmortem", buildJsonObject { put("ref", i.key); put("summary", "Pool exhausted"); put("rootCause", "Config change") })
         f.llm.answer("Postmortem drafted.")
-        f.awaitRun(invocation.invoke(f.member, AgentAction.POSTMORTEM, SubjectKind.INCIDENT, i.key, null, "").id)
-        assertEquals("Pool exhausted", incidents.get(f.viewer, i.key).postmortem!!.summary)
+        f.awaitRun(asCaller(f.member) { invocation.invoke(AgentAction.POSTMORTEM, SubjectKind.INCIDENT, i.key, null, "") }.id)
+        assertEquals("Pool exhausted", asCaller(f.viewer) { incidents.get(i.key) }.postmortem!!.summary)
         f.llm.toolCall("save_runbook", buildJsonObject { put("ref", i.key); put("title", "Restore pool"); put("body", "1. Open the dashboard.") })
         f.llm.answer("Runbook saved.")
-        f.awaitRun(invocation.invoke(f.member, AgentAction.RUNBOOK, SubjectKind.INCIDENT, i.key, null, "").id)
-        assertEquals("Restore pool", incidents.get(f.viewer, i.key).runbook!!.title)
+        f.awaitRun(asCaller(f.member) { invocation.invoke(AgentAction.RUNBOOK, SubjectKind.INCIDENT, i.key, null, "") }.id)
+        assertEquals("Restore pool", asCaller(f.viewer) { incidents.get(i.key) }.runbook!!.title)
         assertTrue(f.llm.requests.last().system.contains("ASD-STE100"))
     }
 }

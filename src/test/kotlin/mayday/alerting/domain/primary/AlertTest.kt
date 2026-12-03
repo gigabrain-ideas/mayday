@@ -10,6 +10,7 @@ import mayday.alerting.domain.primary.Alerts
 import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.primary.Identity
 import mayday.identity.domain.primary.signInAs
+import mayday.identity.domain.services.asCaller
 import mayday.incidents.domain.model.EntryKind
 import mayday.incidents.domain.model.IncidentPatch
 import mayday.incidents.domain.model.IncidentStatus
@@ -44,10 +45,10 @@ class AlertTest {
 
     @Test
     fun `severe alerts open an incident and duplicates only count`() = suspendTest {
-        val r1 = svc.ingest(f.member, AlertSignal("DB down", Severity.SEV1, "checkout"))
+        val r1 = asCaller(f.member) { svc.ingest(AlertSignal("DB down", Severity.SEV1, "checkout")) }
         assertTrue(r1.created)
         assertNotNull(r1.incidentKey)
-        val r2 = svc.ingest(f.member, AlertSignal("DB down", Severity.SEV1, "checkout"))
+        val r2 = asCaller(f.member) { svc.ingest(AlertSignal("DB down", Severity.SEV1, "checkout")) }
         assertFalse(r2.created)
         assertEquals(2, r2.alert.count)
         assertEquals(r1.alert.incidentId, r2.alert.incidentId)
@@ -57,9 +58,9 @@ class AlertTest {
     fun `every alert change announces the number of firing alerts`() = suspendTest {
         val events = java.util.concurrent.CopyOnWriteArrayList<DomainEvent>()
         f.events.subscribe { events += it }
-        val a = svc.ingest(f.member, AlertSignal("Disk 80%", Severity.SEV4, "checkout")).alert
-        svc.ingest(f.member, AlertSignal("Disk 90%", Severity.SEV4, "checkout"))
-        svc.acknowledge(f.member, a.id)
+        val a = asCaller(f.member) { svc.ingest(AlertSignal("Disk 80%", Severity.SEV4, "checkout")) }.alert
+        asCaller(f.member) { svc.ingest(AlertSignal("Disk 90%", Severity.SEV4, "checkout")) }
+        asCaller(f.member) { svc.acknowledge(a.id) }
         assertEquals(listOf("1", "2", "1"), events.filter { it.type == "alert.created" || it.type == "alert.updated" }.map { it.data["firing"] })
     }
 
@@ -68,7 +69,7 @@ class AlertTest {
         val events = java.util.concurrent.CopyOnWriteArrayList<DomainEvent>()
         f.events.subscribe { events += it }
         val secret = "s3cret-" + "x".repeat(5_000)
-        svc.ingest(f.member, AlertSignal("Disk ${"é".repeat(400)}", Severity.SEV4, "checkout", description = secret, labels = mapOf("token" to secret)))
+        asCaller(f.member) { svc.ingest(AlertSignal("Disk ${"é".repeat(400)}", Severity.SEV4, "checkout", description = secret, labels = mapOf("token" to secret))) }
         val item = events.single { it.type == "alert.created" }.item
         assertEquals(setOf("id", "title", "severity", "status", "teamId", "source", "count", "firstSeenAt", "lastSeenAt"), item.keys)
         assertTrue(item.values.none { "s3cret" in it }, "no description or labels in the item")
@@ -78,23 +79,23 @@ class AlertTest {
 
     @Test
     fun `minor alerts do not open incidents`() = suspendTest {
-        assertNull(svc.ingest(f.member, AlertSignal("Disk 70%", Severity.SEV4, "checkout")).incidentKey)
+        assertNull(asCaller(f.member) { svc.ingest(AlertSignal("Disk 70%", Severity.SEV4, "checkout")) }.incidentKey)
     }
 
     @Test
     fun `resolve signals resolve and a quick refire reopens the same alert`() = suspendTest {
-        val a = svc.ingest(f.member, AlertSignal("Flappy", Severity.SEV3, "checkout", fingerprint = "fp1")).alert
-        val resolved = svc.ingest(f.member, AlertSignal("Flappy", Severity.SEV3, "checkout", fingerprint = "fp1", status = AlertStatus.RESOLVED))
+        val a = asCaller(f.member) { svc.ingest(AlertSignal("Flappy", Severity.SEV3, "checkout", fingerprint = "fp1")) }.alert
+        val resolved = asCaller(f.member) { svc.ingest(AlertSignal("Flappy", Severity.SEV3, "checkout", fingerprint = "fp1", status = AlertStatus.RESOLVED)) }
         assertEquals(AlertStatus.RESOLVED, resolved.alert.status)
-        val again = svc.ingest(f.member, AlertSignal("Flappy", Severity.SEV3, "checkout", fingerprint = "fp1"))
+        val again = asCaller(f.member) { svc.ingest(AlertSignal("Flappy", Severity.SEV3, "checkout", fingerprint = "fp1")) }
         assertEquals(a.id, again.alert.id)
         assertEquals(AlertStatus.FIRING, again.alert.status)
     }
 
     @Test
     fun `a declared incident raises one linked alert for each responder team`() = suspendTest {
-        val inc = incidents.declare(f.member, NewIncident("Checkout returns errors", "5xx on pay", Severity.SEV2, listOf(f.team.id, f.other.id)))
-        val raised = svc.list(f.admin, AlertFilter(), null, 100).items
+        val inc = asCaller(f.member) { incidents.declare(NewIncident("Checkout returns errors", "5xx on pay", Severity.SEV2, listOf(f.team.id, f.other.id))) }
+        val raised = asCaller(f.admin) { svc.list(AlertFilter(), null, 100) }.items
         assertEquals(setOf(f.team.id, f.other.id), raised.map { it.teamId }.toSet())
         assertEquals(raised.map { it.id }.toSet(), inc.alertIds.toSet())
         raised.forEach {
@@ -104,94 +105,94 @@ class AlertTest {
             assertEquals("mayday", it.source)
             assertEquals("${inc.key}: Checkout returns errors", it.title)
         }
-        assertEquals(2, incidents.timeline(f.admin, inc.key).count { it.kind == EntryKind.ALERT })
+        assertEquals(2, asCaller(f.admin) { incidents.timeline(inc.key) }.count { it.kind == EntryKind.ALERT })
     }
 
     @Test
     fun `a team added before anybody acknowledges gets a linked alert`() = suspendTest {
-        val inc = incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
-        val next = incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id)))
+        val inc = asCaller(f.member) { incidents.declare(NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
+        val next = asCaller(f.member) { incidents.update(inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) }
         assertEquals(2, next.version, "the incident is written once with the new link")
-        val added = svc.list(f.admin, AlertFilter(), null, 100).items.single { it.teamId == f.other.id }
+        val added = asCaller(f.admin) { svc.list(AlertFilter(), null, 100) }.items.single { it.teamId == f.other.id }
         assertEquals(inc.alertIds + added.id, next.alertIds)
         assertEquals(AlertStatus.FIRING, added.status)
         assertEquals(inc.id, added.incidentId)
-        assertEquals(2, incidents.timeline(f.admin, inc.key).count { it.kind == EntryKind.ALERT })
+        assertEquals(2, asCaller(f.admin) { incidents.timeline(inc.key) }.count { it.kind == EntryKind.ALERT })
     }
 
     @Test
     fun `a team added after the incident is acknowledged gets no alert`() = suspendTest {
-        val inc = incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
-        incidents.update(f.member, inc.key, IncidentPatch(status = IncidentStatus.IDENTIFIED))
-        val next = incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id)))
+        val inc = asCaller(f.member) { incidents.declare(NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
+        asCaller(f.member) { incidents.update(inc.key, IncidentPatch(status = IncidentStatus.IDENTIFIED)) }
+        val next = asCaller(f.member) { incidents.update(inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) }
         assertEquals(inc.alertIds, next.alertIds)
-        assertTrue(svc.list(f.admin, AlertFilter(), null, 100).items.none { it.teamId == f.other.id })
+        assertTrue(asCaller(f.admin) { svc.list(AlertFilter(), null, 100) }.items.none { it.teamId == f.other.id })
     }
 
     @Test
     fun `a team added after one of the incident alerts is acknowledged gets no alert`() = suspendTest {
-        val inc = incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
-        svc.acknowledge(f.member, inc.alertIds.single())
-        val next = incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id)))
+        val inc = asCaller(f.member) { incidents.declare(NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
+        asCaller(f.member) { svc.acknowledge(inc.alertIds.single()) }
+        val next = asCaller(f.member) { incidents.update(inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) }
         assertEquals(inc.alertIds, next.alertIds)
     }
 
     @Test
     fun `a team removed and added again gets no second alert`() = suspendTest {
-        val inc = incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id, f.other.id)))
-        incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id)))
-        val next = incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id)))
+        val inc = asCaller(f.member) { incidents.declare(NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id, f.other.id))) }
+        asCaller(f.member) { incidents.update(inc.key, IncidentPatch(teamIds = listOf(f.team.id))) }
+        val next = asCaller(f.member) { incidents.update(inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) }
         assertEquals(inc.alertIds, next.alertIds)
-        assertEquals(2, svc.list(f.admin, AlertFilter(), null, 100).items.size)
+        assertEquals(2, asCaller(f.admin) { svc.list(AlertFilter(), null, 100) }.items.size)
     }
 
     @Test
     fun `a team added in the same change that acknowledges the incident gets no alert`() = suspendTest {
-        val inc = incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
-        val next = incidents.update(f.member, inc.key, IncidentPatch(status = IncidentStatus.IDENTIFIED, teamIds = listOf(f.team.id, f.other.id)))
+        val inc = asCaller(f.member) { incidents.declare(NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
+        val next = asCaller(f.member) { incidents.update(inc.key, IncidentPatch(status = IncidentStatus.IDENTIFIED, teamIds = listOf(f.team.id, f.other.id))) }
         assertEquals(inc.alertIds, next.alertIds)
     }
 
     @Test
     fun `a team added to a closed incident gets no alert`() = suspendTest {
-        val inc = incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
-        incidents.update(f.member, inc.key, IncidentPatch(status = IncidentStatus.RESOLVED))
-        val next = incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id)))
+        val inc = asCaller(f.member) { incidents.declare(NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
+        asCaller(f.member) { incidents.update(inc.key, IncidentPatch(status = IncidentStatus.RESOLVED)) }
+        val next = asCaller(f.member) { incidents.update(inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) }
         assertEquals(inc.alertIds, next.alertIds)
     }
 
     @Test
     fun `a team added with a stale version gets a conflict and no alert`() = suspendTest {
-        val inc = incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
-        incidents.update(f.member, inc.key, IncidentPatch(title = "Checkout returns 500"))
-        assertFailsWith<Conflict> { incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id), version = inc.version)) }
-        assertTrue(svc.list(f.admin, AlertFilter(), null, 100).items.none { it.teamId == f.other.id })
+        val inc = asCaller(f.member) { incidents.declare(NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
+        asCaller(f.member) { incidents.update(inc.key, IncidentPatch(title = "Checkout returns 500")) }
+        assertFailsWith<Conflict> { asCaller(f.member) { incidents.update(inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id), version = inc.version)) } }
+        assertTrue(asCaller(f.admin) { svc.list(AlertFilter(), null, 100) }.items.none { it.teamId == f.other.id })
     }
 
     @Test
     fun `a team added to an incident that an alert opened gets a linked alert`() = suspendTest {
-        val r = svc.ingest(f.member, AlertSignal("DB down", Severity.SEV1, "checkout"))
-        val next = incidents.update(f.member, r.incidentKey!!, IncidentPatch(teamIds = listOf(f.team.id, f.other.id)))
+        val r = asCaller(f.member) { svc.ingest(AlertSignal("DB down", Severity.SEV1, "checkout")) }
+        val next = asCaller(f.member) { incidents.update(r.incidentKey!!, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) }
         assertEquals(2, next.alertIds.size)
-        assertEquals(f.other.id, svc.get(f.admin, next.alertIds.last()).teamId)
+        assertEquals(f.other.id, asCaller(f.admin) { svc.get(next.alertIds.last()) }.teamId)
     }
 
     @Test
     fun `an incident that an alert opens raises no second alert`() = suspendTest {
-        val r = svc.ingest(f.member, AlertSignal("DB down", Severity.SEV1, "checkout"))
-        assertEquals(listOf(r.alert.id), svc.list(f.admin, AlertFilter(), null, 100).items.map { it.id })
-        assertEquals(listOf(r.alert.id), incidents.get(f.admin, r.incidentKey!!).alertIds)
+        val r = asCaller(f.member) { svc.ingest(AlertSignal("DB down", Severity.SEV1, "checkout")) }
+        assertEquals(listOf(r.alert.id), asCaller(f.admin) { svc.list(AlertFilter(), null, 100) }.items.map { it.id })
+        assertEquals(listOf(r.alert.id), asCaller(f.admin) { incidents.get(r.incidentKey!!) }.alertIds)
     }
 
     @Test
     fun `a refused declaration raises no alert`() = suspendTest {
-        assertFailsWith<Forbidden> { incidents.declare(f.viewer, NewIncident("x", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
-        assertTrue(svc.list(f.admin, AlertFilter(), null, 100).items.isEmpty())
+        assertFailsWith<Forbidden> { asCaller(f.viewer) { incidents.declare(NewIncident("x", severity = Severity.SEV2, teamIds = listOf(f.team.id))) } }
+        assertTrue(asCaller(f.admin) { svc.list(AlertFilter(), null, 100) }.items.isEmpty())
     }
 
     @Test
     fun `ingest needs an ingest or write scope`() = suspendTest {
         val p = identity.signInAs(f.memberUser, setOf(TokenScope.READ))
-        assertFailsWith<Forbidden> { svc.ingest(p, AlertSignal("x", Severity.SEV3, "checkout")) }
+        assertFailsWith<Forbidden> { asCaller(p) { svc.ingest(AlertSignal("x", Severity.SEV3, "checkout")) } }
     }
 }

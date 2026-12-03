@@ -10,6 +10,7 @@ import mayday.alerting.domain.primary.Alerts
 import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.model.User
 import mayday.identity.domain.primary.Identity
+import mayday.identity.domain.services.asCaller
 import mayday.incidents.domain.primary.Incidents
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
@@ -34,14 +35,14 @@ class AgentAdminExchangeTest {
 
     /** An agent client. A person who signs in through it gets a token that the agent exchanged at the identity provider. */
     private suspend fun agentClient(): String = "bot-${Ids.new()}".also {
-        agents.create(f.admin, AgentInput("Bot", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE), clientId = it))
+        asCaller(f.admin) { agents.create(AgentInput("Bot", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE), clientId = it)) }
     }
 
     private suspend fun exchanged(user: User) = identity.signIn(SignIns.of(user, client = agentClient()))
 
     private suspend fun exchangedScopes(user: User) = exchanged(user).scopes
 
-    private suspend fun orgAllows(allow: Boolean) = f.policy.set(f.admin, Scope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, allow.toString(), Enforcement.NONE)
+    private suspend fun orgAllows(allow: Boolean) = asCaller(f.admin) { f.policy.set(Scope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, allow.toString(), Enforcement.NONE) }
 
     private suspend fun fresh(u: User) = identity.user(u.id)
 
@@ -54,7 +55,7 @@ class AgentAdminExchangeTest {
 
     @Test
     fun `an administrator cannot opt in while the organization does not allow it`() = suspendTest {
-        assertFailsWith<Forbidden> { identity.setAgentAdmin(f.admin, true) }
+        assertFailsWith<Forbidden> { asCaller(f.admin) { identity.setAgentAdmin(true) } }
         assertFalse(fresh(f.adminUser).allowAgentAdmin)
     }
 
@@ -67,14 +68,14 @@ class AgentAdminExchangeTest {
     @Test
     fun `with both settings on the exchanged token keeps the admin scope`() = suspendTest {
         orgAllows(true)
-        identity.setAgentAdmin(f.admin, true)
+        asCaller(f.admin) { identity.setAgentAdmin(true) }
         assertTrue(TokenScope.ADMIN in exchangedScopes(fresh(f.adminUser)))
     }
 
     @Test
     fun `turning the organization setting off wins over the user setting at once`() = suspendTest {
         orgAllows(true)
-        identity.setAgentAdmin(f.admin, true)
+        asCaller(f.admin) { identity.setAgentAdmin(true) }
         orgAllows(false)
         assertFalse(TokenScope.ADMIN in exchangedScopes(fresh(f.adminUser)))
     }
@@ -82,8 +83,8 @@ class AgentAdminExchangeTest {
     @Test
     fun `members cannot opt in and anyone can opt out`() = suspendTest {
         orgAllows(true)
-        assertFailsWith<Forbidden> { identity.setAgentAdmin(f.member, true) }
-        assertFalse(identity.setAgentAdmin(f.member, false).allowAgentAdmin)
+        assertFailsWith<Forbidden> { asCaller(f.member) { identity.setAgentAdmin(true) } }
+        assertFalse(asCaller(f.member) { identity.setAgentAdmin(false) }.allowAgentAdmin)
     }
 
     @Test
@@ -91,7 +92,7 @@ class AgentAdminExchangeTest {
         orgAllows(true)
         val obo = exchanged(f.adminUser)
         assertTrue(obo.isDelegated)
-        assertFailsWith<Forbidden> { identity.setAgentAdmin(obo, true) }
+        assertFailsWith<Forbidden> { asCaller(obo) { identity.setAgentAdmin(true) } }
         assertFalse(fresh(f.adminUser).allowAgentAdmin)
     }
 }

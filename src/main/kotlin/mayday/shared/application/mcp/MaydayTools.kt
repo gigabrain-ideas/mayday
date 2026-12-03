@@ -26,6 +26,7 @@ import mayday.directory.domain.primary.Directory
 import mayday.identity.domain.model.OrgRole
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.primary.Identity
+import mayday.identity.domain.services.asCaller
 import mayday.incidents.domain.model.ActionItem
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentFilter
@@ -104,8 +105,8 @@ class MaydayTools(
 
     private inner class Gate(val internal: Boolean) {
         suspend fun write(teamIds: List<String>) = toolPolicy.requireWrite(teamIds, internal)
-        suspend fun incident(p: Principal, ref: String) = incidents.get(p, ref).also { write(it.teamIds) }
-        suspend fun alert(p: Principal, id: String) = alerts.get(p, id).also { write(listOf(it.teamId)) }
+        suspend fun incident(ref: String) = incidents.get(ref).also { write(it.teamIds) }
+        suspend fun alert(id: String) = alerts.get(id).also { write(listOf(it.teamId)) }
     }
 
     private val sevs = Severity.entries.map { it.name }
@@ -123,14 +124,14 @@ class MaydayTools(
                 ?: if (a.bool("open_only") == true) IncidentStatus.entries.filter { it.open }.toSet() else emptySet()
             val f = IncidentFilter(statuses, a.enum<Severity>("severity")?.let { setOf(it) } ?: emptySet(),
                 a.str("team")?.let { setOf(directory.team(it).id) } ?: emptySet(), a.str("query"))
-            JSON.encodeToJsonElement(incidents.list(p, f, null, a.int("limit") ?: 25).items.map { summary(it) })
+            JSON.encodeToJsonElement(incidents.list(f, null, a.int("limit") ?: 25).items.map { summary(it) })
         },
         Tool(ToolSpec("get_incident", "Get one incident with its timeline, postmortem and runbook.",
             S.obj(listOf("ref"), "ref" to S.str("Incident key (INC-42), number or id")))) { p, a, _ ->
-            val inc = incidents.get(p, a.req("ref"))
+            val inc = incidents.get(a.req("ref"))
             buildJsonObject {
                 put("incident", JSON.encodeToJsonElement(inc.toJson()))
-                put("timeline", JSON.encodeToJsonElement(incidents.timeline(p, inc.id).takeLast(300).map { it.toJson() }))
+                put("timeline", JSON.encodeToJsonElement(incidents.timeline(inc.id).takeLast(300).map { it.toJson() }))
             }
         },
         Tool(ToolSpec("list_alerts", "List alerts, newest first.",
@@ -144,10 +145,10 @@ class MaydayTools(
             val f = AlertFilter(a.enum<AlertStatus>("status")?.let { setOf(it) } ?: emptySet(),
                 a.enum<Severity>("severity")?.let { setOf(it) } ?: emptySet(),
                 a.str("team")?.let { setOf(directory.team(it).id) } ?: emptySet(), a.str("query"))
-            JSON.encodeToJsonElement(alerts.list(p, f, null, a.int("limit") ?: 25).items.map { it.toJson() })
+            JSON.encodeToJsonElement(alerts.list(f, null, a.int("limit") ?: 25).items.map { it.toJson() })
         },
         Tool(ToolSpec("get_alert", "Get one alert with its updates.", S.obj(listOf("id"), "id" to S.str("Alert id")))) { p, a, _ ->
-            JSON.encodeToJsonElement(alerts.get(p, a.req("id")).toJson())
+            JSON.encodeToJsonElement(alerts.get(a.req("id")).toJson())
         },
         Tool(ToolSpec("list_teams", "List teams and projects.", S.obj())) { p, _, _ ->
             buildJsonObject {
@@ -157,14 +158,14 @@ class MaydayTools(
         },
         Tool(ToolSpec("get_on_call", "Get who is on call now (or at a given time) for each schedule of the teams.",
             S.obj(emptyList(), "teams" to S.arr("Team ids or slugs. Empty means all teams.", S.str("Team")), "at" to S.str("ISO-8601 time. Default: now")))) { p, a, _ ->
-            JSON.encodeToJsonElement(onCall.onCall(p, a.strList("teams").orEmpty(), a.instant("at")).map { it.toJson() })
+            JSON.encodeToJsonElement(onCall.onCall(a.strList("teams").orEmpty(), a.instant("at")).map { it.toJson() })
         },
         Tool(ToolSpec("add_schedule_override", "Put a person on call for a schedule for a period. Team members can add only themselves; team owners can add any team member.",
             S.obj(listOf("schedule_id", "user_id", "starts_at", "ends_at"), "schedule_id" to S.str("Schedule id"), "user_id" to S.str("User id of the person who covers"),
                 "starts_at" to S.str("ISO-8601 start"), "ends_at" to S.str("ISO-8601 end"), "reason" to S.str("Why, for example 'Ana is sick'")), write = true)) { p, a, g ->
-            val schedule = onCall.schedule(p, a.req("schedule_id"))
+            val schedule = onCall.schedule(a.req("schedule_id"))
             g.write(listOf(schedule.teamId))
-            JSON.encodeToJsonElement(onCall.createOverride(p, OverrideInput(schedule.id, a.req("user_id"),
+            JSON.encodeToJsonElement(onCall.createOverride(OverrideInput(schedule.id, a.req("user_id"),
                 a.instant("starts_at") ?: throw Invalid("'starts_at' is required"), a.instant("ends_at") ?: throw Invalid("'ends_at' is required"), a.str("reason").orEmpty())).toJson())
         },
         Tool(ToolSpec("get_settings", "Get the effective settings of a team, or of the organization when no team is given.",
@@ -182,7 +183,7 @@ class MaydayTools(
             ), write = true, opensIncident = true)) { p, a, g ->
             val teams = a.strList("teams")?.map { directory.team(it).id } ?: throw Invalid("'teams' is required")
             g.write(teams)
-            val inc = incidents.declare(p, NewIncident(a.req("title"), a.str("description").orEmpty(),
+            val inc = incidents.declare(NewIncident(a.req("title"), a.str("description").orEmpty(),
                 a.enum<Severity>("severity") ?: throw Invalid("'severity' is required"), teams, impactStartedAt = a.instant("impact_started_at")))
             summary(inc)
         },
@@ -198,8 +199,8 @@ class MaydayTools(
                 "impact_ended_at" to S.str("ISO-8601"),
                 "discovered_at" to S.str("ISO-8601"),
             ), write = true)) { p, a, g ->
-            val inc = g.incident(p, a.req("ref"))
-            val updated = incidents.update(p, inc.id, IncidentPatch(
+            val inc = g.incident(a.req("ref"))
+            val updated = incidents.update(inc.id, IncidentPatch(
                 title = a.str("title"), description = a.str("description"), severity = a.enum<Severity>("severity"),
                 status = a.enum<IncidentStatus>("status"), teamIds = a.strList("teams"),
                 impactStartedAt = a.instant("impact_started_at"), impactEndedAt = a.instant("impact_ended_at"), discoveredAt = a.instant("discovered_at"),
@@ -212,8 +213,8 @@ class MaydayTools(
                 "text" to S.str("What happened, in one or two sentences"),
                 "at" to S.str("ISO-8601 time of the event. Default is now."),
             ), write = true)) { p, a, g ->
-            val inc = g.incident(p, a.req("ref"))
-            JSON.encodeToJsonElement(incidents.addEntry(p, inc.id, a.req("text"), at = a.instant("at")).toJson())
+            val inc = g.incident(a.req("ref"))
+            JSON.encodeToJsonElement(incidents.addEntry(inc.id, a.req("text"), at = a.instant("at")).toJson())
         },
         Tool(ToolSpec("set_postmortem", "Create or replace the postmortem of an incident.",
             S.obj(listOf("ref", "summary"),
@@ -227,7 +228,7 @@ class MaydayTools(
                 "actionItems" to S.arr("Follow-up actions", S.obj(listOf("text"), "text" to S.str("Action"), "owner" to S.str("Owner"))),
                 "status" to S.str("Postmortem status", PostmortemStatus.entries.map { it.name }),
             ), write = true)) { p, a, g ->
-            val inc = g.incident(p, a.req("ref"))
+            val inc = g.incident(a.req("ref"))
             val items = (a["actionItems"] as? JsonArray)?.map { it.jsonObject }?.map { ActionItem(it.req("text"), it.str("owner").orEmpty()) } ?: emptyList()
             val pm = Postmortem(
                 status = a.enum<PostmortemStatus>("status") ?: PostmortemStatus.DRAFT,
@@ -235,7 +236,7 @@ class MaydayTools(
                 detection = a.str("detection").orEmpty(), resolution = a.str("resolution").orEmpty(), lessons = a.str("lessons").orEmpty(),
                 actionItems = items,
             )
-            summary(incidents.savePostmortem(p, inc.id, pm))
+            summary(incidents.savePostmortem(inc.id, pm))
         },
         Tool(ToolSpec("save_runbook", "Save a runbook (standard operating procedure) for an incident. Use ASD-STE100.",
             S.obj(listOf("ref", "title", "body"),
@@ -243,13 +244,13 @@ class MaydayTools(
                 "title" to S.str("Runbook title"),
                 "body" to S.str("Runbook in Markdown"),
             ), write = true)) { p, a, g ->
-            val inc = g.incident(p, a.req("ref"))
-            summary(incidents.saveRunbook(p, inc.id, a.str("title").orEmpty(), a.req("body")))
+            val inc = g.incident(a.req("ref"))
+            summary(incidents.saveRunbook(inc.id, a.str("title").orEmpty(), a.req("body")))
         },
         Tool(ToolSpec("save_resolution", "Write how the issue was solved.",
             S.obj(listOf("ref", "notes"), "ref" to S.str("Incident key, number or id"), "notes" to S.str("Resolution notes")), write = true)) { p, a, g ->
-            val inc = g.incident(p, a.req("ref"))
-            summary(incidents.saveResolution(p, inc.id, a.req("notes")))
+            val inc = g.incident(a.req("ref"))
+            summary(incidents.saveResolution(inc.id, a.req("notes")))
         },
         Tool(ToolSpec("send_alert", "Send an alert signal to Mayday.",
             S.obj(listOf("title", "team"),
@@ -258,25 +259,25 @@ class MaydayTools(
             ), write = true)) { p, a, g ->
             val team = directory.team(a.req("team"))
             g.write(listOf(team.id))
-            JSON.encodeToJsonElement(alerts.ingest(p, AlertSignal(a.req("title"), a.enum<Severity>("severity") ?: Severity.SEV3, team.id,
+            JSON.encodeToJsonElement(alerts.ingest(AlertSignal(a.req("title"), a.enum<Severity>("severity") ?: Severity.SEV3, team.id,
                 source = "mcp:${p.actor.name}", fingerprint = a.str("fingerprint"), description = a.str("description").orEmpty())).toJson())
         },
         Tool(ToolSpec("acknowledge_alert", "Acknowledge an alert.", S.obj(listOf("id"), "id" to S.str("Alert id")), write = true)) { p, a, g ->
-            JSON.encodeToJsonElement(alerts.acknowledge(p, g.alert(p, a.req("id")).id).toJson())
+            JSON.encodeToJsonElement(alerts.acknowledge(g.alert(a.req("id")).id).toJson())
         },
         Tool(ToolSpec("resolve_alert", "Resolve an alert.", S.obj(listOf("id"), "id" to S.str("Alert id"), "note" to S.str("Why it is resolved")), write = true)) { p, a, g ->
-            JSON.encodeToJsonElement(alerts.resolve(p, g.alert(p, a.req("id")).id, a.str("note").orEmpty()).toJson())
+            JSON.encodeToJsonElement(alerts.resolve(g.alert(a.req("id")).id, a.str("note").orEmpty()).toJson())
         },
         Tool(ToolSpec("add_alert_update", "Add an update to an alert.", S.obj(listOf("id", "text"), "id" to S.str("Alert id"), "text" to S.str("Update")), write = true)) { p, a, g ->
-            JSON.encodeToJsonElement(alerts.addUpdate(p, g.alert(p, a.req("id")).id, a.req("text")).toJson())
+            JSON.encodeToJsonElement(alerts.addUpdate(g.alert(a.req("id")).id, a.req("text")).toJson())
         },
         Tool(ToolSpec("list_runbooks", "List the runbooks of a team: drafts and runbooks that a person approved for agentic use on a type of alert.",
             S.obj(listOf("team"), "team" to S.str("Team id or slug")))) { p, a, _ ->
-            JSON.encodeToJsonElement(runbooks.list(p, a.req("team")).map { it.toJson() })
+            JSON.encodeToJsonElement(runbooks.list(a.req("team")).map { it.toJson() })
         },
         Tool(ToolSpec("get_runbook", "Get one runbook with its procedure, the alerts it covers, the allowed tools and its approval.",
             S.obj(listOf("id"), "id" to S.str("Runbook id")))) { p, a, _ ->
-            JSON.encodeToJsonElement(runbooks.get(p, a.req("id")).toJson())
+            JSON.encodeToJsonElement(runbooks.get(a.req("id")).toJson())
         },
         Tool(ToolSpec("draft_runbook", "Create a runbook draft, or change a runbook. A change makes it a draft again: a team owner must approve it before agents follow it.",
             S.obj(listOf("title", "body"),
@@ -296,26 +297,26 @@ class MaydayTools(
             val rb = if (id == null) {
                 val team = directory.team(a.req("team"))
                 g.write(listOf(team.id))
-                runbooks.create(p, RunbookInput(team.id, a.req("title"), a.req("body"), match, a.strList("allowed_tools").orEmpty()))
+                runbooks.create(RunbookInput(team.id, a.req("title"), a.req("body"), match, a.strList("allowed_tools").orEmpty()))
             } else {
-                g.write(listOf(runbooks.get(p, id).teamId))
-                runbooks.update(p, id, RunbookInput(title = a.req("title"), body = a.req("body"), match = match, allowedTools = a.strList("allowed_tools").orEmpty()), a.int("version")?.toLong())
+                g.write(listOf(runbooks.get(id).teamId))
+                runbooks.update(id, RunbookInput(title = a.req("title"), body = a.req("body"), match = match, allowedTools = a.strList("allowed_tools").orEmpty()), a.int("version")?.toLong())
             }
             JSON.encodeToJsonElement(rb.toJson())
         },
         Tool(ToolSpec("approve_runbook", "Team owners: approve a runbook for agentic use. Only a person can approve. Give the version that you read.",
             S.obj(listOf("id", "version"), "id" to S.str("Runbook id"), "version" to S.int("Version that you read")), write = true)) { p, a, g ->
-            g.write(listOf(runbooks.get(p, a.req("id")).teamId))
-            JSON.encodeToJsonElement(runbooks.approve(p, a.req("id"), a.int("version")?.toLong() ?: throw Invalid("'version' is required")).toJson())
+            g.write(listOf(runbooks.get(a.req("id")).teamId))
+            JSON.encodeToJsonElement(runbooks.approve(a.req("id"), a.int("version")?.toLong() ?: throw Invalid("'version' is required")).toJson())
         },
         Tool(ToolSpec("revoke_runbook", "Team owners: stop the agentic use of a runbook. Agents that follow it then raise their alerts to a person.",
             S.obj(listOf("id"), "id" to S.str("Runbook id")), write = true)) { p, a, g ->
-            g.write(listOf(runbooks.get(p, a.req("id")).teamId))
-            JSON.encodeToJsonElement(runbooks.revoke(p, a.req("id")).toJson())
+            g.write(listOf(runbooks.get(a.req("id")).teamId))
+            JSON.encodeToJsonElement(runbooks.revoke(a.req("id")).toJson())
         },
         Tool(ToolSpec("claim_agent_runs", "For pull agents: claim queued runs for the calling agent identity.",
             S.obj(emptyList(), "limit" to S.int("Maximum runs, 1-50")), agentOnly = true)) { p, a, _ ->
-            JSON.encodeToJsonElement(agents.claim(p, a.int("limit") ?: 5).map { it.toJson() })
+            JSON.encodeToJsonElement(agents.claim(a.int("limit") ?: 5).map { it.toJson() })
         },
         Tool(ToolSpec("report_agent_run", "For agents: report progress or the result of a run.",
             S.obj(listOf("run_id", "state"),
@@ -326,9 +327,9 @@ class MaydayTools(
             val id = a.req("run_id")
             val text = a.str("text").orEmpty()
             val r = when (a.req("state")) {
-                "progress" -> agents.progress(p, id, text)
-                "succeeded" -> agents.complete(p, id, true, text, "")
-                "failed" -> agents.complete(p, id, false, "", text)
+                "progress" -> agents.progress(id, text)
+                "succeeded" -> agents.complete(id, true, text, "")
+                "failed" -> agents.complete(id, false, "", text)
                 else -> throw Invalid("Unknown state")
             }
             JSON.encodeToJsonElement(r.toJson())
@@ -343,17 +344,17 @@ class MaydayTools(
             ), write = true, admin = true)) { p, a, g ->
             g.write(emptyList())
             val scope = a.enum<Scope>("scope") ?: throw Invalid("'scope' is required")
-            JSON.encodeToJsonElement(policy.set(p, scope, a.str("scope_id") ?: "org", a.req("key"), a.req("value"), a.enum<Enforcement>("enforcement") ?: Enforcement.NONE).toJson())
+            JSON.encodeToJsonElement(policy.set(scope, a.str("scope_id") ?: "org", a.req("key"), a.req("value"), a.enum<Enforcement>("enforcement") ?: Enforcement.NONE).toJson())
         },
         Tool(ToolSpec("list_users", "Administrators: list users and their roles.",
             S.obj(emptyList(), "query" to S.str("Name or email"), "limit" to S.int("1-200")), admin = true)) { p, a, _ ->
-            JSON.encodeToJsonElement(identity.list(p, a.str("query"), null, a.int("limit") ?: 50).items.map { it.toJson() })
+            JSON.encodeToJsonElement(identity.list(a.str("query"), null, a.int("limit") ?: 50).items.map { it.toJson() })
         },
         Tool(ToolSpec("set_user_role", "Administrators: change the organization role of a user.",
             S.obj(listOf("user_id", "role"), "user_id" to S.str("User id"), "role" to S.str("Role", OrgRole.entries.map { it.name })),
             write = true, admin = true)) { p, a, g ->
             g.write(emptyList())
-            JSON.encodeToJsonElement(identity.updateUser(p, a.req("user_id"), role = a.enum<OrgRole>("role")).toJson())
+            JSON.encodeToJsonElement(identity.updateUser(a.req("user_id"), role = a.enum<OrgRole>("role")).toJson())
         },
     )
 
@@ -372,7 +373,7 @@ class MaydayTools(
         val tool = byName[name] ?: return ToolOutcome("Unknown tool '$name'", true, "not_found")
         return try {
             toolPolicy.requireCall(principal, tool.spec, internal)
-            val r = tool.handler(principal, args, Gate(internal))
+            val r = asCaller(principal) { tool.handler(principal, args, Gate(internal)) }
             ToolOutcome(JSON.encodeToString(JsonElement.serializer(), r))
         } catch (e: DomainException) {
             ToolOutcome("${e.code}: ${e.message}", true, e.code)

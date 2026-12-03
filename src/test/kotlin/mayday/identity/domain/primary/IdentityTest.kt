@@ -11,6 +11,7 @@ import mayday.alerting.domain.primary.Alerts
 import mayday.identity.domain.model.OrgRole
 import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.primary.Identity
+import mayday.identity.domain.services.asCaller
 import mayday.incidents.domain.primary.Incidents
 import mayday.shared.application.mcp.MaydayTools
 import mayday.shared.domain.model.ActorKind
@@ -43,7 +44,7 @@ class IdentityTest {
 
     @Test
     fun `an agent signs in with its client, and a person who signs in through the agent's client acts through the agent`() = suspendTest {
-        val creds = agents.create(f.admin, AgentInput("Bot", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE), role = OrgRole.VIEWER, clientId = "bot"))
+        val creds = asCaller(f.admin) { agents.create(AgentInput("Bot", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE), role = OrgRole.VIEWER, clientId = "bot")) }
         val agentPrincipal = identity.agentSignIn(creds.agent)
         assertTrue(agentPrincipal.isAgent)
         val p = identity.signIn(SignIns.of(f.memberUser, client = "bot"))
@@ -57,8 +58,8 @@ class IdentityTest {
     @Test
     fun `a token without an email or of a disabled agent signs nobody in`() = suspendTest {
         assertFailsWith<Unauthenticated> { identity.signIn(SignIns.person("idp|x", null)) }
-        val creds = agents.create(f.admin, AgentInput("Bot", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE), clientId = "bot"))
-        agents.update(f.admin, creds.agent.id, AgentInput("Bot", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE), clientId = "bot", enabled = false))
+        val creds = asCaller(f.admin) { agents.create(AgentInput("Bot", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE), clientId = "bot")) }
+        asCaller(f.admin) { agents.update(creds.agent.id, AgentInput("Bot", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE), clientId = "bot", enabled = false)) }
         assertFailsWith<Unauthenticated> { identity.agentSignIn(creds.agent) }
     }
 }

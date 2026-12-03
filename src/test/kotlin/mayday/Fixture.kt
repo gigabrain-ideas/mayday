@@ -20,6 +20,7 @@ import mayday.identity.domain.model.User
 import mayday.identity.domain.primary.Identity
 import mayday.identity.domain.secondary.UserRepository
 import mayday.identity.domain.secondary.inmemory.RecordingDelegations
+import mayday.identity.domain.services.asCaller
 import mayday.policy.domain.services.PolicyService
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.secondary.EventBus
@@ -70,7 +71,7 @@ class Fixture(
     /** The principal of a person who signed in: it carries the access token that agent runs exchange. */
     fun signedIn(user: User): Principal = identity.principalForUser(user).copy(credential = Credential("token-of-${user.email}"))
 
-    suspend fun enableLlm() = llmSettings.updateLlm(admin, LlmInput(apiKey = "sk-test", enabled = true))
+    suspend fun enableLlm() = asCaller(admin) { llmSettings.updateLlm(LlmInput(apiKey = "sk-test", enabled = true)) }
 
     suspend fun awaitRun(id: String, timeoutMs: Long = 5000): AgentRun {
         eventually(timeoutMs, "run $id did not finish") { runs.get(id)!!.status.terminal }

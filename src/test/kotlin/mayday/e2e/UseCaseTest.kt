@@ -23,6 +23,7 @@ import mayday.identity.domain.model.Principal
 import mayday.identity.domain.model.TeamRole
 import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.model.User
+import mayday.identity.domain.services.asCaller
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.NewIncident
 import mayday.oncall.domain.model.ScheduleInput
@@ -136,10 +137,10 @@ class UseCaseTest : BrowserContract() {
         val sre = userOf("admin")
         runBlocking {
             val admin = principal("admin")
-            identityService.setTeamMember(admin, other.id, sre.id, TeamRole.MEMBER)
+            asCaller(admin) { identityService.setTeamMember(other.id, sre.id, TeamRole.MEMBER) }
             val start = Instant.now().minus(1, ChronoUnit.HOURS)
-            onCallService.create(admin, ScheduleInput(team.id, unique("Checkout primary"), rotationStart = start, shiftUnit = ShiftUnit.WEEKS, participants = listOf(userOf("lead").id)))
-            onCallService.create(admin, ScheduleInput(other.id, unique("SRE primary"), rotationStart = start, shiftUnit = ShiftUnit.WEEKS, participants = listOf(sre.id)))
+            asCaller(admin) { onCallService.create(ScheduleInput(team.id, unique("Checkout primary"), rotationStart = start, shiftUnit = ShiftUnit.WEEKS, participants = listOf(userOf("lead").id))) }
+            asCaller(admin) { onCallService.create(ScheduleInput(other.id, unique("SRE primary"), rotationStart = start, shiftUnit = ShiftUnit.WEEKS, participants = listOf(sre.id))) }
         }
         signIn()
         page.navigate("/oncall")
@@ -153,10 +154,10 @@ class UseCaseTest : BrowserContract() {
     fun `7 an agent acknowledges an alert and a person still acknowledges it`() {
         val title = unique("Queue backlog grows")
         val alert = runBlocking {
-            val a = alertService.ingest(principal("admin"), AlertSignal(title, Severity.SEV3, "checkout", source = "prometheus")).alert
+            val a = asCaller(principal("admin")) { alertService.ingest(AlertSignal(title, Severity.SEV3, "checkout", source = "prometheus")) }.alert
             val agent = Principal(Actor(ActorKind.AGENT, "mayday", "Mayday agent"), null,
                 OrgRole.MEMBER, setOf(TokenScope.READ, TokenScope.WRITE), "run-e2e")
-            alertService.acknowledge(agent, a.id)
+            asCaller(agent) { alertService.acknowledge(a.id) }
         }
         signIn()
         page.navigate("/alerts/${alert.id}")
@@ -188,22 +189,22 @@ class UseCaseTest : BrowserContract() {
         val blocked = runbooks.getByRole(AriaRole.STATUS).filter(Locator.FilterOptions().setHasText("Agents cannot follow the approved runbooks of this team alone"))
         assertThat(blocked).isVisible()
         assertThat(blocked).containsText("Mayday starts no runbook run")
-        runBlocking { policyService.set(principal("admin"), Scope.TEAM, team.id, Keys.AGENT_AUTO_REMEDIATION, "true", Enforcement.NONE) }
+        runBlocking { asCaller(principal("admin")) { policyService.set(Scope.TEAM, team.id, Keys.AGENT_AUTO_REMEDIATION, "true", Enforcement.NONE) } }
         try {
             assertThat(blocked).hasCount(0)
 
             val agent = Actor(ActorKind.AGENT, "mayday", "Mayday agent")
             val agentPrincipal = Principal(agent, null, OrgRole.MEMBER, setOf(TokenScope.READ, TokenScope.WRITE), "run-e2e")
             val (covered, other) = runBlocking {
-                val rb = runbookService.list(principal("viewer"), "checkout").single { it.title == title }
-                suspend fun fire(t: String, src: String) = alertService.ingest(principal("admin"), AlertSignal(t, Severity.SEV3, "checkout", source = src)).alert
+                val rb = asCaller(principal("viewer")) { runbookService.list("checkout") }.single { it.title == title }
+                suspend fun fire(t: String, src: String) = asCaller(principal("admin")) { alertService.ingest(AlertSignal(t, Severity.SEV3, "checkout", source = src)) }.alert
                 val covered = fire(unique("Disk 95% on db-1"), source)
                 runRepository.save(AgentRun(Ids.new(), "mayday", "Mayday agent", AgentAction.ANALYZE, SubjectKind.ALERT,
                     covered.id, covered.title, RunStatus.RUNNING, RunTrigger.AUTO, Actor.system, createdAt = Instant.now(),
                     alertId = covered.id, runbookId = rb.id), null)
-                alertService.resolve(agentPrincipal, covered.id, "Old logs deleted. Disk at 40%.")
+                asCaller(agentPrincipal) { alertService.resolve(covered.id, "Old logs deleted. Disk at 40%.") }
                 val other = fire(unique("Latency high on api"), "grafana")
-                alertService.resolve(agentPrincipal, other.id, "Looks fine now.")
+                asCaller(agentPrincipal) { alertService.resolve(other.id, "Looks fine now.") }
                 covered to other
             }
 
@@ -218,7 +219,7 @@ class UseCaseTest : BrowserContract() {
             assertThat(waiting).hasCount(0)
             assertThat(card("Updates")).containsText("Acknowledged.")
         } finally {
-            runBlocking { policyService.clear(principal("admin"), Scope.TEAM, team.id, Keys.AGENT_AUTO_REMEDIATION) }
+            runBlocking { asCaller(principal("admin")) { policyService.clear(Scope.TEAM, team.id, Keys.AGENT_AUTO_REMEDIATION) } }
         }
     }
 
@@ -230,7 +231,7 @@ class UseCaseTest : BrowserContract() {
             repeat(501) { userRepository.save(User(Ids.new(), "zz-bulk-${unique("$it").replace(' ', '-')}@example.com", "Bulk $it", createdAt = Instant.now())) }
             val person = User(Ids.new(), late, "Zed Late", createdAt = Instant.now())
             userRepository.save(person)
-            incidentService.declare(principal("admin"), NewIncident(title, severity = Severity.SEV3, teamIds = listOf(team.id), commanderId = person.id))
+            asCaller(principal("admin")) { incidentService.declare(NewIncident(title, severity = Severity.SEV3, teamIds = listOf(team.id), commanderId = person.id)) }
         }
         signIn()
         page.navigate("/incidents")
@@ -245,7 +246,7 @@ class UseCaseTest : BrowserContract() {
 
     @Test
     fun `10 the firing badge follows new alerts and no tab asks the server for the count`() {
-        fun fire() = runBlocking { alertService.ingest(principal("admin"), AlertSignal(unique("CPU high"), Severity.SEV4, "checkout")) }
+        fun fire() = runBlocking { asCaller(principal("admin")) { alertService.ingest(AlertSignal(unique("CPU high"), Severity.SEV4, "checkout")) } }
         fire()
         signIn()
         val badge = page.locator("aside span[aria-label$=' firing']")
@@ -267,7 +268,7 @@ class UseCaseTest : BrowserContract() {
         declareIncident(title, "Checkout")
         val renamed = unique("Search index is down")
         runBlocking {
-            val inc = incidentService.list(principal("admin"), IncidentFilter(query = title), null, 1).items.single()
+            val inc = asCaller(principal("admin")) { incidentService.list(IncidentFilter(query = title), null, 1) }.items.single()
             incidentRepository.save(inc.copy(title = renamed, version = inc.version + 1), inc.version)
             eventBus.publish(DomainEvent(EventBus.RESYNC, "", Instant.now()))
         }
@@ -279,24 +280,24 @@ class UseCaseTest : BrowserContract() {
     fun `12 an open alert page marks a page that the pager did not deliver`() {
         val esc = escalationService
         val policy = runBlocking {
-            esc.create(principal("admin"), EscalationPolicyInput(team.id, unique("E2E paging"), teamDefault = true,
-                levels = List(2) { EscalationLevel(5, listOf(EscalationTarget(TargetKind.USER, userOf("lead").id))) }))
+            asCaller(principal("admin")) { esc.create(EscalationPolicyInput(team.id, unique("E2E paging"), teamDefault = true,
+                levels = List(2) { EscalationLevel(5, listOf(EscalationTarget(TargetKind.USER, userOf("lead").id))) })) }
         }
         try {
-            val alert = runBlocking { alertService.ingest(principal("admin"), AlertSignal(unique("Payments 500s"), Severity.SEV2, "checkout")).alert }
+            val alert = runBlocking { asCaller(principal("admin")) { alertService.ingest(AlertSignal(unique("Payments 500s"), Severity.SEV2, "checkout")) }.alert }
             signIn()
             page.navigate("/alerts/${alert.id}")
             val escalation = card("Escalation")
             assertThat(escalation.getByText("Level 1", Locator.GetByTextOptions().setExact(true))).isVisible()
             pager.fail = true
             pager.delayMs = 1500
-            runBlocking { esc.escalateNow(principal("admin"), alert.id) }
+            runBlocking { asCaller(principal("admin")) { esc.escalateNow(alert.id) } }
 
             assertThat(escalation.getByText("Not delivered")).isVisible()
         } finally {
             pager.fail = false
             pager.delayMs = 0
-            runBlocking { esc.delete(principal("admin"), policy.id) }
+            runBlocking { asCaller(principal("admin")) { esc.delete(policy.id) } }
         }
     }
 
@@ -307,8 +308,8 @@ class UseCaseTest : BrowserContract() {
         declareIncident(title, "Checkout")
         page.route("**/mayday.v1.IncidentService/GetIncident") { it.fulfill(com.microsoft.playwright.Route.FulfillOptions().setStatus(503)) }
         runBlocking {
-            val inc = incidentService.list(principal("admin"), IncidentFilter(query = title), null, 1).items.single()
-            incidentService.addEntry(principal("admin"), inc.key, "Orders queue grows.")
+            val inc = asCaller(principal("admin")) { incidentService.list(IncidentFilter(query = title), null, 1) }.items.single()
+            asCaller(principal("admin")) { incidentService.addEntry(inc.key, "Orders queue grows.") }
         }
 
         assertThat(page.getByText("Orders queue grows.")).isVisible()
@@ -318,7 +319,7 @@ class UseCaseTest : BrowserContract() {
 
     @Test
     fun `14 a responder keeps the typed update when posting it fails`() {
-        val alert = runBlocking { alertService.ingest(principal("admin"), AlertSignal(unique("Cache misses"), Severity.SEV4, "checkout")).alert }
+        val alert = runBlocking { asCaller(principal("admin")) { alertService.ingest(AlertSignal(unique("Cache misses"), Severity.SEV4, "checkout")) }.alert }
         signIn()
         page.navigate("/alerts/${alert.id}")
         page.route("**/mayday.v1.AlertService/AddAlertUpdate") { it.fulfill(com.microsoft.playwright.Route.FulfillOptions().setStatus(503)) }
@@ -333,7 +334,7 @@ class UseCaseTest : BrowserContract() {
     @Test
     fun `15 a failed load of more incidents shows the error`() {
         val prefix = unique("Batch job late").replace(' ', '-')
-        runBlocking { repeat(51) { incidentService.declare(principal("admin"), NewIncident("$prefix $it", severity = Severity.SEV4, teamIds = listOf(team.id))) } }
+        runBlocking { repeat(51) { asCaller(principal("admin")) { incidentService.declare(NewIncident("$prefix $it", severity = Severity.SEV4, teamIds = listOf(team.id))) } } }
         signIn()
         page.navigate("/incidents?q=$prefix")
         val more = button("Load more")
@@ -384,7 +385,7 @@ class UseCaseTest : BrowserContract() {
     fun `18 a run link in the agent settings opens the alert inside the app`() {
         val title = unique("Memory leak on api")
         val alert = runBlocking {
-            val a = alertService.ingest(principal("admin"), AlertSignal(title, Severity.SEV4, "checkout")).alert
+            val a = asCaller(principal("admin")) { alertService.ingest(AlertSignal(title, Severity.SEV4, "checkout")) }.alert
             runRepository.save(AgentRun(Ids.new(), "mayday", "Mayday agent", AgentAction.ANALYZE, SubjectKind.ALERT,
                 a.id, a.title, RunStatus.SUCCEEDED, RunTrigger.AUTO, Actor.system, createdAt = Instant.now(), alertId = a.id), null)
             a
@@ -408,11 +409,11 @@ class UseCaseTest : BrowserContract() {
         val lists = java.util.concurrent.atomic.AtomicInteger()
         page.onRequest { if (it.url().endsWith("/ListAlerts") || it.url().endsWith("/ListIncidents")) lists.incrementAndGet() }
         val title = unique("Queue backlog")
-        val alert = runBlocking { alertService.ingest(principal("admin"), AlertSignal(title, Severity.SEV4, "checkout")).alert }
+        val alert = runBlocking { asCaller(principal("admin")) { alertService.ingest(AlertSignal(title, Severity.SEV4, "checkout")) }.alert }
         assertThat(page.getByText(title)).isVisible()
-        runBlocking { alertService.acknowledge(principal("admin"), alert.id) }
+        runBlocking { asCaller(principal("admin")) { alertService.acknowledge(alert.id) } }
         assertThat(page.locator("tr").filter(Locator.FilterOptions().setHasText(title)).getByText("Acknowledged", Locator.GetByTextOptions().setExact(false))).isVisible()
-        runBlocking { alertService.resolve(principal("admin"), alert.id) }
+        runBlocking { asCaller(principal("admin")) { alertService.resolve(alert.id) } }
         assertThat(page.getByText(title)).hasCount(0)
         assertEquals(0, lists.get(), "the alert list patched itself from the events")
 
@@ -421,7 +422,7 @@ class UseCaseTest : BrowserContract() {
         page.waitForTimeout(800.0)
         lists.set(0)
         val incident = unique("Payments slow")
-        runBlocking { incidentService.declare(principal("admin"), NewIncident(incident, severity = Severity.SEV3, teamIds = listOf(team.id))) }
+        runBlocking { asCaller(principal("admin")) { incidentService.declare(NewIncident(incident, severity = Severity.SEV3, teamIds = listOf(team.id))) } }
         assertThat(page.getByText(incident)).isVisible()
         assertEquals(0, lists.get(), "the lists patched themselves from the events")
     }
