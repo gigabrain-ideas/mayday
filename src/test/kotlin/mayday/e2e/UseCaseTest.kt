@@ -5,17 +5,7 @@ import com.microsoft.playwright.Page
 import com.microsoft.playwright.options.AriaRole
 import com.microsoft.playwright.options.RequestOptions
 import com.microsoft.playwright.options.SelectOption
-import java.time.Instant
-import java.time.temporal.ChronoUnit
-import kotlin.test.Test
-import kotlin.test.assertEquals
 import kotlinx.coroutines.runBlocking
-import mayday.identity.domain.model.TeamRole
-import mayday.oncall.domain.model.ScheduleInput
-import mayday.oncall.domain.model.ShiftUnit
-import org.springframework.test.context.TestPropertySource
-import org.springframework.beans.factory.annotation.Autowired
-import mayday.infrastructure.inmemory.RecordingPager
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentRun
 import mayday.agents.domain.model.RunStatus
@@ -27,12 +17,16 @@ import mayday.escalation.domain.model.EscalationLevel
 import mayday.escalation.domain.model.EscalationPolicyInput
 import mayday.escalation.domain.model.EscalationTarget
 import mayday.escalation.domain.model.TargetKind
+import mayday.escalation.domain.secondary.inmemory.RecordingPager
 import mayday.identity.domain.model.OrgRole
 import mayday.identity.domain.model.Principal
+import mayday.identity.domain.model.TeamRole
 import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.model.User
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.NewIncident
+import mayday.oncall.domain.model.ScheduleInput
+import mayday.oncall.domain.model.ShiftUnit
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
@@ -41,7 +35,13 @@ import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Severity
-import mayday.shared.ports.secondary.EventBus
+import mayday.shared.domain.secondary.EventBus
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.test.context.TestPropertySource
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+import kotlin.test.Test
+import kotlin.test.assertEquals
 
 /** The main flows of work, as a user does them in the web interface. See docs/testing.md#use-case-tests. */
 @TestPropertySource(properties = ["mayday.test.context=e2e-use-cases"])

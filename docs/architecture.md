@@ -6,18 +6,21 @@ The C4 diagrams (system context, containers, components, code) are in [c4.md](c4
 
 ## Principles
 
-- Each bounded context is a hexagon with the same layout:
-  - `domain/model`: entities, value objects, inputs and views.
-  - `domain/logic`: the services. Each `@Service` implements the primary port of its context. Small `@Component` helpers keep each service short.
-  - `ports/primary`: the interfaces that drive the context (use cases). Adapters and other contexts call only these.
-  - `ports/secondary`: the interfaces that the context drives (repositories, providers, callbacks to other contexts).
-- Shared code is in `mayday.shared` with the same layout. For example `DomainException`, `Ids` and `Page` are in `shared/domain/model`, `SecretBox` is in `shared/domain/logic`, and `EventPublisher` and `Telemetry` are in `shared/ports/secondary`.
-- `mayday.adapters` holds the driving (primary) adapters: gRPC, HTTP edges, MCP server and Mayday tools, SCIM, sign-in, CLI, the scheduled jobs and the demo data.
-- `mayday.infrastructure` holds the driven (secondary) adapters: storage, LLM providers, credentials, webhooks, paging, audit sinks, MCP client, token signing and telemetry.
+- Each bounded context (`mayday.<context>`) is a hexagon with the same layout:
+  - `application`: the driving adapters of the context (for example `identity/application/scim`, `escalation/application/scheduling`).
+  - `infrastructure`: the driven adapters of the context (for example `agents/infrastructure/llm`, `escalation/infrastructure/paging`).
+  - `domain/primary`: the interfaces that drive the context (use cases). Adapters and other contexts call only these.
+  - `domain/secondary`: the interfaces that the context drives (repositories, providers, callbacks to other contexts).
+    - `domain/secondary/inmemory`: in-memory adapters, for example the memory store and the fake LLM.
+    - `domain/secondary/postgres`: the PostgreSQL adapter.
+  - `domain/model`: entities, value objects, inputs and views. No framework types.
+  - `domain/services`: the services. Each `@Service` implements the primary port of its context. Small `@Component` helpers keep each service short.
+- An adapter that two or more contexts use is in `mayday.shared` with the same layout: gRPC, HTTP edges, MCP server and Mayday tools, security, demo data and the token proxy in `shared/application`; JSON wire format, credentials, OAuth, cache, scheduling, storage selection and telemetry in `shared/infrastructure`. `DomainException`, `Ids` and `Page` are in `shared/domain/model`, and `EventBus`, `Store` and `Telemetry` are in `shared/domain/secondary`.
+- Tests use the same layout as the code. A use-case test of a context is in `<context>/domain/primary`. A test double of a port is in the `domain/secondary/inmemory` package of the context that owns the port.
 - The domain has no serialization. Each adapter owns its data transfer objects (DTOs) and converts them at the port:
-  - `infrastructure/json`: `*Json` DTOs, the wire format of gRPC, MCP tools, HTTP edges, run subjects and claimed runs. `toJson()` maps a domain object to its DTO; input DTOs also have `toDomain()`.
-  - `infrastructure/documents`: `*Document` DTOs, the stored JSON of the journal of `MemoryStore`. `Documents` holds one `DocumentCodec` per stored type.
-  - `infrastructure/postgres`: `Tables.kt` maps each table of the normalized schema to a Ktorm table object. `PostgresStore` queries with the Ktorm DSL and maps rows to domain objects at the port.
+  - `shared/infrastructure/json`: `*Json` DTOs, the wire format of gRPC, MCP tools, HTTP edges, run subjects and claimed runs. `toJson()` maps a domain object to its DTO; input DTOs also have `toDomain()`.
+  - `shared/domain/secondary/inmemory/documents`: `*Document` DTOs, the stored JSON of the journal of `MemoryStore`. `Documents` holds one `DocumentCodec` per stored type.
+  - `shared/domain/secondary/postgres`: `Tables.kt` maps each table of the normalized schema to a Ktorm table object. `PostgresStore` queries with the Ktorm DSL and maps rows to domain objects at the port.
   - Adapter-local messages: `AuditRecordLine` (audit line and hash chain), `DomainEventMessage` (Postgres event bus), `PageNoticeMessage` (paging webhook), `WebhookPayload` (push agents).
 - A context calls another context only through its primary port, never through its repositories.
 - The domain uses Spring stereotypes (`@Service`, `@Component`) and constructor injection only. `@Lazy` on a callback port breaks a cycle between two contexts. A port with more than one adapter has one main bean; the other beans are `@Fallback`.
@@ -80,24 +83,24 @@ flowchart LR
 ```mermaid
 flowchart TB
   subgraph Driving adapters
-    GRPC[gRPC services, port 9090<br/>adapters/grpc/Services]
-    EDGE[HTTP edges: sign-in, token exchange, alert intake<br/>adapters/http/Edges]
-    MCPS[MCP server<br/>adapters/mcp/McpServer]
-    OIDC[OIDC login, groups claim<br/>adapters/auth]
-    SCIMA[SCIM 2.0<br/>adapters/scim]
+    GRPC[gRPC services, port 9090<br/>shared/application/grpc/Services]
+    EDGE[HTTP edges: sign-in, token exchange, alert intake<br/>shared/application/http/Edges]
+    MCPS[MCP server<br/>shared/application/mcp/McpServer]
+    OIDC[OIDC login, groups claim<br/>identity/application/security]
+    SCIMA[SCIM 2.0<br/>identity/application/scim]
   end
   GWEB[gRPC-Web gateway, Envoy<br/>own pods, port 8080] -- native gRPC --> GRPC
   subgraph Application
     SVC[Services of each context]
   end
   subgraph Driven adapters
-    MEM[Memory + journal<br/>infrastructure/memory]
-    PG[PostgreSQL<br/>infrastructure/postgres]
-    LLM[Anthropic or OpenAI-compatible<br/>infrastructure/llm]
-    WH[Webhook dispatcher<br/>infrastructure/dispatch]
-    GW[MCP client gateway<br/>infrastructure/mcp/McpGateway]
+    MEM[Memory + journal<br/>shared/domain/secondary/inmemory]
+    PG[PostgreSQL<br/>shared/domain/secondary/postgres]
+    LLM[Anthropic or OpenAI-compatible<br/>agents/infrastructure/llm]
+    WH[Webhook dispatcher<br/>agents/infrastructure/dispatch]
+    GW[MCP client gateway<br/>agents/infrastructure/mcp/McpGateway]
     BUS[Event bus<br/>in-process]
-    AUDS[Audit sinks<br/>stdout, file, Loki, Sentinel, HTTP<br/>infrastructure/audit]
+    AUDS[Audit sinks<br/>stdout, file, Loki, Sentinel, HTTP<br/>audit/infrastructure]
   end
   GRPC --> SVC
   EDGE --> SVC
@@ -116,11 +119,11 @@ flowchart TB
 
 | Driving adapter | Port | Clients |
 |---|---|---|
-| gRPC services (`adapters/grpc/Services.kt`) | 9090, h2c (TLS optional) | Scripts, services, pull agents, `grpcurl` |
+| gRPC services (`shared/application/grpc/Services.kt`) | 9090, h2c (TLS optional) | Scripts, services, pull agents, `grpcurl` |
 | Envoy (`local/envoy/envoy.yaml`, Helm `files/envoy.yaml`) | 8443 mTLS (Helm), 8080 (local); `/mayday.v1.<Service>/<Method>` | The web interface. The gRPC-Web filter turns each call into a native gRPC call to port 9090, so interceptors and authentication are the same. Envoy checks the Keycloak token and applies RBAC first. It passes the HTTP API to port 8080. In Kubernetes it is a sidecar in each Mayday pod. |
-| HTTP edges (`adapters/http/Edges.kt`) | 8080 | Browser sign-in, RFC 8693 token exchange, alert intake for monitoring tools |
+| HTTP edges (`shared/application/http/Edges.kt`) | 8080 | Browser sign-in, RFC 8693 token exchange, alert intake for monitoring tools |
 | MCP server (`/mcp`) | 8080 | External agents |
-| SCIM 2.0 (`adapters/scim/ScimEndpoints.kt`) | 8080, `/scim/v2` | Identity providers (Entra ID, Okta, any SCIM client) |
+| SCIM 2.0 (`identity/application/scim/ScimEndpoints.kt`) | 8080, `/scim/v2` | Identity providers (Entra ID, Okta, any SCIM client) |
 | Operations (Actuator) | 8080 (`/livez`, `/readyz`), 9091 | Probes, Prometheus |
 
 The front-end (nginx, `web/nginx/`) serves the web interface, its page headers and `/config.json`. It is not part of the back-end, so it stays reachable when the back-end is down.

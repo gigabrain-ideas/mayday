@@ -1,19 +1,19 @@
 package mayday
 
-import mayday.connections.domain.model.LlmEnvironment
+import mayday.audit.application.cli.AuditVerify
 import mayday.audit.domain.model.AuditSettings
+import mayday.connections.domain.model.LlmEnvironment
 import mayday.identity.domain.model.GroupSyncSettings
+import mayday.shared.application.sidecar.TokenProxy
 import org.springframework.boot.SpringBootConfiguration
+import org.springframework.boot.autoconfigure.AutoConfigurationExcludeFilter
 import org.springframework.boot.autoconfigure.EnableAutoConfiguration
+import org.springframework.boot.context.TypeExcludeFilter
 import org.springframework.boot.context.properties.ConfigurationPropertiesScan
 import org.springframework.boot.runApplication
-import org.springframework.boot.autoconfigure.AutoConfigurationExcludeFilter
-import org.springframework.boot.context.TypeExcludeFilter
 import org.springframework.context.annotation.ComponentScan
 import org.springframework.context.annotation.ComponentScan.Filter
 import org.springframework.context.annotation.FilterType
-import mayday.adapters.cli.AuditVerify
-import mayday.sidecar.TokenProxy
 
 const val VERSION = "0.1.0"
 

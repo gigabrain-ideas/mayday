@@ -1,14 +1,14 @@
 package mayday
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
-import mayday.adapters.grpc.GrpcApiProperties
+import mayday.shared.application.grpc.GrpcApiProperties
 import org.springframework.boot.context.properties.bind.Binder
 import org.springframework.boot.env.YamlPropertySourceLoader
 import org.springframework.core.env.StandardEnvironment
 import org.springframework.core.env.SystemEnvironmentPropertySource
 import org.springframework.core.io.ClassPathResource
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** The "local" profile connects Mayday on the host to the compose stack; without it, the defaults stay safe for production. */
 class LocalProfileContractTest {

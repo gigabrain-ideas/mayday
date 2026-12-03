@@ -1,1 +1,1 @@
-mayday.adapters.http.AuditContextAccessor
+mayday.shared.application.http.AuditContextAccessor

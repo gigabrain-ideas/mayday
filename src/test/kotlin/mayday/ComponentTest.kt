@@ -1,12 +1,12 @@
 package mayday
 
-import mayday.infrastructure.inmemory.ExtraTools
-import mayday.infrastructure.inmemory.RecordingDispatcher
-import mayday.infrastructure.inmemory.RecordingPager
-import mayday.infrastructure.inmemory.RecordingDelegations
-import mayday.infrastructure.inmemory.RecordingSink
-import mayday.infrastructure.inmemory.ScriptedLlm
-import mayday.infrastructure.inmemory.TestClock
+import mayday.agents.domain.secondary.inmemory.ExtraTools
+import mayday.agents.domain.secondary.inmemory.RecordingDispatcher
+import mayday.agents.domain.secondary.inmemory.ScriptedLlm
+import mayday.audit.domain.secondary.inmemory.RecordingSink
+import mayday.escalation.domain.secondary.inmemory.RecordingPager
+import mayday.identity.domain.secondary.inmemory.RecordingDelegations
+import mayday.shared.domain.secondary.inmemory.TestClock
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
 import org.springframework.test.annotation.DirtiesContext

@@ -1,0 +1,158 @@
+package mayday.agents.domain.services
+
+import mayday.agents.domain.model.Agent
+import mayday.agents.domain.model.AgentAction
+import mayday.agents.domain.model.AgentKind
+import mayday.agents.domain.model.AgentRun
+import mayday.agents.domain.model.AgentTrigger
+import mayday.agents.domain.model.ClaimedRun
+import mayday.agents.domain.model.RunStatus
+import mayday.agents.domain.model.RunTrigger
+import mayday.agents.domain.model.SubjectKind
+import mayday.agents.domain.model.TriggerEvent
+import mayday.agents.domain.primary.AgentRuns
+import mayday.agents.domain.primary.Agents
+import mayday.agents.domain.secondary.AgentRepository
+import mayday.agents.domain.secondary.RunRepository
+import mayday.alerting.domain.model.Alert
+import mayday.alerting.domain.secondary.AlertAutomation
+import mayday.alerting.domain.secondary.RunbookCoverage
+import mayday.audit.domain.model.AuditActor
+import mayday.audit.domain.model.AuditCategory
+import mayday.audit.domain.primary.AuditTrail
+import mayday.audit.domain.services.record
+import mayday.identity.domain.model.AgentIdentity
+import mayday.identity.domain.model.DelegatedRun
+import mayday.identity.domain.model.Principal
+import mayday.identity.domain.primary.Identity
+import mayday.identity.domain.secondary.AgentIdentityLookup
+import mayday.identity.domain.services.Access
+import mayday.identity.domain.services.audit
+import mayday.policy.domain.model.Keys
+import mayday.policy.domain.primary.PolicyReader
+import mayday.runbooks.domain.model.Runbook
+import mayday.runbooks.domain.primary.Runbooks
+import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.ActorKind
+import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.Invalid
+import mayday.shared.domain.model.NotFound
+import mayday.shared.domain.model.Unavailable
+import mayday.shared.domain.services.SecretBox
+import org.springframework.context.annotation.Lazy
+import org.springframework.stereotype.Service
+import java.time.Clock
+import java.time.Duration
+
+@Service
+class AgentRunService(
+    private val agents: AgentRepository,
+    private val runs: RunRepository,
+    private val ledger: RunLedger,
+    private val subjects: RunSubjects,
+    private val executor: RunExecutor,
+    private val builder: AgentBuilder,
+    private val clock: Clock,
+    private val audit: AuditTrail,
+) : AgentRuns, AgentIdentityLookup, RunbookCoverage {
+    override suspend fun find(agentId: String): AgentIdentity? =
+        agents.get(agentId)?.let { AgentIdentity(it.id, it.name, it.role, it.enabled) }
+
+    override suspend fun byClientId(clientId: String): AgentIdentity? =
+        agents.byClientId(clientId)?.let { AgentIdentity(it.id, it.name, it.role, it.enabled) }
+
+    override suspend fun delegatedRun(delegationId: String): DelegatedRun? {
+        val run = runs.byDelegation(delegationId)?.takeIf { it.status.active } ?: return null
+        return DelegatedRun(run.id, find(run.agentId) ?: return null, run.onBehalfOf ?: return null)
+    }
+
+    override suspend fun runsFor(by: Principal, subjectId: String): List<AgentRun> = Access.requireRead(by).let { runs.bySubject(subjectId).sortedByDescending { it.createdAt } }
+
+    override suspend fun recentRuns(by: Principal, limit: Int) = Access.requireRead(by).let { runs.recent(limit.coerceIn(1, 200)) }
+
+    override suspend fun run(by: Principal, id: String): AgentRun = Access.requireRead(by).let { runs.get(id) ?: throw NotFound("Agent run") }
+
+    override suspend fun claim(by: Principal, limit: Int): List<ClaimedRun> {
+        if (!by.isAgent || by.isDelegated) throw Forbidden("Only an agent identity can claim runs")
+        val agent = agents.get(by.actor.id) ?: throw NotFound("Agent")
+        return runs.claim(agent.id, limit.coerceIn(1, 50), clock.instant()).map {
+            ledger.publish(it)
+            audit.record(AuditCategory.AGENT, "run.claimed", by.audit(), it.target(), it.auditDetails())
+            val task = builder.build(agent, it)
+            ClaimedRun(it, executor.delegatedToken(it), task.subject, task.instructions, task.task)
+        }
+    }
+
+    override suspend fun complete(by: Principal, runId: String, success: Boolean, output: String, error: String): AgentRun {
+        if (!by.isAgent) throw Forbidden("Only the agent that owns the run can complete it")
+        ownActiveRun(by, runId)
+        return ledger.finish(runId, if (success) RunStatus.SUCCEEDED else RunStatus.FAILED, output, error, by.audit())
+    }
+
+    override suspend fun progress(by: Principal, runId: String, text: String): AgentRun {
+        val run = ownActiveRun(by, runId)
+        val next = ledger.transition(runId) { it.copy(status = RunStatus.RUNNING, startedAt = it.startedAt ?: clock.instant()) }
+        if (text.isNotBlank()) subjects.note(run, text.trim(), Actor(ActorKind.AGENT, run.agentId, run.agentName, run.onBehalfOf))
+        return next
+    }
+
+    override suspend fun cancel(by: Principal, runId: String): AgentRun {
+        Access.requireWrite(by)
+        val run = runs.get(runId) ?: throw NotFound("Agent run")
+        if (run.status.terminal) return run
+        return ledger.finish(runId, RunStatus.CANCELLED, run.output, "Cancelled by ${by.actor.name}", by.audit())
+    }
+
+    override suspend fun approve(by: Principal, runId: String): AgentRun {
+        val run = awaitingDecision(by, runId)
+        val done = ledger.transition(runId) { decided(it).copy(status = RunStatus.SUCCEEDED, approvedBy = by.actor, approvedAt = clock.instant(), finishedAt = clock.instant()) }
+        audit.record(AuditCategory.AGENT, "run.approved", by.audit(), done.target(), done.auditDetails())
+        subjects.note(done, "${by.actor.name} approved the patch of ${run.agentName}.", by.actor)
+        return done
+    }
+
+    override suspend fun reject(by: Principal, runId: String, reason: String): AgentRun {
+        val run = awaitingDecision(by, runId)
+        val why = reason.trim().take(2000)
+        val done = ledger.transition(runId) { decided(it).copy(status = RunStatus.REJECTED, error = "Rejected by ${by.actor.name}: $why".take(4000), finishedAt = clock.instant()) }
+        audit.record(AuditCategory.AGENT, "run.rejected", by.audit(), done.target(), done.auditDetails() + ("reason" to why))
+        subjects.note(done, "${by.actor.name} rejected the patch of ${run.agentName}: $why", by.actor)
+        return done
+    }
+
+    override suspend fun reapStale(maxAge: Duration) {
+        val limit = clock.instant().minus(maxAge)
+        runs.active().filter { (it.startedAt ?: it.createdAt).isBefore(limit) }.forEach {
+            ledger.finish(it.id, RunStatus.FAILED, it.output, "The agent did not report a result in time", AuditActor.system)
+        }
+    }
+
+    /**
+     * An automated agent resolves [alert] with no person: only an active run of that agent, started by this alert, whose runbook is still
+     * approved, covers the alert and allows `resolve_alert`.
+     */
+    override suspend fun runbookFor(alert: Alert, agent: Actor): String? {
+        if (!agent.automated) return null
+        val candidates = runs.bySubject(alert.id) + (alert.incidentId?.let { runs.bySubject(it) } ?: emptyList())
+        return candidates.asSequence()
+            .filter { it.agentId == agent.id && it.alertId == alert.id && it.status.active && it.runbookId != null && it.raisedAt == null }
+            .firstNotNullOfOrNull { run -> subjects.followed(run)?.takeIf { Runbook.RESOLVE in it.allowedTools }?.id }
+    }
+
+    private suspend fun ownActiveRun(by: Principal, runId: String): AgentRun {
+        val run = runs.get(runId) ?: throw NotFound("Agent run")
+        if (run.agentId != by.actor.id) throw Forbidden("This run belongs to another agent")
+        if (!run.status.active) throw Conflict("The run is already finished")
+        return run
+    }
+
+    private suspend fun awaitingDecision(by: Principal, runId: String): AgentRun {
+        Access.requireWrite(by)
+        if (by.user == null || by.isAgent || by.isDelegated) throw Forbidden("Only a person can approve or reject a patch")
+        return decided(runs.get(runId) ?: throw NotFound("Agent run"))
+    }
+
+    private fun decided(run: AgentRun) = run.takeIf { it.status == RunStatus.AWAITING_APPROVAL } ?: throw Conflict("The run does not wait for approval")
+}

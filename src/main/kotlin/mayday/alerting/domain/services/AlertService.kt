@@ -1,0 +1,421 @@
+package mayday.alerting.domain.services
+
+import kotlinx.coroutines.delay
+import mayday.alerting.domain.model.Alert
+import mayday.alerting.domain.model.AlertFilter
+import mayday.alerting.domain.model.AlertSignal
+import mayday.alerting.domain.model.AlertStatus
+import mayday.alerting.domain.model.AlertUpdate
+import mayday.alerting.domain.model.IngestResult
+import mayday.alerting.domain.primary.Alerts
+import mayday.alerting.domain.secondary.AlertAutomation
+import mayday.alerting.domain.secondary.AlertLifecycle
+import mayday.alerting.domain.secondary.AlertRepository
+import mayday.alerting.domain.secondary.RunbookCoverage
+import mayday.directory.domain.primary.Directory
+import mayday.identity.domain.model.OrgRole
+import mayday.identity.domain.model.Principal
+import mayday.identity.domain.model.TokenScope
+import mayday.identity.domain.services.Access
+import mayday.incidents.domain.model.EntryKind
+import mayday.incidents.domain.model.Incident
+import mayday.incidents.domain.model.IncidentStatus
+import mayday.incidents.domain.model.NewIncident
+import mayday.incidents.domain.model.RaisedAlert
+import mayday.incidents.domain.primary.Incidents
+import mayday.incidents.domain.secondary.IncidentAlerts
+import mayday.policy.domain.model.Keys
+import mayday.policy.domain.primary.PolicyReader
+import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.ActorKind
+import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.model.DomainEvent
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.Invalid
+import mayday.shared.domain.model.NotFound
+import mayday.shared.domain.model.Page
+import mayday.shared.domain.secondary.EventPublisher
+import mayday.shared.domain.secondary.SpanScope
+import mayday.shared.domain.secondary.Telemetry
+import org.springframework.context.annotation.Lazy
+import org.springframework.stereotype.Service
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import kotlin.random.Random
+
+@Service
+class AlertService(
+    private val alerts: AlertRepository,
+    private val incidents: Incidents,
+    private val directory: Directory,
+    private val policy: PolicyReader,
+    private val events: EventPublisher,
+    private val clock: Clock,
+    private val telemetry: Telemetry,
+    @Lazy private val automation: AlertAutomation,
+    @Lazy private val lifecycle: AlertLifecycle,
+    @Lazy private val coverage: RunbookCoverage,
+) : Alerts, IncidentAlerts {
+    private val repeats = RepeatThrottle(REPEAT_EVENT_INTERVAL)
+
+    override suspend fun get(by: Principal, id: String): Alert = Access.requireRead(by).let { alerts.get(id) ?: throw NotFound("Alert") }
+
+    override suspend fun list(by: Principal, filter: AlertFilter, cursor: String?, limit: Int): Page<Alert> =
+        Access.requireRead(by).let { alerts.list(filter, cursor, limit.coerceIn(1, 200)) }
+
+    override suspend fun count(by: Principal, filter: AlertFilter): Long = Access.requireRead(by).let { alerts.count(filter) }
+
+    override suspend fun ingest(by: Principal, signal: AlertSignal): IngestResult =
+        telemetry.span("alert.ingest", mapOf("mayday.alert.source" to signal.source, "mayday.alert.severity" to signal.severity.name, "mayday.alert.status" to signal.status.name)) { span ->
+            ingest(by, signal, span).also { r ->
+                span.set("mayday.alert.id", r.alert.id)
+                span.set("mayday.alert.team_id", r.alert.teamId)
+                span.set("mayday.alert.count", r.alert.count)
+                span.set("mayday.incident.key", r.incidentKey)
+            }
+        }
+
+    /** A personal token with only ALERTS_INGEST sends alerts for the teams of its owner. Agents, integrations and administrators are not limited. */
+    private fun requireIngestTeam(by: Principal, teamId: String, projectId: String?) {
+        val u = by.user ?: return
+        if (u.orgRole == OrgRole.ADMIN || u.teams.containsKey(teamId) || (projectId != null && projectId in u.projectAdmin)) return
+        throw Forbidden("This token can send alerts only for the teams of its owner")
+    }
+
+    /**
+     * Concurrent signals with one fingerprint (retries, many replicas) race on the first write of an attempt. The loser reads again
+     * and deduplicates, so the signal is never lost and makes no second alert. Every write before an attempt's first one is a read.
+     */
+    private suspend fun ingest(by: Principal, signal: AlertSignal, span: SpanScope): IngestResult {
+        if (!by.has(TokenScope.ALERTS_INGEST) && !by.has(TokenScope.WRITE)) throw Forbidden("The token cannot send alerts")
+        if (signal.title.isBlank()) throw Invalid("Alert title is required")
+        val team = directory.team(signal.team)
+        if (!by.has(TokenScope.WRITE)) requireIngestTeam(by, team.id, team.projectId)
+        for (attempt in 1 until INGEST_ATTEMPTS) {
+            try {
+                return attempt(signal, team.id, span)
+            } catch (_: Conflict) {
+                delay(Random.nextLong(1, 5L * attempt + 2))
+            }
+        }
+        return attempt(signal, team.id, span)
+    }
+
+    private suspend fun attempt(signal: AlertSignal, teamId: String, span: SpanScope): IngestResult {
+        val now = clock.instant()
+        val fp = signal.fingerprint?.takeIf { it.isNotBlank() } ?: alertFingerprint(signal.source, signal.title, teamId, signal.labels)
+        val window = Duration.ofMinutes(policy.int(Keys.ALERT_DEDUP_MINUTES, listOf(teamId)).toLong())
+        val latest = alerts.latestByFingerprint(teamId, fp)
+        val active = latest?.takeIf { it.status != AlertStatus.RESOLVED }
+        val sourceActor = Actor(ActorKind.SYSTEM, signal.source, signal.source)
+
+        if (signal.status == AlertStatus.RESOLVED) {
+            span.set(OUTCOME, "resolved")
+            if (active != null) return IngestResult(resolveInternal(active, sourceActor, "Resolved by ${signal.source}."), false)
+            if (latest != null && latest.waitsForHuman) return IngestResult(confirmResolve(latest, sourceActor, "${signal.source} confirms the resolve."), false)
+            return IngestResult(latest ?: resolveInternal(createAlert(signal, fp, teamId, now), sourceActor, "Resolved by ${signal.source}."), latest == null)
+        }
+
+        val flapping = latest?.takeIf { it.status == AlertStatus.RESOLVED && it.resolvedAt?.plus(window)?.isAfter(now) == true }
+        val target = active ?: flapping
+        if (target != null) {
+            val reopened = target.status == AlertStatus.RESOLVED
+            val next = target.copy(
+                status = if (reopened) AlertStatus.FIRING else target.status,
+                resolvedAt = if (reopened) null else target.resolvedAt,
+                resolvedBy = if (reopened) null else target.resolvedBy,
+                resolvedUnderRunbook = if (reopened) null else target.resolvedUnderRunbook,
+                lastSeenAt = now,
+                count = target.count + 1,
+                severity = if (signal.severity.rank < target.severity.rank) signal.severity else target.severity,
+                labels = target.labels + signal.labels,
+                updates = if (reopened) target.updates + AlertUpdate(now, sourceActor, "Firing again.") else target.updates,
+                version = target.version + 1,
+            )
+            alerts.save(next, target.version)
+            span.set(OUTCOME, if (reopened) "reopened" else "deduplicated")
+            if (reopened) next.incidentId?.let { incidentTimeline(it, sourceActor, "Alert firing again: ${next.title}") }
+            if (reopened || next.severity != target.severity || repeats.due(next.id, now)) publish("alert.updated", next)
+            if (reopened) runCatching { lifecycle.opened(next) }
+            return IngestResult(next, false)
+        }
+
+        val created = createAlert(signal, fp, teamId, now)
+        span.set(OUTCOME, "created")
+        var result = created
+        var incidentKey: String? = null
+        val threshold = policy.severity(Keys.ALERT_AUTO_INCIDENT_SEVERITY, listOf(teamId))
+        if (threshold != null && created.severity.atLeast(threshold)) {
+            val inc = incidents.declareFromAlert(
+                NewIncident(
+                    title = created.title,
+                    description = created.description,
+                    severity = created.severity,
+                    teamIds = listOf(teamId),
+                    discoveredAt = created.firstSeenAt,
+                    impactStartedAt = created.firstSeenAt,
+                    labels = created.labels,
+                    alertIds = listOf(created.id),
+                ),
+            )
+            result = alerts.get(created.id) ?: created
+            incidentKey = inc.key
+            incidents.systemEntry(inc.id, EntryKind.ALERT, Actor.system, "Alert from ${created.source}: ${created.title}", mapOf("alertId" to created.id))
+        }
+        publish("alert.created", result)
+        runCatching { lifecycle.opened(result) }
+        runCatching { automation.onAlertCreated(result) }
+        return IngestResult(result, true, incidentKey)
+    }
+
+    override suspend fun link(incident: Incident, alertIds: List<String>): List<String> =
+        alertIds.distinct().filter { alerts.get(it) != null }.onEach { linkNew(it, incident.id) }
+
+    /** A concurrent signal may count a new alert before its incident is linked, so the link reads the alert again on a conflict. */
+    private suspend fun linkNew(id: String, incidentId: String): Alert {
+        repeat(INGEST_ATTEMPTS) {
+            val cur = alerts.get(id) ?: throw NotFound("Alert")
+            val next = cur.copy(incidentId = incidentId, version = cur.version + 1)
+            try {
+                alerts.save(next, cur.version)
+                return next
+            } catch (_: Conflict) {
+                delay(Random.nextLong(1, 10))
+            }
+        }
+        throw Conflict("The alert changed. Reload and try again.")
+    }
+
+    /** One alert for each responder team, linked to the incident. Escalation pages as for any new alert. No agent automation: the incident already starts agent work. */
+    override suspend fun raiseFor(incident: Incident): List<RaisedAlert> =
+        telemetry.span("alert.raise_for_incident", mapOf("mayday.incident.id" to incident.id)) { span ->
+            incident.teamIds.mapNotNull { teamId ->
+                runCatching { raiseOne(incident, teamId, incident.createdBy) }.onFailure { span.fail("No alert for team $teamId", it) }.getOrNull()
+            }
+        }
+
+    /**
+     * A team added to an open incident gets an alert only while nobody is on the incident: the incident is not acknowledged and none of its alerts is.
+     * When somebody already works on it, the added teams are not paged. A team that already has a linked alert gets no second one.
+     */
+    override suspend fun raiseForAddedTeams(incident: Incident, teamIds: List<String>, actor: Actor): List<RaisedAlert> =
+        telemetry.span("alert.raise_for_added_teams", mapOf("mayday.incident.id" to incident.id)) { span ->
+            val linked = incident.alertIds.mapNotNull { alerts.get(it) }
+            val somebodyOnIt = incident.acknowledgedAt != null || linked.any { it.status == AlertStatus.ACKNOWLEDGED && !it.waitsForHuman }
+            span.set("mayday.incident.acknowledged", somebodyOnIt.toString())
+            if (somebodyOnIt || !incident.status.open) {
+                emptyList()
+            } else {
+                val covered = linked.map { it.teamId }.toSet()
+                teamIds.filterNot { it in covered }.mapNotNull { teamId ->
+                    runCatching { raiseOne(incident, teamId, actor) }.onFailure { span.fail("No alert for team $teamId", it) }.getOrNull()
+                }
+            }
+        }
+
+    private suspend fun raiseOne(incident: Incident, teamId: String, actor: Actor): RaisedAlert {
+        val now = clock.instant()
+        val team = directory.team(teamId).name
+        val a = Alert(
+            id = Ids.new(),
+            fingerprint = "incident:${incident.id}:$teamId",
+            source = INCIDENT_SOURCE,
+            title = "${incident.key}: ${incident.title}",
+            description = incident.description,
+            severity = incident.severity,
+            teamId = teamId,
+            labels = mapOf("incident" to incident.key),
+            incidentId = incident.id,
+            firstSeenAt = now,
+            lastSeenAt = now,
+            updates = listOf(AlertUpdate(now, actor, "Raised for incident ${incident.key}.")),
+        )
+        alerts.save(a, null)
+        return RaisedAlert(a.id, "Alert raised for $team: ${a.title}")
+    }
+
+    override suspend fun withdraw(alertIds: List<String>, actor: Actor) {
+        for (id in alertIds) {
+            val a = alerts.get(id)?.takeIf { it.source == INCIDENT_SOURCE && it.status != AlertStatus.RESOLVED } ?: continue
+            val now = clock.instant()
+            alerts.save(a.copy(status = AlertStatus.RESOLVED, resolvedAt = now, incidentId = null, version = a.version + 1,
+                updates = a.updates + AlertUpdate(now, actor, "Withdrawn: the incident update that raised this alert did not save.")), a.version)
+        }
+    }
+
+    override suspend fun raised(incident: Incident, alertIds: List<String>) {
+        for (id in alertIds) {
+            val a = alerts.get(id) ?: continue
+            publish("alert.created", a)
+            runCatching { lifecycle.opened(a) }
+        }
+    }
+
+    override suspend fun statusChanged(incident: Incident, actor: Actor) {
+        if (incident.status == IncidentStatus.INVESTIGATING) return
+        for (id in incident.alertIds) {
+            val a = alerts.get(id)?.takeIf { it.source == INCIDENT_SOURCE && it.labels["incident"] == incident.key } ?: continue
+            when {
+                !incident.status.open && a.status != AlertStatus.RESOLVED -> resolveInternal(a, actor, "Incident ${incident.key} is ${incident.status.name.lowercase()}.")
+                acknowledgeable(a, actor) -> acknowledgeInternal(a, actor)
+            }
+        }
+    }
+
+    private suspend fun createAlert(signal: AlertSignal, fp: String, teamId: String, now: Instant): Alert {
+        val a = Alert(
+            id = Ids.new(),
+            fingerprint = fp,
+            source = signal.source.ifBlank { "api" },
+            title = signal.title.trim(),
+            description = signal.description,
+            severity = signal.severity,
+            teamId = teamId,
+            labels = signal.labels,
+            externalUrl = signal.externalUrl,
+            firstSeenAt = now,
+            lastSeenAt = now,
+        )
+        alerts.save(a, null)
+        return a
+    }
+
+    override suspend fun acknowledge(by: Principal, id: String): Alert {
+        Access.requireWrite(by)
+        val cur = get(by, id)
+        if (!acknowledgeable(cur, by.actor)) return cur
+        return acknowledgeInternal(cur, by.actor)
+    }
+
+    /** A firing alert, or one that waits for a person and that a person now takes over. */
+    private fun acknowledgeable(a: Alert, actor: Actor) =
+        a.status == AlertStatus.FIRING || (a.waitsForHuman && !actor.automated)
+
+    /** On a resolve that waits for a person, the acknowledgement confirms the resolve: the alert stays RESOLVED. */
+    private suspend fun acknowledgeInternal(cur: Alert, actor: Actor): Alert {
+        val next = cur.copy(
+            status = if (cur.status == AlertStatus.RESOLVED) AlertStatus.RESOLVED else AlertStatus.ACKNOWLEDGED,
+            acknowledgedBy = actor,
+            updates = cur.updates + AlertUpdate(clock.instant(), actor, "Acknowledged."),
+            version = cur.version + 1,
+        )
+        alerts.save(next, cur.version)
+        publish("alert.updated", next)
+        if (!actor.automated) runCatching { lifecycle.closed(next) }
+        return next
+    }
+
+    override suspend fun resolve(by: Principal, id: String, note: String): Alert {
+        Access.requireWrite(by)
+        val cur = get(by, id)
+        if (cur.status == AlertStatus.RESOLVED) {
+            return if (cur.waitsForHuman && !by.actor.automated) confirmResolve(cur, by.actor, note.ifBlank { "Resolve confirmed." }) else cur
+        }
+        return resolveInternal(cur, by.actor, note.ifBlank { "Resolved." })
+    }
+
+    /**
+     * A resolve by an automated agent stops paging only when the agent follows an approved runbook that covers the alert.
+     * Otherwise the alert is RESOLVED, but paging goes on until a person acknowledges or the monitoring source resolves it.
+     */
+    private suspend fun resolveInternal(cur: Alert, actor: Actor, text: String): Alert {
+        val now = clock.instant()
+        val runbook = if (actor.automated) runCatching { coverage.runbookFor(cur, actor) }.getOrNull() else null
+        val waiting = actor.automated && runbook == null && cur.acknowledgedBy?.automated != false
+        val notes = buildList {
+            add(AlertUpdate(now, actor, text))
+            if (runbook != null) add(AlertUpdate(now, Actor.system, "Resolved under an approved runbook. No person must confirm."))
+            if (waiting) add(AlertUpdate(now, Actor.system, "No approved runbook covers this resolve. Paging goes on until a person acknowledges."))
+        }
+        val next = cur.copy(
+            status = AlertStatus.RESOLVED,
+            resolvedAt = now,
+            resolvedBy = actor,
+            resolvedUnderRunbook = runbook,
+            updates = cur.updates + notes,
+            version = cur.version + 1,
+        )
+        alerts.save(next, cur.version)
+        next.incidentId?.let { incidentTimeline(it, actor, "Alert resolved: ${next.title}") }
+        publish("alert.updated", next)
+        if (!next.waitsForHuman) runCatching { lifecycle.closed(next) }
+        return next
+    }
+
+    /** A person or the monitoring source confirms a resolve that waits for a person. Paging stops. */
+    private suspend fun confirmResolve(cur: Alert, actor: Actor, text: String): Alert {
+        val next = cur.copy(resolvedBy = actor, updates = cur.updates + AlertUpdate(clock.instant(), actor, text), version = cur.version + 1)
+        alerts.save(next, cur.version)
+        publish("alert.updated", next)
+        runCatching { lifecycle.closed(next) }
+        return next
+    }
+
+    override suspend fun raiseToHuman(id: String, agent: Actor, reason: String): Alert? {
+        repeat(3) {
+            val cur = alerts.get(id) ?: return null
+            val next = cur.copy(
+                resolvedUnderRunbook = null,
+                updates = cur.updates + AlertUpdate(clock.instant(), agent, "Raised to a person: ${reason.take(1000)}"),
+                version = cur.version + 1,
+            )
+            try {
+                alerts.save(next, cur.version)
+            } catch (_: Conflict) {
+                return@repeat
+            }
+            next.incidentId?.let { incidentTimeline(it, agent, "${agent.name} raised the alert to a person: ${reason.take(500)}") }
+            publish("alert.updated", next)
+            runCatching { lifecycle.needsHuman(next) }
+            return next
+        }
+        return null
+    }
+
+    override suspend fun addUpdate(by: Principal, id: String, text: String): Alert {
+        Access.requireWrite(by)
+        if (text.isBlank()) throw Invalid("Text is required")
+        val cur = get(by, id)
+        val next = cur.copy(updates = cur.updates + AlertUpdate(clock.instant(), by.actor, text.trim()), version = cur.version + 1)
+        alerts.save(next, cur.version)
+        next.incidentId?.let { incidentTimeline(it, by.actor, "Alert update (${next.title}): ${text.trim()}") }
+        publish("alert.updated", next)
+        return next
+    }
+
+    override suspend fun linkIncident(by: Principal, id: String, incidentRef: String): Alert {
+        Access.requireWrite(by)
+        val cur = get(by, id)
+        val inc = incidents.get(by, incidentRef)
+        val next = cur.copy(incidentId = inc.id, version = cur.version + 1)
+        alerts.save(next, cur.version)
+        incidents.linkAlert(inc.id, cur.id)
+        incidents.systemEntry(inc.id, EntryKind.ALERT, by.actor, "Alert linked: ${cur.title}", mapOf("alertId" to cur.id))
+        publish("alert.updated", next)
+        return next
+    }
+
+    private suspend fun incidentTimeline(incidentId: String, actor: Actor, text: String) {
+        val inc = runCatching { incidents.get(Principal.system, incidentId) }.getOrNull() ?: return
+        if (policy.bool(Keys.TIMELINE_AUTO, inc.teamIds)) incidents.systemEntry(incidentId, EntryKind.ALERT, actor, text)
+    }
+
+    /** "firing" is the number of firing alerts after the change: one count here, so open browsers need not each ask for it. */
+    private suspend fun publish(type: String, a: Alert) {
+        val firing = alerts.count(AlertFilter(statuses = setOf(AlertStatus.FIRING)))
+        events.publish(DomainEvent(type, a.id, clock.instant(), listOf(a.teamId), mapOf("severity" to a.severity.name, "status" to a.status.name, "firing" to firing.toString()),
+            mayday.shared.domain.model.listItem("id" to a.id, "title" to a.title, "severity" to a.severity.name, "status" to a.status.name, "teamId" to a.teamId,
+                "source" to a.source, "count" to a.count.toString(), "firstSeenAt" to a.firstSeenAt.toString(), "lastSeenAt" to a.lastSeenAt.toString(),
+                "incidentId" to a.incidentId)))
+    }
+
+    companion object {
+        private const val OUTCOME = "mayday.alert.outcome"
+        private const val INGEST_ATTEMPTS = 10
+        /** A repeat that changes only the count and last-seen time is announced at most once in this interval: noisy sources make every open alert list reload. */
+        private val REPEAT_EVENT_INTERVAL: Duration = Duration.ofSeconds(10)
+        private const val INCIDENT_SOURCE = "mayday"
+    }
+}

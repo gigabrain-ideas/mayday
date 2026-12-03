@@ -1,12 +1,12 @@
 package mayday
 
+import mayday.shared.infrastructure.testcontainers.Postgres
+import org.flywaydb.core.Flyway
+import org.springframework.boot.builder.SpringApplicationBuilder
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
 import kotlin.test.assertTrue
-import mayday.infrastructure.testcontainers.Postgres
-import org.flywaydb.core.Flyway
-import org.springframework.boot.builder.SpringApplicationBuilder
 
 /**
  * Shared deployments refuse to start with the public development key, or with dev login on an address other people can reach.

@@ -1,6 +1,22 @@
 package mayday
 
 import com.sun.net.httpserver.HttpServer
+import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.int
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import mayday.alerting.domain.model.AlertFilter
+import mayday.shared.application.telemetry.BrowserTraces
+import mayday.shared.domain.model.Severity
+import mayday.shared.infrastructure.telemetry.TelemetryConfiguration
+import mayday.shared.infrastructure.testcontainers.Keycloak
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.http.server.observation.ServerRequestObservationContext
+import org.springframework.mock.web.MockHttpServletRequest
+import org.springframework.mock.web.MockHttpServletResponse
+import org.springframework.test.context.DynamicPropertyRegistry
+import org.springframework.test.context.DynamicPropertySource
+import org.springframework.test.context.TestPropertySource
 import java.net.InetSocketAddress
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
@@ -8,22 +24,6 @@ import kotlin.test.assertContentEquals
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import kotlinx.coroutines.runBlocking
-import kotlinx.serialization.json.int
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import mayday.adapters.telemetry.BrowserTraces
-import mayday.alerting.domain.model.AlertFilter
-import mayday.infrastructure.testcontainers.Keycloak
-import mayday.shared.domain.model.Severity
-import org.springframework.test.context.DynamicPropertyRegistry
-import org.springframework.test.context.DynamicPropertySource
-import org.springframework.http.server.observation.ServerRequestObservationContext
-import org.springframework.mock.web.MockHttpServletRequest
-import org.springframework.mock.web.MockHttpServletResponse
-import org.springframework.test.context.TestPropertySource
-import org.springframework.beans.factory.annotation.Autowired
-import mayday.infrastructure.telemetry.TelemetryConfiguration
 
 /**
  * The local monitoring stack (compose.yaml): the web interface sends its spans through Mayday to the collector, and
