@@ -28,7 +28,6 @@ import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.model.User
 import mayday.identity.domain.primary.Identity
 import mayday.identity.domain.secondary.UserRepository
-import mayday.identity.infrastructure.keycloak.KeycloakScopes
 import mayday.incidents.domain.primary.Incidents
 import mayday.incidents.domain.secondary.IncidentRepository
 import mayday.oncall.domain.primary.OnCallSchedules
@@ -168,7 +167,7 @@ abstract class ServerContract {
     protected fun token(name: String): String = Keycloak.token(name)
 
     /** The access token of a realm user with only [scopes]. */
-    protected fun scoped(name: String, vararg scopes: TokenScope): String = Keycloak.token(name, KeycloakScopes.names(scopes.toSet()).sorted())
+    protected fun scoped(name: String, vararg scopes: TokenScope): String = Keycloak.token(name, scopes.map { it.scope }.sorted())
 
     protected fun bearer(secret: String) = Metadata().apply { put(Grpc.AUTHORIZATION, "Bearer $secret") }
     protected fun auth(name: String) = bearer(token(name))

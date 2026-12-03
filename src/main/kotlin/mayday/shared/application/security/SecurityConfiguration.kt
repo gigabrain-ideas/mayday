@@ -9,6 +9,9 @@ import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpMethod
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
+import org.springframework.security.access.hierarchicalroles.RoleHierarchy
+import org.springframework.security.access.hierarchicalroles.RoleHierarchyImpl
+import org.springframework.security.config.annotation.method.configuration.EnableMethodSecurity
 import org.springframework.security.config.annotation.web.builders.HttpSecurity
 import org.springframework.security.config.annotation.web.configuration.EnableWebSecurity
 import org.springframework.security.config.annotation.web.invoke
@@ -27,6 +30,7 @@ import org.springframework.security.web.savedrequest.NullRequestCache
  */
 @Configuration(proxyBeanMethods = false)
 @EnableWebSecurity
+@EnableMethodSecurity
 class SecurityConfiguration {
     @Bean
     fun securityFilterChain(http: HttpSecurity, decoder: ObjectProvider<JwtDecoder>, signIn: SignIn): SecurityFilterChain {
@@ -57,6 +61,10 @@ class SecurityConfiguration {
         }
         return http.build()
     }
+
+    /** Organization roles: an administrator has every right of a member, a member every right of a viewer. */
+    @Bean
+    fun roleHierarchy(): RoleHierarchy = RoleHierarchyImpl.fromHierarchy("ROLE_ADMIN > ROLE_MEMBER\nROLE_MEMBER > ROLE_VIEWER")
 
     /** 401 with `WWW-Authenticate: Bearer` (RFC 6750) and the error body of every Mayday HTTP error. */
     private fun unauthenticated() = AuthenticationEntryPoint { _, response, _ ->

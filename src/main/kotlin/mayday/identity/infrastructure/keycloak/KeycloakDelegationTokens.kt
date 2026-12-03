@@ -34,7 +34,7 @@ class KeycloakDelegationTokens(
         val registration = registrations.ifAvailable?.findByRegistrationId(REGISTRATION)
             ?: throw Unavailable("Token exchange is not configured. Set the client registration '$REGISTRATION'.")
         val request = TokenExchangeGrantRequest(
-            ClientRegistration.withClientRegistration(registration).scope(KeycloakScopes.names(scopes)).build(),
+            ClientRegistration.withClientRegistration(registration).scope(scopes.map { it.scope }).build(),
             OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER, subject.token, null, null),
             null,
         )

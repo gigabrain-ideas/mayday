@@ -9,13 +9,12 @@ import mayday.shared.domain.model.Unauthenticated
 import org.springframework.core.convert.converter.Converter
 import org.springframework.security.authentication.AbstractAuthenticationToken
 import org.springframework.security.authentication.BadCredentialsException
-import org.springframework.security.core.GrantedAuthority
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.stereotype.Component
 
 /** A caller that Spring Security authenticated: the verified token and the principal that identity signed in. */
 class CallerAuthentication(private val caller: Principal, private val token: Jwt, val credential: String) :
-    AbstractAuthenticationToken(emptyList<GrantedAuthority>()) {
+    AbstractAuthenticationToken(caller.authorities) {
     init { isAuthenticated = true }
 
     override fun getPrincipal(): Principal = caller
