@@ -50,7 +50,7 @@ import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.agents.ports.primary.AgentRuns
+import mayday.agents.domain.primary.AgentRuns
 import mayday.alerting.ports.secondary.RunbookCoverage
 import mayday.alerting.ports.primary.Alerts
 import mayday.escalation.ports.primary.Escalations

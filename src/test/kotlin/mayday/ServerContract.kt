@@ -1,7 +1,7 @@
 package mayday
 
 import mayday.agents.domain.model.AgentInput
-import mayday.agents.ports.primary.Agents
+import mayday.agents.domain.primary.Agents
 import io.grpc.ManagedChannel
 import io.grpc.ManagedChannelBuilder
 import io.grpc.Metadata
@@ -41,10 +41,10 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.context.annotation.Import
 import org.springframework.boot.test.web.server.LocalManagementPort
-import mayday.agents.ports.primary.AgentInvocation
-import mayday.agents.ports.primary.AgentRuns
+import mayday.agents.domain.primary.AgentInvocation
+import mayday.agents.domain.primary.AgentRuns
 import mayday.connections.ports.primary.LlmSettings
-import mayday.agents.ports.secondary.RunRepository
+import mayday.agents.domain.secondary.RunRepository
 import mayday.alerting.ports.primary.Alerts
 import mayday.directory.ports.primary.Directory
 import mayday.escalation.ports.primary.Escalations

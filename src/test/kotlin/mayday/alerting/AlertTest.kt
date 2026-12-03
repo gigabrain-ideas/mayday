@@ -19,7 +19,7 @@ import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.agents.ports.secondary.ToolCatalog
+import mayday.agents.domain.secondary.ToolCatalog
 import mayday.identity.ports.primary.Identity
 import mayday.incidents.ports.primary.Incidents
 import mayday.shared.application.mcp.MaydayTools

@@ -21,8 +21,8 @@ import mayday.Fixture
 import mayday.VERSION
 import mayday.shared.application.mcp.McpServer
 import mayday.agents.domain.model.AgentAction
-import mayday.agents.ports.primary.AgentInvocation
-import mayday.agents.ports.primary.AgentRuns
+import mayday.agents.domain.primary.AgentInvocation
+import mayday.agents.domain.primary.AgentRuns
 import mayday.connections.ports.primary.LlmSettings
 import mayday.connections.domain.model.LlmInput
 import mayday.agents.domain.model.RunStatus

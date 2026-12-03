@@ -8,7 +8,7 @@ import mayday.connections.domain.model.LlmApi
 import mayday.connections.domain.model.LlmEnvironment
 import mayday.connections.domain.model.OAuthGrant
 import mayday.connections.domain.model.RESERVED_TOKEN_PARAMS
-import mayday.agents.ports.primary.Agents
+import mayday.agents.domain.primary.Agents
 import org.springframework.boot.ApplicationRunner
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.context.annotation.Bean
@@ -20,7 +20,7 @@ import mayday.shared.application.demo.Demo
 import mayday.audit.domain.model.AuditSettings
 import mayday.identity.domain.model.GroupSyncSettings
 import mayday.infrastructure.audit.AuditSinkConfig
-import mayday.infrastructure.llm.FakeLlm
+import mayday.agents.domain.secondary.inmemory.FakeLlm
 
 /** A deployment with a database has no MAYDAY_SECRET_KEY. The development key is in the source code. */
 class MissingSecretKey : IllegalStateException("Set MAYDAY_SECRET_KEY (32+ random characters). A deployment with a database does not start with the development key.")

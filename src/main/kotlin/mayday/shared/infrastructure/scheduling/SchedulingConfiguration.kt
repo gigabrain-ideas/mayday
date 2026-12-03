@@ -1,8 +1,8 @@
 package mayday.shared.infrastructure.scheduling
 
 import mayday.MaydayProperties
-import mayday.agents.domain.logic.AGENT_RUN_EXECUTOR
-import mayday.agents.domain.logic.AGENT_TASK_EXECUTOR
+import mayday.agents.domain.services.AGENT_RUN_EXECUTOR
+import mayday.agents.domain.services.AGENT_TASK_EXECUTOR
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.core.task.SimpleAsyncTaskExecutor

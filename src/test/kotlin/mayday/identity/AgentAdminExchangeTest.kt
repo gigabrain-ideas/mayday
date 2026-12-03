@@ -1,6 +1,6 @@
 package mayday.identity
 
-import mayday.agents.ports.primary.Agents
+import mayday.agents.domain.primary.Agents
 import kotlin.test.Test
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse

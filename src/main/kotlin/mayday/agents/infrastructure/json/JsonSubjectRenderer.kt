@@ -1,7 +1,7 @@
 package mayday.agents.infrastructure.json
 
 import mayday.agents.domain.model.RunSubject
-import mayday.agents.ports.secondary.SubjectRenderer
+import mayday.agents.domain.secondary.SubjectRenderer
 import org.springframework.stereotype.Component
 import mayday.shared.infrastructure.json.toJson
 

@@ -13,9 +13,9 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import mayday.agents.ports.secondary.ToolCatalog
+import mayday.agents.domain.secondary.ToolCatalog
 import mayday.audit.ports.primary.AuditTrail
-import mayday.agents.domain.logic.AuditedTools
+import mayday.agents.domain.services.AuditedTools
 import mayday.identity.domain.model.Principal
 import mayday.shared.domain.secondary.SpanScope
 import mayday.shared.domain.secondary.Telemetry

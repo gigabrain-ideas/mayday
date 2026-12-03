@@ -22,11 +22,11 @@ import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.serialization.Serializable
-import mayday.agents.ports.primary.AgentInvocation
-import mayday.agents.ports.primary.Agents
+import mayday.agents.domain.primary.AgentInvocation
+import mayday.agents.domain.primary.Agents
 import mayday.connections.ports.primary.LlmSettings
 import mayday.connections.ports.primary.McpServers
-import mayday.agents.ports.primary.AgentRuns as DomainAgentRuns
+import mayday.agents.domain.primary.AgentRuns as DomainAgentRuns
 import mayday.alerting.ports.primary.Alerts
 import mayday.escalation.ports.primary.Escalations
 import mayday.identity.ports.primary.Identity

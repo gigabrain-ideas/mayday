@@ -1,6 +1,6 @@
 package mayday.identity
 
-import mayday.agents.ports.primary.Agents
+import mayday.agents.domain.primary.Agents
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -14,7 +14,7 @@ import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.Unauthenticated
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.agents.ports.secondary.ToolCatalog
+import mayday.agents.domain.secondary.ToolCatalog
 import mayday.alerting.ports.primary.Alerts
 import mayday.incidents.ports.primary.Incidents
 import mayday.shared.application.mcp.MaydayTools

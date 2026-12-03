@@ -22,7 +22,7 @@ import kotlinx.coroutines.withTimeout
 import mayday.ServerContract
 import mayday.AGENT_CLIENT
 import mayday.shared.infrastructure.testcontainers.Keycloak
-import mayday.infrastructure.llm.BudgetExhausted
+import mayday.agents.infrastructure.llm.BudgetExhausted
 import mayday.agents.domain.model.BudgetDepletedError
 import mayday.agents.domain.model.INTERNAL_AGENT_ID
 import mayday.api.v1.*

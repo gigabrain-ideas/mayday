@@ -4,7 +4,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.serialization.json.JsonObject
 import mayday.agents.domain.model.ToolOutcome
 import mayday.agents.domain.model.ToolSpec
-import mayday.agents.ports.secondary.ToolCatalog
+import mayday.agents.domain.secondary.ToolCatalog
 import mayday.identity.domain.model.Principal
 import org.springframework.boot.test.context.TestComponent
 import org.springframework.context.annotation.Fallback

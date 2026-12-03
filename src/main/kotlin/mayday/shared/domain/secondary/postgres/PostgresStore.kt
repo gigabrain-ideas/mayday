@@ -25,10 +25,10 @@ import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.RunTrigger
 import mayday.agents.domain.model.SubjectKind
 import mayday.agents.domain.model.TriggerEvent
-import mayday.agents.ports.secondary.AgentRepository
+import mayday.agents.domain.secondary.AgentRepository
 import mayday.connections.ports.secondary.LlmConfigRepository
 import mayday.connections.ports.secondary.McpServerRepository
-import mayday.agents.ports.secondary.RunRepository
+import mayday.agents.domain.secondary.RunRepository
 import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertFilter
 import mayday.alerting.domain.model.AlertStatus

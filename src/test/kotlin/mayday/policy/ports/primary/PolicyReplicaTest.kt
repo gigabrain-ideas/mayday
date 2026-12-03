@@ -9,7 +9,7 @@ import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.agents.ports.secondary.ToolCatalog
+import mayday.agents.domain.secondary.ToolCatalog
 import mayday.alerting.ports.primary.Alerts
 import mayday.identity.ports.primary.Identity
 import mayday.incidents.ports.primary.Incidents

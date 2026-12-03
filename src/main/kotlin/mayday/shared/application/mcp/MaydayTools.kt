@@ -15,12 +15,12 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import mayday.agents.ports.primary.AgentRuns
-import mayday.agents.ports.primary.ToolPolicy
+import mayday.agents.domain.primary.AgentRuns
+import mayday.agents.domain.primary.ToolPolicy
 import org.springframework.core.annotation.Order
 import org.springframework.context.annotation.Fallback
 import org.springframework.context.annotation.Lazy
-import mayday.agents.ports.secondary.ToolCatalog
+import mayday.agents.domain.secondary.ToolCatalog
 import mayday.agents.domain.model.ToolOutcome
 import mayday.agents.domain.model.ToolSpec
 import mayday.alerting.domain.model.AlertFilter

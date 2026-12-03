@@ -6,9 +6,9 @@ import mayday.shared.infrastructure.credentials.GatewayAuth
 import mayday.agents.domain.model.LlmBlock
 import mayday.connections.domain.model.LlmConfig
 import mayday.agents.domain.model.LlmMessage
-import mayday.infrastructure.llm.LlmClient
-import mayday.infrastructure.llm.LlmCompletion
-import mayday.infrastructure.llm.LlmClientFactory
+import mayday.agents.infrastructure.llm.LlmClient
+import mayday.agents.infrastructure.llm.LlmCompletion
+import mayday.agents.infrastructure.llm.LlmClientFactory
 import mayday.agents.domain.model.LlmRequest
 import mayday.agents.domain.model.LlmResponse
 import mayday.agents.domain.model.LlmRole
