@@ -9,8 +9,6 @@ import com.microsoft.playwright.Playwright
 import com.microsoft.playwright.Tracing
 import com.microsoft.playwright.assertions.PlaywrightAssertions
 import com.microsoft.playwright.options.AriaRole
-import java.nio.file.Files
-import java.nio.file.Path
 import mayday.ServerContract
 import mayday.shared.infrastructure.testcontainers.Gateway
 import org.junit.jupiter.api.AfterAll
@@ -21,6 +19,8 @@ import org.junit.jupiter.api.Tag
 import org.junit.jupiter.api.TestInfo
 import org.junit.jupiter.api.extension.AfterTestExecutionCallback
 import org.junit.jupiter.api.extension.RegisterExtension
+import java.nio.file.Files
+import java.nio.file.Path
 
 /**
  * Drives the real web interface in Chromium against the real server (see [ServerContract]) through Envoy and the front-end ([Gateway]).

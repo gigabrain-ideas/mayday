@@ -1,10 +1,10 @@
-package mayday.shared.domain.secondary.inmemory
+package mayday.audit.domain.secondary.inmemory
 
-import org.springframework.boot.test.context.TestComponent
-import java.util.concurrent.CopyOnWriteArrayList
 import mayday.audit.domain.model.AuditRecord
 import mayday.audit.domain.secondary.AuditBatch
 import mayday.audit.domain.secondary.AuditSink
+import org.springframework.boot.test.context.TestComponent
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** Keeps every audit batch in memory. */
 @TestComponent

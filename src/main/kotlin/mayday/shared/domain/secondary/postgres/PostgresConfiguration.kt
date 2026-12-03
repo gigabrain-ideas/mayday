@@ -1,10 +1,9 @@
 package mayday.shared.domain.secondary.postgres
 
-import mayday.shared.domain.secondary.AdapterStore
-
 import com.zaxxer.hikari.HikariDataSource
-import javax.sql.DataSource
 import mayday.MaydayProperties
+import mayday.shared.domain.secondary.AdapterStore
+import mayday.shared.domain.secondary.Store
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionalOnBean
@@ -19,7 +18,7 @@ import org.springframework.boot.jdbc.autoconfigure.metrics.DataSourcePoolMetrics
 import org.springframework.boot.sql.init.dependency.DependsOnDatabaseInitialization
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Primary
-import mayday.shared.domain.secondary.Store
+import javax.sql.DataSource
 
 /** MAYDAY_DATABASE_* as Spring Boot connection details. Flyway migrates `db/migration` with them. */
 class PostgresConnection(private val url: String, private val user: String?, private val password: String?) : JdbcConnectionDetails, FlywayConnectionDetails {

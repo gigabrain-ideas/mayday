@@ -1,17 +1,17 @@
 package mayday.identity.domain.primary
 
-import java.time.Instant
-import kotlin.test.Test
-import kotlin.test.assertTrue
 import mayday.ComponentTest
 import mayday.directory.domain.primary.Directory
 import mayday.identity.domain.primary.Identity
-import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.oncall.domain.model.ScheduleInput
 import mayday.oncall.domain.model.ShiftUnit
+import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource
+import java.time.Instant
+import kotlin.test.Test
+import kotlin.test.assertTrue
 
 /** A person who loses a group leaves the on-call rotations of its team. */
 @ComponentTest

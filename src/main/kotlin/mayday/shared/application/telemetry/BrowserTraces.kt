@@ -1,15 +1,16 @@
 package mayday.shared.application.telemetry
 
-import mayday.identity.domain.model.Principal
 import kotlinx.coroutines.future.await
 import mayday.MaydayProperties
-import org.springframework.security.core.annotation.AuthenticationPrincipal
+import mayday.identity.domain.model.Principal
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.model.Unavailable
+import mayday.shared.domain.services.otlpSignalUrl
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity
+import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.PostMapping
 import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestHeader
@@ -20,7 +21,6 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Duration
-import mayday.shared.domain.services.otlpSignalUrl
 
 /**
  * Relays OTLP/HTTP traces of the web interface to the collector (MAYDAY_OTEL_BROWSER=true). The page may call only its

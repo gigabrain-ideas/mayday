@@ -1,8 +1,8 @@
 package mayday.shared.domain.secondary.inmemory.documents
 
 import kotlinx.serialization.Serializable
-import mayday.shared.infrastructure.json.Ts
 import mayday.oncall.domain.model.ScheduleOverride
+import mayday.shared.infrastructure.json.Ts
 
 @Serializable
 data class ScheduleOverrideDocument(

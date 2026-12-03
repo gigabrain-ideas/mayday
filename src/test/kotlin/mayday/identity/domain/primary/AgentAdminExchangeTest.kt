@@ -1,27 +1,27 @@
 package mayday.identity.domain.primary
 
-import mayday.agents.domain.primary.Agents
-import kotlin.test.Test
-import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 import mayday.ComponentTest
 import mayday.Fixture
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentInput
+import mayday.agents.domain.model.Delivery
+import mayday.agents.domain.primary.Agents
+import mayday.alerting.domain.primary.Alerts
+import mayday.identity.domain.model.TokenScope
+import mayday.identity.domain.model.User
+import mayday.identity.domain.primary.Identity
+import mayday.incidents.domain.primary.Incidents
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
 import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Ids
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.alerting.domain.primary.Alerts
-import mayday.incidents.domain.primary.Incidents
-import mayday.identity.domain.primary.Identity
-import mayday.shared.domain.model.Ids
-import mayday.identity.domain.model.TokenScope
-import mayday.identity.domain.model.User
-import mayday.agents.domain.model.Delivery
+import kotlin.test.Test
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /** Token exchange keeps the admin scope only when the organization allows it and the administrator turned it on for themselves. */
 @ComponentTest

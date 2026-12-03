@@ -1,28 +1,28 @@
 package mayday.reporting.domain.services
 
-import org.springframework.stereotype.Service
 import mayday.alerting.domain.model.AlertFilter
 import mayday.directory.domain.primary.Directory
-import mayday.identity.domain.services.Access
 import mayday.identity.domain.model.Principal
+import mayday.identity.domain.services.Access
 import mayday.incidents.domain.model.IncidentFilter
-import mayday.reporting.domain.secondary.ReportSource
 import mayday.incidents.domain.model.PostmortemStatus
-import mayday.shared.domain.model.Invalid
-import mayday.shared.domain.model.Severity
-import java.time.Clock
-import java.time.Duration
-import java.time.Instant
-import java.time.LocalDate
-import java.util.PriorityQueue
-import java.time.ZoneOffset
-import java.time.temporal.ChronoUnit
 import mayday.reporting.domain.model.DayStats
 import mayday.reporting.domain.model.IncidentDuration
 import mayday.reporting.domain.model.Report
 import mayday.reporting.domain.model.ReportQuery
 import mayday.reporting.domain.model.TeamStats
 import mayday.reporting.domain.primary.Reports
+import mayday.reporting.domain.secondary.ReportSource
+import mayday.shared.domain.model.Invalid
+import mayday.shared.domain.model.Severity
+import org.springframework.stereotype.Service
+import java.time.Clock
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import java.time.ZoneOffset
+import java.time.temporal.ChronoUnit
+import java.util.PriorityQueue
 
 @Service
 class ReportService(

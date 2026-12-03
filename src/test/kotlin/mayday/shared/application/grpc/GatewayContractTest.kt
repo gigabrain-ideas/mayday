@@ -2,6 +2,16 @@ package mayday.shared.application.grpc
 
 import com.google.protobuf.Empty
 import com.google.protobuf.Message
+import mayday.ServerContract
+import mayday.api.v1.Event
+import mayday.api.v1.IncidentRef
+import mayday.api.v1.Me
+import mayday.api.v1.SubscribeRequest
+import mayday.shared.infrastructure.testcontainers.Gateway
+import mayday.shared.infrastructure.testcontainers.Keycloak
+import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.BeforeAll
+import org.springframework.test.context.TestPropertySource
 import java.io.DataInputStream
 import java.io.InputStream
 import java.net.URI
@@ -15,16 +25,6 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertTrue
-import mayday.ServerContract
-import mayday.api.v1.Event
-import mayday.api.v1.IncidentRef
-import mayday.api.v1.Me
-import mayday.api.v1.SubscribeRequest
-import mayday.shared.infrastructure.testcontainers.Gateway
-import mayday.shared.infrastructure.testcontainers.Keycloak
-import org.junit.jupiter.api.AfterAll
-import org.junit.jupiter.api.BeforeAll
-import org.springframework.test.context.TestPropertySource
 
 /** Envoy (local/envoy/envoy.yaml) in front of the real server and a front-end: gRPC-Web framing, trailers, streaming, token check, RBAC and the path split. */
 @TestPropertySource(properties = ["mayday.test.context=gateway-contract"])

@@ -2,10 +2,10 @@ package mayday.agents.domain.services
 
 import mayday.agents.domain.model.ToolSpec
 import mayday.agents.domain.primary.ToolPolicy
-import mayday.identity.domain.services.Access
 import mayday.identity.domain.model.OrgRole
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.model.TokenScope
+import mayday.identity.domain.services.Access
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.primary.PolicyReader
 import mayday.shared.domain.model.Forbidden

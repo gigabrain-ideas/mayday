@@ -1,23 +1,23 @@
 package mayday.policy.domain.primary
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import mayday.ComponentTest
 import mayday.Fixture
-import mayday.policy.domain.model.Enforcement
-import mayday.policy.domain.model.Keys
-import mayday.policy.domain.model.Scope
-import mayday.policy.domain.model.SettingLocked
-import mayday.shared.domain.model.Forbidden
-import mayday.shared.domain.model.Invalid
-import mayday.suspendTest
-import org.springframework.beans.factory.annotation.Autowired
 import mayday.agents.domain.secondary.ToolCatalog
 import mayday.alerting.domain.primary.Alerts
 import mayday.identity.domain.primary.Identity
 import mayday.incidents.domain.primary.Incidents
+import mayday.policy.domain.model.Enforcement
+import mayday.policy.domain.model.Keys
+import mayday.policy.domain.model.Scope
+import mayday.policy.domain.model.SettingLocked
 import mayday.shared.application.mcp.MaydayTools
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Invalid
+import mayday.suspendTest
+import org.springframework.beans.factory.annotation.Autowired
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 @ComponentTest
 class PolicyTest {

@@ -1,26 +1,26 @@
 package mayday.identity.domain.services
 
 import mayday.AppSettings
-import org.springframework.stereotype.Service
-import mayday.directory.domain.primary.Directory
 import mayday.directory.domain.model.Team
-import mayday.identity.domain.services.Access
+import mayday.directory.domain.primary.Directory
+import mayday.identity.domain.model.DirectoryGroup
+import mayday.identity.domain.model.Listing
 import mayday.identity.domain.model.OrgRole
 import mayday.identity.domain.model.Principal
+import mayday.identity.domain.model.ProvisionedUser
 import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.model.User
-import mayday.identity.domain.secondary.UserRepository
-import java.time.Clock
 import mayday.identity.domain.primary.Provisioning
+import mayday.identity.domain.secondary.GroupRepository
+import mayday.identity.domain.secondary.UserRepository
+import mayday.identity.domain.services.Access
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
-import mayday.identity.domain.model.DirectoryGroup
-import mayday.identity.domain.secondary.GroupRepository
-import mayday.identity.domain.model.Listing
-import mayday.identity.domain.model.ProvisionedUser
+import org.springframework.stereotype.Service
+import java.time.Clock
 
 /** Use cases behind the SCIM 2.0 API (RFC 7644). Only an administrator's token with the SCIM scope calls them. */
 @Service

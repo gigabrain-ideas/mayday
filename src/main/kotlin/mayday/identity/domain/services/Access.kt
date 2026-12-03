@@ -1,10 +1,10 @@
 package mayday.identity.domain.services
 
-import mayday.shared.domain.model.Forbidden
 import mayday.identity.domain.model.OrgRole
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.model.TeamRole
 import mayday.identity.domain.model.TokenScope
+import mayday.shared.domain.model.Forbidden
 
 object Access {
     fun requireRead(p: Principal) {

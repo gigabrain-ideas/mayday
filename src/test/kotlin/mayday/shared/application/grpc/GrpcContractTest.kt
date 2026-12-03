@@ -3,14 +3,6 @@ package mayday.shared.application.grpc
 import com.google.protobuf.Empty
 import io.grpc.Metadata
 import io.grpc.Status
-import java.time.Duration
-import java.util.UUID
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.filter
@@ -19,20 +11,28 @@ import kotlinx.coroutines.flow.onEach
 import kotlinx.coroutines.flow.take
 import kotlinx.coroutines.flow.toList
 import kotlinx.coroutines.withTimeout
-import mayday.ServerContract
 import mayday.AGENT_CLIENT
-import mayday.shared.infrastructure.testcontainers.Keycloak
-import mayday.agents.infrastructure.llm.BudgetExhausted
+import mayday.ServerContract
 import mayday.agents.domain.model.BudgetDepletedError
 import mayday.agents.domain.model.INTERNAL_AGENT_ID
+import mayday.agents.infrastructure.llm.BudgetExhausted
 import mayday.api.v1.*
+import mayday.api.v1.Event
 import mayday.eventually
 import mayday.policy.domain.model.Keys
+import mayday.shared.application.http.HttpErrors
+import mayday.shared.domain.model.Ids
+import mayday.shared.infrastructure.testcontainers.Keycloak
 import mayday.suspendTest
 import org.springframework.test.context.TestPropertySource
-import mayday.shared.application.http.HttpErrors
-import mayday.api.v1.Event
-import mayday.shared.domain.model.Ids
+import java.time.Duration
+import java.util.UUID
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import mayday.identity.domain.model.OrgRole as DomainOrgRole
 import mayday.identity.domain.model.TokenScope as DomainTokenScope
 import mayday.identity.domain.model.User as DomainUser

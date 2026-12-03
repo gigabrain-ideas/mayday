@@ -1,9 +1,9 @@
 package mayday.audit.infrastructure
 
 import kotlinx.coroutines.runBlocking
-import mayday.shared.infrastructure.credentials.CredentialProvider
 import mayday.audit.domain.secondary.AuditBatch
 import mayday.audit.domain.secondary.AuditSink
+import mayday.shared.infrastructure.credentials.CredentialProvider
 import java.io.IOException
 import java.io.PrintStream
 import java.net.URI

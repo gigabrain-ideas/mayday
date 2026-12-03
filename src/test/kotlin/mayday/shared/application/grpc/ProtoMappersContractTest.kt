@@ -4,37 +4,37 @@ import com.google.protobuf.Message
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
-import mayday.shared.infrastructure.json.InstantSerializer
-import mayday.shared.infrastructure.json.JSON
-import mayday.shared.infrastructure.json.toJson
-import java.time.Instant
-import kotlin.random.Random
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.model.AlertUpdate
+import mayday.api.v1.AlertPage
+import mayday.api.v1.Event
+import mayday.api.v1.IncidentPage
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.Postmortem
 import mayday.incidents.domain.model.Runbook
-import mayday.shared.domain.model.Actor
-import mayday.shared.domain.model.ActorKind
-import mayday.shared.domain.model.DomainEvent
-import mayday.shared.domain.model.Page
-import mayday.shared.domain.model.Severity
-import mayday.api.v1.AlertPage
-import mayday.api.v1.Event
-import mayday.api.v1.IncidentPage
-import mayday.api.v1.Alert as AlertProto
-import mayday.api.v1.Incident as IncidentProto
-import java.time.LocalDate
 import mayday.reporting.domain.model.DayStats
 import mayday.reporting.domain.model.IncidentDuration
 import mayday.reporting.domain.model.Report
 import mayday.reporting.domain.model.ReportQuery
 import mayday.reporting.domain.model.TeamStats
+import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.ActorKind
+import mayday.shared.domain.model.DomainEvent
+import mayday.shared.domain.model.Page
+import mayday.shared.domain.model.Severity
+import mayday.shared.infrastructure.json.InstantSerializer
+import mayday.shared.infrastructure.json.JSON
+import mayday.shared.infrastructure.json.toJson
+import java.time.Instant
+import java.time.LocalDate
+import kotlin.random.Random
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
+import mayday.api.v1.Alert as AlertProto
+import mayday.api.v1.Incident as IncidentProto
 import mayday.api.v1.Severity as SeverityProto
 
 /**

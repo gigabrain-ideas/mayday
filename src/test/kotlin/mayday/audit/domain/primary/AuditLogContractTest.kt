@@ -1,16 +1,6 @@
 package mayday.audit.domain.primary
 
-import mayday.audit.infrastructure.toLine
-import mayday.audit.infrastructure.toDomain
-import mayday.audit.infrastructure.AuditRecordLine
-import java.util.concurrent.CountDownLatch
-import java.util.concurrent.atomic.AtomicInteger
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
-import mayday.audit.infrastructure.AuditLog
-import mayday.audit.infrastructure.AuditChain
+import mayday.audit.application.cli.AuditVerify
 import mayday.audit.domain.model.AuditActor
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.model.AuditEntry
@@ -19,10 +9,20 @@ import mayday.audit.domain.model.AuditRecord
 import mayday.audit.domain.model.AuditSettings
 import mayday.audit.domain.secondary.AuditBatch
 import mayday.audit.domain.secondary.AuditSink
-import mayday.shared.domain.secondary.inmemory.RecordingSink
-import mayday.shared.infrastructure.json.JSON
-import mayday.audit.application.cli.AuditVerify
+import mayday.audit.domain.secondary.inmemory.RecordingSink
+import mayday.audit.infrastructure.AuditChain
+import mayday.audit.infrastructure.AuditLog
+import mayday.audit.infrastructure.AuditRecordLine
+import mayday.audit.infrastructure.toDomain
+import mayday.audit.infrastructure.toLine
 import mayday.shared.domain.services.Crypto
+import mayday.shared.infrastructure.json.JSON
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.atomic.AtomicInteger
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /** The audit stream port: order, completeness, tamper evidence, isolation of sinks and the reads switch. */
 class AuditLogContractTest {

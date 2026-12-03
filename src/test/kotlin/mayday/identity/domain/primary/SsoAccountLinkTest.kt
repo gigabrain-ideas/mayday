@@ -1,15 +1,15 @@
 package mayday.identity.domain.primary
 
-import kotlin.test.Test
-import kotlin.test.assertFailsWith
 import mayday.ComponentTest
 import mayday.Fixture
+import mayday.alerting.domain.primary.Alerts
+import mayday.identity.domain.primary.Identity
+import mayday.incidents.domain.primary.Incidents
 import mayday.shared.domain.model.Forbidden
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.alerting.domain.primary.Alerts
-import mayday.incidents.domain.primary.Incidents
-import mayday.identity.domain.primary.Identity
+import kotlin.test.Test
+import kotlin.test.assertFailsWith
 
 /** SSO sign-in finds an account by its identity; an email alone links only an account that never signed in, and only when verified. */
 @ComponentTest

@@ -2,13 +2,13 @@ package mayday.oncall.domain.primary
 
 import mayday.directory.domain.model.Team
 import mayday.identity.domain.model.Principal
-import java.time.Instant
 import mayday.oncall.domain.model.OnCall
 import mayday.oncall.domain.model.OverrideInput
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleInput
 import mayday.oncall.domain.model.ScheduleOverride
 import mayday.oncall.domain.model.Shift
+import java.time.Instant
 
 /** On-call schedules, overrides, shifts and who is on call. */
 interface OnCallSchedules {

@@ -1,9 +1,9 @@
 package mayday.audit.infrastructure
 
+import mayday.audit.domain.secondary.AuditSinkContract
 import java.io.ByteArrayOutputStream
 import java.io.OutputStream
 import java.io.PrintStream
-import mayday.audit.domain.secondary.AuditSinkContract
 
 class StdoutSinkContractTest : AuditSinkContract() {
     private val out = ByteArrayOutputStream()

@@ -1,6 +1,5 @@
-package mayday.shared.domain.secondary.inmemory
+package mayday.agents.domain.secondary.inmemory
 
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.serialization.json.JsonObject
 import mayday.agents.domain.model.ToolOutcome
 import mayday.agents.domain.model.ToolSpec
@@ -10,6 +9,7 @@ import org.springframework.boot.test.context.TestComponent
 import org.springframework.context.annotation.Fallback
 import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** Tools that a test adds to the agent tools, after the Mayday tools and the remote MCP servers. */
 @TestComponent

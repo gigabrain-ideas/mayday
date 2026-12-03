@@ -1,10 +1,10 @@
 package mayday.audit.infrastructure
 
 import com.sun.net.httpserver.HttpServer
-import java.net.InetSocketAddress
-import java.util.concurrent.CopyOnWriteArrayList
 import mayday.audit.domain.secondary.AuditSinkContract
 import org.junit.jupiter.api.AfterEach
+import java.net.InetSocketAddress
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** A local HTTP server that plays the destination and records the requests. */
 abstract class HttpDestinationContract : AuditSinkContract() {

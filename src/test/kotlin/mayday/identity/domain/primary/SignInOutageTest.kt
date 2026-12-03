@@ -1,14 +1,14 @@
 package mayday.identity.domain.primary
 
-import kotlin.test.Test
-import kotlin.test.assertFailsWith
 import mayday.ComponentTest
 import mayday.identity.domain.primary.Identity
+import mayday.identity.domain.secondary.inmemory.UserStoreOutage
 import mayday.shared.domain.model.Unavailable
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Import
-import mayday.identity.domain.secondary.inmemory.UserStoreOutage
+import kotlin.test.Test
+import kotlin.test.assertFailsWith
 
 /** A database outage during sign-in is "try again", never "signed out": browsers stop retrying on unauthenticated. */
 @ComponentTest

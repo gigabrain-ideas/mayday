@@ -1,19 +1,21 @@
 package mayday.agents.domain.primary
 
-import mayday.agents.domain.primary.Agents
-import kotlin.test.Test
-import mayday.identity.domain.primary.agentSignIn
-import mayday.identity.domain.primary.delegatedSignIn
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
-import kotlin.test.assertTrue
 import mayday.ComponentTest
 import mayday.Fixture
+import mayday.agents.domain.model.AgentAction
+import mayday.agents.domain.model.AgentInput
+import mayday.agents.domain.model.RunStatus
+import mayday.agents.domain.model.SubjectKind
+import mayday.agents.domain.primary.AgentInvocation
+import mayday.agents.domain.primary.AgentRuns
+import mayday.agents.domain.primary.Agents
 import mayday.eventually
 import mayday.identity.domain.model.Principal
+import mayday.identity.domain.primary.Identity
+import mayday.identity.domain.primary.agentSignIn
+import mayday.identity.domain.primary.delegatedSignIn
 import mayday.incidents.domain.model.NewIncident
+import mayday.incidents.domain.primary.Incidents
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
@@ -23,14 +25,12 @@ import mayday.shared.domain.model.Severity
 import mayday.shared.domain.model.Unauthenticated
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.identity.domain.primary.Identity
-import mayday.incidents.domain.primary.Incidents
-import mayday.agents.domain.model.AgentAction
-import mayday.agents.domain.model.AgentInput
-import mayday.agents.domain.primary.AgentInvocation
-import mayday.agents.domain.primary.AgentRuns
-import mayday.agents.domain.model.RunStatus
-import mayday.agents.domain.model.SubjectKind
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertTrue
 
 /** `agents.patch_requires_approval`: a patch from an agent is not done until a person approves it. */
 @ComponentTest

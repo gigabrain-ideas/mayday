@@ -1,11 +1,11 @@
 package mayday.identity.infrastructure.keycloak
 
+import mayday.MaydayProperties
 import mayday.identity.domain.model.Credential
 import mayday.identity.domain.model.IdentityClaims
 import mayday.identity.domain.secondary.TokenClaims
-import mayday.MaydayProperties
-import org.springframework.boot.security.oauth2.client.autoconfigure.OAuth2ClientProperties
 import org.springframework.beans.factory.ObjectProvider
+import org.springframework.boot.security.oauth2.client.autoconfigure.OAuth2ClientProperties
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.stereotype.Component
 

@@ -3,9 +3,9 @@ package mayday.identity.infrastructure.keycloak
 import kotlinx.coroutines.runBlocking
 import mayday.identity.domain.model.Credential
 import mayday.identity.domain.model.TokenScope
+import mayday.shared.domain.model.Forbidden
 import mayday.shared.infrastructure.testcontainers.Keycloak
 import mayday.shared.infrastructure.testcontainers.KeycloakTest
-import mayday.shared.domain.model.Forbidden
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.security.oauth2.jwt.JwtDecoder

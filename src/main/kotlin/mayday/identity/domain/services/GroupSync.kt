@@ -1,21 +1,21 @@
 package mayday.identity.domain.services
 
-import org.springframework.context.annotation.Lazy
-import org.springframework.stereotype.Service
-import mayday.directory.domain.primary.Directory
-import mayday.directory.domain.model.Team
 import mayday.audit.domain.model.AuditActor
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.model.AuditParty
 import mayday.audit.domain.model.AuditTarget
 import mayday.audit.domain.primary.AuditTrail
 import mayday.audit.domain.services.record
-import mayday.identity.domain.services.target
-import mayday.identity.domain.secondary.TeamMembershipListener
+import mayday.directory.domain.model.Team
+import mayday.directory.domain.primary.Directory
+import mayday.identity.domain.model.GroupSyncSettings
 import mayday.identity.domain.model.TeamRole
 import mayday.identity.domain.model.User
+import mayday.identity.domain.secondary.TeamMembershipListener
 import mayday.identity.domain.secondary.UserRepository
-import mayday.identity.domain.model.GroupSyncSettings
+import mayday.identity.domain.services.target
+import org.springframework.context.annotation.Lazy
+import org.springframework.stereotype.Service
 
 /** Keeps team membership equal to the groups of the identity provider, from sign-in claims and from SCIM. */
 @Service

@@ -1,9 +1,9 @@
 package mayday.shared.domain.secondary.inmemory
 
-import java.util.concurrent.ConcurrentLinkedQueue
 import mayday.shared.domain.secondary.SpanKind
 import mayday.shared.domain.secondary.SpanScope
 import mayday.shared.domain.secondary.Telemetry
+import java.util.concurrent.ConcurrentLinkedQueue
 
 class RecordingTelemetry : Telemetry {
     data class Span(val name: String, val kind: SpanKind, val attributes: MutableMap<String, Any?>, var failure: String? = null)

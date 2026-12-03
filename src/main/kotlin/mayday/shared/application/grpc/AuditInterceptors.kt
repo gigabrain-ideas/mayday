@@ -6,7 +6,6 @@ import io.grpc.Context
 import io.grpc.Contexts
 import io.grpc.ForwardingServerCall
 import io.grpc.ForwardingServerCallListener
-import io.grpc.Grpc as IoGrpc
 import io.grpc.Metadata
 import io.grpc.ServerCall
 import io.grpc.ServerCallHandler
@@ -20,7 +19,9 @@ import mayday.audit.domain.model.AuditEntry
 import mayday.audit.domain.model.AuditOutcome
 import mayday.audit.domain.model.AuditSource
 import mayday.audit.domain.model.AuditTarget
+import mayday.audit.domain.primary.AuditTrail
 import mayday.shared.domain.model.DomainException
+import mayday.shared.domain.secondary.Telemetry
 import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order
 import org.springframework.grpc.server.GlobalServerInterceptor
@@ -28,8 +29,7 @@ import org.springframework.stereotype.Component
 import java.net.InetSocketAddress
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
-import mayday.audit.domain.primary.AuditTrail
-import mayday.shared.domain.secondary.Telemetry
+import io.grpc.Grpc as IoGrpc
 
 object AuditHeaders {
     /** Set by the gateway or another proxy. Recorded as the caller claims it, next to the real peer address. */

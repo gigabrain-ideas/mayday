@@ -1,13 +1,14 @@
 package mayday.shared.infrastructure.telemetry
 
-import mayday.shared.domain.services.otlpSignalUrl
+import ch.qos.logback.classic.LoggerContext
 import io.opentelemetry.api.GlobalOpenTelemetry
 import io.opentelemetry.api.OpenTelemetry
-import io.opentelemetry.api.common.Attributes
 import io.opentelemetry.api.common.AttributeKey
+import io.opentelemetry.api.common.Attributes
 import io.opentelemetry.api.trace.Span
 import io.opentelemetry.api.trace.SpanKind
 import io.opentelemetry.context.Context
+import io.opentelemetry.instrumentation.logback.appender.v1_0.OpenTelemetryAppender
 import io.opentelemetry.sdk.resources.Resource
 import io.opentelemetry.sdk.trace.data.LinkData
 import io.opentelemetry.sdk.trace.samplers.Sampler
@@ -15,6 +16,8 @@ import io.opentelemetry.sdk.trace.samplers.SamplingResult
 import mayday.MaydayProperties
 import mayday.VERSION
 import mayday.shared.domain.secondary.Telemetry
+import mayday.shared.domain.services.otlpSignalUrl
+import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.InitializingBean
 import org.springframework.beans.factory.annotation.Value
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression
@@ -22,13 +25,10 @@ import org.springframework.boot.micrometer.metrics.autoconfigure.export.otlp.Otl
 import org.springframework.boot.micrometer.tracing.opentelemetry.autoconfigure.SdkTracerProviderBuilderCustomizer
 import org.springframework.boot.micrometer.tracing.opentelemetry.autoconfigure.otlp.OtlpTracingConnectionDetails
 import org.springframework.boot.micrometer.tracing.opentelemetry.autoconfigure.otlp.Transport
+import org.springframework.boot.opentelemetry.autoconfigure.logging.otlp.OtlpLoggingConnectionDetails
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import java.util.logging.Logger
-import ch.qos.logback.classic.LoggerContext
-import io.opentelemetry.instrumentation.logback.appender.v1_0.OpenTelemetryAppender
-import org.slf4j.LoggerFactory
-import org.springframework.boot.opentelemetry.autoconfigure.logging.otlp.OtlpLoggingConnectionDetails
 import org.springframework.boot.opentelemetry.autoconfigure.logging.otlp.Transport as LoggingTransport
 
 /**

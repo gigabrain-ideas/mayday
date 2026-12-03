@@ -1,54 +1,54 @@
 package mayday.audit.domain.primary
 
-import kotlinx.serialization.json.JsonPrimitive
-import kotlinx.serialization.json.buildJsonObject
 import com.google.protobuf.Empty
 import io.grpc.Status
-import java.util.UUID
-import kotlin.test.Test
-import org.springframework.test.context.TestPropertySource
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNotNull
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.JsonPrimitive
+import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import mayday.ServerContract
 import mayday.AGENT_CLIENT
-import mayday.shared.infrastructure.testcontainers.Keycloak
+import mayday.ServerContract
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentInput
 import mayday.agents.domain.model.Delivery
-import mayday.connections.domain.model.LlmInput
 import mayday.agents.domain.model.SubjectKind
 import mayday.api.v1.AuditServiceGrpcKt
 import mayday.api.v1.AuthServiceGrpcKt
 import mayday.api.v1.Enforcement
+import mayday.api.v1.EventServiceGrpcKt
+import mayday.api.v1.IdRequest
 import mayday.api.v1.PolicyServiceGrpcKt
 import mayday.api.v1.Scope
 import mayday.api.v1.SetAgentAdminRequest
 import mayday.api.v1.SetSettingRequest
-import mayday.api.v1.TokenScope as TokenScopeProto
+import mayday.api.v1.SubscribeRequest
 import mayday.api.v1.UserServiceGrpcKt
-import mayday.audit.infrastructure.AuditChain
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.model.AuditOutcome
 import mayday.audit.domain.model.AuditRecord
-import mayday.shared.domain.secondary.inmemory.RecordingSink
+import mayday.audit.domain.secondary.inmemory.RecordingSink
+import mayday.audit.infrastructure.AuditChain
+import mayday.audit.infrastructure.AuditLog
+import mayday.connections.domain.model.LlmInput
 import mayday.eventually
 import mayday.identity.domain.model.TokenScope
 import mayday.incidents.domain.model.NewIncident
 import mayday.policy.domain.model.Keys
 import mayday.shared.domain.model.Severity
+import mayday.shared.infrastructure.testcontainers.Keycloak
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.audit.infrastructure.AuditLog
-import mayday.api.v1.EventServiceGrpcKt
-import mayday.api.v1.IdRequest
-import mayday.api.v1.SubscribeRequest
+import org.springframework.test.context.TestPropertySource
+import java.util.UUID
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNotNull
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
+import mayday.api.v1.TokenScope as TokenScopeProto
 import mayday.policy.domain.model.Enforcement as DomainEnforcement
 import mayday.policy.domain.model.Scope as DomainScope
 

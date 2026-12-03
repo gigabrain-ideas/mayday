@@ -1,9 +1,9 @@
 package mayday.shared.domain.secondary.inmemory.documents
 
 import kotlinx.serialization.Serializable
-import mayday.shared.infrastructure.json.Ts
 import mayday.runbooks.domain.model.Runbook
 import mayday.runbooks.domain.model.RunbookStatus
+import mayday.shared.infrastructure.json.Ts
 
 @Serializable
 data class RunbookDocument(

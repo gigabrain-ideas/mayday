@@ -2,6 +2,12 @@ package mayday.shared.application.sidecar
 
 import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
+import mayday.connections.domain.model.AuthStyle
+import mayday.connections.domain.model.CredentialMode
+import mayday.connections.domain.model.CredentialSpec
+import mayday.shared.infrastructure.credentials.Credentials
+import mayday.shared.infrastructure.credentials.FakeTokenServer
+import mayday.shared.infrastructure.credentials.GatewayAuth
 import java.net.InetSocketAddress
 import java.net.URI
 import java.net.http.HttpClient
@@ -20,12 +26,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import mayday.shared.infrastructure.credentials.Credentials
-import mayday.shared.infrastructure.credentials.FakeTokenServer
-import mayday.connections.domain.model.AuthStyle
-import mayday.connections.domain.model.CredentialMode
-import mayday.connections.domain.model.CredentialSpec
-import mayday.shared.infrastructure.credentials.GatewayAuth
 
 /** Contract of the token proxy sidecar: identity injection, 401 refresh, 429 pass-through and streaming. */
 class TokenProxyContractTest {

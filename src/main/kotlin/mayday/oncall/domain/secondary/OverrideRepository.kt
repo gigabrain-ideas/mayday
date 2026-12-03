@@ -1,7 +1,7 @@
 package mayday.oncall.domain.secondary
 
-import java.time.Instant
 import mayday.oncall.domain.model.ScheduleOverride
+import java.time.Instant
 
 interface OverrideRepository {
     suspend fun get(id: String): ScheduleOverride?

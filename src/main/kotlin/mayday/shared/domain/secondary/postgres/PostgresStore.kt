@@ -1,39 +1,32 @@
 package mayday.shared.domain.secondary.postgres
 
-import mayday.shared.domain.secondary.AdapterStore
-
-import java.sql.SQLException
-import java.time.Duration
-import java.time.Instant
-import java.time.LocalDate
-import javax.sql.DataSource
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
-import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.Agent
+import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentKind
 import mayday.agents.domain.model.AgentRun
 import mayday.agents.domain.model.AgentTrigger
-import mayday.connections.domain.model.AuthStyle
-import mayday.connections.domain.model.ClientAuth
-import mayday.connections.domain.model.CredentialMode
 import mayday.agents.domain.model.Delivery
-import mayday.connections.domain.model.LlmConfig
-import mayday.connections.domain.model.McpServerConfig
-import mayday.connections.domain.model.OAuthGrant
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.RunTrigger
 import mayday.agents.domain.model.SubjectKind
 import mayday.agents.domain.model.TriggerEvent
 import mayday.agents.domain.secondary.AgentRepository
-import mayday.connections.domain.secondary.LlmConfigRepository
-import mayday.connections.domain.secondary.McpServerRepository
 import mayday.agents.domain.secondary.RunRepository
 import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertFilter
 import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.model.AlertUpdate
 import mayday.alerting.domain.secondary.AlertRepository
+import mayday.connections.domain.model.AuthStyle
+import mayday.connections.domain.model.ClientAuth
+import mayday.connections.domain.model.CredentialMode
+import mayday.connections.domain.model.LlmConfig
+import mayday.connections.domain.model.McpServerConfig
+import mayday.connections.domain.model.OAuthGrant
+import mayday.connections.domain.secondary.LlmConfigRepository
+import mayday.connections.domain.secondary.McpServerRepository
 import mayday.directory.domain.model.Project
 import mayday.directory.domain.model.Team
 import mayday.directory.domain.secondary.ProjectRepository
@@ -87,6 +80,7 @@ import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.Page
 import mayday.shared.domain.model.Severity
 import mayday.shared.domain.model.Unavailable
+import mayday.shared.domain.secondary.AdapterStore
 import mayday.shared.domain.secondary.Store
 import org.ktorm.database.Database
 import org.ktorm.dsl.*
@@ -103,8 +97,13 @@ import org.ktorm.support.postgresql.locking
 import org.springframework.dao.DataAccessResourceFailureException
 import org.springframework.dao.RecoverableDataAccessException
 import org.springframework.dao.TransientDataAccessException
-import mayday.incidents.domain.model.Runbook as IncidentRunbook
 import org.springframework.jdbc.support.SQLErrorCodeSQLExceptionTranslator
+import java.sql.SQLException
+import java.time.Duration
+import java.time.Instant
+import java.time.LocalDate
+import javax.sql.DataSource
+import mayday.incidents.domain.model.Runbook as IncidentRunbook
 
 /**
  * Flyway owns the schema (`db/migration`); the store expects it migrated. Each repository maps rows to domain objects.

@@ -1,13 +1,13 @@
-package mayday.shared.domain.secondary.inmemory
+package mayday.agents.infrastructure.llm
 
 import com.sun.net.httpserver.HttpServer
-import java.net.InetSocketAddress
-import java.util.concurrent.ConcurrentLinkedQueue
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.add
 import kotlinx.serialization.json.jsonObject
+import java.net.InetSocketAddress
+import java.util.concurrent.ConcurrentLinkedQueue
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** An AI gateway in process. It records each request and answers with the queued replies. */
 class FakeGateway : AutoCloseable {

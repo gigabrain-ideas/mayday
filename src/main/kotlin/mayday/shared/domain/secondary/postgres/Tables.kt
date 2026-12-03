@@ -1,9 +1,5 @@
 package mayday.shared.domain.secondary.postgres
 
-import java.sql.PreparedStatement
-import java.sql.ResultSet
-import java.sql.Types
-import java.util.UUID
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.Invalid
@@ -19,6 +15,10 @@ import org.ktorm.schema.int
 import org.ktorm.schema.long
 import org.ktorm.schema.timestamp
 import org.ktorm.schema.varchar
+import java.sql.PreparedStatement
+import java.sql.ResultSet
+import java.sql.Types
+import java.util.UUID
 
 /** Domain ids are 32 hex characters; the database keeps them as uuid. */
 object Uuids {

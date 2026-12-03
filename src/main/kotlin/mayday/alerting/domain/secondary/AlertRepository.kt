@@ -1,10 +1,10 @@
 package mayday.alerting.domain.secondary
 
-import org.springframework.cache.annotation.CacheEvict
-import org.springframework.cache.annotation.Cacheable
-import mayday.shared.domain.model.Page
 import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertFilter
+import mayday.shared.domain.model.Page
+import org.springframework.cache.annotation.CacheEvict
+import org.springframework.cache.annotation.Cacheable
 
 const val ALERT_PAGES_CACHE = "alert-pages"
 

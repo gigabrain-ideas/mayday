@@ -1,11 +1,11 @@
 package mayday.identity.domain.primary
 
 import mayday.directory.domain.model.Team
-import mayday.identity.domain.model.Principal
-import mayday.identity.domain.model.User
 import mayday.identity.domain.model.DirectoryGroup
 import mayday.identity.domain.model.Listing
+import mayday.identity.domain.model.Principal
 import mayday.identity.domain.model.ProvisionedUser
+import mayday.identity.domain.model.User
 
 /** SCIM 2.0 provisioning of users and groups (RFC 7644), and the links of teams to identity provider groups. */
 interface Provisioning {

@@ -1,11 +1,10 @@
 package mayday.agents.infrastructure.tools
 
-import mayday.agents.domain.services.AuditedTools
-
 import kotlinx.serialization.json.JsonObject
 import mayday.agents.domain.model.ToolOutcome
 import mayday.agents.domain.model.ToolSpec
 import mayday.agents.domain.secondary.ToolCatalog
+import mayday.agents.domain.services.AuditedTools
 import mayday.audit.domain.primary.AuditTrail
 import mayday.identity.domain.model.Principal
 import org.springframework.stereotype.Service

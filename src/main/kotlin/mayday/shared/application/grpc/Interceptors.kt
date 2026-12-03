@@ -6,29 +6,29 @@ import io.grpc.ServerCall
 import io.grpc.ServerCallHandler
 import io.grpc.ServerInterceptor
 import io.grpc.Status
-import kotlinx.serialization.SerializationException
 import io.grpc.kotlin.CoroutineContextServerInterceptor
-import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.currentCoroutineContext
 import kotlinx.coroutines.withContext
-import mayday.identity.application.security.SignIn
+import kotlinx.serialization.SerializationException
 import mayday.audit.domain.model.AuditActor
 import mayday.audit.domain.model.auditContext
-import mayday.shared.domain.model.Unauthenticated
-import org.springframework.beans.factory.ObjectProvider
-import org.springframework.security.oauth2.jwt.JwtException
-import org.springframework.security.oauth2.jwt.JwtDecoder
-import kotlin.coroutines.AbstractCoroutineContextElement
-import kotlin.coroutines.CoroutineContext
+import mayday.identity.application.security.SignIn
 import mayday.identity.domain.model.Principal
 import mayday.shared.domain.model.DomainException
+import mayday.shared.domain.model.Invalid
+import mayday.shared.domain.model.Unauthenticated
+import org.springframework.beans.factory.ObjectProvider
 import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order
 import org.springframework.grpc.server.GlobalServerInterceptor
+import org.springframework.security.oauth2.jwt.JwtDecoder
+import org.springframework.security.oauth2.jwt.JwtException
 import org.springframework.stereotype.Component
 import java.util.logging.Level
 import java.util.logging.Logger
-import mayday.shared.domain.model.Invalid
+import kotlin.coroutines.AbstractCoroutineContextElement
+import kotlin.coroutines.CoroutineContext
 
 object Grpc {
     val AUTHORIZATION: Metadata.Key<String> = Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER)

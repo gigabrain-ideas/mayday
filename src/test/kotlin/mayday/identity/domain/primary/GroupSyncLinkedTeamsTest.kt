@@ -1,19 +1,19 @@
 package mayday.identity.domain.primary
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertTrue
 import mayday.ComponentTest
 import mayday.directory.domain.primary.Directory
-import mayday.identity.domain.primary.Identity
 import mayday.identity.domain.model.TeamRole
+import mayday.identity.domain.primary.Identity
+import mayday.identity.domain.primary.Provisioning
 import mayday.identity.domain.secondary.UserRepository
 import mayday.shared.domain.model.Conflict
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource
-import mayday.identity.domain.primary.Provisioning
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 /** Without auto-create, only teams that an administrator linked follow the sign-in groups. */
 @ComponentTest

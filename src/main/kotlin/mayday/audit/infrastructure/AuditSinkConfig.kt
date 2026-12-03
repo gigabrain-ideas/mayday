@@ -1,11 +1,11 @@
 package mayday.audit.infrastructure
 
+import mayday.audit.domain.secondary.AuditSink
 import mayday.connections.domain.model.ClientAuth
 import mayday.connections.domain.model.CredentialMode
-import mayday.shared.infrastructure.credentials.CredentialProviderFactory
 import mayday.connections.domain.model.CredentialSpec
 import mayday.connections.domain.model.OAuthGrant
-import mayday.audit.domain.secondary.AuditSink
+import mayday.shared.infrastructure.credentials.CredentialProviderFactory
 import java.net.URI
 import java.nio.file.Path
 

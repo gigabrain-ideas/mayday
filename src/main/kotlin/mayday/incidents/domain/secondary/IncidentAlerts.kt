@@ -1,8 +1,8 @@
 package mayday.incidents.domain.secondary
 
-import mayday.shared.domain.model.Actor
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.RaisedAlert
+import mayday.shared.domain.model.Actor
 
 /**
  * Port that the alerting context implements: a declared incident raises alerts for its responder teams, and they follow its status.

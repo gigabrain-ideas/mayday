@@ -1,8 +1,5 @@
 package mayday.shared.application.grpc
 
-import mayday.agents.infrastructure.json.*
-import mayday.shared.infrastructure.json.*
-import mayday.directory.domain.primary.Directory
 import com.google.protobuf.Empty
 import com.google.protobuf.Timestamp
 import io.micrometer.core.instrument.Gauge
@@ -11,8 +8,6 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
 import kotlinx.coroutines.cancel
-import kotlinx.coroutines.launch
-import org.springframework.beans.factory.DisposableBean
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -21,60 +16,65 @@ import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.receiveAsFlow
+import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import mayday.MaydayProperties
+import mayday.agents.domain.model.AgentAction
+import mayday.agents.domain.model.SubjectKind
 import mayday.agents.domain.primary.AgentInvocation
 import mayday.agents.domain.primary.Agents
+import mayday.agents.infrastructure.json.*
+import mayday.alerting.domain.model.AlertFilter
+import mayday.alerting.domain.model.AlertStatus
+import mayday.alerting.domain.primary.Alerts
+import mayday.api.v1.*
+import mayday.audit.domain.model.AUDIT_SCHEMA
+import mayday.audit.domain.model.SinkStats
+import mayday.audit.domain.primary.AuditHealth
 import mayday.connections.domain.primary.LlmSettings
 import mayday.connections.domain.primary.McpServers
-import mayday.agents.domain.primary.AgentRuns as DomainAgentRuns
-import mayday.alerting.domain.primary.Alerts
+import mayday.directory.domain.primary.Directory
+import mayday.escalation.domain.model.EscalationPolicyInput
 import mayday.escalation.domain.primary.Escalations
+import mayday.identity.domain.model.OrgRole
+import mayday.identity.domain.model.TeamRole
+import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.primary.Identity
-import mayday.incidents.domain.primary.Incidents
-import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.identity.domain.primary.Provisioning
-import mayday.reporting.domain.primary.Reports
-import mayday.runbooks.domain.primary.Runbooks
-import mayday.MaydayProperties
-import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerProperties
-import org.springframework.beans.factory.ObjectProvider
-import mayday.api.v1.*
 import mayday.identity.domain.services.Access
+import mayday.incidents.domain.model.IncidentFilter
+import mayday.incidents.domain.model.IncidentStatus
+import mayday.incidents.domain.model.NewIncident
+import mayday.incidents.domain.primary.Incidents
+import mayday.oncall.domain.model.OverrideInput
+import mayday.oncall.domain.model.ScheduleInput
+import mayday.oncall.domain.primary.OnCallSchedules
+import mayday.policy.domain.model.ChangeRequestStatus
+import mayday.policy.domain.model.Enforcement
+import mayday.policy.domain.model.ORG_ID
+import mayday.policy.domain.model.Scope
+import mayday.reporting.domain.model.ReportQuery
+import mayday.reporting.domain.primary.Reports
+import mayday.runbooks.domain.model.RunbookInput
+import mayday.runbooks.domain.primary.Runbooks
 import mayday.shared.domain.model.DomainEvent
-import mayday.shared.domain.secondary.EventBus
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Invalid
+import mayday.shared.domain.model.ResourceExhausted
+import mayday.shared.domain.model.Severity
+import mayday.shared.domain.secondary.EventBus
+import mayday.shared.infrastructure.json.*
+import org.springframework.beans.factory.DisposableBean
+import org.springframework.beans.factory.ObjectProvider
+import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerProperties
 import org.springframework.grpc.server.service.GrpcService
 import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
 import java.util.concurrent.atomic.AtomicInteger
-import mayday.agents.domain.model.AgentAction
-import mayday.agents.domain.model.SubjectKind
-import mayday.alerting.domain.model.AlertStatus
-import mayday.identity.domain.model.OrgRole
-import mayday.identity.domain.model.TeamRole
-import mayday.identity.domain.model.TokenScope
-import mayday.incidents.domain.model.IncidentStatus
-import mayday.policy.domain.model.ChangeRequestStatus
-import mayday.policy.domain.model.Enforcement
-import mayday.policy.domain.model.Scope
-import mayday.shared.domain.model.Severity
-import mayday.alerting.domain.model.AlertFilter
-import mayday.audit.domain.model.AUDIT_SCHEMA
-import mayday.audit.domain.model.SinkStats
-import mayday.escalation.domain.model.EscalationPolicyInput
-import mayday.incidents.domain.model.IncidentFilter
-import mayday.incidents.domain.model.NewIncident
-import mayday.audit.domain.primary.AuditHealth
-import mayday.oncall.domain.model.OverrideInput
-import mayday.oncall.domain.model.ScheduleInput
-import mayday.policy.domain.model.ORG_ID
-import mayday.reporting.domain.model.ReportQuery
-import mayday.runbooks.domain.model.RunbookInput
-import mayday.shared.domain.model.ResourceExhausted
-import mayday.connections.domain.model.LlmInput as DomainLlmInput
+import mayday.agents.domain.primary.AgentRuns as DomainAgentRuns
 import mayday.alerting.domain.model.AlertSignal as DomainAlertSignal
+import mayday.connections.domain.model.LlmInput as DomainLlmInput
 import mayday.identity.domain.model.User as DomainUser
 import mayday.incidents.domain.model.IncidentPatch as DomainIncidentPatch
 import mayday.policy.domain.model.EffectiveSetting as DomainEffectiveSetting

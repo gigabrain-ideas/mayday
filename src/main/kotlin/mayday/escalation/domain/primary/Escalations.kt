@@ -1,9 +1,9 @@
 package mayday.escalation.domain.primary
 
-import mayday.identity.domain.model.Principal
 import mayday.escalation.domain.model.Escalation
 import mayday.escalation.domain.model.EscalationPolicy
 import mayday.escalation.domain.model.EscalationPolicyInput
+import mayday.identity.domain.model.Principal
 
 /** Escalation policies and the escalation of each alert that needs a person. */
 interface Escalations {

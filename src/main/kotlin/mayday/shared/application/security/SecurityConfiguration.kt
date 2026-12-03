@@ -1,5 +1,6 @@
 package mayday.shared.application.security
 
+import mayday.identity.application.security.SignIn
 import mayday.shared.application.http.errorBody
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.context.annotation.Bean
@@ -14,10 +15,9 @@ import org.springframework.security.config.annotation.web.invoke
 import org.springframework.security.config.http.SessionCreationPolicy
 import org.springframework.security.oauth2.jwt.JwtDecoder
 import org.springframework.security.web.AuthenticationEntryPoint
-import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy
 import org.springframework.security.web.SecurityFilterChain
+import org.springframework.security.web.header.writers.ReferrerPolicyHeaderWriter.ReferrerPolicy
 import org.springframework.security.web.savedrequest.NullRequestCache
-import mayday.identity.application.security.SignIn
 
 /**
  * Mayday is a stateless OAuth 2.0 resource server: each request carries a Keycloak access token

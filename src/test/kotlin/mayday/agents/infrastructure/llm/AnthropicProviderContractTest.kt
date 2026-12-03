@@ -1,9 +1,5 @@
 package mayday.agents.infrastructure.llm
 
-import java.time.Duration
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
@@ -15,19 +11,22 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import mayday.connections.domain.model.AuthStyle
-import mayday.shared.domain.secondary.inmemory.FakeGateway
-import mayday.shared.infrastructure.credentials.GatewayAuth
-import mayday.connections.domain.model.LlmApi
 import mayday.agents.domain.model.LlmBlock
-import mayday.connections.domain.model.LlmConfig
 import mayday.agents.domain.model.LlmMessage
-
 import mayday.agents.domain.model.LlmRole
 import mayday.agents.domain.model.StopReason
 import mayday.agents.domain.model.ToolSpec
+import mayday.agents.infrastructure.llm.FakeGateway
+import mayday.connections.domain.model.AuthStyle
+import mayday.connections.domain.model.LlmApi
+import mayday.connections.domain.model.LlmConfig
 import mayday.shared.domain.secondary.Telemetry
+import mayday.shared.infrastructure.credentials.GatewayAuth
 import mayday.suspendTest
+import java.time.Duration
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 class AnthropicProviderContractTest : LlmClientContract() {
     override val api = LlmApi.ANTHROPIC

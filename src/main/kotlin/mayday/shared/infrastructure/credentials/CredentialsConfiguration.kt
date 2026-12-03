@@ -1,7 +1,7 @@
 package mayday.shared.infrastructure.credentials
 
-import mayday.shared.infrastructure.oauth.OAuthTokens
 import mayday.shared.domain.secondary.Telemetry
+import mayday.shared.infrastructure.oauth.OAuthTokens
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 

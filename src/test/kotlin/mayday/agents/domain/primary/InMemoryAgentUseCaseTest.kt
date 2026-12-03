@@ -4,9 +4,6 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
-import mayday.agents.domain.services.AgentTask
-import mayday.agents.domain.services.AgentHarness
-import mayday.agents.domain.services.Prompts
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentRun
 import mayday.agents.domain.model.AlertSubject
@@ -23,6 +20,9 @@ import mayday.agents.domain.model.ToolOutcome
 import mayday.agents.domain.model.ToolSpec
 import mayday.agents.domain.secondary.LlmProvider
 import mayday.agents.domain.secondary.ToolCatalog
+import mayday.agents.domain.services.AgentHarness
+import mayday.agents.domain.services.AgentTask
+import mayday.agents.domain.services.Prompts
 import mayday.alerting.domain.model.Alert
 import mayday.identity.domain.model.Principal
 import mayday.shared.domain.model.Actor

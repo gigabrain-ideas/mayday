@@ -1,10 +1,10 @@
 package mayday.agents.domain.services
 
+import mayday.agents.domain.model.Agent
+import mayday.agents.domain.model.AgentRun
 import mayday.audit.domain.model.AuditActor
 import mayday.audit.domain.model.AuditParty
 import mayday.audit.domain.model.AuditTarget
-import mayday.agents.domain.model.Agent
-import mayday.agents.domain.model.AgentRun
 
 internal fun Agent.target() = AuditTarget("agent", id, name)
 internal fun Agent.auditDetails() = mapOf(

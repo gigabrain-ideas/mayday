@@ -1,29 +1,14 @@
 package mayday.identity.domain.services
 
-import mayday.identity.domain.secondary.DelegationTokens
 import mayday.AppSettings
-import org.springframework.context.annotation.Lazy
-import org.springframework.stereotype.Service
 import mayday.audit.domain.model.AuditActor
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.model.AuditParty
 import mayday.audit.domain.model.AuditTarget
 import mayday.audit.domain.primary.AuditTrail
 import mayday.audit.domain.services.record
+import mayday.directory.domain.model.Team
 import mayday.directory.domain.primary.Directory
-import mayday.policy.domain.model.Keys
-import mayday.policy.domain.secondary.OrgSettingListener
-import mayday.policy.domain.primary.PolicyReader
-import mayday.shared.domain.model.Actor
-import mayday.shared.domain.model.ActorKind
-import java.time.Clock
-import mayday.shared.domain.model.Conflict
-import mayday.shared.domain.model.Forbidden
-import mayday.shared.domain.model.Ids
-import mayday.shared.domain.model.Invalid
-import mayday.shared.domain.model.NotFound
-import mayday.shared.domain.model.Page
-import mayday.shared.domain.model.Unauthenticated
 import mayday.identity.domain.model.AgentIdentity
 import mayday.identity.domain.model.Delegation
 import mayday.identity.domain.model.IdentityClaims
@@ -35,9 +20,24 @@ import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.model.User
 import mayday.identity.domain.primary.Identity
 import mayday.identity.domain.secondary.AgentIdentityLookup
+import mayday.identity.domain.secondary.DelegationTokens
 import mayday.identity.domain.secondary.TeamMembershipListener
 import mayday.identity.domain.secondary.UserRepository
-import mayday.directory.domain.model.Team
+import mayday.policy.domain.model.Keys
+import mayday.policy.domain.primary.PolicyReader
+import mayday.policy.domain.secondary.OrgSettingListener
+import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.ActorKind
+import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.Invalid
+import mayday.shared.domain.model.NotFound
+import mayday.shared.domain.model.Page
+import mayday.shared.domain.model.Unauthenticated
+import org.springframework.context.annotation.Lazy
+import org.springframework.stereotype.Service
+import java.time.Clock
 
 @Service
 class IdentityService(

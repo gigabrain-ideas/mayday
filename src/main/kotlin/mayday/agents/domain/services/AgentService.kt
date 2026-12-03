@@ -1,11 +1,7 @@
 package mayday.agents.domain.services
 
-import mayday.shared.domain.services.isHttpUrl
-
-import mayday.agents.domain.secondary.LlmProvider
-
-import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.Agent
+import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentCredentials
 import mayday.agents.domain.model.AgentInput
 import mayday.agents.domain.model.AgentKind
@@ -14,21 +10,23 @@ import mayday.agents.domain.model.Delivery
 import mayday.agents.domain.model.INTERNAL_AGENT_ID
 import mayday.agents.domain.primary.Agents
 import mayday.agents.domain.secondary.AgentRepository
-import mayday.audit.domain.services.record
+import mayday.agents.domain.secondary.LlmProvider
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.primary.AuditTrail
-import mayday.identity.domain.services.Access
-import mayday.identity.domain.services.audit
+import mayday.audit.domain.services.record
 import mayday.identity.domain.model.OrgRole
 import mayday.identity.domain.model.Principal
-import mayday.shared.domain.services.SecretBox
+import mayday.identity.domain.services.Access
+import mayday.identity.domain.services.audit
+import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Ids
-import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.model.Severity
 import mayday.shared.domain.secondary.EventPublisher
+import mayday.shared.domain.services.SecretBox
+import mayday.shared.domain.services.isHttpUrl
 import org.springframework.stereotype.Service
 import java.time.Clock
 

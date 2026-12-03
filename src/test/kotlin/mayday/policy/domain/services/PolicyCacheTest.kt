@@ -1,25 +1,25 @@
 package mayday.policy.domain.services
 
-import java.time.Clock
-import java.time.Instant
-import kotlin.test.Test
-import kotlin.test.assertEquals
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
-import mayday.shared.domain.secondary.inmemory.TestClock
-import mayday.shared.domain.secondary.inmemory.InProcessEventBus
-import mayday.shared.domain.secondary.inmemory.MemoryStore
+import mayday.audit.domain.primary.AuditTrail
+import mayday.directory.domain.services.DirectoryService
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.ORG_ID
 import mayday.policy.domain.model.Scope
 import mayday.policy.domain.model.SettingValue
 import mayday.policy.domain.secondary.SettingRepository
 import mayday.shared.domain.model.Actor
-import mayday.suspendTest
-import mayday.audit.domain.primary.AuditTrail
-import mayday.directory.domain.services.DirectoryService
 import mayday.shared.domain.model.DomainEvent
+import mayday.shared.domain.secondary.inmemory.InProcessEventBus
+import mayday.shared.domain.secondary.inmemory.MemoryStore
+import mayday.shared.domain.secondary.inmemory.TestClock
+import mayday.suspendTest
+import java.time.Clock
+import java.time.Instant
+import kotlin.test.Test
+import kotlin.test.assertEquals
 
 /** Every replica caches the policy. A change on another replica must win over a read that was in flight when the change arrived. */
 class PolicyCacheTest {

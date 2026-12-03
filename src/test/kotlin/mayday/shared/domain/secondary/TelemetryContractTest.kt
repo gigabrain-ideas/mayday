@@ -1,6 +1,5 @@
 package mayday.shared.domain.secondary
 
-import mayday.shared.domain.services.otlpSignalUrl
 import io.opentelemetry.api.common.AttributeKey
 import io.opentelemetry.api.trace.StatusCode
 import io.opentelemetry.sdk.OpenTelemetrySdk
@@ -9,11 +8,6 @@ import io.opentelemetry.sdk.trace.SdkTracerProvider
 import io.opentelemetry.sdk.trace.data.SpanData
 import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor
 import io.opentelemetry.sdk.trace.samplers.Sampler
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
@@ -23,15 +17,21 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import mayday.shared.domain.model.DomainEvent
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.secondary.inmemory.InProcessEventBus
+import mayday.shared.domain.services.TracedEventBus
+import mayday.shared.domain.services.otlpSignalUrl
 import mayday.shared.infrastructure.telemetry.MaydaySampler
 import mayday.shared.infrastructure.telemetry.OtelTelemetry
 import mayday.shared.infrastructure.telemetry.TelemetryConfiguration
-import mayday.shared.domain.model.Forbidden
 import mayday.suspendTest
 import org.junit.jupiter.api.AfterEach
-import mayday.shared.domain.secondary.inmemory.InProcessEventBus
-import mayday.shared.domain.services.TracedEventBus
-import mayday.shared.domain.model.DomainEvent
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** Contract of the Telemetry port, checked against the OpenTelemetry adapter with an in-memory exporter. */
 class TelemetryContractTest {

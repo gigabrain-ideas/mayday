@@ -3,8 +3,8 @@ package mayday.shared.domain.secondary.inmemory.documents
 import kotlinx.serialization.Serializable
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentStatus
-import mayday.shared.infrastructure.json.Ts
 import mayday.shared.domain.model.Severity
+import mayday.shared.infrastructure.json.Ts
 
 @Serializable
 data class IncidentDocument(

@@ -1,6 +1,10 @@
 package mayday
 
 import kotlinx.coroutines.runBlocking
+import mayday.agents.domain.primary.Agents
+import mayday.agents.domain.secondary.inmemory.FakeLlm
+import mayday.audit.domain.model.AuditSettings
+import mayday.audit.infrastructure.AuditSinkConfig
 import mayday.connections.domain.model.AuthStyle
 import mayday.connections.domain.model.ClientAuth
 import mayday.connections.domain.model.CredentialMode
@@ -8,7 +12,8 @@ import mayday.connections.domain.model.LlmApi
 import mayday.connections.domain.model.LlmEnvironment
 import mayday.connections.domain.model.OAuthGrant
 import mayday.connections.domain.model.RESERVED_TOKEN_PARAMS
-import mayday.agents.domain.primary.Agents
+import mayday.identity.domain.model.GroupSyncSettings
+import mayday.shared.application.demo.Demo
 import org.springframework.boot.ApplicationRunner
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.context.annotation.Bean
@@ -16,11 +21,6 @@ import org.springframework.context.annotation.Configuration
 import java.nio.file.Path
 import java.time.Duration
 import java.util.logging.Logger
-import mayday.shared.application.demo.Demo
-import mayday.audit.domain.model.AuditSettings
-import mayday.identity.domain.model.GroupSyncSettings
-import mayday.audit.infrastructure.AuditSinkConfig
-import mayday.agents.domain.secondary.inmemory.FakeLlm
 
 /** A deployment with a database has no MAYDAY_SECRET_KEY. The development key is in the source code. */
 class MissingSecretKey : IllegalStateException("Set MAYDAY_SECRET_KEY (32+ random characters). A deployment with a database does not start with the development key.")

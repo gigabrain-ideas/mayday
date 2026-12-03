@@ -1,8 +1,8 @@
 package mayday.escalation.domain.secondary
 
+import mayday.escalation.domain.model.Escalation
 import java.time.Duration
 import java.time.Instant
-import mayday.escalation.domain.model.Escalation
 
 interface EscalationRepository {
     suspend fun get(id: String): Escalation?

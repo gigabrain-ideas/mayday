@@ -1,14 +1,6 @@
 package mayday.identity.application.security
 
 import com.google.protobuf.Empty
-import java.net.URI
-import java.net.URLEncoder
-import java.net.http.HttpClient
-import java.net.http.HttpRequest
-import java.net.http.HttpResponse
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
@@ -19,6 +11,14 @@ import mayday.shared.infrastructure.json.JSON
 import mayday.shared.infrastructure.testcontainers.Keycloak
 import mayday.suspendTest
 import org.springframework.test.context.TestPropertySource
+import java.net.URI
+import java.net.URLEncoder
+import java.net.http.HttpClient
+import java.net.http.HttpRequest
+import java.net.http.HttpResponse
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /**
  * Sign-in group claims of real Keycloak access tokens. The same code path serves Entra ID, Okta, Auth0 and Google: only

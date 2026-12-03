@@ -1,10 +1,10 @@
 package mayday.identity.domain.secondary
 
+import mayday.identity.domain.model.User
+import mayday.shared.domain.model.Page
 import org.springframework.cache.annotation.CacheEvict
 import org.springframework.cache.annotation.Cacheable
 import org.springframework.cache.annotation.Caching
-import mayday.shared.domain.model.Page
-import mayday.identity.domain.model.User
 
 const val USERS_CACHE = "users"
 const val SIGN_INS_CACHE = "sign-ins"

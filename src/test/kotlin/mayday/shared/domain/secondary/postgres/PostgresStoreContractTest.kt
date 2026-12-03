@@ -1,8 +1,8 @@
 package mayday.shared.domain.secondary.postgres
 
 import mayday.ComponentTest
-import mayday.shared.infrastructure.testcontainers.PostgresTest
 import mayday.shared.domain.secondary.StoreContract
+import mayday.shared.infrastructure.testcontainers.PostgresTest
 import org.flywaydb.core.Flyway
 import org.junit.jupiter.api.BeforeEach
 import org.springframework.beans.factory.annotation.Autowired

@@ -1,9 +1,6 @@
 package mayday.shared.application.http
 
-import mayday.identity.domain.model.Principal
-import mayday.shared.infrastructure.json.AlertSignalJson
-import mayday.shared.infrastructure.json.toDomain
-import mayday.shared.infrastructure.json.toJson
+import jakarta.servlet.http.HttpServletRequest
 import kotlinx.serialization.Serializable
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
@@ -13,18 +10,25 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.serializer
-import mayday.shared.application.mcp.McpServer
-import org.springframework.security.core.annotation.AuthenticationPrincipal
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.model.AlertStatus
+import mayday.alerting.domain.primary.Alerts
+import mayday.identity.domain.model.Principal
+import mayday.shared.application.mcp.McpServer
 import mayday.shared.domain.model.DomainException
 import mayday.shared.domain.model.Invalid
-import mayday.shared.infrastructure.json.JSON
 import mayday.shared.domain.model.Severity
+import mayday.shared.infrastructure.json.AlertSignalJson
+import mayday.shared.infrastructure.json.JSON
+import mayday.shared.infrastructure.json.toDomain
+import mayday.shared.infrastructure.json.toJson
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
+import org.springframework.http.converter.HttpMessageNotReadableException
+import org.springframework.security.core.annotation.AuthenticationPrincipal
+import org.springframework.web.ErrorResponse
 import org.springframework.web.bind.annotation.ExceptionHandler
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PostMapping
@@ -32,13 +36,9 @@ import org.springframework.web.bind.annotation.RequestBody
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.bind.annotation.RestControllerAdvice
-import jakarta.servlet.http.HttpServletRequest
-import org.springframework.http.converter.HttpMessageNotReadableException
-import org.springframework.web.ErrorResponse
 import org.springframework.web.server.ResponseStatusException
 import java.util.logging.Level
 import java.util.logging.Logger
-import mayday.alerting.domain.primary.Alerts
 
 private inline fun <reified T> json(value: T, status: HttpStatus = HttpStatus.OK): ResponseEntity<String> =
     ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(JSON.encodeToString(serializer<T>(), value))

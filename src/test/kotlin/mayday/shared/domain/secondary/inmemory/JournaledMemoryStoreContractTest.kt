@@ -1,15 +1,15 @@
 package mayday.shared.domain.secondary.inmemory
 
-import java.nio.file.Files
-import kotlin.test.Test
-import kotlin.test.assertEquals
 import mayday.ComponentTest
+import mayday.directory.domain.model.Team
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.secondary.StoreContract
 import mayday.suspendTest
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
-import mayday.directory.domain.model.Team
+import java.nio.file.Files
+import kotlin.test.Test
+import kotlin.test.assertEquals
 
 @ComponentTest
 class JournaledMemoryStoreContractTest : StoreContract() {

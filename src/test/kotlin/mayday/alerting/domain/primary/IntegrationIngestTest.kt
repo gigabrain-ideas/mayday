@@ -1,24 +1,24 @@
 package mayday.alerting.domain.primary
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertNull
 import kotlinx.coroutines.runBlocking
 import mayday.ComponentTest
 import mayday.Fixture
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.primary.Alerts
-import mayday.identity.domain.primary.SignIns
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.primary.Identity
+import mayday.identity.domain.primary.SignIns
 import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.junit.jupiter.api.BeforeEach
 import org.springframework.beans.factory.annotation.Autowired
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 
 /**
  * An integration (Grafana, Alertmanager, a monitored app) signs in with its own OAuth client credentials and only the alert scope.

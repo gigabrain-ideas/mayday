@@ -1,21 +1,21 @@
 package mayday.agents.domain.primary
 
-import mayday.agents.domain.primary.Agents
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertTrue
 import mayday.ComponentTest
 import mayday.Fixture
+import mayday.agents.domain.model.AgentAction
+import mayday.agents.domain.model.INTERNAL_AGENT_ID
+import mayday.agents.domain.primary.Agents
+import mayday.connections.domain.model.AuthStyle
+import mayday.connections.domain.model.LlmInput
+import mayday.connections.domain.primary.LlmSettings
 import mayday.shared.domain.model.Invalid
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource
-import mayday.agents.domain.model.AgentAction
-import mayday.connections.domain.primary.LlmSettings
-import mayday.connections.domain.model.AuthStyle
-import mayday.agents.domain.model.INTERNAL_AGENT_ID
-import mayday.connections.domain.model.LlmInput
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 @ComponentTest
 @TestPropertySource(

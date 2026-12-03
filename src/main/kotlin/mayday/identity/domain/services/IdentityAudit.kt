@@ -3,10 +3,10 @@ package mayday.identity.domain.services
 import mayday.audit.domain.model.AuditActor
 import mayday.audit.domain.model.AuditParty
 import mayday.audit.domain.model.AuditTarget
-import mayday.shared.domain.model.ActorKind
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.model.User
+import mayday.shared.domain.model.ActorKind
 
 fun User.auditParty() = AuditParty("user", id, name, email)
 fun User.target() = AuditTarget("user", id, name)

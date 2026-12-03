@@ -1,10 +1,10 @@
 package mayday.connections.domain.services
 
 import mayday.AppSettings
-import mayday.audit.domain.services.record
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.model.AuditTarget
 import mayday.audit.domain.primary.AuditTrail
+import mayday.audit.domain.services.record
 import mayday.connections.domain.model.EffectiveLlm
 import mayday.connections.domain.model.LlmApi
 import mayday.connections.domain.model.LlmConfig
@@ -15,12 +15,12 @@ import mayday.connections.domain.model.RESERVED_TOKEN_PARAMS
 import mayday.connections.domain.primary.LlmConnection
 import mayday.connections.domain.primary.LlmSettings
 import mayday.connections.domain.secondary.LlmConfigRepository
+import mayday.identity.domain.model.Principal
 import mayday.identity.domain.services.Access
 import mayday.identity.domain.services.audit
-import mayday.identity.domain.model.Principal
+import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.services.SecretBox
 import mayday.shared.domain.services.isHttpUrl
-import mayday.shared.domain.model.Invalid
 import org.springframework.stereotype.Service
 import java.time.Duration
 

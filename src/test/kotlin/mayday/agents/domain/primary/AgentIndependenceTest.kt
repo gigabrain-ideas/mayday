@@ -1,32 +1,32 @@
 package mayday.agents.domain.primary
 
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.withTimeout
+import mayday.ComponentTest
+import mayday.Fixture
+import mayday.agents.domain.model.AgentAction
+import mayday.agents.domain.model.RunStatus
+import mayday.agents.domain.model.SubjectKind
+import mayday.agents.domain.primary.AgentInvocation
+import mayday.agents.domain.primary.AgentRuns
 import mayday.agents.domain.primary.Agents
+import mayday.alerting.domain.model.AlertSignal
+import mayday.alerting.domain.primary.Alerts
+import mayday.eventually
+import mayday.incidents.domain.model.IncidentPatch
+import mayday.incidents.domain.model.IncidentStatus
+import mayday.incidents.domain.primary.Incidents
+import mayday.shared.domain.model.Severity
+import mayday.shared.domain.model.Unavailable
+import mayday.suspendTest
+import org.springframework.beans.factory.annotation.Autowired
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
-import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.withTimeout
-import mayday.ComponentTest
-import mayday.Fixture
-import mayday.alerting.domain.model.AlertSignal
-import mayday.eventually
-import mayday.incidents.domain.model.IncidentStatus
-import mayday.shared.domain.model.Severity
-import mayday.shared.domain.model.Unavailable
-import mayday.suspendTest
-import org.springframework.beans.factory.annotation.Autowired
-import mayday.alerting.domain.primary.Alerts
-import mayday.incidents.domain.primary.Incidents
-import mayday.agents.domain.model.AgentAction
-import mayday.agents.domain.primary.AgentInvocation
-import mayday.agents.domain.primary.AgentRuns
-import mayday.agents.domain.model.RunStatus
-import mayday.agents.domain.model.SubjectKind
-import mayday.incidents.domain.model.IncidentPatch
 
 /** The agent is an add-on: a missing, slow or out-of-budget agent never blocks alerting or incidents. */
 @ComponentTest

@@ -1,5 +1,26 @@
 package mayday.incidents.domain.primary
 
+import mayday.ComponentTest
+import mayday.Fixture
+import mayday.agents.domain.secondary.ToolCatalog
+import mayday.alerting.domain.primary.Alerts
+import mayday.identity.domain.primary.Identity
+import mayday.incidents.domain.model.EntryKind
+import mayday.incidents.domain.model.IncidentPatch
+import mayday.incidents.domain.model.IncidentStatus
+import mayday.incidents.domain.model.NewIncident
+import mayday.incidents.domain.primary.Incidents
+import mayday.policy.domain.model.Enforcement
+import mayday.policy.domain.model.Keys
+import mayday.policy.domain.model.Scope
+import mayday.shared.application.mcp.MaydayTools
+import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Invalid
+import mayday.shared.domain.model.NotFound
+import mayday.shared.domain.model.Severity
+import mayday.suspendTest
+import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -8,27 +29,6 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import mayday.ComponentTest
-import mayday.Fixture
-import mayday.policy.domain.model.Enforcement
-import mayday.policy.domain.model.Keys
-import mayday.policy.domain.model.Scope
-import mayday.shared.domain.model.Forbidden
-import mayday.shared.domain.model.Invalid
-import mayday.shared.domain.model.Severity
-import mayday.suspendTest
-import org.springframework.beans.factory.annotation.Autowired
-import mayday.agents.domain.secondary.ToolCatalog
-import mayday.alerting.domain.primary.Alerts
-import mayday.identity.domain.primary.Identity
-import mayday.shared.application.mcp.MaydayTools
-import mayday.incidents.domain.model.EntryKind
-import mayday.incidents.domain.model.IncidentPatch
-import mayday.incidents.domain.primary.Incidents
-import mayday.incidents.domain.model.IncidentStatus
-import mayday.incidents.domain.model.NewIncident
-import mayday.shared.domain.model.Conflict
-import mayday.shared.domain.model.NotFound
 
 @ComponentTest
 class IncidentTest {

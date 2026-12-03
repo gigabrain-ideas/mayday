@@ -1,6 +1,32 @@
 package mayday.agents.infrastructure.mcp
 
 import com.sun.net.httpserver.HttpServer
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.buildJsonArray
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonArray
+import kotlinx.serialization.json.putJsonObject
+import mayday.agents.domain.model.ToolOutcome
+import mayday.connections.domain.model.AuthStyle
+import mayday.connections.domain.model.McpServerConfig
+import mayday.connections.domain.secondary.McpServerRepository
+import mayday.identity.domain.model.OrgRole
+import mayday.identity.domain.model.Principal
+import mayday.shared.domain.model.Actor
+import mayday.shared.domain.secondary.SpanKind
+import mayday.shared.domain.secondary.SpanScope
+import mayday.shared.domain.secondary.Telemetry
+import mayday.shared.domain.secondary.inmemory.RecordingTelemetry
+import mayday.shared.domain.secondary.inmemory.TestClock
+import mayday.shared.domain.services.SecretBox
+import mayday.shared.infrastructure.credentials.CredentialProvider
+import mayday.shared.infrastructure.credentials.GatewayAuth
+import mayday.shared.infrastructure.credentials.GatewayIdentity
+import mayday.shared.infrastructure.json.JSON
+import mayday.suspendTest
 import java.net.InetSocketAddress
 import java.time.Clock
 import java.time.Duration
@@ -14,32 +40,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertTrue
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.buildJsonArray
-import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import kotlinx.serialization.json.put
-import kotlinx.serialization.json.putJsonArray
-import kotlinx.serialization.json.putJsonObject
-import mayday.shared.domain.secondary.inmemory.RecordingTelemetry
-import mayday.connections.domain.model.AuthStyle
-import mayday.shared.infrastructure.credentials.CredentialProvider
-import mayday.shared.infrastructure.credentials.GatewayAuth
-import mayday.shared.infrastructure.credentials.GatewayIdentity
-import mayday.connections.domain.model.McpServerConfig
-import mayday.connections.domain.secondary.McpServerRepository
-import mayday.agents.domain.model.ToolOutcome
-import mayday.identity.domain.model.OrgRole
-import mayday.identity.domain.model.Principal
-import mayday.shared.domain.services.SecretBox
-import mayday.shared.domain.model.Actor
-import mayday.shared.infrastructure.json.JSON
-import mayday.shared.domain.secondary.SpanKind
-import mayday.shared.domain.secondary.SpanScope
-import mayday.shared.domain.secondary.Telemetry
-import mayday.suspendTest
-import mayday.shared.domain.secondary.inmemory.TestClock
 
 /** Contract of the tool gateway against a remote MCP server (company tools gateway) over Streamable HTTP. */
 class McpGatewayContractTest {

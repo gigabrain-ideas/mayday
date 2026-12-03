@@ -1,24 +1,24 @@
 package mayday.agents.domain.primary
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 import mayday.ComponentTest
 import mayday.Fixture
 import mayday.MaydayProperties
-import mayday.shared.domain.model.DomainException
-import mayday.shared.domain.model.Invalid
-import mayday.suspendTest
-import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.test.context.TestPropertySource
-import mayday.connections.domain.primary.LlmSettings
 import mayday.connections.domain.model.AuthStyle
 import mayday.connections.domain.model.ClientAuth
 import mayday.connections.domain.model.CredentialMode
 import mayday.connections.domain.model.LlmInput
 import mayday.connections.domain.model.OAuthGrant
+import mayday.connections.domain.primary.LlmSettings
+import mayday.shared.domain.model.DomainException
+import mayday.shared.domain.model.Invalid
+import mayday.suspendTest
+import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.test.context.TestPropertySource
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** LLM settings that the environment sets: they win over stored values, show as managed and cannot change through UpdateLlm. */
 @ComponentTest

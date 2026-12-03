@@ -1,21 +1,8 @@
 package mayday.shared.application.grpc
 
-import mayday.runbooks.domain.model.AlertMatch
-import mayday.runbooks.domain.model.Runbook as RunbookDefinition
-import mayday.agents.domain.model.AlertSubject
-import mayday.agents.domain.model.IncidentSubject
-import mayday.agents.infrastructure.json.*
-import mayday.shared.infrastructure.json.*
 import com.google.protobuf.Descriptors.Descriptor
 import com.google.protobuf.Descriptors.EnumDescriptor
 import com.google.protobuf.Message
-import java.time.Instant
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 import kotlinx.serialization.KSerializer
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonNull
@@ -25,33 +12,38 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.serializer
-import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.Agent
+import mayday.agents.domain.model.AgentAction
+import mayday.agents.domain.model.AgentInput
 import mayday.agents.domain.model.AgentKind
 import mayday.agents.domain.model.AgentRun
 import mayday.agents.domain.model.AgentTrigger
+import mayday.agents.domain.model.AlertSubject
 import mayday.agents.domain.model.ClaimedRun
 import mayday.agents.domain.model.Delivery
+import mayday.agents.domain.model.IncidentSubject
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.RunTrigger
 import mayday.agents.domain.model.SubjectKind
 import mayday.agents.domain.model.TriggerEvent
+import mayday.agents.infrastructure.json.*
 import mayday.alerting.domain.model.Alert
+import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.model.AlertUpdate
-import mayday.api.v1.AgentConfig as AgentConfigProto
-import mayday.api.v1.AgentRun as AgentRunProto
-import mayday.api.v1.Alert as AlertProto
-import mayday.api.v1.ChangeRequest as ChangeRequestProto
-import mayday.api.v1.ClaimedRun as ClaimedRunProto
-import mayday.api.v1.EffectiveSetting as EffectiveSettingProto
+import mayday.api.v1.CreateOverrideRequest
+import mayday.api.v1.DeclareIncidentRequest
 import mayday.api.v1.Event
-import mayday.api.v1.Incident as IncidentProto
-import mayday.api.v1.SettingDef as SettingDefProto
-import mayday.api.v1.SettingValue as SettingValueProto
-import mayday.api.v1.TimelineEntry as TimelineEntryProto
-import mayday.api.v1.User as UserProto
+import mayday.directory.domain.model.Team
+import mayday.escalation.domain.model.Escalation
+import mayday.escalation.domain.model.EscalationLevel
+import mayday.escalation.domain.model.EscalationPage
+import mayday.escalation.domain.model.EscalationPolicy
+import mayday.escalation.domain.model.EscalationStatus
+import mayday.escalation.domain.model.EscalationTarget
+import mayday.escalation.domain.model.TargetKind
 import mayday.identity.domain.model.OrgRole
+import mayday.identity.domain.model.TeamMember
 import mayday.identity.domain.model.TeamRole
 import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.model.User
@@ -59,10 +51,17 @@ import mayday.incidents.domain.model.ActionItem
 import mayday.incidents.domain.model.EntryKind
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentStatus
+import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.model.Postmortem
 import mayday.incidents.domain.model.PostmortemStatus
 import mayday.incidents.domain.model.Runbook
 import mayday.incidents.domain.model.TimelineEntry
+import mayday.oncall.domain.model.OnCall
+import mayday.oncall.domain.model.OverrideInput
+import mayday.oncall.domain.model.Schedule
+import mayday.oncall.domain.model.ScheduleOverride
+import mayday.oncall.domain.model.Shift
+import mayday.oncall.domain.model.ShiftUnit
 import mayday.policy.domain.model.ChangeRequest
 import mayday.policy.domain.model.ChangeRequestStatus
 import mayday.policy.domain.model.EffectiveSetting
@@ -73,41 +72,36 @@ import mayday.policy.domain.model.SettingDef
 import mayday.policy.domain.model.SettingType
 import mayday.policy.domain.model.SettingValue
 import mayday.policy.domain.model.Strictness
+import mayday.runbooks.domain.model.AlertMatch
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.Severity
-import mayday.agents.domain.model.AgentInput
-import mayday.alerting.domain.model.AlertSignal
-import mayday.api.v1.CreateOverrideRequest
-import mayday.api.v1.DeclareIncidentRequest
-import mayday.directory.domain.model.Team
-import mayday.escalation.domain.model.Escalation
-import mayday.escalation.domain.model.EscalationLevel
-import mayday.escalation.domain.model.EscalationPage
-import mayday.escalation.domain.model.EscalationPolicy
-import mayday.escalation.domain.model.EscalationStatus
-import mayday.escalation.domain.model.EscalationTarget
-import mayday.escalation.domain.model.TargetKind
-import mayday.identity.domain.model.TeamMember
-import mayday.incidents.domain.model.NewIncident
-import mayday.oncall.domain.model.OnCall
-import mayday.oncall.domain.model.OverrideInput
-import mayday.oncall.domain.model.Schedule
-import mayday.oncall.domain.model.ScheduleOverride
-import mayday.oncall.domain.model.Shift
-import mayday.oncall.domain.model.ShiftUnit
+import mayday.shared.infrastructure.json.*
+import java.time.Instant
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 import mayday.api.v1.Actor as ActorProto
 import mayday.api.v1.ActorKind as ActorKindProto
 import mayday.api.v1.AgentAction as AgentActionProto
+import mayday.api.v1.AgentConfig as AgentConfigProto
 import mayday.api.v1.AgentInput as AgentInputProto
 import mayday.api.v1.AgentKind as AgentKindProto
+import mayday.api.v1.AgentRun as AgentRunProto
 import mayday.api.v1.AgentTrigger as AgentTriggerProto
+import mayday.api.v1.Alert as AlertProto
 import mayday.api.v1.AlertSignal as AlertSignalProto
 import mayday.api.v1.AlertStatus as AlertStatusProto
+import mayday.api.v1.ChangeRequest as ChangeRequestProto
 import mayday.api.v1.ChangeRequestStatus as ChangeRequestStatusProto
+import mayday.api.v1.ClaimedRun as ClaimedRunProto
 import mayday.api.v1.Delivery as DeliveryProto
+import mayday.api.v1.EffectiveSetting as EffectiveSettingProto
 import mayday.api.v1.Enforcement as EnforcementProto
 import mayday.api.v1.EntryKind as EntryKindProto
 import mayday.api.v1.Escalation as EscalationProto
@@ -116,6 +110,7 @@ import mayday.api.v1.EscalationPage as EscalationPageProto
 import mayday.api.v1.EscalationPolicy as EscalationPolicyProto
 import mayday.api.v1.EscalationStatus as EscalationStatusProto
 import mayday.api.v1.EscalationTarget as EscalationTargetProto
+import mayday.api.v1.Incident as IncidentProto
 import mayday.api.v1.IncidentStatus as IncidentStatusProto
 import mayday.api.v1.OnCall as OnCallProto
 import mayday.api.v1.OrgRole as OrgRoleProto
@@ -127,7 +122,9 @@ import mayday.api.v1.Runbook as RunbookProto
 import mayday.api.v1.Schedule as ScheduleProto
 import mayday.api.v1.ScheduleOverride as ScheduleOverrideProto
 import mayday.api.v1.Scope as ScopeProto
+import mayday.api.v1.SettingDef as SettingDefProto
 import mayday.api.v1.SettingType as SettingTypeProto
+import mayday.api.v1.SettingValue as SettingValueProto
 import mayday.api.v1.Severity as SeverityProto
 import mayday.api.v1.Shift as ShiftProto
 import mayday.api.v1.ShiftUnit as ShiftUnitProto
@@ -137,8 +134,11 @@ import mayday.api.v1.TargetKind as TargetKindProto
 import mayday.api.v1.Team as TeamProto
 import mayday.api.v1.TeamMember as TeamMemberProto
 import mayday.api.v1.TeamRole as TeamRoleProto
+import mayday.api.v1.TimelineEntry as TimelineEntryProto
 import mayday.api.v1.TokenScope as TokenScopeProto
 import mayday.api.v1.TriggerEvent as TriggerEventProto
+import mayday.api.v1.User as UserProto
+import mayday.runbooks.domain.model.Runbook as RunbookDefinition
 
 /** The gRPC adapter maps domain objects to its JSON DTOs and the DTOs to proto. DTO -> proto -> DTO must not lose data, and the proto enums must match the domain enums. */
 class ProtoJsonContractTest {

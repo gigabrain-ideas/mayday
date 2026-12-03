@@ -1,9 +1,5 @@
 package mayday.audit.infrastructure
 
-import java.net.URI
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
@@ -11,6 +7,10 @@ import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mayday.shared.infrastructure.credentials.CredentialProvider
 import mayday.shared.infrastructure.json.JSON
+import java.net.URI
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 class SentinelSinkContractTest : HttpDestinationContract() {
     private val credential = object : CredentialProvider {

@@ -1,12 +1,12 @@
 package mayday.agents.infrastructure.llm
 
 import mayday.MaydayProperties
+import mayday.agents.domain.secondary.inmemory.FakeLlm
 import mayday.agents.infrastructure.llm.LlmClientFactory
 import mayday.shared.domain.secondary.Telemetry
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import java.util.logging.Logger
-import mayday.agents.domain.secondary.inmemory.FakeLlm
 
 @Configuration(proxyBeanMethods = false)
 class LlmConfiguration {

@@ -1,5 +1,17 @@
 package mayday.oncall.domain.primary
 
+import mayday.ComponentTest
+import mayday.Fixture
+import mayday.identity.domain.primary.Identity
+import mayday.oncall.domain.model.OverrideInput
+import mayday.oncall.domain.model.ScheduleInput
+import mayday.oncall.domain.model.ShiftUnit
+import mayday.oncall.domain.primary.OnCallSchedules
+import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Invalid
+import mayday.suspendTest
+import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -7,18 +19,6 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
-import mayday.ComponentTest
-import mayday.Fixture
-import mayday.shared.domain.model.Conflict
-import mayday.shared.domain.model.Forbidden
-import mayday.shared.domain.model.Invalid
-import mayday.suspendTest
-import org.springframework.beans.factory.annotation.Autowired
-import mayday.identity.domain.primary.Identity
-import mayday.oncall.domain.primary.OnCallSchedules
-import mayday.oncall.domain.model.OverrideInput
-import mayday.oncall.domain.model.ScheduleInput
-import mayday.oncall.domain.model.ShiftUnit
 
 @ComponentTest
 class OnCallTest {

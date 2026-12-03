@@ -1,10 +1,10 @@
-package mayday.shared.domain.secondary.inmemory
+package mayday.escalation.domain.secondary.inmemory
 
-import org.springframework.boot.test.context.TestComponent
-import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.delay
 import mayday.escalation.domain.model.PageNotice
 import mayday.escalation.domain.secondary.Pager
+import org.springframework.boot.test.context.TestComponent
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** Records every page that the escalation context sends. */
 @TestComponent

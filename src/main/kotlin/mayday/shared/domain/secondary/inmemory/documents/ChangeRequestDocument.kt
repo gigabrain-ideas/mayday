@@ -1,10 +1,10 @@
 package mayday.shared.domain.secondary.inmemory.documents
 
 import kotlinx.serialization.Serializable
-import mayday.shared.infrastructure.json.Ts
 import mayday.policy.domain.model.ChangeRequest
 import mayday.policy.domain.model.ChangeRequestStatus
 import mayday.policy.domain.model.Scope
+import mayday.shared.infrastructure.json.Ts
 
 @Serializable
 data class ChangeRequestDocument(

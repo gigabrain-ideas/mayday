@@ -14,19 +14,20 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import mayday.MaydayProperties
-import org.springframework.security.core.annotation.AuthenticationPrincipal
-import mayday.identity.domain.model.Principal
-import mayday.identity.domain.model.User
 import mayday.identity.domain.model.DirectoryGroup
+import mayday.identity.domain.model.Principal
 import mayday.identity.domain.model.ProvisionedUser
+import mayday.identity.domain.model.User
+import mayday.identity.domain.primary.Provisioning
 import mayday.shared.domain.model.DomainException
 import mayday.shared.domain.model.Invalid
-import mayday.shared.infrastructure.json.JSON
 import mayday.shared.domain.model.Unauthenticated
+import mayday.shared.infrastructure.json.JSON
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.MediaType
 import org.springframework.http.ResponseEntity
+import org.springframework.security.core.annotation.AuthenticationPrincipal
 import org.springframework.web.bind.annotation.DeleteMapping
 import org.springframework.web.bind.annotation.GetMapping
 import org.springframework.web.bind.annotation.PatchMapping
@@ -38,7 +39,6 @@ import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
-import mayday.identity.domain.primary.Provisioning
 
 private const val USER = "urn:ietf:params:scim:schemas:core:2.0:User"
 private const val GROUP = "urn:ietf:params:scim:schemas:core:2.0:Group"

@@ -1,21 +1,22 @@
 package mayday.alerting.domain.primary
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import mayday.ComponentTest
 import mayday.Fixture
+import mayday.alerting.domain.model.AlertFilter
+import mayday.alerting.domain.model.AlertStatus
+import mayday.alerting.domain.primary.Alerts
 import mayday.incidents.domain.model.IncidentPatch
 import mayday.incidents.domain.model.NewIncident
+import mayday.incidents.domain.primary.Incidents
+import mayday.incidents.domain.secondary.inmemory.HookedIncidentAlerts
+import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.context.annotation.Import
-import mayday.incidents.domain.primary.Incidents
-import mayday.alerting.domain.model.AlertFilter
-import mayday.alerting.domain.primary.Alerts
-import mayday.alerting.domain.model.AlertStatus
-import mayday.shared.domain.model.Conflict
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 @ComponentTest
 @Import(HookedIncidentAlerts::class)

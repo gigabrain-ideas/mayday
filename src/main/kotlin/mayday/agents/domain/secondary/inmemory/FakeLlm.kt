@@ -1,21 +1,20 @@
 package mayday.agents.domain.secondary.inmemory
 
 import kotlinx.coroutines.delay
-import mayday.agents.infrastructure.llm.BudgetExhausted
-import mayday.shared.infrastructure.credentials.GatewayAuth
 import mayday.agents.domain.model.LlmBlock
-import mayday.connections.domain.model.LlmConfig
 import mayday.agents.domain.model.LlmMessage
-
-import mayday.agents.infrastructure.llm.LlmClientFactory
 import mayday.agents.domain.model.LlmRequest
 import mayday.agents.domain.model.LlmResponse
 import mayday.agents.domain.model.LlmRole
-import mayday.agents.infrastructure.llm.LlmUsage
 import mayday.agents.domain.model.StopReason
-import java.time.Duration
+import mayday.agents.infrastructure.llm.BudgetExhausted
 import mayday.agents.infrastructure.llm.LlmClient
+import mayday.agents.infrastructure.llm.LlmClientFactory
 import mayday.agents.infrastructure.llm.LlmCompletion
+import mayday.agents.infrastructure.llm.LlmUsage
+import mayday.connections.domain.model.LlmConfig
+import mayday.shared.infrastructure.credentials.GatewayAuth
+import java.time.Duration
 
 /**
  * LLM provider for local runs and tests. It makes no network call and needs no credential of a real provider.

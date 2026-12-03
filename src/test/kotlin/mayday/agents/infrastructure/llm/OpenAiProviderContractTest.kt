@@ -1,9 +1,5 @@
 package mayday.agents.infrastructure.llm
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -11,14 +7,17 @@ import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
-import mayday.shared.domain.secondary.inmemory.FakeGateway
-import mayday.connections.domain.model.LlmApi
 import mayday.agents.domain.model.LlmBlock
 import mayday.agents.domain.model.LlmMessage
-
 import mayday.agents.domain.model.LlmRole
 import mayday.agents.domain.model.StopReason
+import mayday.agents.infrastructure.llm.FakeGateway
+import mayday.connections.domain.model.LlmApi
 import mayday.suspendTest
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 class OpenAiProviderContractTest : LlmClientContract() {
     override val api = LlmApi.OPENAI

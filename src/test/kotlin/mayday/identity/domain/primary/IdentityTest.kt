@@ -1,26 +1,26 @@
 package mayday.identity.domain.primary
 
-import mayday.agents.domain.primary.Agents
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
-import kotlin.test.assertTrue
 import mayday.ComponentTest
 import mayday.Fixture
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentInput
 import mayday.agents.domain.model.Delivery
+import mayday.agents.domain.primary.Agents
+import mayday.agents.domain.secondary.ToolCatalog
+import mayday.alerting.domain.primary.Alerts
+import mayday.identity.domain.model.OrgRole
+import mayday.identity.domain.model.TokenScope
+import mayday.identity.domain.primary.Identity
+import mayday.incidents.domain.primary.Incidents
+import mayday.shared.application.mcp.MaydayTools
 import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.Unauthenticated
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.agents.domain.secondary.ToolCatalog
-import mayday.alerting.domain.primary.Alerts
-import mayday.incidents.domain.primary.Incidents
-import mayday.shared.application.mcp.MaydayTools
-import mayday.identity.domain.primary.Identity
-import mayday.identity.domain.model.OrgRole
-import mayday.identity.domain.model.TokenScope
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 @ComponentTest
 class IdentityTest {

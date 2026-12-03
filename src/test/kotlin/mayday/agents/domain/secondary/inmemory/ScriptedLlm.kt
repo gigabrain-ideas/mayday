@@ -1,20 +1,20 @@
-package mayday.shared.domain.secondary.inmemory
+package mayday.agents.domain.secondary.inmemory
 
-import org.springframework.boot.test.context.TestComponent
-import org.springframework.context.annotation.Primary
-import mayday.shared.infrastructure.credentials.GatewayAuth
 import mayday.agents.domain.model.LlmBlock
-import mayday.connections.domain.model.LlmConfig
 import mayday.agents.domain.model.LlmMessage
-import mayday.agents.infrastructure.llm.LlmClient
-import mayday.agents.infrastructure.llm.LlmCompletion
-import mayday.agents.infrastructure.llm.LlmClientFactory
 import mayday.agents.domain.model.LlmRequest
 import mayday.agents.domain.model.LlmResponse
 import mayday.agents.domain.model.LlmRole
 import mayday.agents.domain.model.StopReason
-import java.util.concurrent.CopyOnWriteArrayList
+import mayday.agents.infrastructure.llm.LlmClient
+import mayday.agents.infrastructure.llm.LlmClientFactory
+import mayday.agents.infrastructure.llm.LlmCompletion
+import mayday.connections.domain.model.LlmConfig
 import mayday.shared.domain.model.Ids
+import mayday.shared.infrastructure.credentials.GatewayAuth
+import org.springframework.boot.test.context.TestComponent
+import org.springframework.context.annotation.Primary
+import java.util.concurrent.CopyOnWriteArrayList
 
 /** Scripted LLM: returns the queued responses in order and records the requests. */
 @TestComponent

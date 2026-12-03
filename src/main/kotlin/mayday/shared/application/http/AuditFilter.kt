@@ -3,7 +3,6 @@ package mayday.shared.application.http
 import jakarta.servlet.FilterChain
 import jakarta.servlet.http.HttpServletRequest
 import jakarta.servlet.http.HttpServletResponse
-import mayday.identity.application.security.CallerAuthentication
 import mayday.audit.domain.model.AuditActor
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.model.AuditContext
@@ -12,6 +11,7 @@ import mayday.audit.domain.model.AuditOutcome
 import mayday.audit.domain.model.AuditSource
 import mayday.audit.domain.model.AuditTarget
 import mayday.audit.domain.primary.AuditTrail
+import mayday.identity.application.security.CallerAuthentication
 import mayday.shared.domain.secondary.Telemetry
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Component

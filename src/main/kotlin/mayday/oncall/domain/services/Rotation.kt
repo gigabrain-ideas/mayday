@@ -1,5 +1,9 @@
 package mayday.oncall.domain.services
 
+import mayday.oncall.domain.model.Schedule
+import mayday.oncall.domain.model.ScheduleOverride
+import mayday.oncall.domain.model.Shift
+import mayday.oncall.domain.model.ShiftUnit
 import mayday.shared.domain.model.Invalid
 import java.time.DateTimeException
 import java.time.Duration
@@ -7,10 +11,6 @@ import java.time.Instant
 import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
-import mayday.oncall.domain.model.Schedule
-import mayday.oncall.domain.model.ScheduleOverride
-import mayday.oncall.domain.model.Shift
-import mayday.oncall.domain.model.ShiftUnit
 
 /** Pure rotation math. No storage, no clock. */
 object Rotation {

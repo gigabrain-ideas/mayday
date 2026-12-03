@@ -1,10 +1,10 @@
 package mayday.identity.application.security
 
 import kotlinx.coroutines.runBlocking
-import mayday.identity.domain.services.audit
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.primary.Identity
 import mayday.identity.domain.secondary.TokenClaims
+import mayday.identity.domain.services.audit
 import mayday.shared.domain.model.Unauthenticated
 import org.springframework.core.convert.converter.Converter
 import org.springframework.security.authentication.AbstractAuthenticationToken

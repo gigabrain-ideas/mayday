@@ -1,14 +1,14 @@
 package mayday.audit.infrastructure
 
-import java.net.URI
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertTrue
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mayday.shared.infrastructure.json.JSON
+import java.net.URI
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 class LokiSinkContractTest : HttpDestinationContract() {
     override fun sink() = LokiSink(URI(base), tenant = "acme", headers = mapOf("Authorization" to LokiSink.basic("u", "p")), labels = mapOf("env" to "prod"))

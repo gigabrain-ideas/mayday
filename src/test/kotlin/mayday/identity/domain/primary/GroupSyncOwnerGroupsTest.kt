@@ -1,15 +1,15 @@
 package mayday.identity.domain.primary
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertNull
 import mayday.ComponentTest
 import mayday.directory.domain.primary.Directory
-import mayday.identity.domain.primary.Identity
 import mayday.identity.domain.model.TeamRole
+import mayday.identity.domain.primary.Identity
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertNull
 
 /** Sign-in groups create teams. Groups with the owner suffix make team administrators. */
 @ComponentTest

@@ -1,7 +1,27 @@
 package mayday.agents.infrastructure.llm
 
+import kotlinx.serialization.json.Json
+import kotlinx.serialization.json.JsonObject
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import mayday.agents.domain.model.LlmBlock
+import mayday.agents.domain.model.LlmMessage
+import mayday.agents.domain.model.LlmRequest
+import mayday.agents.domain.model.LlmRole
+import mayday.agents.domain.model.StopReason
+import mayday.agents.domain.model.ToolSpec
+import mayday.agents.infrastructure.llm.BudgetExhausted
+import mayday.agents.infrastructure.llm.FakeGateway
+import mayday.agents.infrastructure.llm.LlmProviders
+import mayday.agents.infrastructure.llm.RetryPolicy
+import mayday.connections.domain.model.AuthStyle
+import mayday.connections.domain.model.LlmApi
+import mayday.connections.domain.model.LlmConfig
+import mayday.shared.domain.secondary.Telemetry
 import mayday.shared.domain.secondary.inmemory.RotatingCredential
-import mayday.shared.domain.secondary.inmemory.FakeGateway
+import mayday.shared.infrastructure.credentials.GatewayAuth
+import mayday.shared.infrastructure.credentials.GatewayError
+import mayday.suspendTest
 import java.net.ServerSocket
 import java.time.Duration
 import kotlin.test.AfterTest
@@ -11,27 +31,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import mayday.agents.infrastructure.llm.LlmProviders
-import mayday.agents.infrastructure.llm.RetryPolicy
-import mayday.shared.domain.secondary.Telemetry
-import mayday.suspendTest
-import mayday.connections.domain.model.AuthStyle
-import mayday.agents.infrastructure.llm.BudgetExhausted
-import mayday.shared.infrastructure.credentials.GatewayAuth
-import mayday.shared.infrastructure.credentials.GatewayError
-import mayday.connections.domain.model.LlmApi
-import mayday.agents.domain.model.LlmBlock
-import mayday.connections.domain.model.LlmConfig
-import mayday.agents.domain.model.LlmMessage
-
-import mayday.agents.domain.model.LlmRequest
-import mayday.agents.domain.model.LlmRole
-import mayday.agents.domain.model.StopReason
-import mayday.agents.domain.model.ToolSpec
 
 internal const val TRACEPARENT = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
 

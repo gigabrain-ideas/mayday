@@ -1,13 +1,13 @@
 package mayday.identity.domain.primary
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
 import mayday.ComponentTest
 import mayday.directory.domain.primary.Directory
 import mayday.identity.domain.primary.Identity
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource
+import kotlin.test.Test
+import kotlin.test.assertEquals
 
 /** Only sign-in groups that match the filter create teams. */
 @ComponentTest

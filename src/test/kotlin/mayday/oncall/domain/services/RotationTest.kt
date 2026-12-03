@@ -1,5 +1,9 @@
 package mayday.oncall.domain.services
 
+import mayday.oncall.domain.model.Schedule
+import mayday.oncall.domain.model.ScheduleOverride
+import mayday.oncall.domain.model.ShiftUnit
+import mayday.oncall.domain.services.Rotation
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
@@ -7,10 +11,6 @@ import java.time.ZoneId
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
-import mayday.oncall.domain.services.Rotation
-import mayday.oncall.domain.model.Schedule
-import mayday.oncall.domain.model.ScheduleOverride
-import mayday.oncall.domain.model.ShiftUnit
 
 class RotationTest {
     private val t0 = Instant.parse("2026-01-05T09:00:00Z")

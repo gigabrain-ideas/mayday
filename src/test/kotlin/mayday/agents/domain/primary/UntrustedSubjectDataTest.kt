@@ -1,21 +1,21 @@
 package mayday.agents.domain.primary
 
-import kotlin.test.Test
-import kotlin.test.assertTrue
 import mayday.ComponentTest
 import mayday.Fixture
+import mayday.agents.domain.model.AgentAction
+import mayday.agents.domain.model.LlmBlock
+import mayday.agents.domain.model.SubjectKind
+import mayday.agents.domain.primary.AgentInvocation
+import mayday.agents.domain.primary.AgentRuns
 import mayday.alerting.domain.model.AlertSignal
-import mayday.shared.domain.model.Severity
-import mayday.suspendTest
-import org.springframework.beans.factory.annotation.Autowired
 import mayday.alerting.domain.primary.Alerts
 import mayday.identity.domain.primary.Identity
 import mayday.incidents.domain.primary.Incidents
-import mayday.agents.domain.model.AgentAction
-import mayday.agents.domain.primary.AgentInvocation
-import mayday.agents.domain.primary.AgentRuns
-import mayday.agents.domain.model.LlmBlock
-import mayday.agents.domain.model.SubjectKind
+import mayday.shared.domain.model.Severity
+import mayday.suspendTest
+import org.springframework.beans.factory.annotation.Autowired
+import kotlin.test.Test
+import kotlin.test.assertTrue
 
 /** Alert and incident content comes from outside. It reaches the model as data, never as part of the instructions. */
 @ComponentTest

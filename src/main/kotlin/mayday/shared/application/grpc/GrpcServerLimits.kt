@@ -1,10 +1,10 @@
 package mayday.shared.application.grpc
 
+import io.grpc.netty.NettyServerBuilder
 import org.springframework.boot.grpc.server.autoconfigure.GrpcServerExecutorProvider
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import org.springframework.grpc.server.ServerBuilderCustomizer
-import io.grpc.netty.NettyServerBuilder
 import java.util.concurrent.Executors
 
 /**

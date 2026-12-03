@@ -1,6 +1,16 @@
 package mayday.shared.infrastructure.credentials
 
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import mayday.connections.domain.model.ClientAuth
+import mayday.connections.domain.model.CredentialMode
+import mayday.connections.domain.model.CredentialSpec
+import mayday.connections.domain.model.OAuthGrant
+import mayday.shared.domain.secondary.SpanKind
 import mayday.shared.domain.secondary.inmemory.RecordingTelemetry
+import mayday.shared.infrastructure.credentials.GatewayError
+import mayday.suspendTest
 import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
@@ -15,16 +25,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertSame
 import kotlin.test.assertTrue
-import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.async
-import kotlinx.coroutines.awaitAll
-import mayday.connections.domain.model.ClientAuth
-import mayday.connections.domain.model.CredentialMode
-import mayday.connections.domain.model.CredentialSpec
-import mayday.shared.infrastructure.credentials.GatewayError
-import mayday.connections.domain.model.OAuthGrant
-import mayday.shared.domain.secondary.SpanKind
-import mayday.suspendTest
 
 /**
  * Contract of the credential adapter: standard OAuth 2.0 with any authorization server (client credentials, token

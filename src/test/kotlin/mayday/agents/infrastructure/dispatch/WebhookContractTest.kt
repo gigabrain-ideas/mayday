@@ -1,6 +1,22 @@
 package mayday.agents.infrastructure.dispatch
 
 import com.sun.net.httpserver.HttpServer
+import kotlinx.serialization.json.jsonObject
+import kotlinx.serialization.json.jsonPrimitive
+import mayday.agents.domain.model.Agent
+import mayday.agents.domain.model.AgentAction
+import mayday.agents.domain.model.AgentKind
+import mayday.agents.domain.model.AgentRun
+import mayday.agents.domain.model.AlertSubject
+import mayday.agents.domain.model.RunDispatch
+import mayday.agents.domain.model.RunTrigger
+import mayday.agents.domain.model.SubjectKind
+import mayday.alerting.domain.model.Alert
+import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.Severity
+import mayday.shared.domain.services.Crypto
+import mayday.shared.infrastructure.json.JSON
+import mayday.suspendTest
 import java.net.InetSocketAddress
 import java.time.Instant
 import java.util.concurrent.CompletableFuture
@@ -8,22 +24,6 @@ import java.util.concurrent.TimeUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
-import mayday.agents.domain.model.AgentAction
-import mayday.agents.domain.model.Agent
-import mayday.agents.domain.model.AgentKind
-import mayday.agents.domain.model.AgentRun
-import mayday.agents.domain.model.RunDispatch
-import mayday.agents.domain.model.AlertSubject
-import mayday.alerting.domain.model.Alert
-import mayday.shared.domain.model.Severity
-import mayday.agents.domain.model.RunTrigger
-import mayday.agents.domain.model.SubjectKind
-import mayday.shared.domain.services.Crypto
-import mayday.shared.domain.model.Actor
-import mayday.shared.infrastructure.json.JSON
-import mayday.suspendTest
 
 /** Contract for push agents: what a receiver gets and how it verifies it. */
 class WebhookContractTest {

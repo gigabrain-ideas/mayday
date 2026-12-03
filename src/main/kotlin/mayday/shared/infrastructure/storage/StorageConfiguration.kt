@@ -2,10 +2,10 @@ package mayday.shared.infrastructure.storage
 
 import mayday.MaydayProperties
 import mayday.agents.domain.secondary.AgentRepository
-import mayday.connections.domain.secondary.LlmConfigRepository
-import mayday.connections.domain.secondary.McpServerRepository
 import mayday.agents.domain.secondary.RunRepository
 import mayday.alerting.domain.secondary.AlertRepository
+import mayday.connections.domain.secondary.LlmConfigRepository
+import mayday.connections.domain.secondary.McpServerRepository
 import mayday.directory.domain.secondary.ProjectRepository
 import mayday.directory.domain.secondary.TeamRepository
 import mayday.escalation.domain.secondary.EscalationPolicyRepository
@@ -14,23 +14,23 @@ import mayday.identity.domain.secondary.GroupRepository
 import mayday.identity.domain.secondary.UserRepository
 import mayday.incidents.domain.secondary.IncidentRepository
 import mayday.incidents.domain.secondary.TimelineRepository
-import mayday.shared.domain.secondary.inmemory.InProcessEventBus
-import mayday.shared.domain.secondary.inmemory.MemoryStore
-import mayday.shared.domain.secondary.postgres.PostgresConfiguration
 import mayday.oncall.domain.secondary.OverrideRepository
 import mayday.oncall.domain.secondary.ScheduleRepository
 import mayday.policy.domain.secondary.ChangeRequestRepository
 import mayday.policy.domain.secondary.SettingRepository
 import mayday.reporting.domain.secondary.ReportSource
 import mayday.runbooks.domain.secondary.RunbookRepository
-import mayday.shared.domain.services.TracedEventBus
+import mayday.shared.domain.secondary.AdapterStore
 import mayday.shared.domain.secondary.EventBus
 import mayday.shared.domain.secondary.Store
 import mayday.shared.domain.secondary.Telemetry
+import mayday.shared.domain.secondary.inmemory.InProcessEventBus
+import mayday.shared.domain.secondary.inmemory.MemoryStore
+import mayday.shared.domain.secondary.postgres.PostgresConfiguration
+import mayday.shared.domain.services.TracedEventBus
 import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean
-import mayday.shared.domain.secondary.AdapterStore
 
 /** The repositories of the [Store] port. Without a PostgreSQL store, the memory store takes the port (MAYDAY_DATA_DIR keeps a journal). */
 @AutoConfiguration(after = [PostgresConfiguration::class])

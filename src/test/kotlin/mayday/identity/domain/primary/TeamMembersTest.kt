@@ -1,16 +1,16 @@
 package mayday.identity.domain.primary
 
+import mayday.ComponentTest
+import mayday.Fixture
+import mayday.identity.domain.model.TeamRole
+import mayday.identity.domain.primary.Identity
+import mayday.shared.domain.model.Forbidden
+import mayday.suspendTest
+import org.springframework.beans.factory.annotation.Autowired
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
-import mayday.ComponentTest
-import mayday.Fixture
-import mayday.shared.domain.model.Forbidden
-import mayday.suspendTest
-import org.springframework.beans.factory.annotation.Autowired
-import mayday.identity.domain.primary.Identity
-import mayday.identity.domain.model.TeamRole
 
 @ComponentTest
 class TeamMembersTest {

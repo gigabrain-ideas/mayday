@@ -1,4 +1,4 @@
-package mayday.shared.domain.secondary.inmemory
+package mayday.identity.domain.secondary.inmemory
 
 import mayday.identity.domain.model.Credential
 import mayday.identity.domain.model.Delegation

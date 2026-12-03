@@ -1,10 +1,10 @@
 package mayday.shared.domain.secondary.inmemory.documents
 
 import kotlinx.serialization.Serializable
-import mayday.shared.infrastructure.json.Ts
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Scope
 import mayday.policy.domain.model.SettingValue
+import mayday.shared.infrastructure.json.Ts
 
 @Serializable
 data class SettingValueDocument(

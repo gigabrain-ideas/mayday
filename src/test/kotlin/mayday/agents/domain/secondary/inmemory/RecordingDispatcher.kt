@@ -1,10 +1,10 @@
-package mayday.shared.domain.secondary.inmemory
+package mayday.agents.domain.secondary.inmemory
 
+import mayday.agents.domain.model.Agent
+import mayday.agents.domain.model.RunDispatch
+import mayday.agents.domain.secondary.AgentDispatcher
 import org.springframework.boot.test.context.TestComponent
 import org.springframework.context.annotation.Primary
-import mayday.agents.domain.model.Agent
-import mayday.agents.domain.secondary.AgentDispatcher
-import mayday.agents.domain.model.RunDispatch
 import java.util.concurrent.CopyOnWriteArrayList
 
 @TestComponent

@@ -1,7 +1,30 @@
 package mayday.agents.domain.primary
 
-import mayday.shared.infrastructure.json.toJson
+import mayday.ComponentTest
+import mayday.Fixture
 import mayday.agents.domain.primary.Agents
+import mayday.agents.infrastructure.ratelimit.DEFAULT_COOLDOWN
+import mayday.agents.infrastructure.ratelimit.parseRetryAfter
+import mayday.agents.infrastructure.ratelimit.statedCooldown
+import mayday.alerting.domain.primary.Alerts
+import mayday.connections.domain.model.AuthStyle
+import mayday.connections.domain.model.CredentialMode
+import mayday.connections.domain.model.LlmInput
+import mayday.connections.domain.model.LlmView
+import mayday.connections.domain.model.McpServerInput
+import mayday.connections.domain.model.OAuthGrant
+import mayday.connections.domain.primary.LlmSettings
+import mayday.connections.domain.primary.McpServers
+import mayday.incidents.domain.primary.Incidents
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Invalid
+import mayday.shared.infrastructure.credentials.GatewayAuth
+import mayday.shared.infrastructure.credentials.GatewayIdentity
+import mayday.shared.infrastructure.credentials.StaticCredential
+import mayday.shared.infrastructure.json.JSON
+import mayday.shared.infrastructure.json.toJson
+import mayday.suspendTest
+import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
 import java.time.Instant
 import kotlin.test.Test
@@ -10,29 +33,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import mayday.ComponentTest
-import mayday.Fixture
-import mayday.shared.domain.model.Invalid
-import mayday.suspendTest
-import org.springframework.beans.factory.annotation.Autowired
-import mayday.alerting.domain.primary.Alerts
-import mayday.incidents.domain.primary.Incidents
-import mayday.connections.domain.primary.LlmSettings
-import mayday.shared.infrastructure.credentials.GatewayIdentity
-import mayday.connections.domain.primary.McpServers
-import mayday.connections.domain.model.AuthStyle
-import mayday.connections.domain.model.CredentialMode
-import mayday.agents.infrastructure.ratelimit.DEFAULT_COOLDOWN
-import mayday.shared.infrastructure.credentials.GatewayAuth
-import mayday.connections.domain.model.LlmInput
-import mayday.connections.domain.model.LlmView
-import mayday.connections.domain.model.McpServerInput
-import mayday.connections.domain.model.OAuthGrant
-import mayday.shared.infrastructure.credentials.StaticCredential
-import mayday.agents.infrastructure.ratelimit.parseRetryAfter
-import mayday.agents.infrastructure.ratelimit.statedCooldown
-import mayday.shared.domain.model.Forbidden
-import mayday.shared.infrastructure.json.JSON
 
 @ComponentTest
 class GatewaySettingsTest {

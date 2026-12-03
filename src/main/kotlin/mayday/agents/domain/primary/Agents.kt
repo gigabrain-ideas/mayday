@@ -1,7 +1,7 @@
 package mayday.agents.domain.primary
 
-import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.Agent
+import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentCredentials
 import mayday.agents.domain.model.AgentInput
 import mayday.identity.domain.model.Principal

@@ -12,10 +12,10 @@ import mayday.agents.domain.model.RunDispatch
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.secondary.AgentDispatcher
 import mayday.agents.domain.secondary.RunRepository
-import mayday.shared.domain.services.SecretBox
 import mayday.shared.domain.secondary.SpanKind
 import mayday.shared.domain.secondary.SpanScope
 import mayday.shared.domain.secondary.Telemetry
+import mayday.shared.domain.services.SecretBox
 import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.core.task.TaskExecutor
 import org.springframework.stereotype.Component

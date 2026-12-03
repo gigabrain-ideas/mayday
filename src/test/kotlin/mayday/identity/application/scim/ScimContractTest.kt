@@ -1,12 +1,5 @@
 package mayday.identity.application.scim
 
-import java.net.URLEncoder
-import java.util.UUID
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFalse
-import kotlin.test.assertNull
-import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonObject
@@ -18,6 +11,13 @@ import mayday.identity.domain.model.TeamRole
 import mayday.identity.domain.model.TokenScope
 import mayday.suspendTest
 import org.springframework.test.context.TestPropertySource
+import java.net.URLEncoder
+import java.util.UUID
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFalse
+import kotlin.test.assertNull
+import kotlin.test.assertTrue
 
 /** SCIM 2.0 contract with the request shapes that Microsoft Entra ID and Okta send. */
 @TestPropertySource(properties = ["mayday.test.context=scim-contract", "mayday.groups.auto-create=true"])

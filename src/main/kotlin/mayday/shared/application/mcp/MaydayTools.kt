@@ -1,7 +1,5 @@
 package mayday.shared.application.mcp
 
-import mayday.shared.infrastructure.json.toJson
-import org.springframework.stereotype.Component
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
 import kotlinx.serialization.json.JsonObject
@@ -15,44 +13,46 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import mayday.agents.domain.primary.AgentRuns
-import mayday.agents.domain.primary.ToolPolicy
-import org.springframework.core.annotation.Order
-import org.springframework.context.annotation.Fallback
-import org.springframework.context.annotation.Lazy
-import mayday.agents.domain.secondary.ToolCatalog
 import mayday.agents.domain.model.ToolOutcome
 import mayday.agents.domain.model.ToolSpec
+import mayday.agents.domain.primary.AgentRuns
+import mayday.agents.domain.primary.ToolPolicy
+import mayday.agents.domain.secondary.ToolCatalog
 import mayday.alerting.domain.model.AlertFilter
-import mayday.alerting.domain.primary.Alerts
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.model.AlertStatus
+import mayday.alerting.domain.primary.Alerts
 import mayday.directory.domain.primary.Directory
-import mayday.identity.domain.primary.Identity
 import mayday.identity.domain.model.OrgRole
 import mayday.identity.domain.model.Principal
+import mayday.identity.domain.primary.Identity
 import mayday.incidents.domain.model.ActionItem
+import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.IncidentPatch
-import mayday.incidents.domain.primary.Incidents
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.model.Postmortem
 import mayday.incidents.domain.model.PostmortemStatus
-import mayday.oncall.domain.primary.OnCallSchedules
+import mayday.incidents.domain.primary.Incidents
 import mayday.oncall.domain.model.OverrideInput
+import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.policy.domain.model.Enforcement
-import mayday.policy.domain.primary.Policy
 import mayday.policy.domain.model.Scope
+import mayday.policy.domain.primary.Policy
 import mayday.runbooks.domain.model.AlertMatch
 import mayday.runbooks.domain.model.RunbookInput
 import mayday.runbooks.domain.primary.Runbooks
 import mayday.shared.domain.model.DomainException
 import mayday.shared.domain.model.Invalid
-import mayday.shared.infrastructure.json.JSON
 import mayday.shared.domain.model.Severity
+import mayday.shared.infrastructure.json.JSON
+import mayday.shared.infrastructure.json.toJson
+import org.springframework.context.annotation.Fallback
+import org.springframework.context.annotation.Lazy
+import org.springframework.core.annotation.Order
+import org.springframework.stereotype.Component
 import java.time.Instant
-import mayday.incidents.domain.model.Incident
 
 /** Schema helpers for tool definitions. */
 object S {

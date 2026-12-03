@@ -1,16 +1,16 @@
 package mayday.alerting.domain.primary
 
-import kotlin.test.Test
-import kotlin.test.assertEquals
 import mayday.ComponentTest
 import mayday.Fixture
-import mayday.shared.domain.secondary.inmemory.TestClock
+import mayday.alerting.domain.model.AlertSignal
+import mayday.alerting.domain.primary.Alerts
+import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Severity
+import mayday.shared.domain.secondary.inmemory.TestClock
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.alerting.domain.primary.Alerts
-import mayday.alerting.domain.model.AlertSignal
-import mayday.shared.domain.model.DomainEvent
+import kotlin.test.Test
+import kotlin.test.assertEquals
 
 @ComponentTest
 class AlertAnnounceWindowTest {

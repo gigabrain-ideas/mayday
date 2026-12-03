@@ -1,10 +1,10 @@
 package mayday.incidents.domain.secondary
 
-import org.springframework.cache.annotation.CacheEvict
-import org.springframework.cache.annotation.Cacheable
-import mayday.shared.domain.model.Page
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentFilter
+import mayday.shared.domain.model.Page
+import org.springframework.cache.annotation.CacheEvict
+import org.springframework.cache.annotation.Cacheable
 
 const val INCIDENT_PAGES_CACHE = "incident-pages"
 

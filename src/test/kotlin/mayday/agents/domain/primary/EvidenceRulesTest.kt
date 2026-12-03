@@ -1,22 +1,22 @@
 package mayday.agents.domain.primary
 
-import mayday.agents.domain.services.Prompts
-import kotlin.test.Test
-import kotlin.test.assertTrue
 import mayday.ComponentTest
 import mayday.Fixture
-import mayday.eventually
-import mayday.incidents.domain.model.NewIncident
-import mayday.shared.domain.model.Severity
-import mayday.suspendTest
-import org.springframework.beans.factory.annotation.Autowired
-import mayday.incidents.domain.primary.Incidents
 import mayday.agents.domain.model.AgentAction
-import mayday.agents.domain.primary.AgentInvocation
-import mayday.agents.domain.primary.AgentRuns
 import mayday.agents.domain.model.LlmBlock
 import mayday.agents.domain.model.LlmRequest
 import mayday.agents.domain.model.SubjectKind
+import mayday.agents.domain.primary.AgentInvocation
+import mayday.agents.domain.primary.AgentRuns
+import mayday.agents.domain.services.Prompts
+import mayday.eventually
+import mayday.incidents.domain.model.NewIncident
+import mayday.incidents.domain.primary.Incidents
+import mayday.shared.domain.model.Severity
+import mayday.suspendTest
+import org.springframework.beans.factory.annotation.Autowired
+import kotlin.test.Test
+import kotlin.test.assertTrue
 
 /** The built-in agent names a cause only with evidence. Without evidence it tells which instrumentation is necessary to find the cause. */
 @ComponentTest

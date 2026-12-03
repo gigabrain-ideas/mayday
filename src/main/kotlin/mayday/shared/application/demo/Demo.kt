@@ -1,33 +1,11 @@
 package mayday.shared.application.demo
 
 import mayday.agents.domain.model.INTERNAL_AGENT_ID
-import org.springframework.stereotype.Component
 import mayday.alerting.domain.model.Alert
-import mayday.alerting.domain.services.alertFingerprint
 import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.model.AlertUpdate
-import mayday.identity.domain.model.OrgRole
-import mayday.identity.domain.model.TeamRole
-import mayday.identity.domain.model.User
-import mayday.incidents.domain.model.ActionItem
-import mayday.incidents.domain.model.EntryKind
-import mayday.incidents.domain.model.Incident
-import mayday.incidents.domain.model.IncidentStatus
-import mayday.incidents.domain.model.Postmortem
-import mayday.incidents.domain.model.PostmortemStatus
-import mayday.incidents.domain.model.TimelineEntry
-import mayday.policy.domain.model.Enforcement
-import mayday.policy.domain.model.Keys
-import mayday.policy.domain.model.Scope
-import mayday.policy.domain.model.SettingValue
-import mayday.shared.domain.model.Actor
-import mayday.shared.domain.model.ActorKind
-import mayday.shared.domain.model.Ids
-import mayday.shared.domain.model.Severity
-import java.time.Duration
-import java.time.Instant
-import kotlin.random.Random
 import mayday.alerting.domain.secondary.AlertRepository
+import mayday.alerting.domain.services.alertFingerprint
 import mayday.directory.domain.model.Team
 import mayday.directory.domain.primary.Directory
 import mayday.escalation.domain.model.Escalation
@@ -39,8 +17,18 @@ import mayday.escalation.domain.model.EscalationTarget
 import mayday.escalation.domain.model.TargetKind
 import mayday.escalation.domain.secondary.EscalationPolicyRepository
 import mayday.escalation.domain.secondary.EscalationRepository
+import mayday.identity.domain.model.OrgRole
+import mayday.identity.domain.model.TeamRole
+import mayday.identity.domain.model.User
 import mayday.identity.domain.secondary.UserRepository
+import mayday.incidents.domain.model.ActionItem
+import mayday.incidents.domain.model.EntryKind
+import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentFilter
+import mayday.incidents.domain.model.IncidentStatus
+import mayday.incidents.domain.model.Postmortem
+import mayday.incidents.domain.model.PostmortemStatus
+import mayday.incidents.domain.model.TimelineEntry
 import mayday.incidents.domain.secondary.IncidentRepository
 import mayday.incidents.domain.secondary.TimelineRepository
 import mayday.oncall.domain.model.Schedule
@@ -49,10 +37,22 @@ import mayday.oncall.domain.model.ShiftUnit
 import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.oncall.domain.secondary.OverrideRepository
 import mayday.oncall.domain.secondary.ScheduleRepository
-import mayday.policy.domain.services.PolicyService
+import mayday.policy.domain.model.Enforcement
+import mayday.policy.domain.model.Keys
+import mayday.policy.domain.model.Scope
+import mayday.policy.domain.model.SettingValue
 import mayday.policy.domain.secondary.SettingRepository
+import mayday.policy.domain.services.PolicyService
+import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.DomainEvent
+import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.Severity
 import mayday.shared.domain.secondary.EventBus
+import org.springframework.stereotype.Component
+import java.time.Duration
+import java.time.Instant
+import kotlin.random.Random
 
 /** Sample data for local trials and screenshots. Runs only when the store has no incidents. */
 @Component

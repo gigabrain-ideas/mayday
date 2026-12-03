@@ -1,20 +1,20 @@
 package mayday.alerting.domain.primary
 
-import kotlin.test.Test
-import mayday.identity.domain.primary.signInAs
-import kotlin.test.assertFailsWith
-import kotlin.test.assertFalse
 import mayday.ComponentTest
 import mayday.Fixture
+import mayday.alerting.domain.model.AlertSignal
+import mayday.alerting.domain.primary.Alerts
 import mayday.identity.domain.model.TokenScope
+import mayday.identity.domain.primary.Identity
+import mayday.identity.domain.primary.signInAs
+import mayday.incidents.domain.primary.Incidents
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.identity.domain.primary.Identity
-import mayday.incidents.domain.primary.Incidents
-import mayday.alerting.domain.primary.Alerts
-import mayday.alerting.domain.model.AlertSignal
+import kotlin.test.Test
+import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 
 /** A token that only sends alerts can send them only for the teams of its owner. */
 @ComponentTest

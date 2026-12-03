@@ -1,18 +1,18 @@
 package mayday.identity.domain.primary
 
-import kotlin.test.Test
-import kotlin.test.assertFalse
-import kotlin.test.assertTrue
 import mayday.ComponentTest
 import mayday.Fixture
+import mayday.alerting.domain.primary.Alerts
+import mayday.identity.domain.primary.Identity
+import mayday.incidents.domain.primary.Incidents
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
-import mayday.alerting.domain.primary.Alerts
-import mayday.incidents.domain.primary.Incidents
-import mayday.identity.domain.primary.Identity
+import kotlin.test.Test
+import kotlin.test.assertFalse
+import kotlin.test.assertTrue
 
 /** When the organization stops allowing admin rights through token exchange, every opt-in ends. */
 @ComponentTest

@@ -1,9 +1,5 @@
 package mayday.shared.application.grpc
 
-import java.time.Duration
-import kotlin.test.Test
-import kotlin.test.assertEquals
-import kotlin.test.assertFailsWith
 import org.springframework.boot.context.properties.bind.BindException
 import org.springframework.boot.context.properties.bind.Binder
 import org.springframework.boot.env.YamlPropertySourceLoader
@@ -11,6 +7,10 @@ import org.springframework.boot.grpc.server.autoconfigure.GrpcServerProperties
 import org.springframework.core.env.StandardEnvironment
 import org.springframework.core.env.SystemEnvironmentPropertySource
 import org.springframework.core.io.ClassPathResource
+import java.time.Duration
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 /** Spring Boot binds the gRPC API settings from application.yaml and the MAYDAY_* variables. The variable names stay stable. */
 class GrpcApiPropertiesContractTest {
