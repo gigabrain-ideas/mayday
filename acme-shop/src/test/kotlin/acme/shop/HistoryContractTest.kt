@@ -2,16 +2,16 @@ package acme.shop
 
 import kotlinx.coroutines.runBlocking
 import mayday.App
-import mayday.adapters.demo.Demo
+import mayday.shared.application.demo.Demo
 import mayday.alerting.domain.model.AlertFilter
 import mayday.alerting.domain.model.AlertStatus
-import mayday.alerting.ports.secondary.AlertRepository
-import mayday.identity.ports.primary.Identity
-import mayday.identity.ports.secondary.UserRepository
+import mayday.alerting.domain.secondary.AlertRepository
+import mayday.identity.domain.primary.Identity
+import mayday.identity.domain.secondary.UserRepository
 import mayday.incidents.domain.model.IncidentFilter
-import mayday.incidents.ports.secondary.IncidentRepository
-import mayday.incidents.ports.secondary.TimelineRepository
-import mayday.reporting.ports.primary.Reports
+import mayday.incidents.domain.secondary.IncidentRepository
+import mayday.incidents.domain.secondary.TimelineRepository
+import mayday.reporting.domain.primary.Reports
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.reporting.domain.model.ReportQuery
 import mayday.shared.domain.model.Page
