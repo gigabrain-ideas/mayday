@@ -52,7 +52,7 @@ import mayday.escalation.domain.secondary.EscalationRepository
 import mayday.escalation.domain.model.EscalationStatus
 import mayday.identity.domain.model.DirectoryGroup
 import mayday.runbooks.domain.model.Runbook
-import mayday.runbooks.ports.secondary.RunbookRepository
+import mayday.runbooks.domain.secondary.RunbookRepository
 import mayday.identity.domain.secondary.GroupRepository
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Actor

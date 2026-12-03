@@ -16,7 +16,7 @@ import mayday.oncall.domain.secondary.ScheduleRepository
 import mayday.policy.domain.secondary.ChangeRequestRepository
 import mayday.policy.domain.secondary.SettingRepository
 import mayday.reporting.domain.secondary.ReportSource
-import mayday.runbooks.ports.secondary.RunbookRepository
+import mayday.runbooks.domain.secondary.RunbookRepository
 
 /** All repositories of one storage adapter. The PostgreSQL and the memory store implement it; [StoreContract] tests both. */
 interface Store {

@@ -1,4 +1,4 @@
-package mayday.runbooks.ports.primary
+package mayday.runbooks.domain.primary
 
 import mayday.alerting.domain.model.Alert
 import mayday.identity.domain.model.Principal

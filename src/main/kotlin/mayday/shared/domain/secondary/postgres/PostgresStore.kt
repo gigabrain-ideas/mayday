@@ -81,7 +81,7 @@ import mayday.reporting.domain.secondary.ReportSource
 import mayday.runbooks.domain.model.AlertMatch
 import mayday.runbooks.domain.model.Runbook
 import mayday.runbooks.domain.model.RunbookStatus
-import mayday.runbooks.ports.secondary.RunbookRepository
+import mayday.runbooks.domain.secondary.RunbookRepository
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.Page

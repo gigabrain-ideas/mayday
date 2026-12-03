@@ -1,4 +1,4 @@
-package mayday.runbooks
+package mayday.runbooks.domain.primary
 
 import mayday.agents.domain.model.INTERNAL_AGENT_ID
 import java.time.Duration
@@ -60,7 +60,7 @@ import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.runbooks.domain.model.AlertMatch
 import mayday.runbooks.domain.model.Runbook
 import mayday.runbooks.domain.model.RunbookInput
-import mayday.runbooks.ports.primary.Runbooks
+import mayday.runbooks.domain.primary.Runbooks
 import mayday.runbooks.domain.model.RunbookStatus
 import mayday.identity.domain.model.TeamRole
 import mayday.incidents.domain.model.IncidentPatch

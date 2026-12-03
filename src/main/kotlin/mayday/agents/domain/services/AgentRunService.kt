@@ -36,7 +36,7 @@ import mayday.identity.domain.secondary.AgentIdentityLookup
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.primary.PolicyReader
 import mayday.runbooks.domain.model.Runbook
-import mayday.runbooks.ports.primary.Runbooks
+import mayday.runbooks.domain.primary.Runbooks
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.Conflict

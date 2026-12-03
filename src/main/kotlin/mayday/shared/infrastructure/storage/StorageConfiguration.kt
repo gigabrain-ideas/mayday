@@ -22,7 +22,7 @@ import mayday.oncall.domain.secondary.ScheduleRepository
 import mayday.policy.domain.secondary.ChangeRequestRepository
 import mayday.policy.domain.secondary.SettingRepository
 import mayday.reporting.domain.secondary.ReportSource
-import mayday.runbooks.ports.secondary.RunbookRepository
+import mayday.runbooks.domain.secondary.RunbookRepository
 import mayday.shared.domain.services.TracedEventBus
 import mayday.shared.domain.secondary.EventBus
 import mayday.shared.domain.secondary.Store

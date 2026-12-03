@@ -1,4 +1,4 @@
-package mayday.runbooks.domain.logic
+package mayday.runbooks.domain.services
 
 import org.springframework.stereotype.Service
 import mayday.alerting.domain.model.Alert
@@ -21,9 +21,9 @@ import mayday.shared.domain.model.NotFound
 import mayday.runbooks.domain.model.AlertMatch
 import mayday.runbooks.domain.model.Runbook
 import mayday.runbooks.domain.model.RunbookInput
-import mayday.runbooks.ports.secondary.RunbookRepository
+import mayday.runbooks.domain.secondary.RunbookRepository
 import mayday.runbooks.domain.model.RunbookStatus
-import mayday.runbooks.ports.primary.Runbooks
+import mayday.runbooks.domain.primary.Runbooks
 
 private const val MAX_TOOLS = 50
 private val TOOL_NAME = Regex("^[A-Za-z0-9_.:-]{1,64}$")

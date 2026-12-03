@@ -57,7 +57,7 @@ import mayday.oncall.domain.secondary.OverrideRepository
 import mayday.oncall.domain.secondary.ScheduleRepository
 import mayday.policy.domain.secondary.SettingRepository
 import mayday.identity.domain.secondary.GroupRepository
-import mayday.runbooks.ports.secondary.RunbookRepository
+import mayday.runbooks.domain.secondary.RunbookRepository
 import org.springframework.beans.factory.annotation.Autowired
 import mayday.alerting.domain.model.AlertSignal
 import mayday.escalation.domain.model.Escalation

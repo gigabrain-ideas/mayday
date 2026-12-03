@@ -46,7 +46,7 @@ import mayday.policy.domain.primary.Policy
 import mayday.policy.domain.model.Scope
 import mayday.runbooks.domain.model.AlertMatch
 import mayday.runbooks.domain.model.RunbookInput
-import mayday.runbooks.ports.primary.Runbooks
+import mayday.runbooks.domain.primary.Runbooks
 import mayday.shared.domain.model.DomainException
 import mayday.shared.domain.model.Invalid
 import mayday.shared.infrastructure.json.JSON

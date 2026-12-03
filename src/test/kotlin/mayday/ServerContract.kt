@@ -54,7 +54,7 @@ import mayday.incidents.domain.secondary.IncidentRepository
 import mayday.incidents.domain.primary.Incidents
 import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.policy.domain.primary.Policy
-import mayday.runbooks.ports.primary.Runbooks
+import mayday.runbooks.domain.primary.Runbooks
 import mayday.shared.domain.secondary.EventBus
 import mayday.shared.domain.secondary.Telemetry
 import mayday.shared.application.mcp.MaydayTools

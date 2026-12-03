@@ -1,4 +1,4 @@
-package mayday.runbooks.ports.secondary
+package mayday.runbooks.domain.secondary
 
 import mayday.runbooks.domain.model.Runbook
 
