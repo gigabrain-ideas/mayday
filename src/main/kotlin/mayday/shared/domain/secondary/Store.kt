@@ -5,8 +5,8 @@ import mayday.agents.domain.secondary.RunRepository
 import mayday.alerting.domain.secondary.AlertRepository
 import mayday.directory.domain.secondary.ProjectRepository
 import mayday.directory.domain.secondary.TeamRepository
-import mayday.escalation.ports.secondary.EscalationPolicyRepository
-import mayday.escalation.ports.secondary.EscalationRepository
+import mayday.escalation.domain.secondary.EscalationPolicyRepository
+import mayday.escalation.domain.secondary.EscalationRepository
 import mayday.identity.ports.secondary.GroupRepository
 import mayday.identity.ports.secondary.UserRepository
 import mayday.incidents.ports.secondary.IncidentRepository

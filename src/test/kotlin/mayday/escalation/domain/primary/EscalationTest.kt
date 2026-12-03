@@ -1,4 +1,4 @@
-package mayday.escalation
+package mayday.escalation.domain.primary
 
 import java.time.Duration
 import kotlin.test.Test
@@ -36,7 +36,7 @@ import mayday.incidents.ports.primary.Incidents
 import mayday.oncall.ports.primary.OnCallSchedules
 import mayday.escalation.domain.model.EscalationLevel
 import mayday.escalation.domain.model.EscalationPolicyInput
-import mayday.escalation.ports.primary.Escalations
+import mayday.escalation.domain.primary.Escalations
 import mayday.escalation.domain.model.EscalationStatus
 import mayday.escalation.domain.model.EscalationTarget
 import mayday.escalation.domain.model.TargetKind

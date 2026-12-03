@@ -45,8 +45,8 @@ import mayday.escalation.domain.model.EscalationPolicy
 import mayday.escalation.domain.model.EscalationStatus
 import mayday.escalation.domain.model.EscalationTarget
 import mayday.escalation.domain.model.TargetKind
-import mayday.escalation.ports.secondary.EscalationPolicyRepository
-import mayday.escalation.ports.secondary.EscalationRepository
+import mayday.escalation.domain.secondary.EscalationPolicyRepository
+import mayday.escalation.domain.secondary.EscalationRepository
 import mayday.identity.domain.model.DirectoryGroup
 import mayday.identity.domain.model.OrgRole
 import mayday.identity.domain.model.TeamRole

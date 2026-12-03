@@ -1,4 +1,4 @@
-package mayday.escalation.ports.secondary
+package mayday.escalation.domain.secondary
 
 import java.time.Duration
 import java.time.Instant

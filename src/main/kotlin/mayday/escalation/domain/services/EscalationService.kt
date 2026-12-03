@@ -1,11 +1,11 @@
-package mayday.escalation.domain.logic
+package mayday.escalation.domain.services
 
 import mayday.AppSettings
 import org.springframework.stereotype.Service
 import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.secondary.AlertLifecycle
 import mayday.alerting.domain.primary.Alerts
-import mayday.escalation.ports.primary.Escalations
+import mayday.escalation.domain.primary.Escalations
 import mayday.alerting.domain.model.AlertStatus
 import mayday.directory.domain.primary.Directory
 import mayday.directory.domain.model.Team
@@ -31,13 +31,13 @@ import mayday.escalation.domain.model.Escalation
 import mayday.escalation.domain.model.EscalationPage
 import mayday.escalation.domain.model.EscalationPolicy
 import mayday.escalation.domain.model.EscalationPolicyInput
-import mayday.escalation.ports.secondary.EscalationPolicyRepository
-import mayday.escalation.ports.secondary.EscalationRepository
+import mayday.escalation.domain.secondary.EscalationPolicyRepository
+import mayday.escalation.domain.secondary.EscalationRepository
 import mayday.escalation.domain.model.EscalationStatus
 import mayday.escalation.domain.model.EscalationTarget
 import mayday.escalation.domain.model.PageNotice
 import mayday.escalation.domain.model.PageRecipient
-import mayday.escalation.ports.secondary.Pager
+import mayday.escalation.domain.secondary.Pager
 import mayday.escalation.domain.model.TargetKind
 
 private const val MAX_LEVELS = 10

@@ -1,4 +1,4 @@
-package mayday.escalation.ports.primary
+package mayday.escalation.domain.primary
 
 import mayday.identity.domain.model.Principal
 import mayday.escalation.domain.model.Escalation

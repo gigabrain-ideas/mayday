@@ -1,7 +1,7 @@
-package mayday.adapters.scheduling
+package mayday.escalation.application.scheduling
 
 import kotlinx.coroutines.runBlocking
-import mayday.escalation.ports.primary.Escalations
+import mayday.escalation.domain.primary.Escalations
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
 

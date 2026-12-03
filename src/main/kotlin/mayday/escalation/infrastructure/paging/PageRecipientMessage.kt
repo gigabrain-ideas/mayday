@@ -1,4 +1,4 @@
-package mayday.infrastructure.paging
+package mayday.escalation.infrastructure.paging
 
 import kotlinx.serialization.Serializable
 import mayday.escalation.domain.model.PageRecipient

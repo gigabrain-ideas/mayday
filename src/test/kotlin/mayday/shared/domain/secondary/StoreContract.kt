@@ -45,8 +45,8 @@ import mayday.alerting.domain.secondary.AlertRepository
 import mayday.alerting.domain.primary.Alerts
 import mayday.directory.domain.primary.Directory
 import mayday.directory.domain.secondary.TeamRepository
-import mayday.escalation.ports.secondary.EscalationPolicyRepository
-import mayday.escalation.ports.secondary.EscalationRepository
+import mayday.escalation.domain.secondary.EscalationPolicyRepository
+import mayday.escalation.domain.secondary.EscalationRepository
 import mayday.agents.domain.secondary.AgentRepository
 import mayday.agents.domain.model.Agent
 import mayday.agents.domain.model.AgentKind

@@ -4,7 +4,7 @@ import org.springframework.boot.test.context.TestComponent
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlinx.coroutines.delay
 import mayday.escalation.domain.model.PageNotice
-import mayday.escalation.ports.secondary.Pager
+import mayday.escalation.domain.secondary.Pager
 
 /** Records every page that the escalation context sends. */
 @TestComponent

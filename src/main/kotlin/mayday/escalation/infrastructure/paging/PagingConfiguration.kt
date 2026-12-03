@@ -1,4 +1,4 @@
-package mayday.infrastructure.paging
+package mayday.escalation.infrastructure.paging
 
 import mayday.MaydayProperties
 import org.springframework.boot.autoconfigure.condition.ConditionalOnExpression

@@ -28,7 +28,7 @@ import mayday.connections.domain.primary.LlmSettings
 import mayday.connections.domain.primary.McpServers
 import mayday.agents.domain.primary.AgentRuns as DomainAgentRuns
 import mayday.alerting.domain.primary.Alerts
-import mayday.escalation.ports.primary.Escalations
+import mayday.escalation.domain.primary.Escalations
 import mayday.identity.ports.primary.Identity
 import mayday.incidents.ports.primary.Incidents
 import mayday.oncall.ports.primary.OnCallSchedules

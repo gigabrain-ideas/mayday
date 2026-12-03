@@ -1,4 +1,4 @@
-package mayday.escalation.ports.secondary
+package mayday.escalation.domain.secondary
 
 import mayday.escalation.domain.model.PageNotice
 

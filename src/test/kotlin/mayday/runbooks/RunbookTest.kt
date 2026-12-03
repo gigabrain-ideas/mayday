@@ -53,7 +53,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import mayday.agents.domain.primary.AgentRuns
 import mayday.alerting.domain.secondary.RunbookCoverage
 import mayday.alerting.domain.primary.Alerts
-import mayday.escalation.ports.primary.Escalations
+import mayday.escalation.domain.primary.Escalations
 import mayday.identity.ports.primary.Identity
 import mayday.incidents.ports.primary.Incidents
 import mayday.oncall.ports.primary.OnCallSchedules
