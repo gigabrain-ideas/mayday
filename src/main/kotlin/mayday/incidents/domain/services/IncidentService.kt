@@ -7,7 +7,7 @@ import mayday.directory.domain.primary.Directory
 import mayday.identity.domain.services.Access
 import mayday.identity.domain.model.Principal
 import mayday.policy.domain.model.Keys
-import mayday.policy.ports.primary.PolicyReader
+import mayday.policy.domain.primary.PolicyReader
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
 import java.time.Clock

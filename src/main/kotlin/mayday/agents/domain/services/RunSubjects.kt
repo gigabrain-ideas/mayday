@@ -11,7 +11,7 @@ import mayday.identity.domain.model.Principal
 import mayday.incidents.domain.model.EntryKind
 import mayday.incidents.domain.primary.Incidents
 import mayday.policy.domain.model.Keys
-import mayday.policy.ports.primary.PolicyReader
+import mayday.policy.domain.primary.PolicyReader
 import mayday.runbooks.domain.model.Runbook
 import mayday.runbooks.ports.primary.Runbooks
 import mayday.shared.domain.model.Actor

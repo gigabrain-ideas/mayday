@@ -1,4 +1,4 @@
-package mayday.policy.domain.logic
+package mayday.policy.domain.services
 
 import java.time.Clock
 import java.time.Instant
@@ -14,7 +14,7 @@ import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.ORG_ID
 import mayday.policy.domain.model.Scope
 import mayday.policy.domain.model.SettingValue
-import mayday.policy.ports.secondary.SettingRepository
+import mayday.policy.domain.secondary.SettingRepository
 import mayday.shared.domain.model.Actor
 import mayday.suspendTest
 import mayday.audit.domain.primary.AuditTrail

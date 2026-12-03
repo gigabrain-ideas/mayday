@@ -80,7 +80,7 @@ import mayday.incidents.domain.model.IncidentPatch as DomainIncidentPatch
 import mayday.policy.domain.model.EffectiveSetting as DomainEffectiveSetting
 import mayday.policy.domain.model.SettingDef as DomainSettingDef
 import mayday.policy.domain.model.SettingValue as DomainSettingValue
-import mayday.policy.ports.primary.Policy as DomainPolicy
+import mayday.policy.domain.primary.Policy as DomainPolicy
 
 private val EMPTY: Empty = Empty.getDefaultInstance()
 

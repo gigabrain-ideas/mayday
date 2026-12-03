@@ -50,7 +50,7 @@ import org.springframework.context.annotation.Import
 import mayday.directory.domain.primary.Directory
 import mayday.identity.domain.primary.Identity
 import mayday.identity.domain.secondary.UserRepository
-import mayday.policy.ports.primary.Policy
+import mayday.policy.domain.primary.Policy
 import mayday.shared.infrastructure.telemetry.OtelTelemetry
 import mayday.api.v1.Severity as SeverityProto
 

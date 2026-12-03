@@ -1,4 +1,4 @@
-package mayday.policy.ports.secondary
+package mayday.policy.domain.secondary
 
 import mayday.policy.domain.model.ChangeRequest
 import mayday.policy.domain.model.ChangeRequestStatus

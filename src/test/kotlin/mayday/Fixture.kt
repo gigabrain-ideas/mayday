@@ -23,7 +23,7 @@ import mayday.identity.domain.model.Principal
 import mayday.identity.domain.model.TeamRole
 import mayday.identity.domain.model.User
 import mayday.identity.domain.secondary.UserRepository
-import mayday.policy.domain.logic.PolicyService
+import mayday.policy.domain.services.PolicyService
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.secondary.EventBus
 import org.springframework.boot.test.context.TestComponent

@@ -1,4 +1,4 @@
-package mayday.policy.ports.primary
+package mayday.policy.domain.primary
 
 import mayday.identity.domain.model.Principal
 import mayday.policy.domain.model.ChangeRequest

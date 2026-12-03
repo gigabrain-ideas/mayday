@@ -12,8 +12,8 @@ import mayday.audit.domain.primary.AuditTrail
 import mayday.audit.domain.services.record
 import mayday.directory.domain.primary.Directory
 import mayday.policy.domain.model.Keys
-import mayday.policy.ports.secondary.OrgSettingListener
-import mayday.policy.ports.primary.PolicyReader
+import mayday.policy.domain.secondary.OrgSettingListener
+import mayday.policy.domain.primary.PolicyReader
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
 import java.time.Clock

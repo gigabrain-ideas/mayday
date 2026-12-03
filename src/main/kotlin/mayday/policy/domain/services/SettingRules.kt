@@ -1,4 +1,4 @@
-package mayday.policy.domain.logic
+package mayday.policy.domain.services
 
 import mayday.policy.domain.model.EffectiveSetting
 import mayday.policy.domain.model.Enforcement

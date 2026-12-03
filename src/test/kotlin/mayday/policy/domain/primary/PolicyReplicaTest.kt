@@ -1,4 +1,4 @@
-package mayday.policy.ports.primary
+package mayday.policy.domain.primary
 
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -16,7 +16,7 @@ import mayday.incidents.domain.primary.Incidents
 import mayday.shared.application.mcp.MaydayTools
 import mayday.audit.domain.primary.AuditTrail
 import mayday.directory.domain.services.DirectoryService
-import mayday.policy.domain.logic.PolicyService
+import mayday.policy.domain.services.PolicyService
 
 /** Two instances share storage and events, as replicas share PostgreSQL and LISTEN/NOTIFY. */
 @ComponentTest

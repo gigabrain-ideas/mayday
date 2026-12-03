@@ -42,7 +42,7 @@ import mayday.incidents.domain.model.PostmortemStatus
 import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.oncall.domain.model.OverrideInput
 import mayday.policy.domain.model.Enforcement
-import mayday.policy.ports.primary.Policy
+import mayday.policy.domain.primary.Policy
 import mayday.policy.domain.model.Scope
 import mayday.runbooks.domain.model.AlertMatch
 import mayday.runbooks.domain.model.RunbookInput

@@ -14,7 +14,7 @@ import mayday.identity.domain.model.Principal
 import mayday.identity.domain.primary.Identity
 import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.policy.domain.model.Keys
-import mayday.policy.ports.primary.PolicyReader
+import mayday.policy.domain.primary.PolicyReader
 import java.time.Clock
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.DomainEvent

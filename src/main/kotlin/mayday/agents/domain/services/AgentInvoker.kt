@@ -25,7 +25,7 @@ import mayday.identity.domain.model.AgentIdentity
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.primary.Identity
 import mayday.policy.domain.model.Keys
-import mayday.policy.ports.primary.PolicyReader
+import mayday.policy.domain.primary.PolicyReader
 import mayday.runbooks.domain.model.Runbook
 import mayday.runbooks.ports.primary.Runbooks
 import mayday.shared.domain.model.Ids

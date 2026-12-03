@@ -1,4 +1,4 @@
-package mayday.policy.domain.logic
+package mayday.policy.domain.services
 
 import mayday.audit.domain.services.record
 import mayday.audit.domain.model.AuditCategory
@@ -18,10 +18,10 @@ import mayday.policy.domain.model.Scope
 import mayday.policy.domain.model.SettingCatalog
 import mayday.policy.domain.model.SettingDef
 import mayday.policy.domain.model.SettingValue
-import mayday.policy.ports.primary.Policy
-import mayday.policy.ports.secondary.ChangeRequestRepository
-import mayday.policy.ports.secondary.OrgSettingListener
-import mayday.policy.ports.secondary.SettingRepository
+import mayday.policy.domain.primary.Policy
+import mayday.policy.domain.secondary.ChangeRequestRepository
+import mayday.policy.domain.secondary.OrgSettingListener
+import mayday.policy.domain.secondary.SettingRepository
 import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Ids

@@ -1,4 +1,4 @@
-package mayday.policy.ports.secondary
+package mayday.policy.domain.secondary
 
 /** A context that reacts when an organization-level setting changes on this instance. */
 interface OrgSettingListener {

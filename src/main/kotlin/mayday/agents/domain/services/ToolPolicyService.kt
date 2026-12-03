@@ -7,7 +7,7 @@ import mayday.identity.domain.model.OrgRole
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.model.TokenScope
 import mayday.policy.domain.model.Keys
-import mayday.policy.ports.primary.PolicyReader
+import mayday.policy.domain.primary.PolicyReader
 import mayday.shared.domain.model.Forbidden
 import org.springframework.stereotype.Service
 

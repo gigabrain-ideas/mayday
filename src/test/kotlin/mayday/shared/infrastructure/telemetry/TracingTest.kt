@@ -35,7 +35,7 @@ import mayday.incidents.domain.primary.Incidents
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
 import mayday.shared.domain.secondary.inmemory.InMemorySpans
-import mayday.policy.domain.logic.PolicyService
+import mayday.policy.domain.services.PolicyService
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope

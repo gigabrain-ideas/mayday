@@ -74,8 +74,8 @@ import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.ORG_ID
 import mayday.policy.domain.model.Scope
 import mayday.policy.domain.model.SettingValue
-import mayday.policy.ports.secondary.ChangeRequestRepository
-import mayday.policy.ports.secondary.SettingRepository
+import mayday.policy.domain.secondary.ChangeRequestRepository
+import mayday.policy.domain.secondary.SettingRepository
 import mayday.reporting.domain.model.AlertCount
 import mayday.reporting.ports.secondary.ReportSource
 import mayday.runbooks.domain.model.AlertMatch

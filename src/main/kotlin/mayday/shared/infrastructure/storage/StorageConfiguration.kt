@@ -19,8 +19,8 @@ import mayday.shared.domain.secondary.inmemory.MemoryStore
 import mayday.shared.domain.secondary.postgres.PostgresConfiguration
 import mayday.oncall.domain.secondary.OverrideRepository
 import mayday.oncall.domain.secondary.ScheduleRepository
-import mayday.policy.ports.secondary.ChangeRequestRepository
-import mayday.policy.ports.secondary.SettingRepository
+import mayday.policy.domain.secondary.ChangeRequestRepository
+import mayday.policy.domain.secondary.SettingRepository
 import mayday.reporting.ports.secondary.ReportSource
 import mayday.runbooks.ports.secondary.RunbookRepository
 import mayday.shared.domain.services.TracedEventBus

@@ -1,4 +1,4 @@
-package mayday.policy.ports.primary
+package mayday.policy.domain.primary
 
 import kotlin.test.Test
 import kotlin.test.assertEquals

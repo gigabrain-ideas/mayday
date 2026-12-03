@@ -37,9 +37,9 @@ import mayday.incidents.domain.secondary.IncidentRepository
 import mayday.incidents.domain.model.TimelineEntry
 import mayday.incidents.domain.secondary.TimelineRepository
 import mayday.policy.domain.model.ChangeRequest
-import mayday.policy.ports.secondary.ChangeRequestRepository
+import mayday.policy.domain.secondary.ChangeRequestRepository
 import mayday.policy.domain.model.ChangeRequestStatus
-import mayday.policy.ports.secondary.SettingRepository
+import mayday.policy.domain.secondary.SettingRepository
 import mayday.policy.domain.model.SettingValue
 import mayday.oncall.domain.secondary.OverrideRepository
 import mayday.oncall.domain.model.Schedule
