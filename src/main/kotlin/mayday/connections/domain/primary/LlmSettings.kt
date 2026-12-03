@@ -1,4 +1,4 @@
-package mayday.connections.ports.primary
+package mayday.connections.domain.primary
 
 import mayday.connections.domain.model.LlmInput
 import mayday.connections.domain.model.LlmView

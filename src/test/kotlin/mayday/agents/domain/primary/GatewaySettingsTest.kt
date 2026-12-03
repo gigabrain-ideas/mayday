@@ -17,9 +17,9 @@ import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import mayday.alerting.domain.primary.Alerts
 import mayday.incidents.ports.primary.Incidents
-import mayday.connections.ports.primary.LlmSettings
+import mayday.connections.domain.primary.LlmSettings
 import mayday.shared.infrastructure.credentials.GatewayIdentity
-import mayday.connections.ports.primary.McpServers
+import mayday.connections.domain.primary.McpServers
 import mayday.connections.domain.model.AuthStyle
 import mayday.connections.domain.model.CredentialMode
 import mayday.agents.infrastructure.ratelimit.DEFAULT_COOLDOWN

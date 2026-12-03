@@ -39,7 +39,7 @@ import mayday.shared.domain.model.Severity
 import mayday.reporting.domain.model.AlertCount
 import mayday.reporting.ports.secondary.ReportSource
 import mayday.suspendTest
-import mayday.connections.ports.secondary.LlmConfigRepository
+import mayday.connections.domain.secondary.LlmConfigRepository
 import mayday.agents.domain.secondary.RunRepository
 import mayday.alerting.domain.secondary.AlertRepository
 import mayday.alerting.domain.primary.Alerts

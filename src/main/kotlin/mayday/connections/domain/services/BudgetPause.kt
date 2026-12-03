@@ -1,4 +1,4 @@
-package mayday.connections.domain.logic
+package mayday.connections.domain.services
 
 import mayday.connections.domain.model.LlmPause
 import org.springframework.stereotype.Component

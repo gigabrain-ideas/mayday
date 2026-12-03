@@ -27,7 +27,7 @@ import mayday.incidents.ports.primary.Incidents
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.primary.AgentInvocation
 import mayday.agents.domain.primary.AgentRuns
-import mayday.connections.ports.primary.LlmSettings
+import mayday.connections.domain.primary.LlmSettings
 import mayday.agents.infrastructure.llm.BudgetExhausted
 import mayday.agents.domain.model.LlmBlock
 import mayday.connections.domain.model.LlmInput

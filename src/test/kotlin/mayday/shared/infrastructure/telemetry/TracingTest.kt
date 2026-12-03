@@ -23,7 +23,7 @@ import mayday.shared.application.mcp.McpServer
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.primary.AgentInvocation
 import mayday.agents.domain.primary.AgentRuns
-import mayday.connections.ports.primary.LlmSettings
+import mayday.connections.domain.primary.LlmSettings
 import mayday.connections.domain.model.LlmInput
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.SubjectKind

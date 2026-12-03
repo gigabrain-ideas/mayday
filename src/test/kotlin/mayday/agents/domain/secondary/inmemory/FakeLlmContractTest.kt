@@ -19,7 +19,7 @@ import mayday.MaydayProperties
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.primary.AgentInvocation
 import mayday.agents.domain.primary.AgentRuns
-import mayday.connections.ports.primary.LlmSettings
+import mayday.connections.domain.primary.LlmSettings
 import mayday.agents.infrastructure.llm.BudgetExhausted
 import mayday.shared.infrastructure.credentials.GatewayAuth
 import mayday.agents.domain.model.LlmBlock

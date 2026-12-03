@@ -6,7 +6,7 @@ import mayday.agents.domain.model.LlmRequest
 import mayday.agents.domain.model.LlmResponse
 import mayday.agents.domain.secondary.LlmProvider
 import mayday.connections.domain.model.CredentialMode
-import mayday.connections.ports.primary.LlmConnection
+import mayday.connections.domain.primary.LlmConnection
 import mayday.shared.infrastructure.credentials.CredentialProviderFactory
 import mayday.shared.infrastructure.credentials.GatewayAuth
 import mayday.shared.infrastructure.credentials.GatewayIdentity

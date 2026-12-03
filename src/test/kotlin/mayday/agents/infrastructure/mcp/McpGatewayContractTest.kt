@@ -28,7 +28,7 @@ import mayday.shared.infrastructure.credentials.CredentialProvider
 import mayday.shared.infrastructure.credentials.GatewayAuth
 import mayday.shared.infrastructure.credentials.GatewayIdentity
 import mayday.connections.domain.model.McpServerConfig
-import mayday.connections.ports.secondary.McpServerRepository
+import mayday.connections.domain.secondary.McpServerRepository
 import mayday.agents.domain.model.ToolOutcome
 import mayday.identity.domain.model.OrgRole
 import mayday.identity.domain.model.Principal

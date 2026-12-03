@@ -1,12 +1,12 @@
-package mayday.connections.domain.logic
+package mayday.connections.domain.services
 
 import mayday.shared.domain.services.isHttpUrl
 
 import mayday.connections.domain.model.McpServerConfig
 import mayday.connections.domain.model.McpServerInput
 import mayday.connections.domain.model.McpServerView
-import mayday.connections.ports.primary.McpServers
-import mayday.connections.ports.secondary.McpServerRepository
+import mayday.connections.domain.primary.McpServers
+import mayday.connections.domain.secondary.McpServerRepository
 import mayday.audit.domain.services.record
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.model.AuditTarget

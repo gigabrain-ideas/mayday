@@ -24,8 +24,8 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.serialization.Serializable
 import mayday.agents.domain.primary.AgentInvocation
 import mayday.agents.domain.primary.Agents
-import mayday.connections.ports.primary.LlmSettings
-import mayday.connections.ports.primary.McpServers
+import mayday.connections.domain.primary.LlmSettings
+import mayday.connections.domain.primary.McpServers
 import mayday.agents.domain.primary.AgentRuns as DomainAgentRuns
 import mayday.alerting.domain.primary.Alerts
 import mayday.escalation.ports.primary.Escalations

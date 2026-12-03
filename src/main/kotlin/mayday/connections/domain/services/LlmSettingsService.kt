@@ -1,4 +1,4 @@
-package mayday.connections.domain.logic
+package mayday.connections.domain.services
 
 import mayday.AppSettings
 import mayday.audit.domain.services.record
@@ -12,9 +12,9 @@ import mayday.connections.domain.model.LlmInput
 import mayday.connections.domain.model.LlmPause
 import mayday.connections.domain.model.LlmView
 import mayday.connections.domain.model.RESERVED_TOKEN_PARAMS
-import mayday.connections.ports.primary.LlmConnection
-import mayday.connections.ports.primary.LlmSettings
-import mayday.connections.ports.secondary.LlmConfigRepository
+import mayday.connections.domain.primary.LlmConnection
+import mayday.connections.domain.primary.LlmSettings
+import mayday.connections.domain.secondary.LlmConfigRepository
 import mayday.identity.domain.logic.Access
 import mayday.identity.domain.logic.audit
 import mayday.identity.domain.model.Principal

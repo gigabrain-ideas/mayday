@@ -43,7 +43,7 @@ import org.springframework.context.annotation.Import
 import org.springframework.boot.test.web.server.LocalManagementPort
 import mayday.agents.domain.primary.AgentInvocation
 import mayday.agents.domain.primary.AgentRuns
-import mayday.connections.ports.primary.LlmSettings
+import mayday.connections.domain.primary.LlmSettings
 import mayday.agents.domain.secondary.RunRepository
 import mayday.alerting.domain.primary.Alerts
 import mayday.directory.ports.primary.Directory

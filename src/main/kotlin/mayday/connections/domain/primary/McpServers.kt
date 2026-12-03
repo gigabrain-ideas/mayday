@@ -1,4 +1,4 @@
-package mayday.connections.ports.primary
+package mayday.connections.domain.primary
 
 import mayday.connections.domain.model.McpServerInput
 import mayday.connections.domain.model.McpServerView

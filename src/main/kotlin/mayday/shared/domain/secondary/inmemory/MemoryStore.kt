@@ -15,10 +15,10 @@ import kotlinx.serialization.json.put
 import mayday.agents.domain.model.Agent
 import mayday.agents.domain.secondary.AgentRepository
 import mayday.agents.domain.model.AgentRun
-import mayday.connections.ports.secondary.LlmConfigRepository
+import mayday.connections.domain.secondary.LlmConfigRepository
 import mayday.connections.domain.model.LlmConfig
 import mayday.connections.domain.model.McpServerConfig
-import mayday.connections.ports.secondary.McpServerRepository
+import mayday.connections.domain.secondary.McpServerRepository
 import mayday.agents.domain.secondary.RunRepository
 import mayday.agents.domain.model.RunStatus
 import mayday.alerting.domain.model.Alert

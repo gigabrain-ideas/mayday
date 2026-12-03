@@ -1,4 +1,4 @@
-package mayday.connections.ports.secondary
+package mayday.connections.domain.secondary
 
 import mayday.connections.domain.model.LlmConfig
 
