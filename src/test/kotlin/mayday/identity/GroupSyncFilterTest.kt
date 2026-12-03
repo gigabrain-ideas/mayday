@@ -3,7 +3,7 @@ package mayday.identity
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import mayday.ComponentTest
-import mayday.directory.ports.primary.Directory
+import mayday.directory.domain.primary.Directory
 import mayday.identity.ports.primary.Identity
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired

@@ -13,7 +13,7 @@ import mayday.shared.domain.secondary.inmemory.RecordingDispatcher
 import mayday.agents.domain.secondary.RunRepository
 import mayday.shared.domain.secondary.inmemory.ScriptedLlm
 import mayday.shared.domain.secondary.inmemory.RecordingSink
-import mayday.directory.ports.primary.Directory
+import mayday.directory.domain.primary.Directory
 import mayday.shared.domain.secondary.inmemory.RecordingPager
 import mayday.shared.domain.secondary.inmemory.RecordingDelegations
 import mayday.identity.ports.primary.Identity

@@ -18,7 +18,7 @@ import mayday.policy.ports.secondary.SettingRepository
 import mayday.shared.domain.model.Actor
 import mayday.suspendTest
 import mayday.audit.domain.primary.AuditTrail
-import mayday.directory.domain.logic.DirectoryService
+import mayday.directory.domain.services.DirectoryService
 import mayday.shared.domain.model.DomainEvent
 
 /** Every replica caches the policy. A change on another replica must win over a read that was in flight when the change arrived. */

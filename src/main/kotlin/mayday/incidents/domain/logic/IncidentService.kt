@@ -3,7 +3,7 @@ package mayday.incidents.domain.logic
 import org.springframework.stereotype.Service
 import org.springframework.context.annotation.Lazy
 import kotlinx.coroutines.CancellationException
-import mayday.directory.ports.primary.Directory
+import mayday.directory.domain.primary.Directory
 import mayday.identity.domain.logic.Access
 import mayday.identity.domain.model.Principal
 import mayday.policy.domain.model.Keys

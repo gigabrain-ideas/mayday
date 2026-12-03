@@ -2,7 +2,7 @@ package mayday.identity.domain.logic
 
 import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Service
-import mayday.directory.ports.primary.Directory
+import mayday.directory.domain.primary.Directory
 import mayday.directory.domain.model.Team
 import mayday.audit.domain.model.AuditActor
 import mayday.audit.domain.model.AuditCategory

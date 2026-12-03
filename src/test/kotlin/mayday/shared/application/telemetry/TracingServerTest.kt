@@ -47,7 +47,7 @@ import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalServerPort
 import org.springframework.context.ApplicationContext
 import org.springframework.context.annotation.Import
-import mayday.directory.ports.primary.Directory
+import mayday.directory.domain.primary.Directory
 import mayday.identity.ports.primary.Identity
 import mayday.identity.ports.secondary.UserRepository
 import mayday.policy.ports.primary.Policy

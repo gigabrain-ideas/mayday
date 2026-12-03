@@ -4,7 +4,7 @@ import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertTrue
 import mayday.ComponentTest
-import mayday.directory.ports.primary.Directory
+import mayday.directory.domain.primary.Directory
 import mayday.identity.ports.primary.Identity
 import mayday.oncall.ports.primary.OnCallSchedules
 import mayday.oncall.domain.model.ScheduleInput

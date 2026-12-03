@@ -15,7 +15,7 @@ import mayday.identity.ports.primary.Identity
 import mayday.incidents.ports.primary.Incidents
 import mayday.shared.application.mcp.MaydayTools
 import mayday.audit.domain.primary.AuditTrail
-import mayday.directory.domain.logic.DirectoryService
+import mayday.directory.domain.services.DirectoryService
 import mayday.policy.domain.logic.PolicyService
 
 /** Two instances share storage and events, as replicas share PostgreSQL and LISTEN/NOTIFY. */

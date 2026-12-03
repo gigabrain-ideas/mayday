@@ -10,7 +10,7 @@ import mayday.audit.domain.model.AuditParty
 import mayday.audit.domain.model.AuditTarget
 import mayday.audit.domain.primary.AuditTrail
 import mayday.audit.domain.services.record
-import mayday.directory.ports.primary.Directory
+import mayday.directory.domain.primary.Directory
 import mayday.policy.domain.model.Keys
 import mayday.policy.ports.secondary.OrgSettingListener
 import mayday.policy.ports.primary.PolicyReader

@@ -1,12 +1,12 @@
-package mayday.directory.domain.logic
+package mayday.directory.domain.services
 
 import mayday.directory.domain.model.Project
 import mayday.directory.domain.model.Team
 import mayday.directory.domain.model.slugify
 import mayday.directory.domain.model.validSlug
-import mayday.directory.ports.primary.Directory
-import mayday.directory.ports.secondary.ProjectRepository
-import mayday.directory.ports.secondary.TeamRepository
+import mayday.directory.domain.primary.Directory
+import mayday.directory.domain.secondary.ProjectRepository
+import mayday.directory.domain.secondary.TeamRepository
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid

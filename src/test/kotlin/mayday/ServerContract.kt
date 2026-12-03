@@ -46,7 +46,7 @@ import mayday.agents.domain.primary.AgentRuns
 import mayday.connections.domain.primary.LlmSettings
 import mayday.agents.domain.secondary.RunRepository
 import mayday.alerting.domain.primary.Alerts
-import mayday.directory.ports.primary.Directory
+import mayday.directory.domain.primary.Directory
 import mayday.escalation.ports.primary.Escalations
 import mayday.identity.ports.primary.Identity
 import mayday.identity.ports.secondary.UserRepository

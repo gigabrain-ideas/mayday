@@ -1,4 +1,4 @@
-package mayday.directory.ports.primary
+package mayday.directory.domain.primary
 
 import mayday.directory.domain.model.Project
 import mayday.directory.domain.model.Team

@@ -36,8 +36,8 @@ import mayday.alerting.domain.model.AlertUpdate
 import mayday.alerting.domain.secondary.AlertRepository
 import mayday.directory.domain.model.Project
 import mayday.directory.domain.model.Team
-import mayday.directory.ports.secondary.ProjectRepository
-import mayday.directory.ports.secondary.TeamRepository
+import mayday.directory.domain.secondary.ProjectRepository
+import mayday.directory.domain.secondary.TeamRepository
 import mayday.escalation.domain.model.Escalation
 import mayday.escalation.domain.model.EscalationLevel
 import mayday.escalation.domain.model.EscalationPage

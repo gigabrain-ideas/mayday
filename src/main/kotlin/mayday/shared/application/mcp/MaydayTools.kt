@@ -27,7 +27,7 @@ import mayday.alerting.domain.model.AlertFilter
 import mayday.alerting.domain.primary.Alerts
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.model.AlertStatus
-import mayday.directory.ports.primary.Directory
+import mayday.directory.domain.primary.Directory
 import mayday.identity.ports.primary.Identity
 import mayday.identity.domain.model.OrgRole
 import mayday.identity.domain.model.Principal

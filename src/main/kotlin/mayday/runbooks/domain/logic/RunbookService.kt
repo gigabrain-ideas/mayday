@@ -6,7 +6,7 @@ import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.model.AuditTarget
 import mayday.audit.domain.primary.AuditTrail
 import mayday.audit.domain.services.record
-import mayday.directory.ports.primary.Directory
+import mayday.directory.domain.primary.Directory
 import mayday.identity.domain.logic.Access
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.logic.audit

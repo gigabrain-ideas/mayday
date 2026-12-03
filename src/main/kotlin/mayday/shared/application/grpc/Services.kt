@@ -2,7 +2,7 @@ package mayday.shared.application.grpc
 
 import mayday.agents.infrastructure.json.*
 import mayday.shared.infrastructure.json.*
-import mayday.directory.ports.primary.Directory
+import mayday.directory.domain.primary.Directory
 import com.google.protobuf.Empty
 import com.google.protobuf.Timestamp
 import io.micrometer.core.instrument.Gauge

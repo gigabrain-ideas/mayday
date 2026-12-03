@@ -26,9 +26,9 @@ import mayday.alerting.domain.model.AlertFilter
 import mayday.alerting.domain.secondary.AlertRepository
 import mayday.alerting.domain.model.AlertStatus
 import mayday.directory.domain.model.Project
-import mayday.directory.ports.secondary.ProjectRepository
+import mayday.directory.domain.secondary.ProjectRepository
 import mayday.directory.domain.model.Team
-import mayday.directory.ports.secondary.TeamRepository
+import mayday.directory.domain.secondary.TeamRepository
 import mayday.identity.domain.model.User
 import mayday.identity.ports.secondary.UserRepository
 import mayday.incidents.domain.model.Incident

@@ -1,7 +1,7 @@
 package mayday.oncall.domain.logic
 
 import org.springframework.stereotype.Service
-import mayday.directory.ports.primary.Directory
+import mayday.directory.domain.primary.Directory
 import mayday.directory.domain.model.Team
 import mayday.identity.domain.logic.Access
 import mayday.identity.domain.model.Principal

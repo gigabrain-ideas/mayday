@@ -29,7 +29,7 @@ import java.time.Instant
 import kotlin.random.Random
 import mayday.alerting.domain.secondary.AlertRepository
 import mayday.directory.domain.model.Team
-import mayday.directory.ports.primary.Directory
+import mayday.directory.domain.primary.Directory
 import mayday.escalation.domain.model.Escalation
 import mayday.escalation.domain.model.EscalationLevel
 import mayday.escalation.domain.model.EscalationPage

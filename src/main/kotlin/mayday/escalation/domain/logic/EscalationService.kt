@@ -7,7 +7,7 @@ import mayday.alerting.domain.secondary.AlertLifecycle
 import mayday.alerting.domain.primary.Alerts
 import mayday.escalation.ports.primary.Escalations
 import mayday.alerting.domain.model.AlertStatus
-import mayday.directory.ports.primary.Directory
+import mayday.directory.domain.primary.Directory
 import mayday.directory.domain.model.Team
 import mayday.identity.domain.logic.Access
 import mayday.identity.domain.model.Principal

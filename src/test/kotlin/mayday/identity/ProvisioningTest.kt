@@ -8,7 +8,7 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 import kotlinx.coroutines.runBlocking
 import mayday.ComponentTest
-import mayday.directory.ports.primary.Directory
+import mayday.directory.domain.primary.Directory
 import mayday.identity.ports.primary.Identity
 import mayday.identity.domain.model.TeamRole
 import mayday.identity.domain.model.TokenScope

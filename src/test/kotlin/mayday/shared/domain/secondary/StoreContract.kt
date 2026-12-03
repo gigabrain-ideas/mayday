@@ -43,8 +43,8 @@ import mayday.connections.domain.secondary.LlmConfigRepository
 import mayday.agents.domain.secondary.RunRepository
 import mayday.alerting.domain.secondary.AlertRepository
 import mayday.alerting.domain.primary.Alerts
-import mayday.directory.ports.primary.Directory
-import mayday.directory.ports.secondary.TeamRepository
+import mayday.directory.domain.primary.Directory
+import mayday.directory.domain.secondary.TeamRepository
 import mayday.escalation.ports.secondary.EscalationPolicyRepository
 import mayday.escalation.ports.secondary.EscalationRepository
 import mayday.agents.domain.secondary.AgentRepository

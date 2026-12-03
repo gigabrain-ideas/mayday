@@ -2,7 +2,7 @@ package mayday.identity.domain.logic
 
 import mayday.AppSettings
 import org.springframework.stereotype.Service
-import mayday.directory.ports.primary.Directory
+import mayday.directory.domain.primary.Directory
 import mayday.directory.domain.model.Team
 import mayday.identity.domain.logic.Access
 import mayday.identity.domain.model.OrgRole
