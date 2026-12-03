@@ -34,7 +34,7 @@ import mayday.identity.domain.model.Principal
 import mayday.incidents.domain.model.ActionItem
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.IncidentPatch
-import mayday.incidents.ports.primary.Incidents
+import mayday.incidents.domain.primary.Incidents
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.model.Postmortem

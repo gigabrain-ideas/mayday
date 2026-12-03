@@ -61,8 +61,8 @@ import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.Postmortem
 import mayday.incidents.domain.model.PostmortemStatus
 import mayday.incidents.domain.model.TimelineEntry
-import mayday.incidents.ports.secondary.IncidentRepository
-import mayday.incidents.ports.secondary.TimelineRepository
+import mayday.incidents.domain.secondary.IncidentRepository
+import mayday.incidents.domain.secondary.TimelineRepository
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleOverride
 import mayday.oncall.domain.model.ShiftUnit

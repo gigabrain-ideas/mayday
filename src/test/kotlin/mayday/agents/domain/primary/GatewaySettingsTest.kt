@@ -16,7 +16,7 @@ import mayday.shared.domain.model.Invalid
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import mayday.alerting.domain.primary.Alerts
-import mayday.incidents.ports.primary.Incidents
+import mayday.incidents.domain.primary.Incidents
 import mayday.connections.domain.primary.LlmSettings
 import mayday.shared.infrastructure.credentials.GatewayIdentity
 import mayday.connections.domain.primary.McpServers

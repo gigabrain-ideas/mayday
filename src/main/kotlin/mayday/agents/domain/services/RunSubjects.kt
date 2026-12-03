@@ -9,7 +9,7 @@ import mayday.agents.domain.model.SubjectKind
 import mayday.alerting.domain.primary.Alerts
 import mayday.identity.domain.model.Principal
 import mayday.incidents.domain.model.EntryKind
-import mayday.incidents.ports.primary.Incidents
+import mayday.incidents.domain.primary.Incidents
 import mayday.policy.domain.model.Keys
 import mayday.policy.ports.primary.PolicyReader
 import mayday.runbooks.domain.model.Runbook

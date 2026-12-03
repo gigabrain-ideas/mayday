@@ -12,8 +12,8 @@ import mayday.escalation.domain.secondary.EscalationPolicyRepository
 import mayday.escalation.domain.secondary.EscalationRepository
 import mayday.identity.domain.secondary.GroupRepository
 import mayday.identity.domain.secondary.UserRepository
-import mayday.incidents.ports.secondary.IncidentRepository
-import mayday.incidents.ports.secondary.TimelineRepository
+import mayday.incidents.domain.secondary.IncidentRepository
+import mayday.incidents.domain.secondary.TimelineRepository
 import mayday.shared.domain.secondary.inmemory.InProcessEventBus
 import mayday.shared.domain.secondary.inmemory.MemoryStore
 import mayday.shared.domain.secondary.postgres.PostgresConfiguration

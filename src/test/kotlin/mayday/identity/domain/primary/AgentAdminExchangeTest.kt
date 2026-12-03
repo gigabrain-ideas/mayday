@@ -16,7 +16,7 @@ import mayday.shared.domain.model.Forbidden
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import mayday.alerting.domain.primary.Alerts
-import mayday.incidents.ports.primary.Incidents
+import mayday.incidents.domain.primary.Incidents
 import mayday.identity.domain.primary.Identity
 import mayday.shared.domain.model.Ids
 import mayday.identity.domain.model.TokenScope

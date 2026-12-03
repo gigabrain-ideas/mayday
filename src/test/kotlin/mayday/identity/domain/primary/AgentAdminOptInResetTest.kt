@@ -11,7 +11,7 @@ import mayday.policy.domain.model.Scope
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import mayday.alerting.domain.primary.Alerts
-import mayday.incidents.ports.primary.Incidents
+import mayday.incidents.domain.primary.Incidents
 import mayday.identity.domain.primary.Identity
 
 /** When the organization stops allowing admin rights through token exchange, every opt-in ends. */

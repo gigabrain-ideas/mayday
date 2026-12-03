@@ -24,7 +24,7 @@ import mayday.shared.domain.model.Unauthenticated
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import mayday.identity.domain.primary.Identity
-import mayday.incidents.ports.primary.Incidents
+import mayday.incidents.domain.primary.Incidents
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentInput
 import mayday.agents.domain.primary.AgentInvocation

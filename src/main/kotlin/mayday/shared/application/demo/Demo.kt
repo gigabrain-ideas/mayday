@@ -41,8 +41,8 @@ import mayday.escalation.domain.secondary.EscalationPolicyRepository
 import mayday.escalation.domain.secondary.EscalationRepository
 import mayday.identity.domain.secondary.UserRepository
 import mayday.incidents.domain.model.IncidentFilter
-import mayday.incidents.ports.secondary.IncidentRepository
-import mayday.incidents.ports.secondary.TimelineRepository
+import mayday.incidents.domain.secondary.IncidentRepository
+import mayday.incidents.domain.secondary.TimelineRepository
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleOverride
 import mayday.oncall.domain.model.ShiftUnit

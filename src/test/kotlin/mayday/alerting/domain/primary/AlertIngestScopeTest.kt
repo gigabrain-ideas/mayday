@@ -12,7 +12,7 @@ import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import mayday.identity.domain.primary.Identity
-import mayday.incidents.ports.primary.Incidents
+import mayday.incidents.domain.primary.Incidents
 import mayday.alerting.domain.primary.Alerts
 import mayday.alerting.domain.model.AlertSignal
 

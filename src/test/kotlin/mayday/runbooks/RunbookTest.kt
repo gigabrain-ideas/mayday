@@ -55,7 +55,7 @@ import mayday.alerting.domain.secondary.RunbookCoverage
 import mayday.alerting.domain.primary.Alerts
 import mayday.escalation.domain.primary.Escalations
 import mayday.identity.domain.primary.Identity
-import mayday.incidents.ports.primary.Incidents
+import mayday.incidents.domain.primary.Incidents
 import mayday.oncall.ports.primary.OnCallSchedules
 import mayday.runbooks.domain.model.AlertMatch
 import mayday.runbooks.domain.model.Runbook

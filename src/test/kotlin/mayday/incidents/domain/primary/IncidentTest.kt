@@ -1,4 +1,4 @@
-package mayday.incidents
+package mayday.incidents.domain.primary
 
 import java.time.Duration
 import kotlin.test.Test
@@ -24,7 +24,7 @@ import mayday.identity.domain.primary.Identity
 import mayday.shared.application.mcp.MaydayTools
 import mayday.incidents.domain.model.EntryKind
 import mayday.incidents.domain.model.IncidentPatch
-import mayday.incidents.ports.primary.Incidents
+import mayday.incidents.domain.primary.Incidents
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
 import mayday.shared.domain.model.Conflict

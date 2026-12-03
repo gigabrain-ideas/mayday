@@ -9,8 +9,8 @@ import mayday.escalation.domain.secondary.EscalationPolicyRepository
 import mayday.escalation.domain.secondary.EscalationRepository
 import mayday.identity.domain.secondary.GroupRepository
 import mayday.identity.domain.secondary.UserRepository
-import mayday.incidents.ports.secondary.IncidentRepository
-import mayday.incidents.ports.secondary.TimelineRepository
+import mayday.incidents.domain.secondary.IncidentRepository
+import mayday.incidents.domain.secondary.TimelineRepository
 import mayday.oncall.ports.secondary.OverrideRepository
 import mayday.oncall.ports.secondary.ScheduleRepository
 import mayday.policy.ports.secondary.ChangeRequestRepository

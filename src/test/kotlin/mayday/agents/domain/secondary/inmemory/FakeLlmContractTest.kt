@@ -33,7 +33,7 @@ import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.StopReason
 import mayday.agents.domain.model.SubjectKind
 import mayday.eventually
-import mayday.incidents.ports.primary.Incidents
+import mayday.incidents.domain.primary.Incidents
 import mayday.incidents.domain.model.NewIncident
 import mayday.shared.domain.secondary.inmemory.InMemorySpans
 import mayday.shared.domain.model.Severity

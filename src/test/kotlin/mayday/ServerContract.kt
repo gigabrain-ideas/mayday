@@ -50,8 +50,8 @@ import mayday.directory.domain.primary.Directory
 import mayday.escalation.domain.primary.Escalations
 import mayday.identity.domain.primary.Identity
 import mayday.identity.domain.secondary.UserRepository
-import mayday.incidents.ports.secondary.IncidentRepository
-import mayday.incidents.ports.primary.Incidents
+import mayday.incidents.domain.secondary.IncidentRepository
+import mayday.incidents.domain.primary.Incidents
 import mayday.oncall.ports.primary.OnCallSchedules
 import mayday.policy.ports.primary.Policy
 import mayday.runbooks.ports.primary.Runbooks

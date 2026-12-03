@@ -1,4 +1,4 @@
-package mayday.incidents.ports.primary
+package mayday.incidents.domain.primary
 
 import mayday.identity.domain.model.Principal
 import mayday.shared.domain.model.Actor

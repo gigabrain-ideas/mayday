@@ -31,7 +31,7 @@ import mayday.alerting.domain.primary.Alerts
 import mayday.alerting.domain.model.AlertSignal
 import mayday.eventually
 import mayday.incidents.domain.model.IncidentPatch
-import mayday.incidents.ports.primary.Incidents
+import mayday.incidents.domain.primary.Incidents
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
 import mayday.shared.domain.secondary.inmemory.InMemorySpans

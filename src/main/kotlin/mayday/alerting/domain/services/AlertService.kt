@@ -8,10 +8,10 @@ import mayday.identity.domain.model.Principal
 import mayday.identity.domain.model.TokenScope
 import mayday.incidents.domain.model.EntryKind
 import mayday.incidents.domain.model.Incident
-import mayday.incidents.ports.secondary.IncidentAlerts
+import mayday.incidents.domain.secondary.IncidentAlerts
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.RaisedAlert
-import mayday.incidents.ports.primary.Incidents
+import mayday.incidents.domain.primary.Incidents
 import mayday.incidents.domain.model.NewIncident
 import mayday.policy.domain.model.Keys
 import mayday.policy.ports.primary.PolicyReader

@@ -33,9 +33,9 @@ import mayday.identity.domain.model.User
 import mayday.identity.domain.secondary.UserRepository
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentFilter
-import mayday.incidents.ports.secondary.IncidentRepository
+import mayday.incidents.domain.secondary.IncidentRepository
 import mayday.incidents.domain.model.TimelineEntry
-import mayday.incidents.ports.secondary.TimelineRepository
+import mayday.incidents.domain.secondary.TimelineRepository
 import mayday.policy.domain.model.ChangeRequest
 import mayday.policy.ports.secondary.ChangeRequestRepository
 import mayday.policy.domain.model.ChangeRequestStatus

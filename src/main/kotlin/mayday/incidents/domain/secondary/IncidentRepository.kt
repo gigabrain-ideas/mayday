@@ -1,4 +1,4 @@
-package mayday.incidents.ports.secondary
+package mayday.incidents.domain.secondary
 
 import org.springframework.cache.annotation.CacheEvict
 import org.springframework.cache.annotation.Cacheable

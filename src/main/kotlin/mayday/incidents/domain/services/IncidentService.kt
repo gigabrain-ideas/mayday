@@ -1,4 +1,4 @@
-package mayday.incidents.domain.logic
+package mayday.incidents.domain.services
 
 import org.springframework.stereotype.Service
 import org.springframework.context.annotation.Lazy
@@ -21,21 +21,21 @@ import mayday.shared.domain.model.Severity
 import mayday.shared.domain.secondary.SpanScope
 import mayday.shared.domain.secondary.Telemetry
 import java.time.Duration
-import mayday.incidents.ports.primary.Incidents
+import mayday.incidents.domain.primary.Incidents
 import mayday.shared.domain.model.Page
 import java.time.Instant
 import mayday.incidents.domain.model.EntryKind
 import mayday.incidents.domain.model.Incident
-import mayday.incidents.ports.secondary.IncidentAlerts
+import mayday.incidents.domain.secondary.IncidentAlerts
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.IncidentPatch
-import mayday.incidents.ports.secondary.IncidentRepository
+import mayday.incidents.domain.secondary.IncidentRepository
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.model.Postmortem
 import mayday.incidents.domain.model.Runbook
 import mayday.incidents.domain.model.TimelineEntry
-import mayday.incidents.ports.secondary.TimelineRepository
+import mayday.incidents.domain.secondary.TimelineRepository
 
 @Service
 class IncidentService(
