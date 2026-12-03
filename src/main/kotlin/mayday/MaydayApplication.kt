@@ -19,7 +19,7 @@ import java.util.logging.Logger
 import mayday.shared.application.demo.Demo
 import mayday.audit.domain.model.AuditSettings
 import mayday.identity.domain.model.GroupSyncSettings
-import mayday.infrastructure.audit.AuditSinkConfig
+import mayday.audit.infrastructure.AuditSinkConfig
 import mayday.agents.domain.secondary.inmemory.FakeLlm
 
 /** A deployment with a database has no MAYDAY_SECRET_KEY. The development key is in the source code. */

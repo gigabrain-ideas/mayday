@@ -14,9 +14,9 @@ import mayday.agents.domain.model.Delivery
 import mayday.agents.domain.model.INTERNAL_AGENT_ID
 import mayday.agents.domain.primary.Agents
 import mayday.agents.domain.secondary.AgentRepository
-import mayday.audit.domain.logic.record
+import mayday.audit.domain.services.record
 import mayday.audit.domain.model.AuditCategory
-import mayday.audit.ports.primary.AuditTrail
+import mayday.audit.domain.primary.AuditTrail
 import mayday.identity.domain.logic.Access
 import mayday.identity.domain.logic.audit
 import mayday.identity.domain.model.OrgRole

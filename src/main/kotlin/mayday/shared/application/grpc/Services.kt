@@ -66,7 +66,7 @@ import mayday.audit.domain.model.SinkStats
 import mayday.escalation.domain.model.EscalationPolicyInput
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.NewIncident
-import mayday.audit.ports.primary.AuditHealth
+import mayday.audit.domain.primary.AuditHealth
 import mayday.oncall.domain.model.OverrideInput
 import mayday.oncall.domain.model.ScheduleInput
 import mayday.policy.domain.model.ORG_ID

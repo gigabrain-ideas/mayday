@@ -10,7 +10,7 @@ import mayday.audit.domain.model.auditContext
 import mayday.audit.domain.model.AuditEntry
 import mayday.audit.domain.model.AuditOutcome
 import mayday.audit.domain.model.AuditSource
-import mayday.audit.ports.primary.AuditTrail
+import mayday.audit.domain.primary.AuditTrail
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.logic.audit
 

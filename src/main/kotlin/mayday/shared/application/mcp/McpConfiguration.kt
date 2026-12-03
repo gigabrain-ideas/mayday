@@ -2,7 +2,7 @@ package mayday.shared.application.mcp
 
 import mayday.VERSION
 import mayday.agents.domain.services.AuditedTools
-import mayday.audit.ports.primary.AuditTrail
+import mayday.audit.domain.primary.AuditTrail
 import mayday.shared.domain.secondary.Telemetry
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration

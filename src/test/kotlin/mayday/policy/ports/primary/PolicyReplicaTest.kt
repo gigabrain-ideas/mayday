@@ -14,7 +14,7 @@ import mayday.alerting.domain.primary.Alerts
 import mayday.identity.ports.primary.Identity
 import mayday.incidents.ports.primary.Incidents
 import mayday.shared.application.mcp.MaydayTools
-import mayday.audit.ports.primary.AuditTrail
+import mayday.audit.domain.primary.AuditTrail
 import mayday.directory.domain.logic.DirectoryService
 import mayday.policy.domain.logic.PolicyService
 

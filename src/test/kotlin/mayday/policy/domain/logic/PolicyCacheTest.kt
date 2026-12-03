@@ -17,7 +17,7 @@ import mayday.policy.domain.model.SettingValue
 import mayday.policy.ports.secondary.SettingRepository
 import mayday.shared.domain.model.Actor
 import mayday.suspendTest
-import mayday.audit.ports.primary.AuditTrail
+import mayday.audit.domain.primary.AuditTrail
 import mayday.directory.domain.logic.DirectoryService
 import mayday.shared.domain.model.DomainEvent
 

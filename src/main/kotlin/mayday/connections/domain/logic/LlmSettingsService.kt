@@ -1,10 +1,10 @@
 package mayday.connections.domain.logic
 
 import mayday.AppSettings
-import mayday.audit.domain.logic.record
+import mayday.audit.domain.services.record
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.model.AuditTarget
-import mayday.audit.ports.primary.AuditTrail
+import mayday.audit.domain.primary.AuditTrail
 import mayday.connections.domain.model.EffectiveLlm
 import mayday.connections.domain.model.LlmApi
 import mayday.connections.domain.model.LlmConfig

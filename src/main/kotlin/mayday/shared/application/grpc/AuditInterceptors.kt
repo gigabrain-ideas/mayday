@@ -28,7 +28,7 @@ import org.springframework.stereotype.Component
 import java.net.InetSocketAddress
 import kotlin.coroutines.CoroutineContext
 import kotlin.coroutines.EmptyCoroutineContext
-import mayday.audit.ports.primary.AuditTrail
+import mayday.audit.domain.primary.AuditTrail
 import mayday.shared.domain.secondary.Telemetry
 
 object AuditHeaders {

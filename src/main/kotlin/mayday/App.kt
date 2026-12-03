@@ -12,7 +12,7 @@ import org.springframework.boot.context.TypeExcludeFilter
 import org.springframework.context.annotation.ComponentScan
 import org.springframework.context.annotation.ComponentScan.Filter
 import org.springframework.context.annotation.FilterType
-import mayday.adapters.cli.AuditVerify
+import mayday.audit.application.cli.AuditVerify
 import mayday.shared.application.sidecar.TokenProxy
 
 const val VERSION = "0.1.0"

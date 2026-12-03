@@ -11,7 +11,7 @@ import mayday.audit.domain.model.AuditEntry
 import mayday.audit.domain.model.AuditOutcome
 import mayday.audit.domain.model.AuditSource
 import mayday.audit.domain.model.AuditTarget
-import mayday.audit.ports.primary.AuditTrail
+import mayday.audit.domain.primary.AuditTrail
 import mayday.shared.domain.secondary.Telemetry
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Component

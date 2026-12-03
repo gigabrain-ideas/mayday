@@ -1,9 +1,9 @@
 package mayday.policy.domain.logic
 
-import mayday.audit.domain.logic.record
+import mayday.audit.domain.services.record
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.model.AuditTarget
-import mayday.audit.ports.primary.AuditTrail
+import mayday.audit.domain.primary.AuditTrail
 import mayday.directory.ports.primary.Directory
 import mayday.identity.domain.logic.Access
 import mayday.identity.domain.model.Principal
