@@ -11,8 +11,8 @@ import mayday.identity.domain.secondary.GroupRepository
 import mayday.identity.domain.secondary.UserRepository
 import mayday.incidents.domain.secondary.IncidentRepository
 import mayday.incidents.domain.secondary.TimelineRepository
-import mayday.oncall.ports.secondary.OverrideRepository
-import mayday.oncall.ports.secondary.ScheduleRepository
+import mayday.oncall.domain.secondary.OverrideRepository
+import mayday.oncall.domain.secondary.ScheduleRepository
 import mayday.policy.ports.secondary.ChangeRequestRepository
 import mayday.policy.ports.secondary.SettingRepository
 import mayday.reporting.ports.secondary.ReportSource

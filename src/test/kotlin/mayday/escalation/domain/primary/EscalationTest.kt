@@ -33,7 +33,7 @@ import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import mayday.alerting.domain.primary.Alerts
 import mayday.incidents.domain.primary.Incidents
-import mayday.oncall.ports.primary.OnCallSchedules
+import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.escalation.domain.model.EscalationLevel
 import mayday.escalation.domain.model.EscalationPolicyInput
 import mayday.escalation.domain.primary.Escalations

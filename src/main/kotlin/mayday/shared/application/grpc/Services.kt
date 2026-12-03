@@ -31,7 +31,7 @@ import mayday.alerting.domain.primary.Alerts
 import mayday.escalation.domain.primary.Escalations
 import mayday.identity.domain.primary.Identity
 import mayday.incidents.domain.primary.Incidents
-import mayday.oncall.ports.primary.OnCallSchedules
+import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.identity.domain.primary.Provisioning
 import mayday.reporting.ports.primary.Reports
 import mayday.runbooks.ports.primary.Runbooks

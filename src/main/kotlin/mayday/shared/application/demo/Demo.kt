@@ -46,9 +46,9 @@ import mayday.incidents.domain.secondary.TimelineRepository
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleOverride
 import mayday.oncall.domain.model.ShiftUnit
-import mayday.oncall.ports.primary.OnCallSchedules
-import mayday.oncall.ports.secondary.OverrideRepository
-import mayday.oncall.ports.secondary.ScheduleRepository
+import mayday.oncall.domain.primary.OnCallSchedules
+import mayday.oncall.domain.secondary.OverrideRepository
+import mayday.oncall.domain.secondary.ScheduleRepository
 import mayday.policy.domain.logic.PolicyService
 import mayday.policy.ports.secondary.SettingRepository
 import mayday.shared.domain.model.DomainEvent

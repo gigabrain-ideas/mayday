@@ -1,4 +1,4 @@
-package mayday.oncall.ports.secondary
+package mayday.oncall.domain.secondary
 
 import mayday.oncall.domain.model.Schedule
 

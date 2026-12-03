@@ -52,7 +52,7 @@ import mayday.identity.domain.primary.Identity
 import mayday.identity.domain.secondary.UserRepository
 import mayday.incidents.domain.secondary.IncidentRepository
 import mayday.incidents.domain.primary.Incidents
-import mayday.oncall.ports.primary.OnCallSchedules
+import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.policy.ports.primary.Policy
 import mayday.runbooks.ports.primary.Runbooks
 import mayday.shared.domain.secondary.EventBus

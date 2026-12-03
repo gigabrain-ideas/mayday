@@ -1,4 +1,4 @@
-package mayday.oncall.ports.secondary
+package mayday.oncall.domain.secondary
 
 import java.time.Instant
 import mayday.oncall.domain.model.ScheduleOverride

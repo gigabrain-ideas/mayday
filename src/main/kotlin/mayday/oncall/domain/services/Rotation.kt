@@ -1,4 +1,4 @@
-package mayday.oncall.domain.logic
+package mayday.oncall.domain.services
 
 import mayday.shared.domain.model.Invalid
 import java.time.DateTimeException

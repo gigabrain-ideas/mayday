@@ -39,7 +39,7 @@ import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.model.Postmortem
 import mayday.incidents.domain.model.PostmortemStatus
-import mayday.oncall.ports.primary.OnCallSchedules
+import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.oncall.domain.model.OverrideInput
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.ports.primary.Policy

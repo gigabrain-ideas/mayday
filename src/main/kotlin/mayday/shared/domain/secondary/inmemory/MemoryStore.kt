@@ -41,10 +41,10 @@ import mayday.policy.ports.secondary.ChangeRequestRepository
 import mayday.policy.domain.model.ChangeRequestStatus
 import mayday.policy.ports.secondary.SettingRepository
 import mayday.policy.domain.model.SettingValue
-import mayday.oncall.ports.secondary.OverrideRepository
+import mayday.oncall.domain.secondary.OverrideRepository
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleOverride
-import mayday.oncall.ports.secondary.ScheduleRepository
+import mayday.oncall.domain.secondary.ScheduleRepository
 import mayday.escalation.domain.model.Escalation
 import mayday.escalation.domain.model.EscalationPolicy
 import mayday.escalation.domain.secondary.EscalationPolicyRepository

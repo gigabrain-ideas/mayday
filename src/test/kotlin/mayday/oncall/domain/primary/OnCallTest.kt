@@ -1,4 +1,4 @@
-package mayday.oncall
+package mayday.oncall.domain.primary
 
 import java.time.Duration
 import java.time.Instant
@@ -15,7 +15,7 @@ import mayday.shared.domain.model.Invalid
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import mayday.identity.domain.primary.Identity
-import mayday.oncall.ports.primary.OnCallSchedules
+import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.oncall.domain.model.OverrideInput
 import mayday.oncall.domain.model.ScheduleInput
 import mayday.oncall.domain.model.ShiftUnit

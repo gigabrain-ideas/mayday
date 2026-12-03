@@ -6,7 +6,7 @@ import kotlin.test.assertTrue
 import mayday.ComponentTest
 import mayday.directory.domain.primary.Directory
 import mayday.identity.domain.primary.Identity
-import mayday.oncall.ports.primary.OnCallSchedules
+import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.oncall.domain.model.ScheduleInput
 import mayday.oncall.domain.model.ShiftUnit
 import mayday.suspendTest

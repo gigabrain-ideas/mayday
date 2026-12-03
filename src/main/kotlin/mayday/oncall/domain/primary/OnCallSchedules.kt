@@ -1,4 +1,4 @@
-package mayday.oncall.ports.primary
+package mayday.oncall.domain.primary
 
 import mayday.directory.domain.model.Team
 import mayday.identity.domain.model.Principal

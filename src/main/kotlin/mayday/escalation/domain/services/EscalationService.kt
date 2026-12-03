@@ -12,7 +12,7 @@ import mayday.directory.domain.model.Team
 import mayday.identity.domain.services.Access
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.primary.Identity
-import mayday.oncall.ports.primary.OnCallSchedules
+import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.policy.domain.model.Keys
 import mayday.policy.ports.primary.PolicyReader
 import java.time.Clock

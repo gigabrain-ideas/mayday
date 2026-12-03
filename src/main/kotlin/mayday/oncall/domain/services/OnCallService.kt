@@ -1,4 +1,4 @@
-package mayday.oncall.domain.logic
+package mayday.oncall.domain.services
 
 import org.springframework.stereotype.Service
 import mayday.directory.domain.primary.Directory
@@ -7,7 +7,7 @@ import mayday.identity.domain.services.Access
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.secondary.TeamMembershipListener
 import mayday.identity.domain.primary.Identity
-import mayday.oncall.ports.primary.OnCallSchedules
+import mayday.oncall.domain.primary.OnCallSchedules
 import java.time.Clock
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.DomainEvent
@@ -20,11 +20,11 @@ import java.time.Duration
 import java.time.Instant
 import mayday.oncall.domain.model.OnCall
 import mayday.oncall.domain.model.OverrideInput
-import mayday.oncall.ports.secondary.OverrideRepository
+import mayday.oncall.domain.secondary.OverrideRepository
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleInput
 import mayday.oncall.domain.model.ScheduleOverride
-import mayday.oncall.ports.secondary.ScheduleRepository
+import mayday.oncall.domain.secondary.ScheduleRepository
 import mayday.oncall.domain.model.Shift
 import mayday.oncall.domain.model.ShiftUnit
 
