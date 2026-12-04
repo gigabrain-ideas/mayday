@@ -125,7 +125,6 @@ import mayday.suspendTest
 import org.springframework.test.context.TestPropertySource
 import java.time.Duration
 import java.time.Instant
-import java.util.*
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFalse
@@ -158,7 +157,10 @@ class GrpcContractTest : ServerContract() {
     private val escalation by lazy { EscalationServiceGrpcKt.EscalationServiceCoroutineStub(channel) }
     private val runbooks by lazy { RunbookServiceGrpcKt.RunbookServiceCoroutineStub(channel) }
 
-    private fun unique() = UUID.randomUUID().toString().take(8)
+    private fun unique(): String {
+        val full = java.util.UUID.randomUUID()
+        return full.toString().take(8)
+    }
 
     private fun declare(
         title: String,
