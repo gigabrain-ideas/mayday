@@ -20,10 +20,10 @@ import mayday.agents.domain.primary.AgentInvocation
 import mayday.agents.domain.primary.AgentRuns
 import mayday.agents.domain.secondary.RunRepository
 import mayday.agents.infrastructure.llm.BudgetExhausted
-import mayday.connections.domain.model.AuthStyle
-import mayday.connections.domain.model.LlmConfig
-import mayday.connections.domain.model.LlmInput
-import mayday.connections.domain.primary.LlmSettings
+import mayday.agents.domain.model.AuthStyle
+import mayday.agents.domain.model.LlmConfig
+import mayday.agents.domain.model.LlmInput
+import mayday.agents.domain.primary.LlmSettings
 import mayday.eventually
 import mayday.organization.domain.services.asCaller
 import mayday.incidents.domain.model.NewIncident

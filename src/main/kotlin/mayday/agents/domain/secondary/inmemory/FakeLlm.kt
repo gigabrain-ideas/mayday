@@ -12,7 +12,7 @@ import mayday.agents.infrastructure.llm.LlmClient
 import mayday.agents.infrastructure.llm.LlmClientFactory
 import mayday.agents.infrastructure.llm.LlmCompletion
 import mayday.agents.infrastructure.llm.LlmUsage
-import mayday.connections.domain.model.LlmConfig
+import mayday.agents.domain.model.LlmConfig
 import mayday.shared.infrastructure.credentials.GatewayAuth
 import java.time.Duration
 

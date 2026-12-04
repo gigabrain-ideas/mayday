@@ -3,10 +3,10 @@ package mayday.shared.infrastructure.credentials
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
-import mayday.connections.domain.model.ClientAuth
-import mayday.connections.domain.model.CredentialMode
-import mayday.connections.domain.model.CredentialSpec
-import mayday.connections.domain.model.OAuthGrant
+import mayday.agents.domain.model.ClientAuth
+import mayday.agents.domain.model.CredentialMode
+import mayday.agents.domain.model.CredentialSpec
+import mayday.agents.domain.model.OAuthGrant
 import mayday.shared.domain.secondary.SpanKind
 import mayday.shared.domain.secondary.inmemory.RecordingTelemetry
 import mayday.shared.infrastructure.credentials.GatewayError

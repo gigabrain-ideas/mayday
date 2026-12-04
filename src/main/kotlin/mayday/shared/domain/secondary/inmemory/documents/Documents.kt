@@ -4,8 +4,8 @@ import mayday.alerting.domain.model.AlertDefinition
 import mayday.agents.domain.model.Agent
 import mayday.agents.domain.model.AgentRun
 import mayday.alerting.domain.model.Alert
-import mayday.connections.domain.model.LlmConfig
-import mayday.connections.domain.model.McpServerConfig
+import mayday.agents.domain.model.LlmConfig
+import mayday.agents.domain.model.McpServerConfig
 import mayday.organization.domain.model.Project
 import mayday.organization.domain.model.Team
 import mayday.oncall.domain.model.Escalation

@@ -18,8 +18,8 @@ import mayday.agents.domain.secondary.ToolCatalog
 import mayday.agents.infrastructure.llm.BudgetExhausted
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.primary.Alerts
-import mayday.connections.domain.model.LlmInput
-import mayday.connections.domain.primary.LlmSettings
+import mayday.agents.domain.model.LlmInput
+import mayday.agents.domain.primary.LlmSettings
 import mayday.eventually
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.services.asCaller

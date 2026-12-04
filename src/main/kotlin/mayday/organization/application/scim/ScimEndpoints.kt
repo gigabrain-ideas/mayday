@@ -110,7 +110,7 @@ class ScimEndpoints(private val svc: Provisioning, props: MaydayProperties) {
         val (attr, value) = filter(filter, USER_FILTERS)
         val start = (startIndex ?: 1).coerceAtLeast(1)
         val r = svc.users(attr, value, start, (count ?: 100).coerceIn(0, 500))
-        ok(list(r.items.map(::user), r.total, start))
+        ok(list(r.items.map(::user), r.total ?: r.items.size.toLong(), start))
     }
 
     @GetMapping("/Users/{id}")
@@ -150,7 +150,7 @@ class ScimEndpoints(private val svc: Provisioning, props: MaydayProperties) {
         val (attr, value) = filter(filter, GROUP_FILTERS)
         val start = (startIndex ?: 1).coerceAtLeast(1)
         val r = svc.groups(attr, value, start, (count ?: 100).coerceIn(0, 500))
-        ok(list(r.items.map { group(it, withMembers(excludedAttributes)) }, r.total, start))
+        ok(list(r.items.map { group(it, withMembers(excludedAttributes)) }, r.total ?: r.items.size.toLong(), start))
     }
 
     @GetMapping("/Groups/{id}")

@@ -2,7 +2,7 @@ package mayday
 
 import mayday.audit.application.cli.AuditVerify
 import mayday.audit.domain.model.AuditSettings
-import mayday.connections.domain.model.LlmEnvironment
+import mayday.agents.domain.model.LlmEnvironment
 import mayday.organization.domain.model.GroupSyncSettings
 import mayday.shared.application.sidecar.TokenProxy
 import org.springframework.boot.SpringBootConfiguration

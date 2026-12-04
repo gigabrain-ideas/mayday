@@ -5,8 +5,8 @@ import mayday.MaydayProperties
 import mayday.agents.domain.secondary.AgentRepository
 import mayday.agents.domain.secondary.RunRepository
 import mayday.alerting.domain.secondary.AlertRepository
-import mayday.connections.domain.secondary.LlmConfigRepository
-import mayday.connections.domain.secondary.McpServerRepository
+import mayday.agents.domain.secondary.LlmConfigRepository
+import mayday.agents.domain.secondary.McpServerRepository
 import mayday.organization.domain.secondary.ProjectRepository
 import mayday.organization.domain.secondary.TeamRepository
 import mayday.oncall.domain.secondary.EscalationPolicyRepository
@@ -19,7 +19,7 @@ import mayday.oncall.domain.secondary.OverrideRepository
 import mayday.oncall.domain.secondary.ScheduleRepository
 import mayday.policy.domain.secondary.ChangeRequestRepository
 import mayday.policy.domain.secondary.SettingRepository
-import mayday.reporting.domain.secondary.ReportSource
+import mayday.incidents.domain.secondary.ReportSource
 import mayday.runbooks.domain.secondary.RunbookRepository
 import mayday.shared.domain.secondary.AdapterStore
 import mayday.shared.domain.secondary.EventBus

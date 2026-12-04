@@ -5,8 +5,8 @@ import mayday.agents.domain.model.LlmBlock
 import mayday.agents.domain.model.LlmRequest
 import mayday.agents.domain.model.LlmResponse
 import mayday.agents.domain.secondary.LlmProvider
-import mayday.connections.domain.model.CredentialMode
-import mayday.connections.domain.primary.LlmConnection
+import mayday.agents.domain.model.CredentialMode
+import mayday.agents.domain.primary.LlmConnection
 import mayday.shared.domain.model.Unavailable
 import mayday.shared.domain.secondary.SpanKind
 import mayday.shared.domain.secondary.Telemetry

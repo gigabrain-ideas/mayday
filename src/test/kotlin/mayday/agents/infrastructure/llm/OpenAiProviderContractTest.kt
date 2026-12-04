@@ -12,7 +12,7 @@ import mayday.agents.domain.model.LlmMessage
 import mayday.agents.domain.model.LlmRole
 import mayday.agents.domain.model.StopReason
 import mayday.agents.infrastructure.llm.FakeGateway
-import mayday.connections.domain.model.LlmApi
+import mayday.agents.domain.model.LlmApi
 import mayday.suspendTest
 import kotlin.test.Test
 import kotlin.test.assertEquals

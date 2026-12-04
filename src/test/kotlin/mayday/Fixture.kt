@@ -8,8 +8,8 @@ import mayday.agents.domain.secondary.inmemory.ExtraTools
 import mayday.agents.domain.secondary.inmemory.RecordingDispatcher
 import mayday.agents.domain.secondary.inmemory.ScriptedLlm
 import mayday.audit.domain.secondary.inmemory.RecordingSink
-import mayday.connections.domain.model.LlmInput
-import mayday.connections.domain.primary.LlmSettings
+import mayday.agents.domain.model.LlmInput
+import mayday.agents.domain.primary.LlmSettings
 import mayday.organization.domain.primary.Organization
 import mayday.oncall.domain.secondary.inmemory.RecordingPager
 import mayday.organization.domain.model.OrgRole

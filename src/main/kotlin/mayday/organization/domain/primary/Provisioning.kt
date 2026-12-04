@@ -2,7 +2,7 @@ package mayday.organization.domain.primary
 
 import mayday.organization.domain.model.Team
 import mayday.organization.domain.model.DirectoryGroup
-import mayday.organization.domain.model.Listing
+import mayday.shared.domain.model.Page
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.ProvisionedUser
 import mayday.organization.domain.model.User
@@ -11,7 +11,7 @@ import mayday.organization.domain.model.User
 interface Provisioning {
     fun requireScim()
 
-    suspend fun users(attribute: String?, value: String?, startIndex: Int, count: Int): Listing<User>
+    suspend fun users(attribute: String?, value: String?, startIndex: Int, count: Int): Page<User>
 
     suspend fun user(id: String): User
 
@@ -22,7 +22,7 @@ interface Provisioning {
     /** The user stays for the history of incidents. Mayday disables them and removes their SCIM groups. */
     suspend fun deleteUser(id: String)
 
-    suspend fun groups(attribute: String?, value: String?, startIndex: Int, count: Int): Listing<DirectoryGroup>
+    suspend fun groups(attribute: String?, value: String?, startIndex: Int, count: Int): Page<DirectoryGroup>
 
     suspend fun group(id: String): DirectoryGroup
 

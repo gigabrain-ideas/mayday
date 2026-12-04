@@ -36,16 +36,15 @@ The C4 diagrams (system context, containers, components, code) are in [c4.md](c4
 ```mermaid
 flowchart LR
   subgraph Core
-    INC[Incidents]
+    INC[Incidents: incidents, reports]
     ALR[Alerting]
-    AGT[Agents]
+    AGT[Agents: runs, LLM settings, MCP servers]
   end
   subgraph Supporting
     POL[Policy]
     ORG[Organization: teams, projects, members, sign-in]
     HIS[History: activity of alerts and incidents]
     ONC[On-call: schedules, escalation, pages]
-    REP[Reporting]
   end
   TOOLS[Tools: use cases as tools]
   AUD[Audit: stream for the SIEM]
@@ -66,8 +65,7 @@ flowchart LR
   ORG -- AgentIdentityLookup --> AGT
   POL --> ORG
   INC --> ORG
-  REP -- ReportSource --> INC
-  REP -- ReportSource --> ALR
+  INC -- ReportSource reads alerts --> ALR
   ONC --> ORG
   ORG -- TeamMembershipListener --> ONC
   TOOLS --> ONC

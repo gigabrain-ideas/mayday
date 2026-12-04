@@ -45,8 +45,8 @@ import mayday.shared.infrastructure.json.toActivityJson
 import mayday.audit.domain.model.AUDIT_SCHEMA
 import mayday.audit.domain.model.SinkStats
 import mayday.audit.domain.primary.AuditHealth
-import mayday.connections.domain.primary.LlmSettings
-import mayday.connections.domain.primary.McpServers
+import mayday.agents.domain.primary.LlmSettings
+import mayday.agents.domain.primary.McpServers
 import mayday.organization.domain.primary.Organization
 import mayday.oncall.domain.model.EscalationPolicyInput
 import mayday.oncall.domain.primary.EscalationQueries
@@ -73,8 +73,8 @@ import mayday.policy.domain.model.ChangeRequestStatus
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.ORG_ID
 import mayday.policy.domain.model.Scope
-import mayday.reporting.domain.model.ReportQuery
-import mayday.reporting.domain.primary.Reports
+import mayday.incidents.domain.model.ReportQuery
+import mayday.incidents.domain.primary.Reports
 import mayday.runbooks.domain.model.RunbookInput
 import mayday.runbooks.domain.primary.RunbookQueries
 import mayday.runbooks.domain.primary.Runbooks
@@ -96,7 +96,7 @@ import java.time.temporal.ChronoUnit
 import java.util.concurrent.atomic.AtomicInteger
 import mayday.agents.domain.primary.AgentRuns as DomainAgentRuns
 import mayday.alerting.domain.model.AlertSignal as DomainAlertSignal
-import mayday.connections.domain.model.LlmInput as DomainLlmInput
+import mayday.agents.domain.model.LlmInput as DomainLlmInput
 import mayday.organization.domain.model.User as DomainUser
 import mayday.incidents.domain.model.IncidentPatch as DomainIncidentPatch
 import mayday.policy.domain.model.EffectiveSetting as DomainEffectiveSetting

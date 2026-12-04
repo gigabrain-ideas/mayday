@@ -22,7 +22,7 @@ import mayday.agents.domain.secondary.inmemory.ScriptedLlm
 import mayday.alerting.domain.primary.AlertQueries
 import mayday.alerting.domain.primary.Alerts
 import mayday.audit.domain.secondary.inmemory.RecordingSink
-import mayday.connections.domain.primary.LlmSettings
+import mayday.agents.domain.primary.LlmSettings
 import mayday.organization.domain.model.Team
 import mayday.organization.domain.primary.Organization
 import mayday.oncall.domain.primary.Escalations

@@ -4,7 +4,7 @@ import mayday.AppSettings
 import mayday.organization.domain.model.Team
 import mayday.organization.domain.primary.Organization
 import mayday.organization.domain.model.DirectoryGroup
-import mayday.organization.domain.model.Listing
+import mayday.shared.domain.model.Page
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.ProvisionedUser
@@ -40,7 +40,7 @@ class ProvisioningService(
 
     // ---- users ----
 
-    override suspend fun users(attribute: String?, value: String?, startIndex: Int, count: Int): Listing<User> {
+    override suspend fun users(attribute: String?, value: String?, startIndex: Int, count: Int): Page<User> {
         val by = caller()
         requireScim()
         if (attribute != null) {
@@ -50,7 +50,7 @@ class ProvisioningService(
                 "id" -> users.get(value.orEmpty())
                 else -> throw Invalid("Filtering by '$attribute' is not supported")
             }
-            return Listing(listOfNotNull(u), if (u == null) 0 else 1)
+            return Page(listOfNotNull(u), total = if (u == null) 0 else 1)
         }
         val wanted = startIndex - 1 + count
         val out = ArrayList<User>()
@@ -60,7 +60,7 @@ class ProvisioningService(
             out += page.items
             cursor = page.nextCursor
         } while (cursor != null && out.size < wanted)
-        return Listing(out.drop(startIndex - 1).take(count), users.count())
+        return Page(out.drop(startIndex - 1).take(count), total = users.count())
     }
 
     override suspend fun user(id: String): User {
@@ -104,7 +104,7 @@ class ProvisioningService(
 
     // ---- groups ----
 
-    override suspend fun groups(attribute: String?, value: String?, startIndex: Int, count: Int): Listing<DirectoryGroup> {
+    override suspend fun groups(attribute: String?, value: String?, startIndex: Int, count: Int): Page<DirectoryGroup> {
         val by = caller()
         requireScim()
         val all = groups.list().sortedBy { it.displayName.lowercase() }
@@ -115,7 +115,7 @@ class ProvisioningService(
             "id" -> all.filter { it.id == value }
             else -> throw Invalid("Filtering by '$attribute' is not supported")
         }
-        return Listing(filtered.drop(startIndex - 1).take(count), filtered.size.toLong())
+        return Page(filtered.drop(startIndex - 1).take(count), total = filtered.size.toLong())
     }
 
     override suspend fun group(id: String): DirectoryGroup {

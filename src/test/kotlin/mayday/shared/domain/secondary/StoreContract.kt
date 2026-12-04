@@ -22,8 +22,8 @@ import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.primary.Alerts
 import mayday.alerting.domain.secondary.AlertRepository
-import mayday.connections.domain.model.LlmConfig
-import mayday.connections.domain.secondary.LlmConfigRepository
+import mayday.agents.domain.model.LlmConfig
+import mayday.agents.domain.secondary.LlmConfigRepository
 import mayday.organization.domain.model.Team
 import mayday.organization.domain.primary.Organization
 import mayday.organization.domain.secondary.TeamRepository
@@ -65,8 +65,8 @@ import mayday.policy.domain.model.ORG_ID
 import mayday.policy.domain.model.Scope
 import mayday.policy.domain.model.SettingValue
 import mayday.policy.domain.secondary.SettingRepository
-import mayday.reporting.domain.model.AlertCount
-import mayday.reporting.domain.secondary.ReportSource
+import mayday.incidents.domain.model.AlertCount
+import mayday.incidents.domain.secondary.ReportSource
 import mayday.runbooks.domain.model.AlertMatch
 import mayday.runbooks.domain.model.Runbook
 import mayday.runbooks.domain.model.RunbookApproval

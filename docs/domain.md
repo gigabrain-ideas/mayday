@@ -156,3 +156,24 @@ Negative cases:
 - More than 10 rotations or more than 12 windows in a rotation are refused.
 - A period length of 0 is refused.
 - A request for the periods of more than 93 days is refused.
+
+## Fewer contexts: agents, incidents and one page type
+
+Three small parts had no rules of their own. They join the context that uses them:
+
+- LLM settings, the budget pause and MCP servers are part of agents (`mayday.agents`). Only agent runs use them.
+- Reports (MTTA, MTTR, alert counts, team and day statistics) are part of incidents (`mayday.incidents`). A report reads incidents and their alerts through `ReportSource`.
+- `Page` is the one list page type. It has `nextCursor` for keyset paging and `total` for offset paging. SCIM lists use `total`.
+
+The API, the stored data and the access rules stay the same.
+
+Positive cases:
+
+- An admin changes the LLM settings, and the next agent run uses them.
+- A lead opens the report of the team and sees MTTA and MTTR.
+- A SCIM client reads users page by page and gets `totalResults`.
+
+Negative cases:
+
+- A member cannot change the LLM settings or the MCP servers.
+- A SCIM list with no total from the store reports the number of items on the page.

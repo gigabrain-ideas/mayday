@@ -11,7 +11,7 @@ import mayday.api.v1.Postmortem
 import mayday.api.v1.TeamRow
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentStatus
-import mayday.reporting.domain.model.Report
+import mayday.incidents.domain.model.Report
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.DomainEvent

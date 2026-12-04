@@ -12,11 +12,11 @@ import mayday.api.v1.IncidentPage
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.Postmortem
-import mayday.reporting.domain.model.DayStats
-import mayday.reporting.domain.model.IncidentDuration
-import mayday.reporting.domain.model.Report
-import mayday.reporting.domain.model.ReportQuery
-import mayday.reporting.domain.model.TeamStats
+import mayday.incidents.domain.model.DayStats
+import mayday.incidents.domain.model.IncidentDuration
+import mayday.incidents.domain.model.Report
+import mayday.incidents.domain.model.ReportQuery
+import mayday.incidents.domain.model.TeamStats
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.DomainEvent
