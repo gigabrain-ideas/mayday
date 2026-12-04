@@ -28,9 +28,17 @@ import kotlin.test.assertTrue
 
 /**
  * The local monitoring stack (compose.yaml): the web interface sends its spans through Mayday to the collector, and
- * Grafana alerting sends alerts to the Alertmanager intake with the token of its service account.
+ * Grafana alerting sends alerts to the Alertmanager intake with the token of its service account. The relay points at the
+ * fake collector, so the app's own exporters stay off and [received] holds relayed payloads only.
  */
-@TestPropertySource(properties = ["mayday.test.context=local-monitoring-contract", "mayday.telemetry.browser=true"])
+@TestPropertySource(
+    properties = [
+        "mayday.test.context=local-monitoring-contract",
+        "mayday.telemetry.browser=true",
+        "management.tracing.export.enabled=false",
+        "management.logging.export.enabled=false",
+    ],
+)
 class LocalMonitoringContractTest : ServerContract() {
     class Received(
         val path: String,
