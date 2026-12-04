@@ -1,7 +1,7 @@
 package mayday.shared.domain.secondary.inmemory.documents
 
 import kotlinx.serialization.Serializable
-import mayday.escalation.domain.model.EscalationLevel
+import mayday.oncall.domain.model.EscalationLevel
 
 @Serializable
 data class EscalationLevelDocument(

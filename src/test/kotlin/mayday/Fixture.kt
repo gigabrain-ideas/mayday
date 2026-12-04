@@ -11,7 +11,7 @@ import mayday.audit.domain.secondary.inmemory.RecordingSink
 import mayday.connections.domain.model.LlmInput
 import mayday.connections.domain.primary.LlmSettings
 import mayday.organization.domain.primary.Organization
-import mayday.escalation.domain.secondary.inmemory.RecordingPager
+import mayday.oncall.domain.secondary.inmemory.RecordingPager
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.TeamRole

@@ -27,15 +27,15 @@ import mayday.connections.domain.secondary.LlmConfigRepository
 import mayday.organization.domain.model.Team
 import mayday.organization.domain.primary.Organization
 import mayday.organization.domain.secondary.TeamRepository
-import mayday.escalation.domain.model.Escalation
-import mayday.escalation.domain.model.EscalationLevel
-import mayday.escalation.domain.model.EscalationPage
-import mayday.escalation.domain.model.EscalationPolicy
-import mayday.escalation.domain.model.EscalationStatus
-import mayday.escalation.domain.model.EscalationTarget
-import mayday.escalation.domain.model.TargetKind
-import mayday.escalation.domain.secondary.EscalationPolicyRepository
-import mayday.escalation.domain.secondary.EscalationRepository
+import mayday.oncall.domain.model.Escalation
+import mayday.oncall.domain.model.EscalationLevel
+import mayday.oncall.domain.model.EscalationPage
+import mayday.oncall.domain.model.EscalationPolicy
+import mayday.oncall.domain.model.EscalationStatus
+import mayday.oncall.domain.model.EscalationTarget
+import mayday.oncall.domain.model.TargetKind
+import mayday.oncall.domain.secondary.EscalationPolicyRepository
+import mayday.oncall.domain.secondary.EscalationRepository
 import mayday.organization.domain.model.DirectoryGroup
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.TeamRole
@@ -56,7 +56,9 @@ import mayday.incidents.domain.secondary.IncidentRepository
 import mayday.history.domain.secondary.ActivityRepository
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleOverride
-import mayday.oncall.domain.model.ShiftUnit
+import mayday.oncall.domain.model.ScheduleRotation
+import mayday.oncall.domain.model.DailyWindow
+import mayday.oncall.domain.model.PeriodUnit
 import mayday.oncall.domain.secondary.OverrideRepository
 import mayday.oncall.domain.secondary.ScheduleRepository
 import mayday.policy.domain.model.ORG_ID
@@ -80,6 +82,7 @@ import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.Instant
+import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -501,8 +504,7 @@ abstract class StoreContract {
 
     // ---- on-call ----
 
-    private fun schedule(team: String, people: List<String>) = Schedule(Ids.new(), listOf(team), "Primary", "Europe/Berlin", now, 1, ShiftUnit.WEEKS,
-        people, createdAt = now, updatedAt = now)
+    private fun schedule(team: String, people: List<String>) = Schedule(Ids.new(), listOf(team), "Primary", "Europe/Berlin", listOf(ScheduleRotation(startsAt = now, participants = people)), createdAt = now, updatedAt = now)
 
     @Test
     fun `schedules round trip by team and enforce optimistic concurrency`() = suspendTest {
@@ -518,6 +520,13 @@ abstract class StoreContract {
         schedules.save(v2, 1)
         assertFailsWith<Conflict> { schedules.save(s.copy(name = "stale", version = 2), 1) }
         assertEquals("Secondary", schedules.get(s.id)!!.name)
+        val nights = ScheduleRotation("Nights", now, 12, PeriodUnit.HOURS, people.reversed(), listOf(DailyWindow(LocalTime.of(20, 0), LocalTime.of(8, 0)), DailyWindow(LocalTime.of(12, 30), LocalTime.of(13, 15))))
+        val v3 = v2.copy(rotations = v2.rotations + nights, version = 3)
+        schedules.save(v3, 2)
+        assertEquals(v3, schedules.get(s.id))
+        val v4 = v3.copy(rotations = listOf(nights), version = 4)
+        schedules.save(v4, 3)
+        assertEquals(v4, schedules.get(s.id))
         schedules.delete(s.id)
         assertNull(schedules.get(s.id))
     }

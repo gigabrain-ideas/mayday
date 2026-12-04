@@ -7,8 +7,8 @@ The C4 diagrams (system context, containers, components, code) are in [c4.md](c4
 ## Principles
 
 - Each bounded context (`mayday.<context>`) is a hexagon with the same layout:
-  - `application`: the driving adapters of the context (for example `identity/application/scim`, `escalation/application/scheduling`).
-  - `infrastructure`: the driven adapters of the context (for example `agents/infrastructure/llm`, `escalation/infrastructure/paging`).
+  - `application`: the driving adapters of the context (for example `organization/application/scim`, `oncall/application/scheduling`).
+  - `infrastructure`: the driven adapters of the context (for example `agents/infrastructure/llm`, `oncall/infrastructure/paging`).
   - `domain/primary`: the interfaces that drive the context (use cases). Adapters and other contexts call only these. A read with no domain rule (a list, a lookup, a timeline) is on a query port (`AlertQueries`, `IncidentQueries`, `RunQueries`, `RunbookQueries`, `EscalationQueries`, `ScheduleQueries`). The command port keeps only the use cases that apply rules.
   - `domain/secondary`: the interfaces that the context drives (repositories, providers, callbacks to other contexts).
     - `domain/secondary/inmemory`: in-memory adapters, for example the memory store and the fake LLM.
@@ -44,8 +44,7 @@ flowchart LR
     POL[Policy]
     ORG[Organization: teams, projects, members, sign-in]
     HIS[History: activity of alerts and incidents]
-    ONC[On-call]
-    ESC[Escalation]
+    ONC[On-call: schedules, escalation, pages]
     REP[Reporting]
   end
   TOOLS[Tools: use cases as tools]
@@ -72,9 +71,8 @@ flowchart LR
   ONC --> ORG
   ORG -- TeamMembershipListener --> ONC
   TOOLS --> ONC
-  ALR -- AlertLifecycle port --> ESC
-  ESC -- who is on call --> ONC
-  ESC -- PolicyReader --> POL
+  ALR -- AlertLifecycle port --> ONC
+  ONC -- PolicyReader --> POL
   ORG -- AuditTrail --> AUD
   POL -- AuditTrail --> AUD
   AGT -- AuditTrail --> AUD

@@ -28,7 +28,7 @@ class ScheduleQueryService(
 
     @CanRead
     override suspend fun overrides(scheduleId: String, from: Instant, to: Instant): List<ScheduleOverride> {
-        Rotation.window(from, to)
+        SchedulePeriods.window(from, to)
         return overrides.overlapping(scheduleId, from, to).sortedBy { it.startsAt }
     }
 }

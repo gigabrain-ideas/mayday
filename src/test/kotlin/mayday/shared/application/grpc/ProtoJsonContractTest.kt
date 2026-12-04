@@ -34,13 +34,13 @@ import mayday.api.v1.CreateOverrideRequest
 import mayday.api.v1.DeclareIncidentRequest
 import mayday.api.v1.Event
 import mayday.organization.domain.model.Team
-import mayday.escalation.domain.model.Escalation
-import mayday.escalation.domain.model.EscalationLevel
-import mayday.escalation.domain.model.EscalationPage
-import mayday.escalation.domain.model.EscalationPolicy
-import mayday.escalation.domain.model.EscalationStatus
-import mayday.escalation.domain.model.EscalationTarget
-import mayday.escalation.domain.model.TargetKind
+import mayday.oncall.domain.model.Escalation
+import mayday.oncall.domain.model.EscalationLevel
+import mayday.oncall.domain.model.EscalationPage
+import mayday.oncall.domain.model.EscalationPolicy
+import mayday.oncall.domain.model.EscalationStatus
+import mayday.oncall.domain.model.EscalationTarget
+import mayday.oncall.domain.model.TargetKind
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.TeamLead
 import mayday.organization.domain.model.TeamRole
@@ -59,8 +59,10 @@ import mayday.oncall.domain.model.OnCall
 import mayday.oncall.domain.model.OverrideInput
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleOverride
-import mayday.oncall.domain.model.Shift
-import mayday.oncall.domain.model.ShiftUnit
+import mayday.oncall.domain.model.DailyWindow
+import mayday.oncall.domain.model.PeriodUnit
+import mayday.oncall.domain.model.SchedulePeriod
+import mayday.oncall.domain.model.ScheduleRotation
 import mayday.policy.domain.model.ChangeRequest
 import mayday.policy.domain.model.ChangeRequestStatus
 import mayday.policy.domain.model.EffectiveSetting
@@ -78,6 +80,7 @@ import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.Severity
 import mayday.shared.infrastructure.json.*
+import java.time.LocalTime
 import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -128,8 +131,10 @@ import mayday.api.v1.SettingDef as SettingDefProto
 import mayday.api.v1.SettingType as SettingTypeProto
 import mayday.api.v1.SettingValue as SettingValueProto
 import mayday.api.v1.Severity as SeverityProto
-import mayday.api.v1.Shift as ShiftProto
-import mayday.api.v1.ShiftUnit as ShiftUnitProto
+import mayday.api.v1.DailyWindow as DailyWindowProto
+import mayday.api.v1.PeriodUnit as PeriodUnitProto
+import mayday.api.v1.SchedulePeriod as SchedulePeriodProto
+import mayday.api.v1.ScheduleRotation as ScheduleRotationProto
 import mayday.api.v1.Strictness as StrictnessProto
 import mayday.api.v1.SubjectKind as SubjectKindProto
 import mayday.api.v1.TargetKind as TargetKindProto
@@ -195,12 +200,13 @@ class ProtoJsonContractTest {
 
     @Test
     fun `on-call schedule, override, shift and on-call entry`() {
-        val s = Schedule("s1", listOf("t1"), "Primary", "Europe/Berlin", t0, 2, ShiftUnit.DAYS, listOf("u1", "u2"), "d", t0, t1, 3)
+        val s = Schedule("s1", listOf("t1"), "Primary", "Europe/Berlin",
+            listOf(ScheduleRotation("day", t0, 2, PeriodUnit.DAYS, listOf("u1", "u2"), listOf(DailyWindow(LocalTime.of(9, 0), LocalTime.of(17, 30)))), ScheduleRotation(startsAt = t1)), "d", t0, t1, 3)
         assertEquals(s.toJson(), roundTrip(s.toJson(), ScheduleProto.newBuilder()))
         val o = ScheduleOverride("o1", "s1", listOf("t1"), "u2", t0, t1, "sick", "u1", t0)
         assertEquals(o.toJson(), roundTrip(o.toJson(), ScheduleOverrideProto.newBuilder()))
-        listOf(Shift("s1", "u1", t0, t1, "o1"), Shift("s1", null, t0, t1)).forEach {
-            assertEquals(it.toJson(), roundTrip(it.toJson(), ShiftProto.newBuilder()))
+        listOf(SchedulePeriod("s1", "u1", t0, t1, "o1"), SchedulePeriod("s1", null, t0, t1), SchedulePeriod("s1", "u2", t0, t1, rotation = 1)).forEach {
+            assertEquals(it.toJson(), roundTrip(it.toJson(), SchedulePeriodProto.newBuilder()))
         }
         val c = OnCall("s1", "Primary", listOf("t1"), "u1", t1, "o1")
         assertEquals(c.toJson(), roundTrip(c.toJson(), OnCallProto.newBuilder()))
@@ -328,7 +334,7 @@ class ProtoJsonContractTest {
         SettingType.entries.toTypedArray() to SettingTypeProto.getDescriptor(),
         Strictness.entries.toTypedArray() to StrictnessProto.getDescriptor(),
         ChangeRequestStatus.entries.toTypedArray() to ChangeRequestStatusProto.getDescriptor(),
-        ShiftUnit.entries.toTypedArray() to ShiftUnitProto.getDescriptor(),
+        PeriodUnit.entries.toTypedArray() to PeriodUnitProto.getDescriptor(),
         TargetKind.entries.toTypedArray() to TargetKindProto.getDescriptor(),
         EscalationStatus.entries.toTypedArray() to EscalationStatusProto.getDescriptor(),
     )
@@ -365,7 +371,9 @@ class ProtoJsonContractTest {
         serializer<AgentInputJson>() to AgentInputProto.getDescriptor(),
         serializer<ScheduleJson>() to ScheduleProto.getDescriptor(),
         serializer<ScheduleOverrideJson>() to ScheduleOverrideProto.getDescriptor(),
-        serializer<ShiftJson>() to ShiftProto.getDescriptor(),
+        serializer<SchedulePeriodJson>() to SchedulePeriodProto.getDescriptor(),
+        serializer<ScheduleRotationJson>() to ScheduleRotationProto.getDescriptor(),
+        serializer<DailyWindowJson>() to DailyWindowProto.getDescriptor(),
         serializer<OnCallJson>() to OnCallProto.getDescriptor(),
         serializer<OverrideInputJson>() to CreateOverrideRequest.getDescriptor(),
         serializer<EscalationPolicyJson>() to EscalationPolicyProto.getDescriptor(),

@@ -1,8 +1,8 @@
 package mayday.shared.infrastructure.json
 
 import kotlinx.serialization.Serializable
-import mayday.escalation.domain.model.Escalation
-import mayday.escalation.domain.model.EscalationStatus
+import mayday.oncall.domain.model.Escalation
+import mayday.oncall.domain.model.EscalationStatus
 
 @Serializable
 data class EscalationJson(

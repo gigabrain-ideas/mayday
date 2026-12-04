@@ -14,8 +14,9 @@ import mayday.oncall.domain.model.OverrideInput
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleInput
 import mayday.oncall.domain.model.ScheduleOverride
-import mayday.oncall.domain.model.Shift
-import mayday.oncall.domain.model.ShiftUnit
+import mayday.oncall.domain.model.SchedulePeriod
+import mayday.oncall.domain.model.ScheduleRotation
+import mayday.oncall.domain.model.PeriodUnit
 import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.oncall.domain.secondary.OverrideRepository
 import mayday.oncall.domain.secondary.ScheduleRepository
@@ -33,6 +34,8 @@ import java.time.Instant
 
 private val MAX_WINDOW: Duration = Duration.ofDays(93)
 private val MAX_OVERRIDE: Duration = Duration.ofDays(366)
+private const val MAX_ROTATIONS = 10
+private const val MAX_WINDOWS = 12
 
 @Service
 class OnCallService(
@@ -48,8 +51,7 @@ class OnCallService(
         val teams = input.teamIds.ifEmpty { throw Invalid("A team is required") }.map { directory.team(it) }.distinctBy { it.id }
         requireOwner(by, teams)
         val now = clock.instant()
-        val s = validated(Schedule(Ids.new(), teams.map { it.id }, input.name.trim(), input.timeZone, input.rotationStart, input.shiftLength, input.shiftUnit,
-            input.participants, input.description, now, now))
+        val s = validated(Schedule(Ids.new(), teams.map { it.id }, input.name.trim(), input.timeZone, input.rotations.map { it.trimmed() }, input.description, now, now))
         schedules.save(s, null)
         changed(s.teamIds, s.id)
         return s
@@ -62,8 +64,8 @@ class OnCallService(
         val teamIds = input.teamIds.map { directory.team(it).id }.distinct().ifEmpty { cur.teamIds }
         if (teamIds != cur.teamIds) requireOwner(by, teamIds.map { directory.team(it) })
         if (expectedVersion != null && expectedVersion != cur.version) throw Conflict("The schedule changed. Reload and try again.")
-        val s = validated(cur.copy(teamIds = teamIds, name = input.name.trim(), timeZone = input.timeZone, rotationStart = input.rotationStart, shiftLength = input.shiftLength,
-            shiftUnit = input.shiftUnit, participants = input.participants, description = input.description, updatedAt = clock.instant(), version = cur.version + 1))
+        val s = validated(cur.copy(teamIds = teamIds, name = input.name.trim(), timeZone = input.timeZone,
+            rotations = input.rotations.map { it.trimmed() }, description = input.description, updatedAt = clock.instant(), version = cur.version + 1))
         schedules.save(s, cur.version)
         changed(s.teamIds, s.id)
         return s
@@ -112,8 +114,8 @@ class OnCallService(
     }
 
     @CanRead
-    override suspend fun shifts(scheduleId: String, from: Instant, to: Instant): List<Shift> {
-        Rotation.window(from, to)
+    override suspend fun periods(scheduleId: String, from: Instant, to: Instant): List<SchedulePeriod> {
+        SchedulePeriods.window(from, to)
         val s = schedules.get(scheduleId) ?: throw NotFound("Schedule")
         return compute(s, from, to)
     }
@@ -141,7 +143,7 @@ class OnCallService(
         val stays = identity.byIds(listOf(userId)).firstOrNull()?.teams?.keys.orEmpty() - teamId
         for (s in schedules.byTeam(teamId)) {
             if (userId !in s.participants || s.teamIds.any { it in stays }) continue
-            val updated = s.copy(participants = s.participants - userId, updatedAt = now, version = s.version + 1)
+            val updated = s.copy(rotations = s.rotations.map { it.copy(participants = it.participants - userId) }, updatedAt = now, version = s.version + 1)
             runCatching { schedules.save(updated, s.version) }
         }
         for (o in overrides.endingAfter(teamId, userId, now)) {
@@ -151,14 +153,13 @@ class OnCallService(
         changed(listOf(teamId), "")
     }
 
-    private suspend fun compute(s: Schedule, from: Instant, to: Instant): List<Shift> =
-        Rotation.apply(Rotation.shifts(s, from, to), overrides.overlapping(s.id, from, to))
+    private suspend fun compute(s: Schedule, from: Instant, to: Instant): List<SchedulePeriod> =
+        SchedulePeriods.resolve(s, overrides.overlapping(s.id, from, to), from, to)
 
-    private fun horizon(s: Schedule): Duration = when (s.shiftUnit) {
-        ShiftUnit.HOURS -> Duration.ofHours(s.shiftLength.toLong())
-        ShiftUnit.DAYS -> Duration.ofDays(s.shiftLength.toLong())
-        ShiftUnit.WEEKS -> Duration.ofDays(7L * s.shiftLength)
-    }.multipliedBy(2).coerceAtMost(MAX_WINDOW)
+    private fun horizon(s: Schedule): Duration =
+        (s.rotations.maxOfOrNull { SchedulePeriods.length(it) } ?: Duration.ZERO).multipliedBy(2).coerceAtLeast(Duration.ofDays(2)).coerceAtMost(MAX_WINDOW)
+
+    private fun ScheduleRotation.trimmed() = copy(name = name.trim())
 
     private fun isLead(by: Principal, teams: List<Team>) = teams.any { Access.isTeamAdmin(by, it.id, it.projectId) }
 
@@ -170,12 +171,18 @@ class OnCallService(
 
     private suspend fun validated(s: Schedule): Schedule {
         if (s.name.isBlank()) throw Invalid("Name is required")
-        Rotation.zone(s.timeZone)
-        val max = when (s.shiftUnit) { ShiftUnit.HOURS -> 24 * 31; ShiftUnit.DAYS -> 365; ShiftUnit.WEEKS -> 52 }
-        if (s.shiftLength !in 1..max) throw Invalid("Shift length must be from 1 to $max ${s.shiftUnit.name.lowercase()}")
-        if (s.participants.size != s.participants.toSet().size) throw Invalid("A person can be in a rotation only once")
+        SchedulePeriods.zone(s.timeZone)
+        if (s.rotations.size > MAX_ROTATIONS) throw Invalid("A schedule has at most $MAX_ROTATIONS rotations")
+        for (r in s.rotations) {
+            val max = when (r.periodUnit) { PeriodUnit.HOURS -> 24 * 31; PeriodUnit.DAYS -> 365; PeriodUnit.WEEKS -> 52 }
+            if (r.periodLength !in 1..max) throw Invalid("A period must be from 1 to $max ${r.periodUnit.name.lowercase()}")
+            if (r.participants.size != r.participants.toSet().size) throw Invalid("A person can be in a rotation only once")
+            if (r.windows.size > MAX_WINDOWS) throw Invalid("A rotation has at most $MAX_WINDOWS windows a day")
+            if (r.windows.any { it.start == it.end }) throw Invalid("A window must end at another time than it starts")
+        }
+        val users = identity.byIds(s.participants.toList()).associateBy { it.id }
         for (id in s.participants) {
-            val u = identity.byIds(listOf(id)).firstOrNull() ?: throw Invalid("Unknown user $id")
+            val u = users[id] ?: throw Invalid("Unknown user $id")
             if (s.teamIds.none { u.teams[it] != null }) throw Invalid("${u.name} is not a member of a team of the schedule")
         }
         return s

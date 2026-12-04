@@ -7,15 +7,15 @@ import mayday.alerting.domain.secondary.AlertRepository
 import mayday.alerting.domain.services.alertFingerprint
 import mayday.organization.domain.model.Team
 import mayday.organization.domain.primary.Organization
-import mayday.escalation.domain.model.Escalation
-import mayday.escalation.domain.model.EscalationLevel
-import mayday.escalation.domain.model.EscalationPage
-import mayday.escalation.domain.model.EscalationPolicy
-import mayday.escalation.domain.model.EscalationStatus
-import mayday.escalation.domain.model.EscalationTarget
-import mayday.escalation.domain.model.TargetKind
-import mayday.escalation.domain.secondary.EscalationPolicyRepository
-import mayday.escalation.domain.secondary.EscalationRepository
+import mayday.oncall.domain.model.Escalation
+import mayday.oncall.domain.model.EscalationLevel
+import mayday.oncall.domain.model.EscalationPage
+import mayday.oncall.domain.model.EscalationPolicy
+import mayday.oncall.domain.model.EscalationStatus
+import mayday.oncall.domain.model.EscalationTarget
+import mayday.oncall.domain.model.TargetKind
+import mayday.oncall.domain.secondary.EscalationPolicyRepository
+import mayday.oncall.domain.secondary.EscalationRepository
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.User
@@ -33,7 +33,8 @@ import mayday.incidents.domain.secondary.IncidentRepository
 import mayday.history.domain.secondary.ActivityRepository
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleOverride
-import mayday.oncall.domain.model.ShiftUnit
+import mayday.oncall.domain.model.PeriodUnit
+import mayday.oncall.domain.model.ScheduleRotation
 import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.oncall.domain.secondary.OverrideRepository
 import mayday.oncall.domain.secondary.ScheduleRepository
@@ -100,11 +101,11 @@ class Demo(
         events.publish(DomainEvent(PolicyService.SETTING_CHANGED, "demo", now))
 
         val monday = now.atZone(java.time.ZoneOffset.UTC).toLocalDate().with(java.time.DayOfWeek.MONDAY).atTime(9, 0).toInstant(java.time.ZoneOffset.UTC)
-        fun rotation(team: Team, name: String, unit: ShiftUnit, people: List<User>) = Schedule(
-            Ids.new(), listOf(team.id), name, "Europe/Berlin", monday, 1, unit, people.map { it.id }, createdAt = now, updatedAt = now)
-        val checkoutPrimary = rotation(checkout, "Primary", ShiftUnit.WEEKS, listOf(ana, sam, lee))
-        val checkoutSecondary = rotation(checkout, "Secondary", ShiftUnit.WEEKS, listOf(lee, ana, sam))
-        val srePrimary = rotation(sre, "Primary", ShiftUnit.DAYS, listOf(sam, lee, admin))
+        fun rotation(team: Team, name: String, unit: PeriodUnit, people: List<User>) = Schedule(
+            Ids.new(), listOf(team.id), name, "Europe/Berlin", listOf(ScheduleRotation(name, monday, 1, unit, people.map { it.id })), createdAt = now, updatedAt = now)
+        val checkoutPrimary = rotation(checkout, "Primary", PeriodUnit.WEEKS, listOf(ana, sam, lee))
+        val checkoutSecondary = rotation(checkout, "Secondary", PeriodUnit.WEEKS, listOf(lee, ana, sam))
+        val srePrimary = rotation(sre, "Primary", PeriodUnit.DAYS, listOf(sam, lee, admin))
         listOf(checkoutPrimary, checkoutSecondary, srePrimary).forEach { schedules.save(it, null) }
 
         fun target(s: Schedule) = EscalationTarget(TargetKind.SCHEDULE, s.id)

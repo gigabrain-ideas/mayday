@@ -262,12 +262,21 @@ object LlmConfigParamsT : Rows("llm_config_params") {
 
 object SchedulesT : Rows("schedules") {
     val id = id("id"); val name = varchar("name"); val timeZone = varchar("time_zone")
-    val rotationStart = timestamp("rotation_start"); val shiftLength = int("shift_length"); val shiftUnit = varchar("shift_unit")
     val description = varchar("description"); val createdAt = timestamp("created_at"); val updatedAt = timestamp("updated_at"); val version = long("version")
 }
 
+object RotationsT : Rows("schedule_rotations") {
+    val scheduleId = id("schedule_id"); val ordinal = int("ordinal"); val name = varchar("name"); val startsAt = timestamp("starts_at")
+    val periodLength = int("period_length"); val periodUnit = varchar("period_unit")
+}
+
 object ParticipantsT : Rows("schedule_participants") {
-    val scheduleId = id("schedule_id"); val ordinal = int("ordinal"); val userId = id("user_id")
+    val scheduleId = id("schedule_id"); val rotation = int("rotation"); val ordinal = int("ordinal"); val userId = id("user_id")
+}
+
+/** A daily window of a rotation, in minutes of the day. */
+object RotationWindowsT : Rows("schedule_rotation_windows") {
+    val scheduleId = id("schedule_id"); val rotation = int("rotation"); val ordinal = int("ordinal"); val startMinute = int("start_minute"); val endMinute = int("end_minute")
 }
 
 object OverridesT : Rows("schedule_overrides") {

@@ -7,10 +7,10 @@ import mayday.oncall.domain.model.OverrideInput
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleInput
 import mayday.oncall.domain.model.ScheduleOverride
-import mayday.oncall.domain.model.Shift
+import mayday.oncall.domain.model.SchedulePeriod
 import java.time.Instant
 
-/** On-call schedules, overrides, shifts and who is on call. */
+/** On-call schedules, overrides, schedule periods and who is on call. */
 interface OnCallSchedules {
     suspend fun create(input: ScheduleInput): Schedule
 
@@ -23,7 +23,8 @@ interface OnCallSchedules {
 
     suspend fun deleteOverride(id: String)
 
-    suspend fun shifts(scheduleId: String, from: Instant, to: Instant): List<Shift>
+    /** The resolved periods: at most 93 days. */
+    suspend fun periods(scheduleId: String, from: Instant, to: Instant): List<SchedulePeriod>
 
     /** Who is on call at [at] for each schedule of the teams. No teams means all teams. */
     suspend fun onCall(teamIds: List<String>, at: Instant?): List<OnCall>

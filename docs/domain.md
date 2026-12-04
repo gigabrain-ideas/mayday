@@ -118,3 +118,41 @@ Negative cases:
 - The SRE lead cannot give the Checkout approval.
 - A member cannot propose a text for a team that they are not in.
 - An agent, or an agent that acts for a person, cannot approve.
+
+## Schedules, rotations and escalation in on-call
+
+On-call owns schedules, overrides, escalation policies, escalations and pages. Alerting starts an escalation through the `AlertLifecycle` events. Escalation asks on-call who is on call.
+
+A schedule has a time zone and up to 10 rotations. A rotation has:
+
+- A first handoff and a period of 1 to 744 hours, 1 to 365 days or 1 to 52 weeks. Period k starts at the first handoff + k periods, local time. A handoff at 09:00 stays at 09:00 across a daylight saving change.
+- Participants in order. Each participant is a member of a schedule team. A participant is in a rotation one time only.
+- Up to 12 daily windows, for example 09:00–17:00. A window that ends at or before its start ends on the next day. No windows means all day.
+
+Mayday resolves a schedule into `SchedulePeriod` items: rotations in order, then overrides in creation order. A later rotation wins where its windows overlap an earlier rotation. An override wins over all rotations. Each period has the person (or nobody), the rotation index or the override id. Adjacent equal periods merge.
+
+```mermaid
+flowchart LR
+  R0[Rotation 0: all day] --> P[SchedulePeriod items]
+  R1[Rotation 1: 20:00–08:00] --> P
+  O[Overrides by creation] --> P
+  P --> N[Who is on call now]
+  N --> E[Escalation level]
+```
+
+A person who leaves a team leaves every rotation of the schedules of that team. Their future overrides end.
+
+Positive cases:
+
+- A day rotation covers all day. A night rotation with the window 20:00–08:00 takes over at night.
+- Business hours 09:00–12:00 and 13:00–17:00 leave lunch and the night without a person. An override fills the gap.
+- A rotation with 8-hour periods hands off three times each day.
+- An existing schedule keeps its first handoff, period and participants as one rotation.
+
+Negative cases:
+
+- A window with the same start and end is refused.
+- A participant who is not a member of a schedule team is refused.
+- More than 10 rotations or more than 12 windows in a rotation are refused.
+- A period length of 0 is refused.
+- A request for the periods of more than 93 days is refused.

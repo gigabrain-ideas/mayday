@@ -1,6 +1,6 @@
 package mayday.runbooks.domain.primary
 
-import mayday.escalation.domain.primary.EscalationQueries
+import mayday.oncall.domain.primary.EscalationQueries
 import mayday.alerting.domain.primary.AlertQueries
 import mayday.agents.domain.primary.RunQueries
 import mayday.runbooks.domain.primary.RunbookQueries
@@ -26,12 +26,12 @@ import mayday.history.domain.model.Subject
 import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.primary.Alerts
 import mayday.alerting.domain.secondary.RunbookCoverage
-import mayday.escalation.domain.model.EscalationLevel
-import mayday.escalation.domain.model.EscalationPolicyInput
-import mayday.escalation.domain.model.EscalationStatus
-import mayday.escalation.domain.model.EscalationTarget
-import mayday.escalation.domain.model.TargetKind
-import mayday.escalation.domain.primary.Escalations
+import mayday.oncall.domain.model.EscalationLevel
+import mayday.oncall.domain.model.EscalationPolicyInput
+import mayday.oncall.domain.model.EscalationStatus
+import mayday.oncall.domain.model.EscalationTarget
+import mayday.oncall.domain.model.TargetKind
+import mayday.oncall.domain.primary.Escalations
 import mayday.eventually
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.Principal
@@ -45,7 +45,7 @@ import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.primary.Incidents
 import mayday.oncall.domain.model.ScheduleInput
-import mayday.oncall.domain.model.ShiftUnit
+import mayday.oncall.domain.model.ScheduleRotation
 import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
@@ -103,7 +103,7 @@ class RunbookTest {
         asCaller(f.admin) { f.policy.set(Scope.ORG, "org", Keys.AGENT_AUTO_REMEDIATION, on.toString(), Enforcement.NONE) }
 
     private suspend fun policy() {
-        val s = asCaller(f.lead) { onCall.create(ScheduleInput(listOf(f.team.id), "Primary", "UTC", clock.instant().minus(Duration.ofDays(1)), 1, ShiftUnit.WEEKS, listOf(f.teamAdminUser.id))) }
+        val s = asCaller(f.lead) { onCall.create(ScheduleInput(listOf(f.team.id), "Primary", "UTC", listOf(ScheduleRotation(startsAt = clock.instant().minus(Duration.ofDays(1)), participants = listOf(f.teamAdminUser.id))))) }
         asCaller(f.lead) { escalation.create(EscalationPolicyInput(f.team.id, "Default", levels = listOf(EscalationLevel(5, listOf(EscalationTarget(TargetKind.SCHEDULE, s.id))),
             EscalationLevel(10, listOf(EscalationTarget(TargetKind.USER, f.memberUser.id)))), teamDefault = true)) }
     }

@@ -48,9 +48,9 @@ import mayday.audit.domain.primary.AuditHealth
 import mayday.connections.domain.primary.LlmSettings
 import mayday.connections.domain.primary.McpServers
 import mayday.organization.domain.primary.Organization
-import mayday.escalation.domain.model.EscalationPolicyInput
-import mayday.escalation.domain.primary.EscalationQueries
-import mayday.escalation.domain.primary.Escalations
+import mayday.oncall.domain.model.EscalationPolicyInput
+import mayday.oncall.domain.primary.EscalationQueries
+import mayday.oncall.domain.primary.Escalations
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.TokenScope
@@ -253,8 +253,8 @@ class OnCallGrpc(private val onCall: OnCallSchedules, private val queries: Sched
 
     override suspend fun deleteOverride(request: IdRequest): Empty = EMPTY.also { onCall.deleteOverride(request.id) }
 
-    override suspend fun listShifts(request: WindowRequest): Shifts =
-        onCall.shifts(request.scheduleId, from(request), to(request)).map { it.toJson() }.itemsInto(Shifts.newBuilder()).build()
+    override suspend fun listPeriods(request: WindowRequest): SchedulePeriods =
+        onCall.periods(request.scheduleId, from(request), to(request)).map { it.toJson() }.itemsInto(SchedulePeriods.newBuilder()).build()
 
     override suspend fun getOnCall(request: GetOnCallRequest): OnCalls =
         onCall.onCall(request.teamIdsList, request.at.instant(request.hasAt())).map { it.toJson() }.itemsInto(OnCalls.newBuilder()).build()

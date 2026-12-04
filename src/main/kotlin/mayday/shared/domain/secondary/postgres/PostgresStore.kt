@@ -32,15 +32,15 @@ import mayday.organization.domain.model.Project
 import mayday.organization.domain.model.Team
 import mayday.organization.domain.secondary.ProjectRepository
 import mayday.organization.domain.secondary.TeamRepository
-import mayday.escalation.domain.model.Escalation
-import mayday.escalation.domain.model.EscalationLevel
-import mayday.escalation.domain.model.EscalationPage
-import mayday.escalation.domain.model.EscalationPolicy
-import mayday.escalation.domain.model.EscalationStatus
-import mayday.escalation.domain.model.EscalationTarget
-import mayday.escalation.domain.model.TargetKind
-import mayday.escalation.domain.secondary.EscalationPolicyRepository
-import mayday.escalation.domain.secondary.EscalationRepository
+import mayday.oncall.domain.model.Escalation
+import mayday.oncall.domain.model.EscalationLevel
+import mayday.oncall.domain.model.EscalationPage
+import mayday.oncall.domain.model.EscalationPolicy
+import mayday.oncall.domain.model.EscalationStatus
+import mayday.oncall.domain.model.EscalationTarget
+import mayday.oncall.domain.model.TargetKind
+import mayday.oncall.domain.secondary.EscalationPolicyRepository
+import mayday.oncall.domain.secondary.EscalationRepository
 import mayday.organization.domain.model.DirectoryGroup
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.TeamRole
@@ -60,7 +60,9 @@ import mayday.incidents.domain.secondary.IncidentRepository
 import mayday.history.domain.secondary.ActivityRepository
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleOverride
-import mayday.oncall.domain.model.ShiftUnit
+import mayday.oncall.domain.model.DailyWindow
+import mayday.oncall.domain.model.PeriodUnit
+import mayday.oncall.domain.model.ScheduleRotation
 import mayday.oncall.domain.secondary.OverrideRepository
 import mayday.oncall.domain.secondary.ScheduleRepository
 import mayday.policy.domain.model.ChangeRequest
@@ -104,6 +106,7 @@ import org.springframework.jdbc.support.SQLErrorCodeSQLExceptionTranslator
 import java.sql.SQLException
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalTime
 import java.time.LocalDate
 import javax.sql.DataSource
 
@@ -862,11 +865,20 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
         val rows = from(SchedulesT).select().where(where).orderBy(SchedulesT.createdAt.asc(), SchedulesT.id.asc()).rows(SchedulesT.columns)
         if (rows.isEmpty()) return emptyList()
         val teams = teamsOf(ScheduleTeamsT, rows.map { it[SchedulesT.id]!! })
-        val people = from(ParticipantsT).select().where { ParticipantsT.scheduleId inList rows.map { it[SchedulesT.id]!! } }.orderBy(ParticipantsT.ordinal.asc())
-            .map { it[ParticipantsT.scheduleId]!! to it[ParticipantsT.userId]!! }.groupBy({ it.first }, { it.second })
+        val keys = rows.map { it[SchedulesT.id]!! }
+        val people = from(ParticipantsT).select().where { ParticipantsT.scheduleId inList keys }.orderBy(ParticipantsT.ordinal.asc())
+            .map { (it[ParticipantsT.scheduleId]!! to it[ParticipantsT.rotation]!!) to it[ParticipantsT.userId]!! }.groupBy({ it.first }, { it.second })
+        val windows = from(RotationWindowsT).select().where { RotationWindowsT.scheduleId inList keys }.orderBy(RotationWindowsT.ordinal.asc())
+            .map { (it[RotationWindowsT.scheduleId]!! to it[RotationWindowsT.rotation]!!) to DailyWindow(minute(it[RotationWindowsT.startMinute]!!), minute(it[RotationWindowsT.endMinute]!!)) }
+            .groupBy({ it.first }, { it.second })
+        val rotations = from(RotationsT).select().where { RotationsT.scheduleId inList keys }.orderBy(RotationsT.ordinal.asc()).map {
+            val key = it[RotationsT.scheduleId]!! to it[RotationsT.ordinal]!!
+            key.first to ScheduleRotation(it[RotationsT.name]!!, it[RotationsT.startsAt]!!, it[RotationsT.periodLength]!!, PeriodUnit.valueOf(it[RotationsT.periodUnit]!!),
+                people[key].orEmpty(), windows[key].orEmpty())
+        }.groupBy({ it.first }, { it.second })
         return rows.map { r ->
-            Schedule(r[SchedulesT.id]!!, teams[r[SchedulesT.id]!!].orEmpty(), r[SchedulesT.name]!!, r[SchedulesT.timeZone]!!, r[SchedulesT.rotationStart]!!,
-                r[SchedulesT.shiftLength]!!, ShiftUnit.valueOf(r[SchedulesT.shiftUnit]!!), people[r[SchedulesT.id]!!].orEmpty(), r[SchedulesT.description]!!,
+            val id = r[SchedulesT.id]!!
+            Schedule(id, teams[id].orEmpty(), r[SchedulesT.name]!!, r[SchedulesT.timeZone]!!, rotations[id].orEmpty(), r[SchedulesT.description]!!,
                 r[SchedulesT.createdAt]!!, r[SchedulesT.updatedAt]!!, r[SchedulesT.version]!!)
         }
     }
@@ -882,13 +894,24 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
                 useTransaction {
                     versioned(SchedulesT, SchedulesT.id, SchedulesT.version, s.id, expectedVersion, "The schedule changed. Reload and try again.") {
                         set(SchedulesT.id, s.id); set(SchedulesT.name, s.name); set(SchedulesT.timeZone, s.timeZone)
-                        set(SchedulesT.rotationStart, s.rotationStart); set(SchedulesT.shiftLength, s.shiftLength); set(SchedulesT.shiftUnit, s.shiftUnit.name)
                         set(SchedulesT.description, s.description); set(SchedulesT.createdAt, s.createdAt); set(SchedulesT.updatedAt, s.updatedAt); set(SchedulesT.version, s.version)
                     }
                     linkTeams(ScheduleTeamsT, s.id, s.teamIds)
-                    delete(ParticipantsT) { it.scheduleId eq s.id }
-                    if (s.participants.isNotEmpty()) batchInsert(ParticipantsT) {
-                        s.participants.forEachIndexed { n, u -> item { set(ParticipantsT.scheduleId, s.id); set(ParticipantsT.ordinal, n); set(ParticipantsT.userId, u) } }
+                    delete(RotationsT) { it.scheduleId eq s.id }
+                    if (s.rotations.isNotEmpty()) batchInsert(RotationsT) {
+                        s.rotations.forEachIndexed { n, r ->
+                            item { set(RotationsT.scheduleId, s.id); set(RotationsT.ordinal, n); set(RotationsT.name, r.name); set(RotationsT.startsAt, r.startsAt)
+                                set(RotationsT.periodLength, r.periodLength); set(RotationsT.periodUnit, r.periodUnit.name) }
+                        }
+                    }
+                    if (s.rotations.any { it.participants.isNotEmpty() }) batchInsert(ParticipantsT) {
+                        s.rotations.forEachIndexed { n, r -> r.participants.forEachIndexed { i, u ->
+                            item { set(ParticipantsT.scheduleId, s.id); set(ParticipantsT.rotation, n); set(ParticipantsT.ordinal, i); set(ParticipantsT.userId, u) } } }
+                    }
+                    if (s.rotations.any { it.windows.isNotEmpty() }) batchInsert(RotationWindowsT) {
+                        s.rotations.forEachIndexed { n, r -> r.windows.forEachIndexed { i, w ->
+                            item { set(RotationWindowsT.scheduleId, s.id); set(RotationWindowsT.rotation, n); set(RotationWindowsT.ordinal, i)
+                                set(RotationWindowsT.startMinute, w.start.hour * 60 + w.start.minute); set(RotationWindowsT.endMinute, w.end.hour * 60 + w.end.minute) } } }
                     }
                 }
             }
@@ -1142,3 +1165,5 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
         }
     }
 }
+
+private fun minute(m: Int): LocalTime = LocalTime.of(m / 60, m % 60)

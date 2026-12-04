@@ -6,7 +6,8 @@ import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.services.asCaller
 import mayday.oncall.domain.model.OverrideInput
 import mayday.oncall.domain.model.ScheduleInput
-import mayday.oncall.domain.model.ShiftUnit
+import mayday.oncall.domain.model.DailyWindow
+import mayday.oncall.domain.model.ScheduleRotation
 import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.oncall.domain.primary.ScheduleQueries
 import mayday.shared.domain.model.Conflict
@@ -16,6 +17,7 @@ import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
 import java.time.Instant
+import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -31,36 +33,40 @@ class OnCallTest {
     private val oncall get() = onCall
     private val now = Instant.now().truncatedTo(ChronoUnit.HOURS)
 
-    private suspend fun schedule() = asCaller(f.lead) { oncall.create(ScheduleInput(listOf(f.team.id), "Primary", "UTC", now.minus(Duration.ofDays(1)), 1, ShiftUnit.WEEKS,
-        listOf(f.teamAdminUser.id, f.memberUser.id))) }
+    private fun rotation(vararg people: String, start: Instant = now.minus(Duration.ofDays(1)), length: Int = 1, windows: List<DailyWindow> = emptyList()) =
+        listOf(ScheduleRotation(startsAt = start, periodLength = length, participants = people.toList(), windows = windows))
+
+    private suspend fun schedule() = asCaller(f.lead) { oncall.create(ScheduleInput(listOf(f.team.id), "Primary", "UTC", rotation(f.teamAdminUser.id, f.memberUser.id))) }
 
     @Test
     fun `only team owners create and change schedules`() = suspendTest {
-        assertFailsWith<Forbidden> { asCaller(f.member) { oncall.create(ScheduleInput(listOf(f.team.id), "Mine", rotationStart = now)) } }
-        assertFailsWith<Forbidden> { asCaller(f.lead) { oncall.create(ScheduleInput(listOf(f.other.id), "Not mine", rotationStart = now)) } }
+        assertFailsWith<Forbidden> { asCaller(f.member) { oncall.create(ScheduleInput(listOf(f.team.id), "Mine", rotations = rotation(start = now))) } }
+        assertFailsWith<Forbidden> { asCaller(f.lead) { oncall.create(ScheduleInput(listOf(f.other.id), "Not mine", rotations = rotation(start = now))) } }
         val s = schedule()
         assertEquals(f.teamAdminUser.id, asCaller(f.viewer) { oncall.onCall(listOf("checkout"), null) }.single().userId)
         assertFailsWith<Forbidden> { asCaller(f.member) { oncall.delete(s.id) } }
-        asCaller(f.admin) { oncall.update(s.id, ScheduleInput(name = "Primary 2", rotationStart = s.rotationStart, participants = s.participants), s.version) }
-        assertFailsWith<Conflict> { asCaller(f.lead) { oncall.update(s.id, ScheduleInput(name = "stale", rotationStart = now), s.version) } }
+        asCaller(f.admin) { oncall.update(s.id, ScheduleInput(name = "Primary 2", rotations = s.rotations), s.version) }
+        assertFailsWith<Conflict> { asCaller(f.lead) { oncall.update(s.id, ScheduleInput(name = "stale", rotations = rotation(start = now)), s.version) } }
     }
 
     @Test
     fun `a schedule of two teams needs a lead of each team and serves both`() = suspendTest {
-        val input = ScheduleInput(listOf(f.team.id, f.other.id), "Shared", "UTC", now.minus(Duration.ofDays(1)), participants = listOf(f.teamAdminUser.id))
+        val input = ScheduleInput(listOf(f.team.id, f.other.id), "Shared", "UTC", rotation(f.teamAdminUser.id))
         assertFailsWith<Forbidden> { asCaller(f.lead) { oncall.create(input) } }
         val s = asCaller(f.admin) { oncall.create(input) }
         assertEquals(listOf(f.team.id, f.other.id), s.teamIds)
         assertEquals(f.teamAdminUser.id, asCaller(f.viewer) { oncall.onCall(listOf("sre"), null) }.single { it.scheduleId == s.id }.userId)
-        assertFailsWith<Forbidden> { asCaller(f.lead) { oncall.update(s.id, ScheduleInput(name = "Mine", rotationStart = s.rotationStart, participants = s.participants), s.version) } }
+        assertFailsWith<Forbidden> { asCaller(f.lead) { oncall.update(s.id, ScheduleInput(name = "Mine", rotations = s.rotations), s.version) } }
     }
 
     @Test
     fun `schedules reject people outside the team, bad zones and bad lengths`() = suspendTest {
-        assertFailsWith<Invalid> { asCaller(f.lead) { oncall.create(ScheduleInput(listOf(f.team.id), "X", rotationStart = now, participants = listOf(f.viewerUser.id))) } }
-        assertFailsWith<Invalid> { asCaller(f.lead) { oncall.create(ScheduleInput(listOf(f.team.id), "X", "Mars/Olympus", now)) } }
-        assertFailsWith<Invalid> { asCaller(f.lead) { oncall.create(ScheduleInput(listOf(f.team.id), "X", rotationStart = now, shiftLength = 0)) } }
-        assertFailsWith<Invalid> { asCaller(f.lead) { oncall.create(ScheduleInput(listOf(f.team.id), "X", rotationStart = now, participants = listOf(f.memberUser.id, f.memberUser.id))) } }
+        assertFailsWith<Invalid> { asCaller(f.lead) { oncall.create(ScheduleInput(listOf(f.team.id), "X", rotations = rotation(f.viewerUser.id))) } }
+        assertFailsWith<Invalid> { asCaller(f.lead) { oncall.create(ScheduleInput(listOf(f.team.id), "X", "Mars/Olympus", rotation(start = now))) } }
+        assertFailsWith<Invalid> { asCaller(f.lead) { oncall.create(ScheduleInput(listOf(f.team.id), "X", rotations = rotation(start = now, length = 0))) } }
+        assertFailsWith<Invalid> { asCaller(f.lead) { oncall.create(ScheduleInput(listOf(f.team.id), "X", rotations = rotation(f.memberUser.id, f.memberUser.id))) } }
+        assertFailsWith<Invalid> { asCaller(f.lead) { oncall.create(ScheduleInput(listOf(f.team.id), "X", rotations = rotation(windows = listOf(DailyWindow(LocalTime.NOON, LocalTime.NOON))))) } }
+        assertFailsWith<Invalid> { asCaller(f.lead) { oncall.create(ScheduleInput(listOf(f.team.id), "X", rotations = (1..11).flatMap { rotation() })) } }
     }
 
     @Test
@@ -108,15 +114,28 @@ class OnCallTest {
         val s = schedule()
         asCaller(f.member) { oncall.createOverride(OverrideInput(s.id, f.memberUser.id, now.plus(Duration.ofDays(1)), now.plus(Duration.ofDays(2)))) }
         asCaller(f.lead) { identity.setTeamMember(f.team.id, f.memberUser.id, null) }
-        assertEquals(listOf(f.teamAdminUser.id), asCaller(f.viewer) { onCallQ.schedule(s.id) }.participants)
+        assertEquals(listOf(f.teamAdminUser.id), asCaller(f.viewer) { onCallQ.schedule(s.id) }.participants.toList())
         assertTrue(asCaller(f.viewer) { onCallQ.overrides(s.id, now, now.plus(Duration.ofDays(30))) }.isEmpty())
     }
 
     @Test
-    fun `the shift window is limited`() = suspendTest {
+    fun `a night rotation takes over from the day rotation inside its window`() = suspendTest {
+        val day = now.truncatedTo(ChronoUnit.DAYS).minus(Duration.ofDays(1))
+        val nights = ScheduleRotation("Nights", day, participants = listOf(f.memberUser.id), windows = listOf(DailyWindow(LocalTime.of(20, 0), LocalTime.of(8, 0))))
+        val s = asCaller(f.lead) { oncall.create(ScheduleInput(listOf(f.team.id), "Follow the sun", "UTC", rotation(f.teamAdminUser.id, start = day) + nights)) }
+        val tonight = now.truncatedTo(ChronoUnit.DAYS).plus(Duration.ofHours(22))
+        assertEquals(f.memberUser.id, oncall.onCallFor(s.id, tonight))
+        assertEquals(f.teamAdminUser.id, oncall.onCallFor(s.id, tonight.plus(Duration.ofHours(12))))
+        val periods = asCaller(f.viewer) { oncall.periods(s.id, tonight.minus(Duration.ofHours(4)), tonight.plus(Duration.ofHours(12))) }
+        assertEquals(listOf(0, 1, 0), periods.map { it.rotation })
+        assertEquals(tonight.plus(Duration.ofHours(10)), periods[1].endsAt)
+    }
+
+    @Test
+    fun `the period window is limited`() = suspendTest {
         val s = schedule()
-        assertFailsWith<Invalid> { asCaller(f.viewer) { oncall.shifts(s.id, now, now.plus(Duration.ofDays(94))) } }
-        assertFailsWith<Invalid> { asCaller(f.viewer) { oncall.shifts(s.id, now, now) } }
-        assertEquals(2, asCaller(f.viewer) { oncall.shifts(s.id, now, now.plus(Duration.ofDays(7))) }.size)
+        assertFailsWith<Invalid> { asCaller(f.viewer) { oncall.periods(s.id, now, now.plus(Duration.ofDays(94))) } }
+        assertFailsWith<Invalid> { asCaller(f.viewer) { oncall.periods(s.id, now, now) } }
+        assertEquals(2, asCaller(f.viewer) { oncall.periods(s.id, now, now.plus(Duration.ofDays(7))) }.size)
     }
 }

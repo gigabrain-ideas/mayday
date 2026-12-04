@@ -1,7 +1,7 @@
 package mayday
 
 import mayday.oncall.domain.primary.ScheduleQueries
-import mayday.escalation.domain.primary.EscalationQueries
+import mayday.oncall.domain.primary.EscalationQueries
 import mayday.runbooks.domain.primary.RunbookQueries
 import mayday.agents.domain.primary.RunQueries
 import mayday.incidents.domain.primary.IncidentQueries
@@ -25,8 +25,8 @@ import mayday.audit.domain.secondary.inmemory.RecordingSink
 import mayday.connections.domain.primary.LlmSettings
 import mayday.organization.domain.model.Team
 import mayday.organization.domain.primary.Organization
-import mayday.escalation.domain.primary.Escalations
-import mayday.escalation.domain.secondary.inmemory.RecordingPager
+import mayday.oncall.domain.primary.Escalations
+import mayday.oncall.domain.secondary.inmemory.RecordingPager
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.TeamRole

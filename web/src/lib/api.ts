@@ -56,13 +56,14 @@ export interface Team {
   id: string; slug: string; name: string; projectId?: string; description: string; createdAt: string; memberGroups: string[]; ownerGroups: string[];
 }
 export interface TeamMember { userId: string; name: string; email: string; role: TeamRole; managed: boolean; disabled: boolean }
-export type ShiftUnit = "HOURS" | "DAYS" | "WEEKS";
+export type PeriodUnit = "HOURS" | "DAYS" | "WEEKS";
+export interface DailyWindow { start: string; end: string }
+export interface ScheduleRotation { name: string; startsAt: string; periodLength: number; periodUnit: PeriodUnit; participants: string[]; windows: DailyWindow[] }
 export interface Schedule {
-  id: string; teamIds: string[]; name: string; timeZone: string; rotationStart: string; shiftLength: number; shiftUnit: ShiftUnit;
-  participants: string[]; description: string; createdAt: string; updatedAt: string; version: number;
+  id: string; teamIds: string[]; name: string; timeZone: string; rotations: ScheduleRotation[]; description: string; createdAt: string; updatedAt: string; version: number;
 }
 export interface ScheduleOverride { id: string; scheduleId: string; teamIds: string[]; userId: string; startsAt: string; endsAt: string; reason: string; createdBy: string; createdAt: string }
-export interface Shift { scheduleId: string; userId?: string; startsAt: string; endsAt: string; overrideId?: string }
+export interface SchedulePeriod { scheduleId: string; userId?: string; startsAt: string; endsAt: string; overrideId?: string; rotation?: number }
 export interface OnCall { scheduleId: string; scheduleName: string; teamIds: string[]; userId?: string; until?: string; overrideId?: string }
 export type TargetKind = "SCHEDULE" | "USER";
 export interface EscalationTarget { kind: TargetKind; id: string }

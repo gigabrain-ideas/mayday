@@ -13,11 +13,11 @@ import mayday.agents.domain.model.RunTrigger
 import mayday.agents.domain.model.SubjectKind
 import mayday.alerting.domain.model.AlertSignal
 import mayday.api.v1.ReportRequest
-import mayday.escalation.domain.model.EscalationLevel
-import mayday.escalation.domain.model.EscalationPolicyInput
-import mayday.escalation.domain.model.EscalationTarget
-import mayday.escalation.domain.model.TargetKind
-import mayday.escalation.domain.secondary.inmemory.RecordingPager
+import mayday.oncall.domain.model.EscalationLevel
+import mayday.oncall.domain.model.EscalationPolicyInput
+import mayday.oncall.domain.model.EscalationTarget
+import mayday.oncall.domain.model.TargetKind
+import mayday.oncall.domain.secondary.inmemory.RecordingPager
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.TeamRole
@@ -27,7 +27,7 @@ import mayday.organization.domain.services.asCaller
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.NewIncident
 import mayday.oncall.domain.model.ScheduleInput
-import mayday.oncall.domain.model.ShiftUnit
+import mayday.oncall.domain.model.ScheduleRotation
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
@@ -139,8 +139,8 @@ class UseCaseTest : BrowserContract() {
             val admin = principal("admin")
             asCaller(admin) { identityService.setTeamMember(other.id, sre.id, TeamRole.MEMBER) }
             val start = Instant.now().minus(1, ChronoUnit.HOURS)
-            asCaller(admin) { onCallService.create(ScheduleInput(listOf(team.id), unique("Checkout primary"), rotationStart = start, shiftUnit = ShiftUnit.WEEKS, participants = listOf(userOf("lead").id))) }
-            asCaller(admin) { onCallService.create(ScheduleInput(listOf(other.id), unique("SRE primary"), rotationStart = start, shiftUnit = ShiftUnit.WEEKS, participants = listOf(sre.id))) }
+            asCaller(admin) { onCallService.create(ScheduleInput(listOf(team.id), unique("Checkout primary"), rotations = listOf(ScheduleRotation(startsAt = start, participants = listOf(userOf("lead").id))))) }
+            asCaller(admin) { onCallService.create(ScheduleInput(listOf(other.id), unique("SRE primary"), rotations = listOf(ScheduleRotation(startsAt = start, participants = listOf(sre.id))))) }
         }
         signIn()
         page.navigate("/oncall")
