@@ -109,3 +109,6 @@ down:
 
 clean:
 	rm -rf build web/dist
+
+lint:
+    ktlint --format src/
