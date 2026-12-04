@@ -1,6 +1,5 @@
 package mayday.shared.domain.model
 
-
 enum class ActorKind { USER, AGENT, SYSTEM, INTEGRATION }
 
 data class Actor(

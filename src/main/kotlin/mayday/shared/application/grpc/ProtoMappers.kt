@@ -41,17 +41,32 @@ object ProtoMappers {
 
     private fun ts(i: java.time.Instant) = ProtoJson.timestamp(i)
 
-    fun actor(a: Actor): ActorProto = ActorProto.newBuilder()
-        .setKind(actorKinds.getValue(a.kind)).setId(a.id).setName(a.name)
-        .also { b -> a.onBehalfOf?.let { b.setOnBehalfOf(it) } }
-        .build()
+    fun actor(a: Actor): ActorProto =
+        ActorProto
+            .newBuilder()
+            .setKind(actorKinds.getValue(a.kind))
+            .setId(a.id)
+            .setName(a.name)
+            .also { b -> a.onBehalfOf?.let { b.setOnBehalfOf(it) } }
+            .build()
 
     fun alert(a: Alert): AlertProto {
-        val b = AlertProto.newBuilder()
-            .setId(a.id).setFingerprint(a.fingerprint).setSource(a.source).setTitle(a.title).setDescription(a.description)
-            .setSeverity(severities.getValue(a.severity)).setStatus(alertStatuses.getValue(a.status)).addAllTeamIds(a.teamIds)
-            .putAllLabels(a.labels)
-            .setFirstSeenAt(ts(a.firstSeenAt)).setLastSeenAt(ts(a.lastSeenAt)).setCount(a.count).setVersion(a.version)
+        val b =
+            AlertProto
+                .newBuilder()
+                .setId(a.id)
+                .setFingerprint(a.fingerprint)
+                .setSource(a.source)
+                .setTitle(a.title)
+                .setDescription(a.description)
+                .setSeverity(severities.getValue(a.severity))
+                .setStatus(alertStatuses.getValue(a.status))
+                .addAllTeamIds(a.teamIds)
+                .putAllLabels(a.labels)
+                .setFirstSeenAt(ts(a.firstSeenAt))
+                .setLastSeenAt(ts(a.lastSeenAt))
+                .setCount(a.count)
+                .setVersion(a.version)
         a.externalUrl?.let { b.setExternalUrl(it) }
         a.runbookUrl?.let { b.setRunbookUrl(it) }
         a.incidentId?.let { b.setIncidentId(it) }
@@ -62,17 +77,35 @@ object ProtoMappers {
         return b.build()
     }
 
-    fun alertPage(p: Page<Alert>): AlertPage = AlertPage.newBuilder()
-        .also { b -> p.items.forEach { b.addItems(alert(it)) }; p.nextCursor?.let { b.setNextCursor(it) } }
-        .build()
+    fun alertPage(p: Page<Alert>): AlertPage =
+        AlertPage
+            .newBuilder()
+            .also { b ->
+                p.items.forEach { b.addItems(alert(it)) }
+                p.nextCursor?.let { b.setNextCursor(it) }
+            }.build()
 
     fun incident(i: Incident): IncidentProto {
-        val b = IncidentProto.newBuilder()
-            .setId(i.id).setNumber(i.number).setKey(i.key).setTitle(i.title).setDescription(i.description)
-            .setSeverity(severities.getValue(i.severity)).setStatus(incidentStatuses.getValue(i.status)).addAllTeamIds(i.teamIds)
-            .setReportedAt(ts(i.reportedAt)).setPostmortemRequired(i.postmortemRequired).setResolutionNotes(i.resolutionNotes)
-            .addAllAlertIds(i.alertIds).putAllLabels(i.labels).setCreatedBy(actor(i.createdBy))
-            .setCreatedAt(ts(i.createdAt)).setUpdatedAt(ts(i.updatedAt)).setVersion(i.version)
+        val b =
+            IncidentProto
+                .newBuilder()
+                .setId(i.id)
+                .setNumber(i.number)
+                .setKey(i.key)
+                .setTitle(i.title)
+                .setDescription(i.description)
+                .setSeverity(severities.getValue(i.severity))
+                .setStatus(incidentStatuses.getValue(i.status))
+                .addAllTeamIds(i.teamIds)
+                .setReportedAt(ts(i.reportedAt))
+                .setPostmortemRequired(i.postmortemRequired)
+                .setResolutionNotes(i.resolutionNotes)
+                .addAllAlertIds(i.alertIds)
+                .putAllLabels(i.labels)
+                .setCreatedBy(actor(i.createdBy))
+                .setCreatedAt(ts(i.createdAt))
+                .setUpdatedAt(ts(i.updatedAt))
+                .setVersion(i.version)
         i.commanderId?.let { b.setCommanderId(it) }
         i.impactStartedAt?.let { b.setImpactStartedAt(ts(it)) }
         i.impactEndedAt?.let { b.setImpactEndedAt(ts(it)) }
@@ -85,27 +118,82 @@ object ProtoMappers {
         return b.build()
     }
 
-    fun incidentPage(p: Page<Incident>): IncidentPage = IncidentPage.newBuilder()
-        .also { b -> p.items.forEach { b.addItems(incident(it)) }; p.nextCursor?.let { b.setNextCursor(it) } }
-        .build()
+    fun incidentPage(p: Page<Incident>): IncidentPage =
+        IncidentPage
+            .newBuilder()
+            .also { b ->
+                p.items.forEach { b.addItems(incident(it)) }
+                p.nextCursor?.let { b.setNextCursor(it) }
+            }.build()
 
-    fun event(e: DomainEvent): Event = Event.newBuilder()
-        .setType(e.type).setSubjectId(e.subjectId).setAt(ts(e.at)).addAllTeamIds(e.teamIds).putAllData(e.data).putAllItem(e.item).setTraceparent(e.traceparent)
-        .build()
+    fun event(e: DomainEvent): Event =
+        Event
+            .newBuilder()
+            .setType(
+                e.type,
+            ).setSubjectId(
+                e.subjectId,
+            ).setAt(ts(e.at))
+            .addAllTeamIds(e.teamIds)
+            .putAllData(e.data)
+            .putAllItem(e.item)
+            .setTraceparent(e.traceparent)
+            .build()
 
     fun report(r: Report): ReportProto {
-        val b = ReportProto.newBuilder()
-            .setIncidents(r.incidents).setOpen(r.open).setResolved(r.resolved).setAlerts(r.alerts).setAlertsWithIncident(r.alertsWithIncident)
-            .putAllBySeverity(r.bySeverity.mapKeys { it.key.name })
-            .setPostmortemsRequired(r.postmortemsRequired).setPostmortemsPublished(r.postmortemsPublished).setPostmortemsOverdue(r.postmortemsOverdue)
+        val b =
+            ReportProto
+                .newBuilder()
+                .setIncidents(
+                    r.incidents,
+                ).setOpen(r.open)
+                .setResolved(r.resolved)
+                .setAlerts(r.alerts)
+                .setAlertsWithIncident(r.alertsWithIncident)
+                .putAllBySeverity(r.bySeverity.mapKeys { it.key.name })
+                .setPostmortemsRequired(
+                    r.postmortemsRequired,
+                ).setPostmortemsPublished(r.postmortemsPublished)
+                .setPostmortemsOverdue(r.postmortemsOverdue)
         r.mttaMinutes?.let { b.setMttaMinutes(it) }
         r.mttrMinutes?.let { b.setMttrMinutes(it) }
         r.mttdMinutes?.let { b.setMttdMinutes(it) }
-        for (t in r.byTeam) b.addByTeam(TeamRow.newBuilder().setTeamId(t.teamId).setTeamName(t.teamName).setIncidents(t.incidents).setOpen(t.open).setAlerts(t.alerts)
-            .also { tb -> t.mttrMinutes?.let { tb.setMttrMinutes(it) } })
-        for (d in r.byDay) b.addByDay(DayRow.newBuilder().setDay(d.day.toString()).putAllBySeverity(d.bySeverity.mapKeys { it.key.name }).setAlerts(d.alerts))
-        for (i in r.longest) b.addLongest(IncidentRow.newBuilder().setKey(i.key).setTitle(i.title).setSeverity(severities.getValue(i.severity))
-            .setStatus(i.status.name).addAllTeamIds(i.teamIds).also { ib -> i.durationMinutes?.let { ib.setDurationMinutes(it) } })
+        for (t in r.byTeam) {
+            b.addByTeam(
+                TeamRow
+                    .newBuilder()
+                    .setTeamId(t.teamId)
+                    .setTeamName(t.teamName)
+                    .setIncidents(t.incidents)
+                    .setOpen(t.open)
+                    .setAlerts(t.alerts)
+                    .also { tb -> t.mttrMinutes?.let { tb.setMttrMinutes(it) } },
+            )
+        }
+        for (d in r.byDay) {
+            b.addByDay(
+                DayRow
+                    .newBuilder()
+                    .setDay(d.day.toString())
+                    .putAllBySeverity(
+                        d.bySeverity.mapKeys {
+                            it.key.name
+                        },
+                    ).setAlerts(d.alerts),
+            )
+        }
+        for (i in r.longest) {
+            b.addLongest(
+                IncidentRow
+                    .newBuilder()
+                    .setKey(i.key)
+                    .setTitle(i.title)
+                    .setSeverity(severities.getValue(i.severity))
+                    .setStatus(i.status.name)
+                    .addAllTeamIds(i.teamIds)
+                    .also { ib -> i.durationMinutes?.let { ib.setDurationMinutes(it) } },
+            )
+        }
         return b.build()
     }
 }

@@ -21,7 +21,9 @@ import java.util.Base64
 private val defaultHttp: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()
 
 /** One JSON line per record on standard output. Collectors (Grafana Alloy, Promtail, Fluent Bit, Azure Monitor Agent) pick it up. */
-class StdoutSink(private val out: PrintStream = System.out) : AuditSink {
+class StdoutSink(
+    private val out: PrintStream = System.out,
+) : AuditSink {
     override val name = "stdout"
 
     override fun write(batch: AuditBatch) {
@@ -38,7 +40,9 @@ class StdoutSink(private val out: PrintStream = System.out) : AuditSink {
  * Appends JSON lines to a file and forces them to disk. The file is opened for each batch, so log rotation
  * (logrotate with or without copytruncate) needs no signal.
  */
-class FileSink(private val path: Path) : AuditSink {
+class FileSink(
+    private val path: Path,
+) : AuditSink {
     override val name = "file"
 
     override fun write(batch: AuditBatch) {
@@ -52,20 +56,32 @@ class FileSink(private val path: Path) : AuditSink {
     }
 }
 
-private fun send(http: HttpClient, request: HttpRequest, what: String) {
+private fun send(
+    http: HttpClient,
+    request: HttpRequest,
+    what: String,
+) {
     val r = http.send(request, HttpResponse.BodyHandlers.ofString())
     if (r.statusCode() !in 200..299) throw IOException("$what answered HTTP ${r.statusCode()}: ${r.body().take(300)}")
 }
 
 /** Splits lines into chunks whose encoded size stays below [maxBytes]. */
-internal fun chunks(lines: List<String>, maxBytes: Int): List<List<String>> {
+internal fun chunks(
+    lines: List<String>,
+    maxBytes: Int,
+): List<List<String>> {
     val out = ArrayList<List<String>>()
     var cur = ArrayList<String>()
     var size = 0
     for (l in lines) {
         val n = l.toByteArray().size + 2
-        if (cur.isNotEmpty() && size + n > maxBytes) { out += cur; cur = ArrayList(); size = 0 }
-        cur += l; size += n
+        if (cur.isNotEmpty() && size + n > maxBytes) {
+            out += cur
+            cur = ArrayList()
+            size = 0
+        }
+        cur += l
+        size += n
     }
     if (cur.isNotEmpty()) out += cur
     return out
@@ -87,9 +103,12 @@ class HttpSink(
     override fun write(batch: AuditBatch) {
         for (part in chunks(batch.lines, maxBytes)) {
             val body = if (ndjson) part.joinToString("\n", postfix = "\n") else part.joinToString(",", "[", "]")
-            val b = HttpRequest.newBuilder(url).timeout(Duration.ofSeconds(30))
-                .header("Content-Type", if (ndjson) "application/x-ndjson" else "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(body))
+            val b =
+                HttpRequest
+                    .newBuilder(url)
+                    .timeout(Duration.ofSeconds(30))
+                    .header("Content-Type", if (ndjson) "application/x-ndjson" else "application/json")
+                    .POST(HttpRequest.BodyPublishers.ofString(body))
             headers.forEach { (k, v) -> b.header(k, v) }
             send(http, b.build(), "The audit collector")
         }
@@ -114,14 +133,19 @@ class LokiSink(
     override fun write(batch: AuditBatch) {
         val groups = batch.records.indices.groupBy { batch.records[it].category to batch.records[it].outcome }
         for ((key, idx) in groups) {
-            val l = linkedMapOf("app" to "mayday", "stream" to "audit") + labels +
-                mapOf("category" to key.first.name.lowercase(), "outcome" to key.second.name.lowercase())
+            val l =
+                linkedMapOf("app" to "mayday", "stream" to "audit") + labels +
+                    mapOf("category" to key.first.name.lowercase(), "outcome" to key.second.name.lowercase())
             val labelJson = l.entries.joinToString(",", "{", "}") { (k, v) -> "${q(k)}:${q(v)}" }
             val values = idx.map { "[${q(nanos(batch.records[it].time))},${q(batch.lines[it])}]" }
             for (chunk in chunks(values, maxBytes)) {
                 val body = """{"streams":[{"stream":$labelJson,"values":[${chunk.joinToString(",")}]}]}"""
-                val b = HttpRequest.newBuilder(push).timeout(Duration.ofSeconds(30)).header("Content-Type", "application/json")
-                    .POST(HttpRequest.BodyPublishers.ofString(body))
+                val b =
+                    HttpRequest
+                        .newBuilder(push)
+                        .timeout(Duration.ofSeconds(30))
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(body))
                 if (tenant.isNotEmpty()) b.header("X-Scope-OrgID", tenant)
                 headers.forEach { (k, v) -> b.header(k, v) }
                 send(http, b.build(), "Loki")
@@ -132,7 +156,10 @@ class LokiSink(
     private fun nanos(t: java.time.Instant) = (t.epochSecond * 1_000_000_000L + t.nano).toString()
 
     companion object {
-        fun basic(user: String, password: String) = "Basic " + Base64.getEncoder().encodeToString("$user:$password".toByteArray())
+        fun basic(
+            user: String,
+            password: String,
+        ) = "Basic " + Base64.getEncoder().encodeToString("$user:$password".toByteArray())
     }
 }
 
@@ -152,12 +179,24 @@ class SentinelSink(
     private val url: URI = URI("${endpoint.toString().trimEnd('/')}/dataCollectionRules/$dcrId/streams/$stream?api-version=2023-01-01")
 
     override fun write(batch: AuditBatch) {
-        val lines = batch.records.indices.map { i -> """{"TimeGenerated":${q(batch.records[i].time.toString())},""" + batch.lines[i].substring(1) }
+        val lines =
+            batch.records.indices.map { i ->
+                """{"TimeGenerated":${q(batch.records[i].time.toString())},""" +
+                    batch.lines[i].substring(1)
+            }
         for (part in chunks(lines, maxBytes)) {
             val token = runBlocking { credential.token() }
-            val r = http.send(HttpRequest.newBuilder(url).timeout(Duration.ofSeconds(30))
-                .header("Content-Type", "application/json").header("Authorization", "Bearer $token")
-                .POST(HttpRequest.BodyPublishers.ofString(part.joinToString(",", "[", "]"))).build(), HttpResponse.BodyHandlers.ofString())
+            val r =
+                http.send(
+                    HttpRequest
+                        .newBuilder(url)
+                        .timeout(Duration.ofSeconds(30))
+                        .header("Content-Type", "application/json")
+                        .header("Authorization", "Bearer $token")
+                        .POST(HttpRequest.BodyPublishers.ofString(part.joinToString(",", "[", "]")))
+                        .build(),
+                    HttpResponse.BodyHandlers.ofString(),
+                )
             if (r.statusCode() == 401 || r.statusCode() == 403) credential.invalidate()
             if (r.statusCode() !in 200..299) throw IOException("Azure Monitor answered HTTP ${r.statusCode()}: ${r.body().take(300)}")
         }
@@ -166,13 +205,15 @@ class SentinelSink(
 
 private fun q(s: String): String {
     val sb = StringBuilder(s.length + 2).append('"')
-    for (c in s) when (c) {
-        '"' -> sb.append("\\\"")
-        '\\' -> sb.append("\\\\")
-        '\n' -> sb.append("\\n")
-        '\r' -> sb.append("\\r")
-        '\t' -> sb.append("\\t")
-        else -> if (c < ' ') sb.append("\\u%04x".format(c.code)) else sb.append(c)
+    for (c in s) {
+        when (c) {
+            '"' -> sb.append("\\\"")
+            '\\' -> sb.append("\\\\")
+            '\n' -> sb.append("\\n")
+            '\r' -> sb.append("\\r")
+            '\t' -> sb.append("\\t")
+            else -> if (c < ' ') sb.append("\\u%04x".format(c.code)) else sb.append(c)
+        }
     }
     return sb.append('"').toString()
 }

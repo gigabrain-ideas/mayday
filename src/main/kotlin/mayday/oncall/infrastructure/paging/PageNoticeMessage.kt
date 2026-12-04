@@ -19,7 +19,17 @@ data class PageNoticeMessage(
     val recipients: List<PageRecipientMessage>,
 )
 
-fun PageNotice.toMessage() = PageNoticeMessage(
-    alertId = alertId, alertTitle = alertTitle, alertUrl = alertUrl, severity = severity, teamId = teamId, policyId = policyId,
-    policyName = policyName, level = level, cycle = cycle, manual = manual, recipients = recipients.map { it.toMessage() },
-)
+fun PageNotice.toMessage() =
+    PageNoticeMessage(
+        alertId = alertId,
+        alertTitle = alertTitle,
+        alertUrl = alertUrl,
+        severity = severity,
+        teamId = teamId,
+        policyId = policyId,
+        policyName = policyName,
+        level = level,
+        cycle = cycle,
+        manual = manual,
+        recipients = recipients.map { it.toMessage() },
+    )

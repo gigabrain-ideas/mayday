@@ -12,9 +12,17 @@ interface AgentRuns {
     /** A pull agent takes up to [limit] queued runs. */
     suspend fun claim(limit: Int): List<ClaimedRun>
 
-    suspend fun complete(runId: String, success: Boolean, output: String, error: String): AgentRun
+    suspend fun complete(
+        runId: String,
+        success: Boolean,
+        output: String,
+        error: String,
+    ): AgentRun
 
-    suspend fun progress(runId: String, text: String): AgentRun
+    suspend fun progress(
+        runId: String,
+        text: String,
+    ): AgentRun
 
     suspend fun cancel(runId: String): AgentRun
 
@@ -24,7 +32,10 @@ interface AgentRuns {
      */
     suspend fun approve(runId: String): AgentRun
 
-    suspend fun reject(runId: String, reason: String): AgentRun
+    suspend fun reject(
+        runId: String,
+        reason: String,
+    ): AgentRun
 
     /** Marks runs that stopped reporting as failed so the queue does not grow without bound. */
     suspend fun reapStale(maxAge: Duration)

@@ -52,57 +52,99 @@ object ProtoJson {
     private val prefixes = ConcurrentHashMap<EnumDescriptor, String>()
     private val fieldsByJsonName = ConcurrentHashMap<Descriptor, Map<String, FieldDescriptor>>()
 
-    fun prefix(e: EnumDescriptor): String = prefixes.computeIfAbsent(e) { it.name.replace(Regex("([a-z0-9])([A-Z])"), "$1_$2").uppercase() + "_" }
+    fun prefix(e: EnumDescriptor): String =
+        prefixes.computeIfAbsent(e) {
+            it.name.replace(Regex("([a-z0-9])([A-Z])"), "$1_$2").uppercase() +
+                "_"
+        }
 
     fun enumName(v: EnumValueDescriptor): String = v.name.removePrefix(prefix(v.type))
 
     // ---- proto to JSON ----
 
-    fun toJson(m: MessageOrBuilder): JsonElement = when (m.descriptorForType.fullName) {
-        TIMESTAMP -> JsonPrimitive(instant(m as Timestamp).toString())
-        STRUCT -> fromStruct(m as Struct)
-        else -> buildJsonObject {
-            for (f in m.descriptorForType.fields) {
-                when {
-                    f.isMapField -> {
-                        val key = f.messageType.findFieldByName("key")
-                        val value = f.messageType.findFieldByName("value")
-                        put(f.jsonName, buildJsonObject {
-                            (m.getField(f) as List<*>).forEach { e -> e as Message; put(e.getField(key).toString(), single(value, e.getField(value))) }
-                        })
+    fun toJson(m: MessageOrBuilder): JsonElement =
+        when (m.descriptorForType.fullName) {
+            TIMESTAMP -> {
+                JsonPrimitive(instant(m as Timestamp).toString())
+            }
+
+            STRUCT -> {
+                fromStruct(m as Struct)
+            }
+
+            else -> {
+                buildJsonObject {
+                    for (f in m.descriptorForType.fields) {
+                        when {
+                            f.isMapField -> {
+                                val key = f.messageType.findFieldByName("key")
+                                val value = f.messageType.findFieldByName("value")
+                                put(
+                                    f.jsonName,
+                                    buildJsonObject {
+                                        (m.getField(f) as List<*>).forEach { e ->
+                                            e as Message
+                                            put(e.getField(key).toString(), single(value, e.getField(value)))
+                                        }
+                                    },
+                                )
+                            }
+
+                            f.isRepeated -> {
+                                put(f.jsonName, JsonArray((m.getField(f) as List<*>).map { single(f, it!!) }))
+                            }
+
+                            f.hasPresence() -> {
+                                if (m.hasField(f)) put(f.jsonName, single(f, m.getField(f)))
+                            }
+
+                            f.javaType == JavaType.ENUM -> {
+                                (m.getField(f) as EnumValueDescriptor).takeIf { it.number != 0 }?.let { put(f.jsonName, enumName(it)) }
+                            }
+
+                            else -> {
+                                put(f.jsonName, single(f, m.getField(f)))
+                            }
+                        }
                     }
-                    f.isRepeated -> put(f.jsonName, JsonArray((m.getField(f) as List<*>).map { single(f, it!!) }))
-                    f.hasPresence() -> if (m.hasField(f)) put(f.jsonName, single(f, m.getField(f)))
-                    f.javaType == JavaType.ENUM -> (m.getField(f) as EnumValueDescriptor).takeIf { it.number != 0 }?.let { put(f.jsonName, enumName(it)) }
-                    else -> put(f.jsonName, single(f, m.getField(f)))
                 }
             }
         }
-    }
 
-    private fun single(f: FieldDescriptor, v: Any): JsonElement = when (f.javaType) {
-        JavaType.MESSAGE -> toJson(v as Message)
-        JavaType.ENUM -> JsonPrimitive(enumName(v as EnumValueDescriptor))
-        JavaType.STRING -> JsonPrimitive(v as String)
-        JavaType.BOOLEAN -> JsonPrimitive(v as Boolean)
-        JavaType.BYTE_STRING -> JsonPrimitive(Base64.getEncoder().encodeToString((v as ByteString).toByteArray()))
-        else -> JsonPrimitive(v as Number)
-    }
+    private fun single(
+        f: FieldDescriptor,
+        v: Any,
+    ): JsonElement =
+        when (f.javaType) {
+            JavaType.MESSAGE -> toJson(v as Message)
+            JavaType.ENUM -> JsonPrimitive(enumName(v as EnumValueDescriptor))
+            JavaType.STRING -> JsonPrimitive(v as String)
+            JavaType.BOOLEAN -> JsonPrimitive(v as Boolean)
+            JavaType.BYTE_STRING -> JsonPrimitive(Base64.getEncoder().encodeToString((v as ByteString).toByteArray()))
+            else -> JsonPrimitive(v as Number)
+        }
 
     /** Proto message to a domain value. Missing or malformed input becomes an [Invalid] error. */
-    fun <T> decode(m: MessageOrBuilder, ser: DeserializationStrategy<T>): T = try {
-        JSON.decodeFromJsonElement(ser, toJson(m))
-    } catch (e: DomainException) {
-        throw e
-    } catch (e: SerializationException) {
-        throw Invalid("Invalid request: ${e.message?.lineSequence()?.firstOrNull()?.take(200)}")
-    } catch (e: IllegalArgumentException) {
-        throw Invalid("Invalid request: ${e.message?.lineSequence()?.firstOrNull()?.take(200)}")
-    }
+    fun <T> decode(
+        m: MessageOrBuilder,
+        ser: DeserializationStrategy<T>,
+    ): T =
+        try {
+            JSON.decodeFromJsonElement(ser, toJson(m))
+        } catch (e: DomainException) {
+            throw e
+        } catch (e: SerializationException) {
+            throw Invalid("Invalid request: ${e.message?.lineSequence()?.firstOrNull()?.take(200)}")
+        } catch (e: IllegalArgumentException) {
+            throw Invalid("Invalid request: ${e.message?.lineSequence()?.firstOrNull()?.take(200)}")
+        }
 
     // ---- JSON to proto ----
 
-    fun <B : Message.Builder> merge(json: JsonObject, b: B): B {
+    fun <B : Message.Builder> merge(
+        json: JsonObject,
+        b: B,
+    ): B {
         val byName = fieldsByJsonName.computeIfAbsent(b.descriptorForType) { d -> d.fields.associateBy { it.jsonName } }
         for ((k, v) in json) {
             if (v is JsonNull) continue
@@ -119,58 +161,143 @@ object ProtoJson {
                         b.addRepeatedField(f, e.build())
                     }
                 }
-                f.isRepeated -> v.jsonArray.forEach { if (it !is JsonNull) b.addRepeatedField(f, single(f, it, b)) }
-                else -> b.setField(f, single(f, v, b))
+
+                f.isRepeated -> {
+                    v.jsonArray.forEach { if (it !is JsonNull) b.addRepeatedField(f, single(f, it, b)) }
+                }
+
+                else -> {
+                    b.setField(f, single(f, v, b))
+                }
             }
         }
         return b
     }
 
-    private fun single(f: FieldDescriptor, v: JsonElement, parent: Message.Builder): Any = when (f.javaType) {
-        JavaType.MESSAGE -> when (f.messageType.fullName) {
-            TIMESTAMP -> timestamp(Instant.parse(v.jsonPrimitive.content))
-            STRUCT -> toStruct(v.jsonObject)
-            else -> merge(v.jsonObject, parent.newBuilderForField(f)).build()
+    private fun single(
+        f: FieldDescriptor,
+        v: JsonElement,
+        parent: Message.Builder,
+    ): Any =
+        when (f.javaType) {
+            JavaType.MESSAGE -> {
+                when (f.messageType.fullName) {
+                    TIMESTAMP -> timestamp(Instant.parse(v.jsonPrimitive.content))
+                    STRUCT -> toStruct(v.jsonObject)
+                    else -> merge(v.jsonObject, parent.newBuilderForField(f)).build()
+                }
+            }
+
+            JavaType.ENUM -> {
+                f.enumType.findValueByName(prefix(f.enumType) + v.jsonPrimitive.content)
+                    ?: throw IllegalStateException("${f.enumType.fullName} has no value for ${v.jsonPrimitive.content}")
+            }
+
+            JavaType.STRING -> {
+                v.jsonPrimitive.content
+            }
+
+            JavaType.LONG -> {
+                v.jsonPrimitive.long
+            }
+
+            JavaType.INT -> {
+                v.jsonPrimitive.int
+            }
+
+            JavaType.DOUBLE -> {
+                v.jsonPrimitive.double
+            }
+
+            JavaType.FLOAT -> {
+                v.jsonPrimitive.float
+            }
+
+            JavaType.BOOLEAN -> {
+                v.jsonPrimitive.boolean
+            }
+
+            JavaType.BYTE_STRING -> {
+                ByteString.copyFrom(Base64.getDecoder().decode(v.jsonPrimitive.content))
+            }
+
+            else -> {
+                throw IllegalStateException("Unsupported field ${f.fullName}")
+            }
         }
-        JavaType.ENUM -> f.enumType.findValueByName(prefix(f.enumType) + v.jsonPrimitive.content)
-            ?: throw IllegalStateException("${f.enumType.fullName} has no value for ${v.jsonPrimitive.content}")
-        JavaType.STRING -> v.jsonPrimitive.content
-        JavaType.LONG -> v.jsonPrimitive.long
-        JavaType.INT -> v.jsonPrimitive.int
-        JavaType.DOUBLE -> v.jsonPrimitive.double
-        JavaType.FLOAT -> v.jsonPrimitive.float
-        JavaType.BOOLEAN -> v.jsonPrimitive.boolean
-        JavaType.BYTE_STRING -> ByteString.copyFrom(Base64.getDecoder().decode(v.jsonPrimitive.content))
-        else -> throw IllegalStateException("Unsupported field ${f.fullName}")
-    }
 
     // ---- well-known types ----
 
     fun instant(t: Timestamp): Instant = Instant.ofEpochSecond(t.seconds, t.nanos.toLong())
-    fun timestamp(i: Instant): Timestamp = Timestamp.newBuilder().setSeconds(i.epochSecond).setNanos(i.nano).build()
+
+    fun timestamp(i: Instant): Timestamp =
+        Timestamp
+            .newBuilder()
+            .setSeconds(i.epochSecond)
+            .setNanos(i.nano)
+            .build()
 
     fun toStruct(o: JsonObject): Struct = Struct.newBuilder().putAllFields(o.mapValues { toValue(it.value) }).build()
+
     fun fromStruct(s: Struct): JsonObject = JsonObject(s.fieldsMap.mapValues { fromValue(it.value) })
 
-    private fun toValue(e: JsonElement): Value = when (e) {
-        is JsonNull -> Value.newBuilder().setNullValue(NullValue.NULL_VALUE).build()
-        is JsonObject -> Value.newBuilder().setStructValue(toStruct(e)).build()
-        is JsonArray -> Value.newBuilder().setListValue(ListValue.newBuilder().addAllValues(e.map(::toValue))).build()
-        is JsonPrimitive -> when {
-            e.isString -> Value.newBuilder().setStringValue(e.content).build()
-            e.booleanOrNull != null -> Value.newBuilder().setBoolValue(e.booleanOrNull!!).build()
-            else -> Value.newBuilder().setNumberValue(e.doubleOrNull ?: 0.0).build()
-        }
-    }
+    private fun toValue(e: JsonElement): Value =
+        when (e) {
+            is JsonNull -> {
+                Value.newBuilder().setNullValue(NullValue.NULL_VALUE).build()
+            }
 
-    private fun fromValue(v: Value): JsonElement = when (v.kindCase) {
-        Value.KindCase.STRUCT_VALUE -> fromStruct(v.structValue)
-        Value.KindCase.LIST_VALUE -> JsonArray(v.listValue.valuesList.map(::fromValue))
-        Value.KindCase.STRING_VALUE -> JsonPrimitive(v.stringValue)
-        Value.KindCase.BOOL_VALUE -> JsonPrimitive(v.boolValue)
-        Value.KindCase.NUMBER_VALUE -> v.numberValue.let { if (it % 1.0 == 0.0 && kotlin.math.abs(it) < 1e15) JsonPrimitive(it.toLong()) else JsonPrimitive(it) }
-        else -> JsonNull
-    }
+            is JsonObject -> {
+                Value.newBuilder().setStructValue(toStruct(e)).build()
+            }
+
+            is JsonArray -> {
+                Value.newBuilder().setListValue(ListValue.newBuilder().addAllValues(e.map(::toValue))).build()
+            }
+
+            is JsonPrimitive -> {
+                when {
+                    e.isString -> Value.newBuilder().setStringValue(e.content).build()
+                    e.booleanOrNull != null -> Value.newBuilder().setBoolValue(e.booleanOrNull!!).build()
+                    else -> Value.newBuilder().setNumberValue(e.doubleOrNull ?: 0.0).build()
+                }
+            }
+        }
+
+    private fun fromValue(v: Value): JsonElement =
+        when (v.kindCase) {
+            Value.KindCase.STRUCT_VALUE -> {
+                fromStruct(v.structValue)
+            }
+
+            Value.KindCase.LIST_VALUE -> {
+                JsonArray(v.listValue.valuesList.map(::fromValue))
+            }
+
+            Value.KindCase.STRING_VALUE -> {
+                JsonPrimitive(v.stringValue)
+            }
+
+            Value.KindCase.BOOL_VALUE -> {
+                JsonPrimitive(v.boolValue)
+            }
+
+            Value.KindCase.NUMBER_VALUE -> {
+                v.numberValue.let {
+                    if (it % 1.0 == 0.0 &&
+                        kotlin.math.abs(it) < 1e15
+                    ) {
+                        JsonPrimitive(it.toLong())
+                    } else {
+                        JsonPrimitive(it)
+                    }
+                }
+            }
+
+            else -> {
+                JsonNull
+            }
+        }
 
     private const val TIMESTAMP = "google.protobuf.Timestamp"
     private const val STRUCT = "google.protobuf.Struct"

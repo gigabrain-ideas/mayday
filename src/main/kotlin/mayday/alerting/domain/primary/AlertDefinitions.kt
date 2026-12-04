@@ -14,7 +14,11 @@ interface AlertDefinitions {
     /** A team lead of each team of the definition creates, changes and deletes it. */
     suspend fun create(input: AlertDefinitionInput): AlertDefinition
 
-    suspend fun update(id: String, input: AlertDefinitionInput, expectedVersion: Long?): AlertDefinition
+    suspend fun update(
+        id: String,
+        input: AlertDefinitionInput,
+        expectedVersion: Long?,
+    ): AlertDefinition
 
     suspend fun delete(id: String)
 

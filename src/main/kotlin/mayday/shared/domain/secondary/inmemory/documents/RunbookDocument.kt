@@ -33,20 +33,63 @@ data class RunbookDocument(
 )
 
 @Serializable
-data class RunbookApprovalDocument(val userId: String, val at: Ts)
-
-fun Runbook.toDocument() = RunbookDocument(
-    id = id, teamIds = teamIds, title = title, body = body, match = match.toDocument(), allowedTools = allowedTools, status = status,
-    approvedBy = approvedBy?.toDocument(), approvedAt = approvedAt, revokedBy = revokedBy?.toDocument(), revokedAt = revokedAt,
-    createdBy = createdBy.toDocument(), createdAt = createdAt, updatedAt = updatedAt, version = version,
-    proposedByTeam = proposedByTeam, amendedByTeam = amendedByTeam, proposerApproval = proposerApproval?.let { RunbookApprovalDocument(it.userId, it.at) },
-    amenderApproval = amenderApproval?.let { RunbookApprovalDocument(it.userId, it.at) },
+data class RunbookApprovalDocument(
+    val userId: String,
+    val at: Ts,
 )
 
-fun RunbookDocument.toDomain() = Runbook(
-    id = id, teamIds = teamIds.ifEmpty { listOf(teamId) }, title = title, body = body, match = match.toDomain(), allowedTools = allowedTools, status = status,
-    approvedBy = approvedBy?.toDomain(), approvedAt = approvedAt, revokedBy = revokedBy?.toDomain(), revokedAt = revokedAt,
-    createdBy = createdBy.toDomain(), createdAt = createdAt, updatedAt = updatedAt, version = version,
-    proposedByTeam = proposedByTeam, amendedByTeam = amendedByTeam ?: teamIds.ifEmpty { listOf(teamId) }.first().takeIf { status != RunbookStatus.DRAFT },
-    proposerApproval = proposerApproval?.let { RunbookApproval(it.userId, it.at) }, amenderApproval = amenderApproval?.let { RunbookApproval(it.userId, it.at) },
-)
+fun Runbook.toDocument() =
+    RunbookDocument(
+        id = id,
+        teamIds = teamIds,
+        title = title,
+        body = body,
+        match = match.toDocument(),
+        allowedTools = allowedTools,
+        status = status,
+        approvedBy = approvedBy?.toDocument(),
+        approvedAt = approvedAt,
+        revokedBy = revokedBy?.toDocument(),
+        revokedAt = revokedAt,
+        createdBy = createdBy.toDocument(),
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        version = version,
+        proposedByTeam = proposedByTeam,
+        amendedByTeam = amendedByTeam,
+        proposerApproval =
+            proposerApproval?.let {
+                RunbookApprovalDocument(it.userId, it.at)
+            },
+        amenderApproval = amenderApproval?.let { RunbookApprovalDocument(it.userId, it.at) },
+    )
+
+fun RunbookDocument.toDomain() =
+    Runbook(
+        id = id,
+        teamIds =
+            teamIds.ifEmpty {
+                listOf(teamId)
+            },
+        title = title,
+        body = body,
+        match = match.toDomain(),
+        allowedTools = allowedTools,
+        status = status,
+        approvedBy = approvedBy?.toDomain(),
+        approvedAt = approvedAt,
+        revokedBy = revokedBy?.toDomain(),
+        revokedAt = revokedAt,
+        createdBy = createdBy.toDomain(),
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        version = version,
+        proposedByTeam = proposedByTeam,
+        amendedByTeam =
+            amendedByTeam ?: teamIds.ifEmpty { listOf(teamId) }.first().takeIf { status != RunbookStatus.DRAFT },
+        proposerApproval =
+            proposerApproval?.let {
+                RunbookApproval(it.userId, it.at)
+            },
+        amenderApproval = amenderApproval?.let { RunbookApproval(it.userId, it.at) },
+    )

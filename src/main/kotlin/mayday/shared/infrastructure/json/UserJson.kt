@@ -21,8 +21,18 @@ data class UserJson(
     val scimExternalId: String? = null,
 )
 
-fun User.toJson() = UserJson(
-    id = id, email = email, name = name, orgRole = orgRole, teams = teams, projectAdmin = projectAdmin, externalId = externalId,
-    disabled = disabled, createdAt = createdAt, allowAgentAdmin = allowAgentAdmin, scimGroups = scimGroups,
-    scimExternalId = scimExternalId,
-)
+fun User.toJson() =
+    UserJson(
+        id = id,
+        email = email,
+        name = name,
+        orgRole = orgRole,
+        teams = teams,
+        projectAdmin = projectAdmin,
+        externalId = externalId,
+        disabled = disabled,
+        createdAt = createdAt,
+        allowAgentAdmin = allowAgentAdmin,
+        scimGroups = scimGroups,
+        scimExternalId = scimExternalId,
+    )

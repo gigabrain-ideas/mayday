@@ -13,7 +13,6 @@ data class AlertSignal(
     val description: String = "",
     val labels: Map<String, String> = emptyMap(),
     val externalUrl: String? = null,
-    /** More teams (ids or slugs) that own the alert besides [team]. */
     /** The runbook of the alert rule, from the runbook_url annotation. Only http and https links are kept. */
     val runbookUrl: String? = null,
     val teams: List<String> = emptyList(),

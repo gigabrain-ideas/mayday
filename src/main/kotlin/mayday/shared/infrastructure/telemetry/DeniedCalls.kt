@@ -18,11 +18,14 @@ import org.springframework.security.authorization.event.AuthorizationDeniedEvent
  * in the trace of the request, with the use case in `code.function.name` and `error.type` `forbidden` or `unauthenticated`.
  */
 @Configuration(proxyBeanMethods = false)
-class DeniedCalls(openTelemetry: OpenTelemetry) {
+class DeniedCalls(
+    openTelemetry: OpenTelemetry,
+) {
     private val tracer = openTelemetry.getTracer("mayday", VERSION)
 
     @Bean
-    fun authorizationEventPublisher(events: ApplicationEventPublisher): AuthorizationEventPublisher = SpringAuthorizationEventPublisher(events)
+    fun authorizationEventPublisher(events: ApplicationEventPublisher): AuthorizationEventPublisher =
+        SpringAuthorizationEventPublisher(events)
 
     @EventListener
     fun denied(event: AuthorizationDeniedEvent<*>) {

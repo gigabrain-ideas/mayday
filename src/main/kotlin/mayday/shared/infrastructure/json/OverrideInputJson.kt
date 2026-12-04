@@ -12,10 +12,20 @@ data class OverrideInputJson(
     val reason: String = "",
 )
 
-fun OverrideInput.toJson() = OverrideInputJson(
-    scheduleId = scheduleId, userId = userId, startsAt = startsAt, endsAt = endsAt, reason = reason,
-)
+fun OverrideInput.toJson() =
+    OverrideInputJson(
+        scheduleId = scheduleId,
+        userId = userId,
+        startsAt = startsAt,
+        endsAt = endsAt,
+        reason = reason,
+    )
 
-fun OverrideInputJson.toDomain() = OverrideInput(
-    scheduleId = scheduleId, userId = userId, startsAt = startsAt, endsAt = endsAt, reason = reason,
-)
+fun OverrideInputJson.toDomain() =
+    OverrideInput(
+        scheduleId = scheduleId,
+        userId = userId,
+        startsAt = startsAt,
+        endsAt = endsAt,
+        reason = reason,
+    )

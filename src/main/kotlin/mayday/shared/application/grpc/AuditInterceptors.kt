@@ -46,18 +46,29 @@ object AuditHeaders {
 @Component
 @GlobalServerInterceptor
 @Order(Ordered.HIGHEST_PRECEDENCE + 20)
-class AuditInterceptor(private val audit: AuditTrail, private val telemetry: Telemetry) : ServerInterceptor {
-    override fun <Q, R> interceptCall(call: ServerCall<Q, R>, headers: Metadata, next: ServerCallHandler<Q, R>): ServerCall.Listener<Q> {
+class AuditInterceptor(
+    private val audit: AuditTrail,
+    private val telemetry: Telemetry,
+) : ServerInterceptor {
+    override fun <Q, R> interceptCall(
+        call: ServerCall<Q, R>,
+        headers: Metadata,
+        next: ServerCallHandler<Q, R>,
+    ): ServerCall.Listener<Q> {
         val ctx = AuditContext(source(call, headers))
         if (headers.containsKey(Grpc.AUTHORIZATION)) ctx.caller = AuditActor.anonymous.copy(credential = "access_token")
         val traceId = telemetry.currentTraceId().ifEmpty { null }
         var request: Any? = null
-        val audited = object : ForwardingServerCall.SimpleForwardingServerCall<Q, R>(call) {
-            override fun close(status: Status, trailers: Metadata) {
-                runCatching { record(call.methodDescriptor.fullMethodName, ctx, request, status, traceId) }
-                super.close(status, trailers)
+        val audited =
+            object : ForwardingServerCall.SimpleForwardingServerCall<Q, R>(call) {
+                override fun close(
+                    status: Status,
+                    trailers: Metadata,
+                ) {
+                    runCatching { record(call.methodDescriptor.fullMethodName, ctx, request, status, traceId) }
+                    super.close(status, trailers)
+                }
             }
-        }
         val listener = Contexts.interceptCall(Context.current().withValue(AuditHeaders.CONTEXT, ctx), audited, headers, next)
         return object : ForwardingServerCallListener.SimpleForwardingServerCallListener<Q>(listener) {
             override fun onMessage(message: Q) {
@@ -67,7 +78,10 @@ class AuditInterceptor(private val audit: AuditTrail, private val telemetry: Tel
         }
     }
 
-    private fun source(call: ServerCall<*, *>, headers: Metadata): AuditSource {
+    private fun source(
+        call: ServerCall<*, *>,
+        headers: Metadata,
+    ): AuditSource {
         val remote = call.attributes.get(IoGrpc.TRANSPORT_ATTR_REMOTE_ADDR) as? InetSocketAddress
         return AuditSource(
             "grpc",
@@ -77,31 +91,40 @@ class AuditInterceptor(private val audit: AuditTrail, private val telemetry: Tel
         )
     }
 
-    private fun record(fullMethod: String, ctx: AuditContext, request: Any?, status: Status, traceId: String?) {
+    private fun record(
+        fullMethod: String,
+        ctx: AuditContext,
+        request: Any?,
+        status: Status,
+        traceId: String?,
+    ) {
         val service = fullMethod.substringAfterLast('.').substringBefore('/')
         val method = fullMethod.substringAfter('/')
         val code = (status.cause as? DomainException)?.code
         val closed = status.code == Status.Code.CANCELLED && code == null
-        val outcome = when {
-            status.isOk || closed -> AuditOutcome.SUCCESS
-            status.code == Status.Code.PERMISSION_DENIED || status.code == Status.Code.UNAUTHENTICATED -> AuditOutcome.DENIED
-            code == "forbidden" || code == "unauthenticated" || code == "locked" -> AuditOutcome.DENIED
-            else -> AuditOutcome.FAILURE
-        }
+        val outcome =
+            when {
+                status.isOk || closed -> AuditOutcome.SUCCESS
+                status.code == Status.Code.PERMISSION_DENIED || status.code == Status.Code.UNAUTHENTICATED -> AuditOutcome.DENIED
+                code == "forbidden" || code == "unauthenticated" || code == "locked" -> AuditOutcome.DENIED
+                else -> AuditOutcome.FAILURE
+            }
         val fields = (request as? Message)?.let(::identifiers).orEmpty()
         val targetId = fields["id"] ?: fields.entries.firstOrNull { it.key.endsWith("_ref") || it.key.endsWith("_id") }?.value
-        audit.emit(AuditEntry(
-            category = AuditCategory.AUTHORIZATION,
-            action = "grpc:$service/$method",
-            by = ctx.caller ?: AuditActor.anonymous,
-            outcome = outcome,
-            target = targetId?.let { AuditTarget(service.removeSuffix("Service").lowercase(), it) },
-            details = fields.mapKeys { "req.${it.key}" } + if (closed) mapOf("status" to "cancelled") else emptyMap(),
-            reason = if (outcome == AuditOutcome.SUCCESS) null else code ?: status.code.name.lowercase(),
-            source = ctx.source,
-            traceId = traceId,
-            read = READS.any { method.startsWith(it) },
-        ))
+        audit.emit(
+            AuditEntry(
+                category = AuditCategory.AUTHORIZATION,
+                action = "grpc:$service/$method",
+                by = ctx.caller ?: AuditActor.anonymous,
+                outcome = outcome,
+                target = targetId?.let { AuditTarget(service.removeSuffix("Service").lowercase(), it) },
+                details = fields.mapKeys { "req.${it.key}" } + if (closed) mapOf("status" to "cancelled") else emptyMap(),
+                reason = if (outcome == AuditOutcome.SUCCESS) null else code ?: status.code.name.lowercase(),
+                source = ctx.source,
+                traceId = traceId,
+                read = READS.any { method.startsWith(it) },
+            ),
+        )
     }
 
     companion object {
@@ -109,16 +132,17 @@ class AuditInterceptor(private val audit: AuditTrail, private val telemetry: Tel
         private val NAMES = setOf("id", "key", "scope", "team", "email", "action", "role", "enforcement")
 
         /** Identifiers and enumerated values of the request, never free text or secrets. */
-        fun identifiers(m: Message): Map<String, String> = m.allFields.entries.asSequence()
-            .filter { (f, _) -> !f.isRepeated && (f.name in NAMES || f.name.endsWith("_id") || f.name.endsWith("_ref")) }
-            .mapNotNull { (f, v) ->
-                when (f.javaType) {
-                    Descriptors.FieldDescriptor.JavaType.STRING -> (v as String).takeIf { it.isNotEmpty() }?.take(200)
-                    Descriptors.FieldDescriptor.JavaType.ENUM -> (v as Descriptors.EnumValueDescriptor).name
-                    else -> null
-                }?.let { f.name to it }
-            }
-            .toMap()
+        fun identifiers(m: Message): Map<String, String> =
+            m.allFields.entries
+                .asSequence()
+                .filter { (f, _) -> !f.isRepeated && (f.name in NAMES || f.name.endsWith("_id") || f.name.endsWith("_ref")) }
+                .mapNotNull { (f, v) ->
+                    when (f.javaType) {
+                        Descriptors.FieldDescriptor.JavaType.STRING -> (v as String).takeIf { it.isNotEmpty() }?.take(200)
+                        Descriptors.FieldDescriptor.JavaType.ENUM -> (v as Descriptors.EnumValueDescriptor).name
+                        else -> null
+                    }?.let { f.name to it }
+                }.toMap()
     }
 }
 
@@ -127,5 +151,8 @@ class AuditInterceptor(private val audit: AuditTrail, private val telemetry: Tel
 @GlobalServerInterceptor
 @Order(Ordered.HIGHEST_PRECEDENCE + 21)
 class AuditContextInterceptor : CoroutineContextServerInterceptor() {
-    override fun coroutineContext(call: ServerCall<*, *>, headers: Metadata): CoroutineContext = AuditHeaders.CONTEXT.get() ?: EmptyCoroutineContext
+    override fun coroutineContext(
+        call: ServerCall<*, *>,
+        headers: Metadata,
+    ): CoroutineContext = AuditHeaders.CONTEXT.get() ?: EmptyCoroutineContext
 }

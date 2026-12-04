@@ -17,7 +17,16 @@ data class EscalationPolicyJson(
     val version: Long = 1,
 )
 
-fun EscalationPolicy.toJson() = EscalationPolicyJson(
-    id = id, teamId = teamId, name = name, description = description, levels = levels.map { it.toJson() }, repeat = repeat,
-    teamDefault = teamDefault, createdAt = createdAt, updatedAt = updatedAt, version = version,
-)
+fun EscalationPolicy.toJson() =
+    EscalationPolicyJson(
+        id = id,
+        teamId = teamId,
+        name = name,
+        description = description,
+        levels = levels.map { it.toJson() },
+        repeat = repeat,
+        teamDefault = teamDefault,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        version = version,
+    )

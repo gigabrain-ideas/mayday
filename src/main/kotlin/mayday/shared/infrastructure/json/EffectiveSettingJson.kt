@@ -15,6 +15,12 @@ data class EffectiveSettingJson(
     val enforcedValue: String? = null,
 )
 
-fun EffectiveSetting.toJson() = EffectiveSettingJson(
-    key = key, value = value, source = source, enforcedBy = enforcedBy, enforcement = enforcement, enforcedValue = enforcedValue,
-)
+fun EffectiveSetting.toJson() =
+    EffectiveSettingJson(
+        key = key,
+        value = value,
+        source = source,
+        enforcedBy = enforcedBy,
+        enforcement = enforcement,
+        enforcedValue = enforcedValue,
+    )

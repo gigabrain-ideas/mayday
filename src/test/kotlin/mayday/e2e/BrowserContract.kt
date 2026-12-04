@@ -85,12 +85,20 @@ abstract class BrowserContract : ServerContract() {
 
     @AfterEach
     fun closePage(info: TestInfo) {
-        val trace = if (failed) artifacts.resolve("${javaClass.simpleName}-${info.displayName.replace(Regex("[^A-Za-z0-9]+"), "-")}.zip") else null
+        val trace =
+            if (failed) {
+                artifacts.resolve(
+                    "${javaClass.simpleName}-${info.displayName.replace(Regex("[^A-Za-z0-9]+"), "-")}.zip",
+                )
+            } else {
+                null
+            }
         context.tracing().stop(trace?.let { Tracing.StopOptions().setPath(it) })
         context.close()
     }
 
     protected fun assertThat(locator: Locator) = PlaywrightAssertions.assertThat(locator)
+
     protected fun assertThat(page: Page) = PlaywrightAssertions.assertThat(page)
 
     /** Signs in with the development sign-in form. */
@@ -101,12 +109,19 @@ abstract class BrowserContract : ServerContract() {
         assertThat(page.getByRole(AriaRole.HEADING, Page.GetByRoleOptions().setName("Incidents"))).isVisible()
     }
 
-    protected fun button(name: String, exact: Boolean = false): Locator =
-        page.getByRole(AriaRole.BUTTON, Page.GetByRoleOptions().setName(name).setExact(exact))
+    protected fun button(
+        name: String,
+        exact: Boolean = false,
+    ): Locator = page.getByRole(AriaRole.BUTTON, Page.GetByRoleOptions().setName(name).setExact(exact))
 
     /** A card found by its header title. */
     protected fun card(title: String): Locator =
-        page.locator("div.rounded-2xl").filter(Locator.FilterOptions().setHas(page.locator("div.eyebrow").getByText(title, Locator.GetByTextOptions().setExact(true))))
+        page
+            .locator(
+                "div.rounded-2xl",
+            ).filter(
+                Locator.FilterOptions().setHas(page.locator("div.eyebrow").getByText(title, Locator.GetByTextOptions().setExact(true))),
+            )
 
     protected fun unique(prefix: String) = "$prefix ${System.nanoTime().toString().takeLast(6)}"
 }

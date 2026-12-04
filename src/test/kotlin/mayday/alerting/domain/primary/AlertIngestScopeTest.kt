@@ -4,11 +4,11 @@ import mayday.ComponentTest
 import mayday.Fixture
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.primary.Alerts
+import mayday.incidents.domain.primary.Incidents
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.primary.signInAs
 import mayday.organization.domain.services.asCaller
-import mayday.incidents.domain.primary.Incidents
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
@@ -21,15 +21,19 @@ import kotlin.test.assertFalse
 @ComponentTest
 class AlertIngestScopeTest {
     @Autowired private lateinit var f: Fixture
+
     @Autowired private lateinit var alerts: Alerts
+
     @Autowired private lateinit var identity: Identity
+
     @Autowired private lateinit var incidents: Incidents
 
     @Test
-    fun `an ingest token cannot send alerts for a team its owner is not in`() = suspendTest {
-        val p = identity.signInAs(f.memberUser, setOf(TokenScope.ALERTS_INGEST))
-        assertFalse(f.memberUser.teams.containsKey(f.other.id))
-        asCaller(p) { alerts.ingest(AlertSignal("Own team", Severity.SEV3, "checkout")) }
-        assertFailsWith<Forbidden> { asCaller(p) { alerts.ingest(AlertSignal("Fake SEV1", Severity.SEV1, "sre")) } }
-    }
+    fun `an ingest token cannot send alerts for a team its owner is not in`() =
+        suspendTest {
+            val p = identity.signInAs(f.memberUser, setOf(TokenScope.ALERTS_INGEST))
+            assertFalse(f.memberUser.teams.containsKey(f.other.id))
+            asCaller(p) { alerts.ingest(AlertSignal("Own team", Severity.SEV3, "checkout")) }
+            assertFailsWith<Forbidden> { asCaller(p) { alerts.ingest(AlertSignal("Fake SEV1", Severity.SEV1, "sre")) } }
+        }
 }

@@ -12,15 +12,28 @@ interface Alerts {
     suspend fun acknowledge(id: String): Alert
 
     /** A person who resolves an alert that an automated agent resolved confirms that resolve. */
-    suspend fun resolve(id: String, note: String = ""): Alert
+    suspend fun resolve(
+        id: String,
+        note: String = "",
+    ): Alert
 
     /**
      * An agent that follows a runbook raises the alert to a person: it failed, or the case is not in the runbook.
      * A resolve under the runbook then needs a person too. Paging starts when it does not go on already.
      */
-    suspend fun raiseToHuman(id: String, agent: Actor, reason: String): Alert?
+    suspend fun raiseToHuman(
+        id: String,
+        agent: Actor,
+        reason: String,
+    ): Alert?
 
-    suspend fun addUpdate(id: String, text: String): Alert
+    suspend fun addUpdate(
+        id: String,
+        text: String,
+    ): Alert
 
-    suspend fun linkIncident(id: String, incidentRef: String): Alert
+    suspend fun linkIncident(
+        id: String,
+        incidentRef: String,
+    ): Alert
 }

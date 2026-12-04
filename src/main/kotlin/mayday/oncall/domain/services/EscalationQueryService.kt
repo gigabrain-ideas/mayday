@@ -1,11 +1,11 @@
 package mayday.oncall.domain.services
 
-import mayday.organization.domain.primary.Organization
 import mayday.oncall.domain.model.Escalation
 import mayday.oncall.domain.model.EscalationPolicy
 import mayday.oncall.domain.primary.EscalationQueries
 import mayday.oncall.domain.secondary.EscalationPolicyRepository
 import mayday.oncall.domain.secondary.EscalationRepository
+import mayday.organization.domain.primary.Organization
 import mayday.organization.domain.services.CanRead
 import mayday.shared.domain.model.NotFound
 import org.springframework.stereotype.Service

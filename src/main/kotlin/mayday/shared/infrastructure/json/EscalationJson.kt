@@ -19,7 +19,17 @@ data class EscalationJson(
     val version: Long = 1,
 )
 
-fun Escalation.toJson() = EscalationJson(
-    id = id, teamId = teamId, policyId = policyId, status = status, level = level, cycle = cycle, nextAt = nextAt,
-    pages = pages.map { it.toJson() }, startedAt = startedAt, updatedAt = updatedAt, version = version,
-)
+fun Escalation.toJson() =
+    EscalationJson(
+        id = id,
+        teamId = teamId,
+        policyId = policyId,
+        status = status,
+        level = level,
+        cycle = cycle,
+        nextAt = nextAt,
+        pages = pages.map { it.toJson() },
+        startedAt = startedAt,
+        updatedAt = updatedAt,
+        version = version,
+    )

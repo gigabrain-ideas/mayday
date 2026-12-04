@@ -29,25 +29,26 @@ data class LlmEnvironment(
 ) {
     /** Names of the fields that the environment sets (LlmView JSON names). */
     val managedFields: List<String>
-        get() = buildList {
-            if (provider != null) add("provider")
-            if (model != null) add("model")
-            if (baseUrl != null) add("baseUrl")
-            if (effort != null) add("effort")
-            if (enabled != null) add("enabled")
-            if (apiKey != null) add("apiKey")
-            if (authStyle != null) add("authStyle")
-            if (credential != null) add("credential")
-            if (tokenUrl != null) add("tokenUrl")
-            if (issuer != null) add("issuer")
-            if (grant != null) add("grant")
-            if (clientAuth != null) add("clientAuth")
-            if (clientId != null) add("clientId")
-            if (clientSecret != null) add("clientSecret")
-            if (assertionFile != null) add("assertionFile")
-            if (tokenFile != null) add("tokenFile")
-            if (scope != null) add("scope")
-            if (tokenParams != null) add("tokenParams")
-            if (headers != null) add("headers")
-        }
+        get() =
+            buildList {
+                if (provider != null) add("provider")
+                if (model != null) add("model")
+                if (baseUrl != null) add("baseUrl")
+                if (effort != null) add("effort")
+                if (enabled != null) add("enabled")
+                if (apiKey != null) add("apiKey")
+                if (authStyle != null) add("authStyle")
+                if (credential != null) add("credential")
+                if (tokenUrl != null) add("tokenUrl")
+                if (issuer != null) add("issuer")
+                if (grant != null) add("grant")
+                if (clientAuth != null) add("clientAuth")
+                if (clientId != null) add("clientId")
+                if (clientSecret != null) add("clientSecret")
+                if (assertionFile != null) add("assertionFile")
+                if (tokenFile != null) add("tokenFile")
+                if (scope != null) add("scope")
+                if (tokenParams != null) add("tokenParams")
+                if (headers != null) add("headers")
+            }
 }

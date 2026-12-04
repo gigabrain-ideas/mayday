@@ -2,6 +2,7 @@ package mayday.agents.domain.secondary.inmemory
 
 import kotlinx.coroutines.delay
 import mayday.agents.domain.model.LlmBlock
+import mayday.agents.domain.model.LlmConfig
 import mayday.agents.domain.model.LlmMessage
 import mayday.agents.domain.model.LlmRequest
 import mayday.agents.domain.model.LlmResponse
@@ -12,7 +13,6 @@ import mayday.agents.infrastructure.llm.LlmClient
 import mayday.agents.infrastructure.llm.LlmClientFactory
 import mayday.agents.infrastructure.llm.LlmCompletion
 import mayday.agents.infrastructure.llm.LlmUsage
-import mayday.agents.domain.model.LlmConfig
 import mayday.shared.infrastructure.credentials.GatewayAuth
 import java.time.Duration
 
@@ -26,10 +26,14 @@ class FakeLlm(
     val reply: String = DEFAULT_REPLY,
     val latency: Duration = Duration.ZERO,
     val retryAfter: Duration? = null,
-) : LlmClientFactory, LlmClient {
+) : LlmClientFactory,
+    LlmClient {
     enum class Mode { REPLY, BUDGET_EXHAUSTED }
 
-    override fun create(config: LlmConfig, auth: GatewayAuth): LlmClient = this
+    override fun create(
+        config: LlmConfig,
+        auth: GatewayAuth,
+    ): LlmClient = this
 
     override suspend fun complete(request: LlmRequest): LlmCompletion {
         if (!latency.isZero) delay(latency.toMillis())
@@ -46,9 +50,10 @@ class FakeLlm(
         const val DEFAULT_REPLY = "Fake LLM reply. Mayday runs with MAYDAY_LLM_FAKE: no real model read this incident."
 
         /** "reply" or "budget-exhausted" (any case, '-' or '_'); empty gives null. */
-        fun mode(value: String): Mode? = value.trim().ifEmpty { null }?.let { v ->
-            Mode.entries.firstOrNull { it.name.equals(v.replace('-', '_'), ignoreCase = true) }
-                ?: throw IllegalArgumentException("MAYDAY_LLM_FAKE must be one of reply, budget-exhausted")
-        }
+        fun mode(value: String): Mode? =
+            value.trim().ifEmpty { null }?.let { v ->
+                Mode.entries.firstOrNull { it.name.equals(v.replace('-', '_'), ignoreCase = true) }
+                    ?: throw IllegalArgumentException("MAYDAY_LLM_FAKE must be one of reply, budget-exhausted")
+            }
     }
 }

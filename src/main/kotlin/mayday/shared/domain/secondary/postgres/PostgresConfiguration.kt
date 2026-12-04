@@ -21,10 +21,18 @@ import org.springframework.context.annotation.Primary
 import javax.sql.DataSource
 
 /** MAYDAY_DATABASE_* as Spring Boot connection details. Flyway migrates `db/migration` with them. */
-class PostgresConnection(private val url: String, private val user: String?, private val password: String?) : JdbcConnectionDetails, FlywayConnectionDetails {
+class PostgresConnection(
+    private val url: String,
+    private val user: String?,
+    private val password: String?,
+) : JdbcConnectionDetails,
+    FlywayConnectionDetails {
     override fun getJdbcUrl(): String = url
+
     override fun getUsername(): String? = user
+
     override fun getPassword(): String? = password
+
     override fun getDriverClassName(): String = super<JdbcConnectionDetails>.getDriverClassName()
 }
 
@@ -35,7 +43,11 @@ class PostgresConnectionConfiguration {
     @Bean
     @ConditionalOnMissingBean(JdbcConnectionDetails::class)
     fun postgresConnection(props: MaydayProperties) =
-        PostgresConnection(checkNotNull(props.database.jdbcUrl), props.database.user.ifBlank { null }, props.database.password.ifBlank { null })
+        PostgresConnection(
+            checkNotNull(props.database.jdbcUrl),
+            props.database.user.ifBlank { null },
+            props.database.password.ifBlank { null },
+        )
 }
 
 /**
@@ -58,13 +70,26 @@ class PostgresConfiguration {
     /** A report scans many rows. With its own small pool, open report pages cannot take the connections of list and detail pages. */
     @Bean
     @ConfigurationProperties("spring.datasource.reports.hikari")
-    fun reportsDataSource(connection: JdbcConnectionDetails, props: MaydayProperties): HikariDataSource =
-        hikari(connection).apply { connectionTimeout = props.database.reportAcquireTimeout.toMillis() }
+    fun reportsDataSource(
+        connection: JdbcConnectionDetails,
+        props: MaydayProperties,
+    ): HikariDataSource = hikari(connection).apply { connectionTimeout = props.database.reportAcquireTimeout.toMillis() }
 
     @Bean
     @DependsOnDatabaseInitialization
-    fun postgresStore(dataSource: DataSource, @Qualifier("reportsDataSource") reports: DataSource): AdapterStore = PostgresStore(dataSource, reports)
+    fun postgresStore(
+        dataSource: DataSource,
+        @Qualifier("reportsDataSource") reports: DataSource,
+    ): AdapterStore = PostgresStore(dataSource, reports)
 
-    private fun hikari(connection: JdbcConnectionDetails) = DataSourceBuilder.create().type(HikariDataSource::class.java)
-        .driverClassName(connection.driverClassName).url(connection.jdbcUrl).username(connection.username).password(connection.password).build()
+    private fun hikari(connection: JdbcConnectionDetails) =
+        DataSourceBuilder
+            .create()
+            .type(HikariDataSource::class.java)
+            .driverClassName(
+                connection.driverClassName,
+            ).url(connection.jdbcUrl)
+            .username(connection.username)
+            .password(connection.password)
+            .build()
 }

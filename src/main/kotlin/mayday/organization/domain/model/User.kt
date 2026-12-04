@@ -1,7 +1,7 @@
 package mayday.organization.domain.model
 
-import java.time.Instant
 import mayday.policy.domain.model.Keys
+import java.time.Instant
 
 data class User(
     val id: String,

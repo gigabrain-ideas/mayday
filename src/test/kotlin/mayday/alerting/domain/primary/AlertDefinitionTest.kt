@@ -21,52 +21,74 @@ import kotlin.test.assertTrue
 @ComponentTest
 class AlertDefinitionTest {
     @Autowired private lateinit var f: Fixture
+
     @Autowired private lateinit var alerts: Alerts
+
     @Autowired private lateinit var definitions: AlertDefinitions
 
-    private fun signal(labels: Map<String, String>, team: String = "", source: String = "loki") =
-        AlertSignal("Disk full", Severity.SEV3, team, source = source, labels = labels)
+    private fun signal(
+        labels: Map<String, String>,
+        team: String = "",
+        source: String = "loki",
+    ) = AlertSignal("Disk full", Severity.SEV3, team, source = source, labels = labels)
 
     @Test
-    fun `a definition gives signals with no team their teams, and its labels make one alert`() = suspendTest {
-        asCaller(f.lead) { definitions.create(AlertDefinitionInput("Disk", listOf("checkout"), "loki", mapOf("job" to "disk"), listOf("host"))) }
-        val a = asCaller(f.admin) { alerts.ingest(signal(mapOf("job" to "disk", "host" to "db-1", "pod" to "a"))) }
-        assertTrue(a.created)
-        assertEquals(listOf(f.team.id), a.alert.teamIds)
-        val b = asCaller(f.admin) { alerts.ingest(signal(mapOf("job" to "disk", "host" to "db-1", "pod" to "b"))) }
-        assertFalse(b.created, "only the host makes one alert")
-        assertEquals(a.alert.id, b.alert.id)
-        assertEquals(2, b.alert.count)
-        val c = asCaller(f.admin) { alerts.ingest(signal(mapOf("job" to "disk", "host" to "db-2"))) }
-        assertNotEquals(a.alert.id, c.alert.id)
-        assertFailsWith<Invalid> { asCaller(f.admin) { alerts.ingest(signal(mapOf("job" to "web"))) } }
-    }
+    fun `a definition gives signals with no team their teams, and its labels make one alert`() =
+        suspendTest {
+            asCaller(
+                f.lead,
+            ) { definitions.create(AlertDefinitionInput("Disk", listOf("checkout"), "loki", mapOf("job" to "disk"), listOf("host"))) }
+            val a = asCaller(f.admin) { alerts.ingest(signal(mapOf("job" to "disk", "host" to "db-1", "pod" to "a"))) }
+            assertTrue(a.created)
+            assertEquals(listOf(f.team.id), a.alert.teamIds)
+            val b = asCaller(f.admin) { alerts.ingest(signal(mapOf("job" to "disk", "host" to "db-1", "pod" to "b"))) }
+            assertFalse(b.created, "only the host makes one alert")
+            assertEquals(a.alert.id, b.alert.id)
+            assertEquals(2, b.alert.count)
+            val c = asCaller(f.admin) { alerts.ingest(signal(mapOf("job" to "disk", "host" to "db-2"))) }
+            assertNotEquals(a.alert.id, c.alert.id)
+            assertFailsWith<Invalid> { asCaller(f.admin) { alerts.ingest(signal(mapOf("job" to "web"))) } }
+        }
 
     @Test
-    fun `the team of the signal wins and the most specific definition sets the scope`() = suspendTest {
-        val broad = asCaller(f.admin) { definitions.create(AlertDefinitionInput("Loki", listOf("checkout"), "loki", groupBy = listOf("job"))) }
-        val narrow = asCaller(f.admin) { definitions.create(AlertDefinitionInput("Loki disk", listOf("checkout"), "loki", mapOf("job" to "disk"), listOf("host"))) }
-        assertEquals(narrow.id, definitions.matchFor(signal(mapOf("job" to "disk")))?.id)
-        assertEquals(broad.id, definitions.matchFor(signal(mapOf("job" to "web")))?.id)
-        assertEquals(null, definitions.matchFor(signal(mapOf("job" to "web"), source = "grafana")))
-        val sre = asCaller(f.admin) { alerts.ingest(signal(mapOf("job" to "web"), team = "sre")) }
-        assertEquals(listOf(f.other.id), sre.alert.teamIds)
-    }
+    fun `the team of the signal wins and the most specific definition sets the scope`() =
+        suspendTest {
+            val broad =
+                asCaller(f.admin) { definitions.create(AlertDefinitionInput("Loki", listOf("checkout"), "loki", groupBy = listOf("job"))) }
+            val narrow =
+                asCaller(f.admin) {
+                    definitions.create(
+                        AlertDefinitionInput(
+                            "Loki disk",
+                            listOf("checkout"),
+                            "loki",
+                            mapOf("job" to "disk"),
+                            listOf("host"),
+                        ),
+                    )
+                }
+            assertEquals(narrow.id, definitions.matchFor(signal(mapOf("job" to "disk")))?.id)
+            assertEquals(broad.id, definitions.matchFor(signal(mapOf("job" to "web")))?.id)
+            assertEquals(null, definitions.matchFor(signal(mapOf("job" to "web"), source = "grafana")))
+            val sre = asCaller(f.admin) { alerts.ingest(signal(mapOf("job" to "web"), team = "sre")) }
+            assertEquals(listOf(f.other.id), sre.alert.teamIds)
+        }
 
     @Test
-    fun `only the leads of each team change a definition, and each change is audited`() = suspendTest {
-        val input = AlertDefinitionInput("Disk", listOf("checkout"), "loki", groupBy = listOf("host"))
-        assertFailsWith<Forbidden> { asCaller(f.member) { definitions.create(input) } }
-        assertFailsWith<Forbidden> { asCaller(f.lead) { definitions.create(input.copy(teamIds = listOf("checkout", "sre"))) } }
-        assertFailsWith<Invalid> { asCaller(f.lead) { definitions.create(input.copy(source = "")) } }
-        val shared = asCaller(f.admin) { definitions.create(input.copy(teamIds = listOf("checkout", "sre"))) }
-        assertFailsWith<Forbidden> { asCaller(f.lead) { definitions.update(shared.id, input, shared.version) } }
-        val own = asCaller(f.lead) { definitions.create(input) }
-        assertFailsWith<Conflict> { asCaller(f.lead) { definitions.update(own.id, input, own.version + 1) } }
-        val changed = asCaller(f.lead) { definitions.update(own.id, input.copy(groupBy = listOf("host", "disk")), own.version) }
-        assertEquals(listOf("host", "disk"), changed.groupBy)
-        asCaller(f.lead) { definitions.delete(own.id) }
-        assertEquals(listOf(shared.id), asCaller(f.viewer) { definitions.list("checkout") }.map { it.id })
-        assertTrue(f.auditSink.records.any { it.action == "alert_definition.deleted" && it.target?.id == own.id })
-    }
+    fun `only the leads of each team change a definition, and each change is audited`() =
+        suspendTest {
+            val input = AlertDefinitionInput("Disk", listOf("checkout"), "loki", groupBy = listOf("host"))
+            assertFailsWith<Forbidden> { asCaller(f.member) { definitions.create(input) } }
+            assertFailsWith<Forbidden> { asCaller(f.lead) { definitions.create(input.copy(teamIds = listOf("checkout", "sre"))) } }
+            assertFailsWith<Invalid> { asCaller(f.lead) { definitions.create(input.copy(source = "")) } }
+            val shared = asCaller(f.admin) { definitions.create(input.copy(teamIds = listOf("checkout", "sre"))) }
+            assertFailsWith<Forbidden> { asCaller(f.lead) { definitions.update(shared.id, input, shared.version) } }
+            val own = asCaller(f.lead) { definitions.create(input) }
+            assertFailsWith<Conflict> { asCaller(f.lead) { definitions.update(own.id, input, own.version + 1) } }
+            val changed = asCaller(f.lead) { definitions.update(own.id, input.copy(groupBy = listOf("host", "disk")), own.version) }
+            assertEquals(listOf("host", "disk"), changed.groupBy)
+            asCaller(f.lead) { definitions.delete(own.id) }
+            assertEquals(listOf(shared.id), asCaller(f.viewer) { definitions.list("checkout") }.map { it.id })
+            assertTrue(f.auditSink.records.any { it.action == "alert_definition.deleted" && it.target?.id == own.id })
+        }
 }

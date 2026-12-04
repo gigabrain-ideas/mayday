@@ -12,5 +12,9 @@ interface ScheduleQueries {
     suspend fun schedule(id: String): Schedule
 
     /** At most 93 days. */
-    suspend fun overrides(scheduleId: String, from: Instant, to: Instant): List<ScheduleOverride>
+    suspend fun overrides(
+        scheduleId: String,
+        from: Instant,
+        to: Instant,
+    ): List<ScheduleOverride>
 }

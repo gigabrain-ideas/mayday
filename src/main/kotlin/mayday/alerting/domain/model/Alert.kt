@@ -1,8 +1,8 @@
 package mayday.alerting.domain.model
 
-import java.time.Instant
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.Severity
+import java.time.Instant
 
 data class Alert(
     val id: String,
@@ -34,9 +34,10 @@ data class Alert(
      * resolved it with no approved runbook that covers it and no person acknowledged it before.
      */
     val waitsForHuman: Boolean
-        get() = when (status) {
-            AlertStatus.FIRING -> true
-            AlertStatus.ACKNOWLEDGED -> acknowledgedBy?.automated == true
-            AlertStatus.RESOLVED -> resolvedBy?.automated == true && resolvedUnderRunbook == null && acknowledgedBy?.automated != false
-        }
+        get() =
+            when (status) {
+                AlertStatus.FIRING -> true
+                AlertStatus.ACKNOWLEDGED -> acknowledgedBy?.automated == true
+                AlertStatus.RESOLVED -> resolvedBy?.automated == true && resolvedUnderRunbook == null && acknowledgedBy?.automated != false
+            }
 }

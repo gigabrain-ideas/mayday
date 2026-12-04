@@ -13,6 +13,12 @@ data class OnCallJson(
     val overrideId: String? = null,
 )
 
-fun OnCall.toJson() = OnCallJson(
-    scheduleId = scheduleId, scheduleName = scheduleName, teamIds = teamIds, userId = userId, until = until, overrideId = overrideId,
-)
+fun OnCall.toJson() =
+    OnCallJson(
+        scheduleId = scheduleId,
+        scheduleName = scheduleName,
+        teamIds = teamIds,
+        userId = userId,
+        until = until,
+        overrideId = overrideId,
+    )

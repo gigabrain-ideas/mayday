@@ -27,7 +27,12 @@ enum class AuditOutcome {
 }
 
 /** A person, an agent, Mayday itself, or a caller without valid credentials. [type]: user, agent, system, anonymous. */
-data class AuditParty(val type: String, val id: String, val name: String? = null, val email: String? = null) {
+data class AuditParty(
+    val type: String,
+    val id: String,
+    val name: String? = null,
+    val email: String? = null,
+) {
     companion object {
         val system = AuditParty("system", "system", "Mayday")
         val anonymous = AuditParty("anonymous", "anonymous")
@@ -49,10 +54,19 @@ data class AuditActor(
     }
 }
 
-data class AuditTarget(val type: String, val id: String, val name: String? = null)
+data class AuditTarget(
+    val type: String,
+    val id: String,
+    val name: String? = null,
+)
 
 /** [channel]: grpc, grpc-web, http, mcp, scim, internal-agent, internal. */
-data class AuditSource(val channel: String, val ip: String? = null, val forwardedFor: String? = null, val userAgent: String? = null) {
+data class AuditSource(
+    val channel: String,
+    val ip: String? = null,
+    val forwardedFor: String? = null,
+    val userAgent: String? = null,
+) {
     companion object {
         val internal = AuditSource("internal")
     }
@@ -107,7 +121,9 @@ data class AuditRecord(
  * The authenticator sets [caller] when it resolves the credentials, so the adapter can record the request also when
  * the service refuses it.
  */
-class AuditContext(val source: AuditSource) : AbstractCoroutineContextElement(Key) {
+class AuditContext(
+    val source: AuditSource,
+) : AbstractCoroutineContextElement(Key) {
     companion object Key : CoroutineContext.Key<AuditContext> {
         /** The context of the request on this thread. Context propagation restores it when a coroutine resumes. */
         val current = ThreadLocal<AuditContext>()
@@ -118,4 +134,3 @@ class AuditContext(val source: AuditSource) : AbstractCoroutineContextElement(Ke
 
 /** The [AuditContext] of the current request. */
 suspend fun auditContext(): AuditContext? = currentCoroutineContext()[AuditContext] ?: AuditContext.current.get()
-

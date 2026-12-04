@@ -12,8 +12,11 @@ import kotlin.test.assertEquals
 class FileSinkContractTest : AuditSinkContract() {
     private val dir: Path = Files.createTempDirectory("audit")
     private val file = dir.resolve("logs/audit.jsonl")
+
     override fun sink() = FileSink(file)
+
     override fun received() = Files.readAllLines(file).filter { it.isNotBlank() }
+
     override fun broken() = FileSink(dir)
 
     @Test
@@ -23,6 +26,14 @@ class FileSinkContractTest : AuditSinkContract() {
         Files.move(file, dir.resolve("logs/audit.jsonl.1"))
         val second = batch(3)
         s.write(second)
-        assertEquals(second.records.map { it.id }, received().map { JSON.parseToJsonElement(it).jsonObject["id"]!!.jsonPrimitive.content })
+        assertEquals(
+            second.records.map { it.id },
+            received().map {
+                JSON
+                    .parseToJsonElement(it)
+                    .jsonObject["id"]!!
+                    .jsonPrimitive.content
+            },
+        )
     }
 }

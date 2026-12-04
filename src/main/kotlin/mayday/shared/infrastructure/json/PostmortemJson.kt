@@ -18,12 +18,30 @@ data class PostmortemJson(
     val updatedAt: Ts? = null,
 )
 
-fun Postmortem.toJson() = PostmortemJson(
-    status = status, summary = summary, impact = impact, rootCause = rootCause, detection = detection, resolution = resolution,
-    lessons = lessons, actionItems = actionItems.map { it.toJson() }, updatedBy = updatedBy?.toJson(), updatedAt = updatedAt,
-)
+fun Postmortem.toJson() =
+    PostmortemJson(
+        status = status,
+        summary = summary,
+        impact = impact,
+        rootCause = rootCause,
+        detection = detection,
+        resolution = resolution,
+        lessons = lessons,
+        actionItems = actionItems.map { it.toJson() },
+        updatedBy = updatedBy?.toJson(),
+        updatedAt = updatedAt,
+    )
 
-fun PostmortemJson.toDomain() = Postmortem(
-    status = status, summary = summary, impact = impact, rootCause = rootCause, detection = detection, resolution = resolution,
-    lessons = lessons, actionItems = actionItems.map { it.toDomain() }, updatedBy = updatedBy?.toDomain(), updatedAt = updatedAt,
-)
+fun PostmortemJson.toDomain() =
+    Postmortem(
+        status = status,
+        summary = summary,
+        impact = impact,
+        rootCause = rootCause,
+        detection = detection,
+        resolution = resolution,
+        lessons = lessons,
+        actionItems = actionItems.map { it.toDomain() },
+        updatedBy = updatedBy?.toDomain(),
+        updatedAt = updatedAt,
+    )

@@ -7,15 +7,15 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
-import mayday.agents.domain.model.ToolOutcome
-import mayday.agents.domain.model.ToolSpec
-import mayday.agents.domain.secondary.ToolCatalog
-import mayday.agents.infrastructure.ratelimit.DEFAULT_COOLDOWN
 import mayday.agents.domain.model.AuthStyle
 import mayday.agents.domain.model.McpServerConfig
+import mayday.agents.domain.model.ToolOutcome
+import mayday.agents.domain.model.ToolSpec
 import mayday.agents.domain.secondary.McpServerRepository
-import mayday.organization.domain.model.slugify
+import mayday.agents.domain.secondary.ToolCatalog
+import mayday.agents.infrastructure.ratelimit.DEFAULT_COOLDOWN
 import mayday.organization.domain.model.Principal
+import mayday.organization.domain.model.slugify
 import mayday.shared.domain.secondary.SpanKind
 import mayday.shared.domain.secondary.SpanScope
 import mayday.shared.domain.secondary.Telemetry
@@ -59,7 +59,14 @@ class McpGateway(
         val credential: CredentialProvider?,
     )
 
-    private class Cached(val at: Instant, val server: McpServerConfig, val key: IdentityKey, val client: McpClient, val tools: List<ToolSpec>, val names: Map<String, String>)
+    private class Cached(
+        val at: Instant,
+        val server: McpServerConfig,
+        val key: IdentityKey,
+        val client: McpClient,
+        val tools: List<ToolSpec>,
+        val names: Map<String, String>,
+    )
 
     private val cache = ConcurrentHashMap<String, Cached>()
     private val locks = ConcurrentHashMap<String, Mutex>()
@@ -72,7 +79,10 @@ class McpGateway(
         return IdentityKey(true, a.style, a.headers, a.credential) to a
     }
 
-    private fun client(s: McpServerConfig, auth: GatewayAuth?): McpClient {
+    private fun client(
+        s: McpServerConfig,
+        auth: GatewayAuth?,
+    ): McpClient {
         if (auth != null) {
             return McpClient(s.url, http, { auth.headers() + telemetry.propagationHeaders() }, { auth.invalidate() })
         }
@@ -94,24 +104,35 @@ class McpGateway(
         if (c != null && (pausedUntil(s) != null || c.at.isAfter(clock.instant().minusSeconds(CACHE_SECONDS)))) return c
         if (pausedUntil(s) != null) return null
         return locks.computeIfAbsent(s.id) { Mutex() }.withLock {
-            cache[s.id]?.takeIf { it.server == s && it.key == key && it.at.isAfter(clock.instant().minusSeconds(CACHE_SECONDS)) }?.let { return@withLock it }
+            cache[s.id]
+                ?.takeIf {
+                    it.server == s && it.key == key && it.at.isAfter(clock.instant().minusSeconds(CACHE_SECONDS))
+                }?.let { return@withLock it }
             refresh(s, key, c?.client ?: client(s, auth))
         }
     }
 
-    private suspend fun refresh(s: McpServerConfig, key: IdentityKey, client: McpClient): Cached? =
+    private suspend fun refresh(
+        s: McpServerConfig,
+        key: IdentityKey,
+        client: McpClient,
+    ): Cached? =
         telemetry.span("mcp tools/list ${s.name}", spanAttributes(s, "tools/list"), SpanKind.CLIENT) { span ->
             try {
                 val prefix = slugify(s.name).replace('-', '_')
                 val names = HashMap<String, String>()
-                val tools = client.listTools(span).mapNotNull { t ->
-                    val name = t["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
-                    if (s.toolAllowlist.isNotEmpty() && name !in s.toolAllowlist) return@mapNotNull null
-                    val exposed = "${prefix}__$name".take(64)
-                    names[exposed] = name
-                    ToolSpec(exposed, "[${s.name}] " + (t["description"]?.jsonPrimitive?.content ?: name),
-                        (t["inputSchema"] as? JsonObject) ?: buildJsonObject { put("type", "object") })
-                }
+                val tools =
+                    client.listTools(span).mapNotNull { t ->
+                        val name = t["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
+                        if (s.toolAllowlist.isNotEmpty() && name !in s.toolAllowlist) return@mapNotNull null
+                        val exposed = "${prefix}__$name".take(64)
+                        names[exposed] = name
+                        ToolSpec(
+                            exposed,
+                            "[${s.name}] " + (t["description"]?.jsonPrimitive?.content ?: name),
+                            (t["inputSchema"] as? JsonObject) ?: buildJsonObject { put("type", "object") },
+                        )
+                    }
                 failing.remove(s.id)
                 Cached(clock.instant(), s, key, client, tools, names).also { cache[s.id] = it }
             } catch (e: CancellationException) {
@@ -126,18 +147,43 @@ class McpGateway(
             }
         }
 
-    override suspend fun tools(principal: Principal, internal: Boolean): List<ToolSpec> {
+    override suspend fun tools(
+        principal: Principal,
+        internal: Boolean,
+    ): List<ToolSpec> {
         if (!internal) return emptyList()
-        return servers.list().filter { it.enabled }.mapNotNull { s ->
-            val c = try { load(s) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } ?: return@mapNotNull null
-            c.tools
-        }.flatten()
+        return servers
+            .list()
+            .filter { it.enabled }
+            .mapNotNull { s ->
+                val c =
+                    try {
+                        load(s)
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (_: Exception) {
+                        null
+                    } ?: return@mapNotNull null
+                c.tools
+            }.flatten()
     }
 
-    override suspend fun call(principal: Principal, name: String, args: JsonObject, internal: Boolean): ToolOutcome {
+    override suspend fun call(
+        principal: Principal,
+        name: String,
+        args: JsonObject,
+        internal: Boolean,
+    ): ToolOutcome {
         if (!internal) return ToolOutcome("Unknown tool '$name'", true)
         for (s in servers.list().filter { it.enabled }) {
-            val c = try { load(s) } catch (e: CancellationException) { throw e } catch (_: Exception) { null } ?: continue
+            val c =
+                try {
+                    load(s)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (_: Exception) {
+                    null
+                } ?: continue
             val remote = c.names[name] ?: continue
             pausedUntil(s)?.let { return ToolOutcome(pausedMessage(s, it), true) }
             return invoke(s, c.client, remote, args)
@@ -145,7 +191,12 @@ class McpGateway(
         return ToolOutcome("Unknown tool '$name'", true)
     }
 
-    private suspend fun invoke(s: McpServerConfig, client: McpClient, tool: String, args: JsonObject): ToolOutcome =
+    private suspend fun invoke(
+        s: McpServerConfig,
+        client: McpClient,
+        tool: String,
+        args: JsonObject,
+    ): ToolOutcome =
         telemetry.span("mcp tools/call $tool", spanAttributes(s, "tools/call") + ("gen_ai.tool.name" to tool), SpanKind.CLIENT) { span ->
             try {
                 client.callTool(tool, args, span).also { if (it.isError) span.set("error.type", TOOL_ERROR) }
@@ -153,35 +204,49 @@ class McpGateway(
                 throw e
             } catch (e: Exception) {
                 val type = classify(e)
-                val out = when (type) {
-                    BUDGET -> pausedMessage(s, pause(s, e as McpHttpException))
-                    UNAUTHORIZED -> "The tools gateway did not accept the credential of this agent (HTTP 401) for $tool."
-                    else -> e.message ?: "Tool failed"
-                }
+                val out =
+                    when (type) {
+                        BUDGET -> pausedMessage(s, pause(s, e as McpHttpException))
+                        UNAUTHORIZED -> "The tools gateway did not accept the credential of this agent (HTTP 401) for $tool."
+                        else -> e.message ?: "Tool failed"
+                    }
                 record(span, type, out)
                 ToolOutcome(out, true)
             }
         }
 
-    private fun pause(s: McpServerConfig, e: McpHttpException): Instant {
+    private fun pause(
+        s: McpServerConfig,
+        e: McpHttpException,
+    ): Instant {
         val now = clock.instant()
         val wait = (e.cooldown ?: DEFAULT_COOLDOWN).coerceIn(Duration.ofSeconds(1), MAX_PAUSE)
         return now.plus(wait).also { paused[s.id] = it }
     }
 
-    private fun record(span: SpanScope, type: String, message: String) {
+    private fun record(
+        span: SpanScope,
+        type: String,
+        message: String,
+    ) {
         span.set("error.type", type)
         span.fail(message.take(500))
     }
 
-    private fun spanAttributes(s: McpServerConfig, method: String): Map<String, Any?> = mapOf(
-        "mcp.method.name" to method,
-        "mayday.mcp.server" to s.name,
-        "server.address" to runCatching { URI(s.url).host }.getOrNull(),
-    )
+    private fun spanAttributes(
+        s: McpServerConfig,
+        method: String,
+    ): Map<String, Any?> =
+        mapOf(
+            "mcp.method.name" to method,
+            "mayday.mcp.server" to s.name,
+            "server.address" to runCatching { URI(s.url).host }.getOrNull(),
+        )
 
-    private fun pausedMessage(s: McpServerConfig, until: Instant) =
-        "The tools gateway refused calls to '${s.name}' (HTTP 429): the budget or rate limit is used up. Do not retry before $until."
+    private fun pausedMessage(
+        s: McpServerConfig,
+        until: Instant,
+    ) = "The tools gateway refused calls to '${s.name}' (HTTP 429): the budget or rate limit is used up. Do not retry before $until."
 
     companion object {
         private val log = Logger.getLogger("mayday.mcp")
@@ -192,10 +257,11 @@ class McpGateway(
         private const val UNAUTHORIZED = "unauthorized"
         private const val TRANSPORT = "transport"
 
-        private fun classify(e: Throwable): String = when {
-            e is McpHttpException && e.status == 429 -> BUDGET
-            e is McpHttpException && e.status == 401 -> UNAUTHORIZED
-            else -> TRANSPORT
-        }
+        private fun classify(e: Throwable): String =
+            when {
+                e is McpHttpException && e.status == 429 -> BUDGET
+                e is McpHttpException && e.status == 401 -> UNAUTHORIZED
+                else -> TRANSPORT
+            }
     }
 }

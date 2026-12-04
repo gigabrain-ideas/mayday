@@ -33,3 +33,21 @@ jobs:
         with:
           name: test-reports
           path: build/reports/tests/test
+
+  lint:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      KTLINT_VERSION: 1.8.0
+    steps:
+      - uses: actions/checkout@v7
+      - name: Install ktlint
+        run: |
+          mkdir -p "$HOME/.local/bin"
+          curl --fail --silent --show-error --location \
+            "https://github.com/ktlint/ktlint/releases/download/${KTLINT_VERSION}/ktlint" \
+            --output "$HOME/.local/bin/ktlint"
+          chmod +x "$HOME/.local/bin/ktlint"
+          echo "$HOME/.local/bin" >> "$GITHUB_PATH"
+      - name: Kotlin lint
+        run: make lint

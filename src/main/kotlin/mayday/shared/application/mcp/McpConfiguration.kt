@@ -11,5 +11,9 @@ import org.springframework.context.annotation.Configuration
 @Configuration(proxyBeanMethods = false)
 class McpConfiguration {
     @Bean
-    fun mcpServer(tools: MaydayTools, telemetry: Telemetry, audit: AuditTrail) = McpServer(AuditedTools(tools, audit), VERSION, telemetry, audit)
+    fun mcpServer(
+        tools: MaydayTools,
+        telemetry: Telemetry,
+        audit: AuditTrail,
+    ) = McpServer(AuditedTools(tools, audit), VERSION, telemetry, audit)
 }

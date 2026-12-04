@@ -33,7 +33,11 @@ import org.springframework.security.web.savedrequest.NullRequestCache
 @EnableMethodSecurity
 class SecurityConfiguration {
     @Bean
-    fun securityFilterChain(http: HttpSecurity, decoder: ObjectProvider<JwtDecoder>, signIn: SignIn): SecurityFilterChain {
+    fun securityFilterChain(
+        http: HttpSecurity,
+        decoder: ObjectProvider<JwtDecoder>,
+        signIn: SignIn,
+    ): SecurityFilterChain {
         http {
             csrf { disable() }
             httpBasic { disable() }
@@ -54,9 +58,11 @@ class SecurityConfiguration {
                 authorize(anyRequest, permitAll)
             }
             exceptionHandling { authenticationEntryPoint = unauthenticated() }
-            if (decoder.ifAvailable != null) oauth2ResourceServer {
-                jwt { jwtAuthenticationConverter = signIn }
-                authenticationEntryPoint = unauthenticated()
+            if (decoder.ifAvailable != null) {
+                oauth2ResourceServer {
+                    jwt { jwtAuthenticationConverter = signIn }
+                    authenticationEntryPoint = unauthenticated()
+                }
             }
         }
         return http.build()
@@ -67,10 +73,11 @@ class SecurityConfiguration {
     fun roleHierarchy(): RoleHierarchy = RoleHierarchyImpl.fromHierarchy("ROLE_ADMIN > ROLE_MEMBER\nROLE_MEMBER > ROLE_VIEWER")
 
     /** 401 with `WWW-Authenticate: Bearer` (RFC 6750) and the error body of every Mayday HTTP error. */
-    private fun unauthenticated() = AuthenticationEntryPoint { _, response, _ ->
-        response.status = HttpStatus.UNAUTHORIZED.value()
-        response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer error=\"invalid_token\"")
-        response.contentType = MediaType.APPLICATION_JSON_VALUE
-        response.writer.write(errorBody("unauthenticated", "Invalid token"))
-    }
+    private fun unauthenticated() =
+        AuthenticationEntryPoint { _, response, _ ->
+            response.status = HttpStatus.UNAUTHORIZED.value()
+            response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer error=\"invalid_token\"")
+            response.contentType = MediaType.APPLICATION_JSON_VALUE
+            response.writer.write(errorBody("unauthenticated", "Invalid token"))
+        }
 }

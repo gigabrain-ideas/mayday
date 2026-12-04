@@ -13,12 +13,22 @@ data class EscalationPolicyInputJson(
     val teamDefault: Boolean = false,
 )
 
-fun EscalationPolicyInput.toJson() = EscalationPolicyInputJson(
-    teamId = teamId, name = name, description = description, levels = levels.map { it.toJson() }, repeat = repeat,
-    teamDefault = teamDefault,
-)
+fun EscalationPolicyInput.toJson() =
+    EscalationPolicyInputJson(
+        teamId = teamId,
+        name = name,
+        description = description,
+        levels = levels.map { it.toJson() },
+        repeat = repeat,
+        teamDefault = teamDefault,
+    )
 
-fun EscalationPolicyInputJson.toDomain() = EscalationPolicyInput(
-    teamId = teamId, name = name, description = description, levels = levels.map { it.toDomain() }, repeat = repeat,
-    teamDefault = teamDefault,
-)
+fun EscalationPolicyInputJson.toDomain() =
+    EscalationPolicyInput(
+        teamId = teamId,
+        name = name,
+        description = description,
+        levels = levels.map { it.toDomain() },
+        repeat = repeat,
+        teamDefault = teamDefault,
+    )

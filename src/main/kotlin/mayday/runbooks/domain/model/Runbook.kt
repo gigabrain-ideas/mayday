@@ -1,8 +1,8 @@
 package mayday.runbooks.domain.model
 
-import java.time.Instant
 import mayday.alerting.domain.model.Alert
 import mayday.shared.domain.model.Actor
+import java.time.Instant
 
 /**
  * A standard operating procedure that a person approved for agentic use on one type of alert.
@@ -47,6 +47,17 @@ data class Runbook(
         const val RESOLVE = "resolve_alert"
 
         /** Mayday tools that only read. An agent that follows a runbook can always call them. */
-        val READ_TOOLS = setOf("list_incidents", "get_incident", "list_alerts", "get_alert", "list_teams", "get_on_call", "get_settings", "list_runbooks", "get_runbook")
+        val READ_TOOLS =
+            setOf(
+                "list_incidents",
+                "get_incident",
+                "list_alerts",
+                "get_alert",
+                "list_teams",
+                "get_on_call",
+                "get_settings",
+                "list_runbooks",
+                "get_runbook",
+            )
     }
 }

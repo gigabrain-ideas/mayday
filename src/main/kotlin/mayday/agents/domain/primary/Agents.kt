@@ -16,7 +16,10 @@ interface Agents {
     suspend fun create(input: AgentInput): AgentCredentials
 
     /** A role change revokes the tokens of an external agent. */
-    suspend fun update(id: String, input: AgentInput): Agent
+    suspend fun update(
+        id: String,
+        input: AgentInput,
+    ): Agent
 
     suspend fun rotateCredentials(id: String): AgentCredentials
 

@@ -35,7 +35,10 @@ data class ScheduleRotationJson(
 
 /** Local times as HH:mm. */
 @Serializable
-data class DailyWindowJson(val start: String, val end: String)
+data class DailyWindowJson(
+    val start: String,
+    val end: String,
+)
 
 @Serializable
 data class SchedulePeriodJson(
@@ -49,12 +52,37 @@ data class SchedulePeriodJson(
 
 fun Schedule.toJson() = ScheduleJson(id, teamIds, name, timeZone, rotations.map { it.toJson() }, description, createdAt, updatedAt, version)
 
-fun ScheduleRotation.toJson() = ScheduleRotationJson(name, startsAt, periodLength, periodUnit, participants, windows.map { DailyWindowJson(it.start.hhmm(), it.end.hhmm()) })
+fun ScheduleRotation.toJson() =
+    ScheduleRotationJson(
+        name,
+        startsAt,
+        periodLength,
+        periodUnit,
+        participants,
+        windows.map {
+            DailyWindowJson(it.start.hhmm(), it.end.hhmm())
+        },
+    )
 
-fun ScheduleRotationJson.toDomain() = ScheduleRotation(name, startsAt, periodLength, periodUnit, participants, windows.map { DailyWindow(time(it.start), time(it.end)) })
+fun ScheduleRotationJson.toDomain() =
+    ScheduleRotation(
+        name,
+        startsAt,
+        periodLength,
+        periodUnit,
+        participants,
+        windows.map {
+            DailyWindow(time(it.start), time(it.end))
+        },
+    )
 
 fun SchedulePeriod.toJson() = SchedulePeriodJson(scheduleId, userId, startsAt, endsAt, overrideId, rotation)
 
 private fun LocalTime.hhmm() = "%02d:%02d".format(hour, minute)
 
-private fun time(s: String): LocalTime = try { LocalTime.parse(s.trim()) } catch (e: DateTimeParseException) { throw Invalid("'$s' is not a time of day (HH:mm)") }
+private fun time(s: String): LocalTime =
+    try {
+        LocalTime.parse(s.trim())
+    } catch (e: DateTimeParseException) {
+        throw Invalid("'$s' is not a time of day (HH:mm)")
+    }

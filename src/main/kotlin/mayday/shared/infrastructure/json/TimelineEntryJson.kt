@@ -17,12 +17,22 @@ data class TimelineEntryJson(
     val data: Map<String, String> = emptyMap(),
 )
 
-fun ActivityEntry.toJson() = TimelineEntryJson(
-    id = id, incidentId = subject.id, at = at, kind = kind, actor = actor.toJson(), text = text, data = data,
-)
+fun ActivityEntry.toJson() =
+    TimelineEntryJson(
+        id = id,
+        incidentId = subject.id,
+        at = at,
+        kind = kind,
+        actor = actor.toJson(),
+        text = text,
+        data = data,
+    )
 
 @Serializable
-data class SubjectRefJson(val type: SubjectType, val id: String)
+data class SubjectRefJson(
+    val type: SubjectType,
+    val id: String,
+)
 
 @Serializable
 data class ActivityEntryJson(
@@ -35,6 +45,13 @@ data class ActivityEntryJson(
     val data: Map<String, String> = emptyMap(),
 )
 
-fun ActivityEntry.toActivityJson() = ActivityEntryJson(
-    id = id, subject = SubjectRefJson(subject.type, subject.id), at = at, kind = kind, actor = actor.toJson(), text = text, data = data,
-)
+fun ActivityEntry.toActivityJson() =
+    ActivityEntryJson(
+        id = id,
+        subject = SubjectRefJson(subject.type, subject.id),
+        at = at,
+        kind = kind,
+        actor = actor.toJson(),
+        text = text,
+        data = data,
+    )

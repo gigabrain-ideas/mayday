@@ -33,13 +33,26 @@ abstract class AuditSinkContract {
     /** A sink whose destination refuses or cannot take the batch. */
     protected abstract fun broken(): AuditSink
 
-    protected fun batch(n: Int, quote: String = "plain"): AuditBatch {
+    protected fun batch(
+        n: Int,
+        quote: String = "plain",
+    ): AuditBatch {
         val rec = RecordingSink()
         val log = AuditLog(listOf(rec), AuditSettings(instance = "contract/1"), key)
         repeat(n) {
-            log.emit(AuditEntry(AuditCategory.AUTHORIZATION, "grpc:IncidentService/DeclareIncident",
-                AuditActor(AuditParty("agent", "a$it", "Agent \"$quote\""), AuditParty("user", "u1", "Ann", "ann@example.com"), runId = "r$it"),
-                if (it % 2 == 0) AuditOutcome.SUCCESS else AuditOutcome.DENIED, details = mapOf("line" to "a\nb\t\\c")))
+            log.emit(
+                AuditEntry(
+                    AuditCategory.AUTHORIZATION,
+                    "grpc:IncidentService/DeclareIncident",
+                    AuditActor(
+                        AuditParty("agent", "a$it", "Agent \"$quote\""),
+                        AuditParty("user", "u1", "Ann", "ann@example.com"),
+                        runId = "r$it",
+                    ),
+                    if (it % 2 == 0) AuditOutcome.SUCCESS else AuditOutcome.DENIED,
+                    details = mapOf("line" to "a\nb\t\\c"),
+                ),
+            )
         }
         assertTrue(log.flush())
         log.close()
@@ -53,7 +66,13 @@ abstract class AuditSinkContract {
         sink().write(b)
         val got = received()
         assertEquals(b.size, got.size)
-        val ids = got.map { JSON.parseToJsonElement(it).jsonObject["id"]!!.jsonPrimitive.content }
+        val ids =
+            got.map {
+                JSON
+                    .parseToJsonElement(it)
+                    .jsonObject["id"]!!
+                    .jsonPrimitive.content
+            }
         assertEquals(b.records.map { it.id }, ids)
         val report = AuditChain.verify(got.asSequence(), key)
         assertTrue(report.ok, report.problems.toString())

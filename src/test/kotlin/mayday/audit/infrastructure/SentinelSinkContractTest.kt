@@ -13,16 +13,24 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 
 class SentinelSinkContractTest : HttpDestinationContract() {
-    private val credential = object : CredentialProvider {
-        var invalidated = 0
-        override suspend fun token() = "entra-token"
-        override fun invalidate() { invalidated++ }
-    }
+    private val credential =
+        object : CredentialProvider {
+            var invalidated = 0
+
+            override suspend fun token() = "entra-token"
+
+            override fun invalidate() {
+                invalidated++
+            }
+        }
 
     override fun sink() = SentinelSink(URI(base), "dcr-123", "Custom-MaydayAudit_CL", credential)
-    override fun received() = requests.flatMap { r ->
-        (JSON.parseToJsonElement(r.body) as JsonArray).map { o -> JsonObject(o.jsonObject - "TimeGenerated").toString() }
-    }
+
+    override fun received() =
+        requests.flatMap { r ->
+            (JSON.parseToJsonElement(r.body) as JsonArray).map { o -> JsonObject(o.jsonObject - "TimeGenerated").toString() }
+        }
+
     override fun broken() = sink().also { status = 503 }
 
     @Test

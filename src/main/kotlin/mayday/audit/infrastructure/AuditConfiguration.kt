@@ -15,8 +15,19 @@ import java.time.Clock
 @Configuration(proxyBeanMethods = false)
 class AuditConfiguration {
     @Bean(destroyMethod = "close")
-    fun auditLog(props: MaydayProperties, settings: AppSettings, credentials: CredentialProviderFactory, clock: Clock, telemetry: Telemetry, sinks: ObjectProvider<AuditSink>) = AuditLog(
-        props.audit.sinkConfig().build(credentials) + sinks.orderedStream().toList(), settings.audit, AuditChain.key(settings.signingKey(), settings.auditKey), clock,
-        telemetry::currentTraceId, mapOf("version" to VERSION),
+    fun auditLog(
+        props: MaydayProperties,
+        settings: AppSettings,
+        credentials: CredentialProviderFactory,
+        clock: Clock,
+        telemetry: Telemetry,
+        sinks: ObjectProvider<AuditSink>,
+    ) = AuditLog(
+        props.audit.sinkConfig().build(credentials) + sinks.orderedStream().toList(),
+        settings.audit,
+        AuditChain.key(settings.signingKey(), settings.auditKey),
+        clock,
+        telemetry::currentTraceId,
+        mapOf("version" to VERSION),
     )
 }

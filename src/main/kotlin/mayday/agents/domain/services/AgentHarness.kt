@@ -32,30 +32,62 @@ class AgentHarness(
         repeat(maxTurns) {
             val resp = llm.complete(LlmRequest(task.instructions, messages, tools))
             messages += resp.message
-            val text = resp.message.blocks.filterIsInstance<LlmBlock.Text>().joinToString("\n") { it.text }.trim()
+            val text =
+                resp.message.blocks
+                    .filterIsInstance<LlmBlock.Text>()
+                    .joinToString("\n") { it.text }
+                    .trim()
             if (text.isNotEmpty()) result = text
             when (resp.stopReason) {
-                StopReason.TOOL_USE -> messages += LlmMessage(LlmRole.USER, resp.message.blocks.filterIsInstance<LlmBlock.ToolUse>().map { callTool(task, it) })
-                StopReason.REFUSAL -> throw IllegalStateException("The model declined this request")
-                StopReason.MAX_TOKENS -> return result.ifEmpty { "The response reached the token limit." }
-                else -> return result
+                StopReason.TOOL_USE -> {
+                    messages +=
+                        LlmMessage(
+                            LlmRole.USER,
+                            resp.message.blocks
+                                .filterIsInstance<LlmBlock.ToolUse>()
+                                .map { callTool(task, it) },
+                        )
+                }
+
+                StopReason.REFUSAL -> {
+                    throw IllegalStateException("The model declined this request")
+                }
+
+                StopReason.MAX_TOKENS -> {
+                    return result.ifEmpty { "The response reached the token limit." }
+                }
+
+                else -> {
+                    return result
+                }
             }
         }
         return result.ifEmpty { "Stopped after $maxTurns steps." }
     }
 
-    private suspend fun callTool(task: AgentTask, use: LlmBlock.ToolUse): LlmBlock.ToolResult =
-        telemetry.span("execute_tool ${use.name}", mapOf("gen_ai.operation.name" to "execute_tool", "gen_ai.tool.name" to use.name, "gen_ai.tool.call.id" to use.id)) { span ->
+    private suspend fun callTool(
+        task: AgentTask,
+        use: LlmBlock.ToolUse,
+    ): LlmBlock.ToolResult =
+        telemetry.span(
+            "execute_tool ${use.name}",
+            mapOf(
+                "gen_ai.operation.name" to "execute_tool",
+                "gen_ai.tool.name" to use.name,
+                "gen_ai.tool.call.id" to use.id,
+            ),
+        ) { span ->
             if (telemetry.captureContent) span.set("gen_ai.tool.call.arguments", use.input.toString().take(8000))
-            val outcome = try {
-                task.tools.call(task.principal, use.name, use.input, internal = true)
-            } catch (e: CancellationException) {
-                throw e
-            } catch (e: BudgetDepletedError) {
-                ToolOutcome(e.message ?: "The budget of the tool is depleted", true)
-            } catch (e: Exception) {
-                ToolOutcome(e.message ?: "Tool failed", true)
-            }
+            val outcome =
+                try {
+                    task.tools.call(task.principal, use.name, use.input, internal = true)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: BudgetDepletedError) {
+                    ToolOutcome(e.message ?: "The budget of the tool is depleted", true)
+                } catch (e: Exception) {
+                    ToolOutcome(e.message ?: "Tool failed", true)
+                }
             if (outcome.isError) span.fail(outcome.content.take(500))
             span.set("mayday.tool.error", outcome.isError)
             LlmBlock.ToolResult(use.id, outcome.content.take(60_000), outcome.isError)

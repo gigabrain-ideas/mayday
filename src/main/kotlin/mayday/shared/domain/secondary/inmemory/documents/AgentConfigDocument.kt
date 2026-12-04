@@ -29,14 +29,42 @@ data class AgentConfigDocument(
     val updatedAt: Ts,
 )
 
-fun Agent.toDocument() = AgentConfigDocument(
-    id = id, name = name, description = description, kind = kind, delivery = delivery, endpointUrl = endpointUrl,
-    secretSealed = secretSealed, actions = actions, triggers = triggers.map { it.toDocument() }, role = role, enabled = enabled,
-    instructions = instructions, clientId = clientId, teams = teams, createdAt = createdAt, updatedAt = updatedAt,
-)
+fun Agent.toDocument() =
+    AgentConfigDocument(
+        id = id,
+        name = name,
+        description = description,
+        kind = kind,
+        delivery = delivery,
+        endpointUrl = endpointUrl,
+        secretSealed = secretSealed,
+        actions = actions,
+        triggers = triggers.map { it.toDocument() },
+        role = role,
+        enabled = enabled,
+        instructions = instructions,
+        clientId = clientId,
+        teams = teams,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+    )
 
-fun AgentConfigDocument.toDomain() = Agent(
-    id = id, name = name, description = description, kind = kind, delivery = delivery, endpointUrl = endpointUrl,
-    secretSealed = secretSealed, actions = actions, triggers = triggers.map { it.toDomain() }, role = role, enabled = enabled,
-    instructions = instructions, clientId = clientId, teams = teams, createdAt = createdAt, updatedAt = updatedAt,
-)
+fun AgentConfigDocument.toDomain() =
+    Agent(
+        id = id,
+        name = name,
+        description = description,
+        kind = kind,
+        delivery = delivery,
+        endpointUrl = endpointUrl,
+        secretSealed = secretSealed,
+        actions = actions,
+        triggers = triggers.map { it.toDomain() },
+        role = role,
+        enabled = enabled,
+        instructions = instructions,
+        clientId = clientId,
+        teams = teams,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+    )

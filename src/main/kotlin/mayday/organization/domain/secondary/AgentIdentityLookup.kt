@@ -18,5 +18,9 @@ interface AgentIdentityLookup {
     suspend fun byTeam(teamId: String): List<AgentIdentity>
 
     /** Sets the role of the agent in the team. [role] null removes the agent from the team. */
-    suspend fun setTeam(agentId: String, teamId: String, role: TeamRole?): AgentIdentity
+    suspend fun setTeam(
+        agentId: String,
+        teamId: String,
+        role: TeamRole?,
+    ): AgentIdentity
 }

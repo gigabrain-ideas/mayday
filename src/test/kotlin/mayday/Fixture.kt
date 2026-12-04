@@ -2,21 +2,21 @@ package mayday
 
 import kotlinx.coroutines.runBlocking
 import mayday.agents.domain.model.AgentRun
+import mayday.agents.domain.model.LlmInput
 import mayday.agents.domain.primary.Agents
+import mayday.agents.domain.primary.LlmSettings
 import mayday.agents.domain.secondary.RunRepository
 import mayday.agents.domain.secondary.inmemory.ExtraTools
 import mayday.agents.domain.secondary.inmemory.RecordingDispatcher
 import mayday.agents.domain.secondary.inmemory.ScriptedLlm
 import mayday.audit.domain.secondary.inmemory.RecordingSink
-import mayday.agents.domain.model.LlmInput
-import mayday.agents.domain.primary.LlmSettings
-import mayday.organization.domain.primary.Organization
 import mayday.oncall.domain.secondary.inmemory.RecordingPager
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.User
 import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.primary.Organization
 import mayday.organization.domain.secondary.UserRepository
 import mayday.organization.domain.secondary.inmemory.RecordingDelegations
 import mayday.organization.domain.services.asCaller
@@ -50,12 +50,21 @@ class Fixture(
     val extraTools: ExtraTools,
     val delegations: RecordingDelegations,
 ) {
-    val project = runBlocking { agents.ensureInternalAgent(); directory.createProject("Payments", "payments") }
+    val project =
+        runBlocking {
+            agents.ensureInternalAgent()
+            directory.createProject("Payments", "payments")
+        }
     val team = runBlocking { directory.createTeam("Checkout", "checkout", project.id) }
     val other = runBlocking { directory.createTeam("SRE", "sre", null) }
 
-    private fun user(email: String, role: OrgRole, teams: Map<String, TeamRole> = emptyMap()) =
-        User(Ids.new(), email, email.substringBefore('@'), role, teams, emptySet(), createdAt = Instant.now()).also { runBlocking { users.save(it) } }
+    private fun user(
+        email: String,
+        role: OrgRole,
+        teams: Map<String, TeamRole> = emptyMap(),
+    ) = User(Ids.new(), email, email.substringBefore('@'), role, teams, emptySet(), createdAt = Instant.now()).also {
+        runBlocking { users.save(it) }
+    }
 
     val adminUser = user("admin@example.com", OrgRole.ADMIN)
     val teamAdminUser = user("lead@example.com", OrgRole.MEMBER, mapOf(team.id to TeamRole.ADMIN))
@@ -72,7 +81,10 @@ class Fixture(
 
     suspend fun enableLlm() = asCaller(admin) { llmSettings.updateLlm(LlmInput(apiKey = "sk-test", enabled = true)) }
 
-    suspend fun awaitRun(id: String, timeoutMs: Long = 5000): AgentRun {
+    suspend fun awaitRun(
+        id: String,
+        timeoutMs: Long = 5000,
+    ): AgentRun {
         eventually(timeoutMs, "run $id did not finish") { runs.get(id)!!.status.terminal }
         return runs.get(id)!!
     }

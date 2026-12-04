@@ -29,10 +29,26 @@ data class AlertJson(
     val version: Long = 1,
 )
 
-fun Alert.toJson() = AlertJson(
-    id = id, fingerprint = fingerprint, source = source, title = title, description = description, severity = severity,
-    status = status, teamIds = teamIds, labels = labels, externalUrl = externalUrl, runbookUrl = runbookUrl, incidentId = incidentId, firstSeenAt = firstSeenAt,
-    lastSeenAt = lastSeenAt, count = count, acknowledgedBy = acknowledgedBy?.toJson(), resolvedAt = resolvedAt,
-    resolvedBy = resolvedBy?.toJson(), resolvedUnderRunbook = resolvedUnderRunbook,
-    version = version,
-)
+fun Alert.toJson() =
+    AlertJson(
+        id = id,
+        fingerprint = fingerprint,
+        source = source,
+        title = title,
+        description = description,
+        severity = severity,
+        status = status,
+        teamIds = teamIds,
+        labels = labels,
+        externalUrl = externalUrl,
+        runbookUrl = runbookUrl,
+        incidentId = incidentId,
+        firstSeenAt = firstSeenAt,
+        lastSeenAt = lastSeenAt,
+        count = count,
+        acknowledgedBy = acknowledgedBy?.toJson(),
+        resolvedAt = resolvedAt,
+        resolvedBy = resolvedBy?.toJson(),
+        resolvedUnderRunbook = resolvedUnderRunbook,
+        version = version,
+    )

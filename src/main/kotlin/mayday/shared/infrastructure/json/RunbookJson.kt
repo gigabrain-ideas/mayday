@@ -28,12 +28,33 @@ data class RunbookJson(
 )
 
 @Serializable
-data class RunbookApprovalJson(val userId: String, val at: Ts)
-
-fun Runbook.toJson() = RunbookJson(
-    id = id, teamIds = teamIds, title = title, body = body, match = match.toJson(), allowedTools = allowedTools, status = status,
-    approvedBy = approvedBy?.toJson(), approvedAt = approvedAt, revokedBy = revokedBy?.toJson(), revokedAt = revokedAt,
-    createdBy = createdBy.toJson(), createdAt = createdAt, updatedAt = updatedAt, version = version,
-    proposedByTeam = proposedByTeam, amendedByTeam = amendedByTeam, proposerApproval = proposerApproval?.let { RunbookApprovalJson(it.userId, it.at) },
-    amenderApproval = amenderApproval?.let { RunbookApprovalJson(it.userId, it.at) },
+data class RunbookApprovalJson(
+    val userId: String,
+    val at: Ts,
 )
+
+fun Runbook.toJson() =
+    RunbookJson(
+        id = id,
+        teamIds = teamIds,
+        title = title,
+        body = body,
+        match = match.toJson(),
+        allowedTools = allowedTools,
+        status = status,
+        approvedBy = approvedBy?.toJson(),
+        approvedAt = approvedAt,
+        revokedBy = revokedBy?.toJson(),
+        revokedAt = revokedAt,
+        createdBy = createdBy.toJson(),
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        version = version,
+        proposedByTeam = proposedByTeam,
+        amendedByTeam = amendedByTeam,
+        proposerApproval =
+            proposerApproval?.let {
+                RunbookApprovalJson(it.userId, it.at)
+            },
+        amenderApproval = amenderApproval?.let { RunbookApprovalJson(it.userId, it.at) },
+    )

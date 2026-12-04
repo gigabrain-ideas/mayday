@@ -2,21 +2,21 @@ package mayday.shared.domain.secondary
 
 import mayday.agents.domain.secondary.AgentRepository
 import mayday.agents.domain.secondary.RunRepository
-import mayday.alerting.domain.secondary.AlertRepository
 import mayday.alerting.domain.secondary.AlertDefinitionRepository
-import mayday.organization.domain.secondary.ProjectRepository
-import mayday.organization.domain.secondary.TeamRepository
+import mayday.alerting.domain.secondary.AlertRepository
+import mayday.history.domain.secondary.ActivityRepository
+import mayday.incidents.domain.secondary.IncidentRepository
+import mayday.incidents.domain.secondary.ReportSource
 import mayday.oncall.domain.secondary.EscalationPolicyRepository
 import mayday.oncall.domain.secondary.EscalationRepository
-import mayday.organization.domain.secondary.GroupRepository
-import mayday.organization.domain.secondary.UserRepository
-import mayday.incidents.domain.secondary.IncidentRepository
-import mayday.history.domain.secondary.ActivityRepository
 import mayday.oncall.domain.secondary.OverrideRepository
 import mayday.oncall.domain.secondary.ScheduleRepository
+import mayday.organization.domain.secondary.GroupRepository
+import mayday.organization.domain.secondary.ProjectRepository
+import mayday.organization.domain.secondary.TeamRepository
+import mayday.organization.domain.secondary.UserRepository
 import mayday.policy.domain.secondary.ChangeRequestRepository
 import mayday.policy.domain.secondary.SettingRepository
-import mayday.incidents.domain.secondary.ReportSource
 import mayday.runbooks.domain.secondary.RunbookRepository
 
 /** All repositories of one storage adapter. The PostgreSQL and the memory store implement it; [StoreContract] tests both. */

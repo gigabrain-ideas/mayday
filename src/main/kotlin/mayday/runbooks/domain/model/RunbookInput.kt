@@ -1,6 +1,5 @@
 package mayday.runbooks.domain.model
 
-
 data class RunbookInput(
     /** Team ids or slugs, on create. */
     val teamIds: List<String> = emptyList(),

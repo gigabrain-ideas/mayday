@@ -17,28 +17,62 @@ val DEFAULT_COOLDOWN: Duration = Duration.ofMinutes(15)
  * 6. A JSON body with a numeric `retry_after` (seconds), at the top level or in `error`.
  * Only header names and JSON structure are read, never message text.
  */
-fun statedCooldown(header: (String) -> List<String>, body: String? = null, now: java.time.Instant = java.time.Instant.now()): Duration? {
+fun statedCooldown(
+    header: (String) -> List<String>,
+    body: String? = null,
+    now: java.time.Instant = java.time.Instant.now(),
+): Duration? {
     fun first(name: String) = header(name).firstOrNull { it.isNotBlank() }?.trim()
     first("Retry-After")?.let { v -> parseRetryAfter(v, now)?.let { return it } }
     first("retry-after-ms")?.toDoubleOrNull()?.let { return Duration.ofMillis(it.toLong().coerceAtLeast(0)) }
-    first("RateLimit")?.let { v -> RATELIMIT_T.find(v)?.groupValues?.get(1)?.toLongOrNull()?.let { return Duration.ofSeconds(it) } }
+    first("RateLimit")?.let { v ->
+        RATELIMIT_T
+            .find(v)
+            ?.groupValues
+            ?.get(1)
+            ?.toLongOrNull()
+            ?.let { return Duration.ofSeconds(it) }
+    }
     first("RateLimit-Reset")?.toLongOrNull()?.let { return Duration.ofSeconds(it.coerceAtLeast(0)) }
     first("X-RateLimit-Reset")?.toLongOrNull()?.let { v ->
-        return if (v > EPOCH_THRESHOLD) Duration.between(now, java.time.Instant.ofEpochSecond(v)).coerceAtLeast(Duration.ZERO) else Duration.ofSeconds(v.coerceAtLeast(0))
+        return if (v >
+            EPOCH_THRESHOLD
+        ) {
+            Duration.between(now, java.time.Instant.ofEpochSecond(v)).coerceAtLeast(Duration.ZERO)
+        } else {
+            Duration.ofSeconds(v.coerceAtLeast(0))
+        }
     }
-    val resets = buildList {
-        listOf("requests", "tokens", "input-tokens", "output-tokens").forEach { kind ->
-            first("anthropic-ratelimit-$kind-reset")?.let { v ->
-                runCatching { java.time.OffsetDateTime.parse(v).toInstant() }.getOrNull()?.let { add(Duration.between(now, it).coerceAtLeast(Duration.ZERO)) }
+    val resets =
+        buildList {
+            listOf("requests", "tokens", "input-tokens", "output-tokens").forEach { kind ->
+                first("anthropic-ratelimit-$kind-reset")?.let { v ->
+                    runCatching {
+                        java.time.OffsetDateTime
+                            .parse(v)
+                            .toInstant()
+                    }.getOrNull()?.let { add(Duration.between(now, it).coerceAtLeast(Duration.ZERO)) }
+                }
+            }
+            listOf("requests", "tokens").forEach { kind -> first("x-ratelimit-reset-$kind")?.let(::parseGoDuration)?.let(::add) }
+        }
+    resets.maxOrNull()?.let { return it }
+    val json =
+        body
+            ?.takeIf {
+                it.isNotBlank()
+            }?.let {
+                runCatching {
+                    kotlinx.serialization.json.Json
+                        .parseToJsonElement(it) as? kotlinx.serialization.json.JsonObject
+                }.getOrNull()
+            }
+    val seconds =
+        json?.let { o ->
+            listOf(o, o["error"] as? kotlinx.serialization.json.JsonObject).firstNotNullOfOrNull {
+                (it?.get("retry_after") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull()
             }
         }
-        listOf("requests", "tokens").forEach { kind -> first("x-ratelimit-reset-$kind")?.let(::parseGoDuration)?.let(::add) }
-    }
-    resets.maxOrNull()?.let { return it }
-    val json = body?.takeIf { it.isNotBlank() }?.let { runCatching { kotlinx.serialization.json.Json.parseToJsonElement(it) as? kotlinx.serialization.json.JsonObject }.getOrNull() }
-    val seconds = json?.let { o ->
-        listOf(o, o["error"] as? kotlinx.serialization.json.JsonObject).firstNotNullOfOrNull { (it?.get("retry_after") as? kotlinx.serialization.json.JsonPrimitive)?.content?.toDoubleOrNull() }
-    }
     return seconds?.let { Duration.ofMillis((it * 1000).toLong().coerceAtLeast(0)) }
 }
 
@@ -53,18 +87,30 @@ internal fun parseGoDuration(v: String): Duration? {
     var millis = 0.0
     GO_DURATION_PART.findAll(s).forEach { m ->
         val n = m.groupValues[1].toDouble()
-        millis += when (m.groupValues[2]) { "h" -> n * 3_600_000; "m" -> n * 60_000; "s" -> n * 1000; else -> n }
+        millis +=
+            when (m.groupValues[2]) {
+                "h" -> n * 3_600_000
+                "m" -> n * 60_000
+                "s" -> n * 1000
+                else -> n
+            }
     }
     return Duration.ofMillis(millis.toLong())
 }
 
 /** Parses a Retry-After header value (delta seconds or an HTTP date). */
-fun parseRetryAfter(value: String?, now: java.time.Instant = java.time.Instant.now()): Duration? {
+fun parseRetryAfter(
+    value: String?,
+    now: java.time.Instant = java.time.Instant.now(),
+): Duration? {
     val v = value?.trim().orEmpty()
     if (v.isEmpty()) return null
     v.toLongOrNull()?.let { return Duration.ofSeconds(it.coerceAtLeast(0)) }
     return runCatching {
-        val at = java.time.ZonedDateTime.parse(v, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME).toInstant()
+        val at =
+            java.time.ZonedDateTime
+                .parse(v, java.time.format.DateTimeFormatter.RFC_1123_DATE_TIME)
+                .toInstant()
         Duration.between(now, at).takeIf { !it.isNegative } ?: Duration.ZERO
     }.getOrNull()
 }

@@ -28,23 +28,27 @@ import kotlin.test.assertNull
 @ComponentTest
 class IntegrationIngestTest {
     @Autowired private lateinit var f: Fixture
+
     @Autowired private lateinit var alerts: Alerts
+
     @Autowired private lateinit var identity: Identity
 
     private lateinit var integration: Principal
     private var accountsBefore = 0L
 
     @BeforeEach
-    fun signIn() = runBlocking {
-        accountsBefore = f.users.count()
-        integration = identity.signIn(SignIns.serviceAccount(CLIENT, Principal.INTEGRATION))
-    }
+    fun signIn() =
+        runBlocking {
+            accountsBefore = f.users.count()
+            integration = identity.signIn(SignIns.serviceAccount(CLIENT, Principal.INTEGRATION))
+        }
 
     @Test
-    fun `an integration sends alerts for any team`() = suspendTest {
-        asCaller(integration) { alerts.ingest(AlertSignal("Checkout is slow", Severity.SEV2, f.team.slug)) }
-        asCaller(integration) { alerts.ingest(AlertSignal("Node down", Severity.SEV1, f.other.slug)) }
-    }
+    fun `an integration sends alerts for any team`() =
+        suspendTest {
+            asCaller(integration) { alerts.ingest(AlertSignal("Checkout is slow", Severity.SEV2, f.team.slug)) }
+            asCaller(integration) { alerts.ingest(AlertSignal("Node down", Severity.SEV1, f.other.slug)) }
+        }
 
     @Test
     fun `an integration is a machine identity named by its client`() {
@@ -60,17 +64,19 @@ class IntegrationIngestTest {
     }
 
     @Test
-    fun `a service account with more scopes than the alert scope is no integration`() = suspendTest {
-        val p = identity.signIn(SignIns.serviceAccount(CLIENT, Principal.INTEGRATION + TokenScope.READ, "ops-bot@example.com"))
-        assertEquals(ActorKind.USER, p.actor.kind)
-    }
+    fun `a service account with more scopes than the alert scope is no integration`() =
+        suspendTest {
+            val p = identity.signIn(SignIns.serviceAccount(CLIENT, Principal.INTEGRATION + TokenScope.READ, "ops-bot@example.com"))
+            assertEquals(ActorKind.USER, p.actor.kind)
+        }
 
     @Test
-    fun `a personal ingest token keeps the limit to the teams of its owner`() = suspendTest {
-        val p = identity.signIn(SignIns.of(f.memberUser, Principal.INTEGRATION))
-        asCaller(p) { alerts.ingest(AlertSignal("Own team", Severity.SEV3, f.team.slug)) }
-        assertFailsWith<Forbidden> { asCaller(p) { alerts.ingest(AlertSignal("Fake SEV1", Severity.SEV1, f.other.slug)) } }
-    }
+    fun `a personal ingest token keeps the limit to the teams of its owner`() =
+        suspendTest {
+            val p = identity.signIn(SignIns.of(f.memberUser, Principal.INTEGRATION))
+            asCaller(p) { alerts.ingest(AlertSignal("Own team", Severity.SEV3, f.team.slug)) }
+            assertFailsWith<Forbidden> { asCaller(p) { alerts.ingest(AlertSignal("Fake SEV1", Severity.SEV1, f.other.slug)) } }
+        }
 
     private companion object {
         const val CLIENT = "grafana"

@@ -7,17 +7,26 @@ import mayday.audit.domain.model.AuditParty
 import mayday.audit.domain.model.AuditTarget
 import mayday.audit.domain.primary.AuditTrail
 import mayday.audit.domain.services.record
-import mayday.organization.domain.model.Team
-import mayday.organization.domain.primary.Organization
 import mayday.organization.domain.model.AgentIdentity
 import mayday.organization.domain.model.Delegation
+import mayday.organization.domain.model.Member
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.Principal
-import mayday.organization.domain.model.Member
+import mayday.organization.domain.model.Team
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.model.User
+import mayday.organization.domain.model.client
+import mayday.organization.domain.model.displayName
+import mayday.organization.domain.model.email
+import mayday.organization.domain.model.emailVerified
+import mayday.organization.domain.model.externalId
+import mayday.organization.domain.model.groups
+import mayday.organization.domain.model.integrationClient
+import mayday.organization.domain.model.scopes
+import mayday.organization.domain.model.serviceAccount
 import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.primary.Organization
 import mayday.organization.domain.secondary.AgentIdentityLookup
 import mayday.organization.domain.secondary.DelegationTokens
 import mayday.organization.domain.secondary.TeamMembershipListener
@@ -34,15 +43,6 @@ import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.model.Page
 import mayday.shared.domain.model.Unauthenticated
-import mayday.organization.domain.model.client
-import mayday.organization.domain.model.displayName
-import mayday.organization.domain.model.email
-import mayday.organization.domain.model.emailVerified
-import mayday.organization.domain.model.externalId
-import mayday.organization.domain.model.groups
-import mayday.organization.domain.model.integrationClient
-import mayday.organization.domain.model.scopes
-import mayday.organization.domain.model.serviceAccount
 import org.springframework.context.annotation.Lazy
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.stereotype.Service
@@ -60,25 +60,34 @@ class IdentityService(
     private val audit: AuditTrail,
     @Lazy private val membership: TeamMembershipListener,
     private val groupSync: GroupSync,
-) : Identity, OrgSettingListener {
+) : Identity,
+    OrgSettingListener {
     private val bootstrapAdmins = app.adminEmails
     private val groupsClaim = app.groups.claim
 
     override suspend fun user(id: String): User = users.get(id) ?: throw NotFound("User")
-    override suspend fun list(query: String?, cursor: String?, limit: Int): Page<User> {
+
+    override suspend fun list(
+        query: String?,
+        cursor: String?,
+        limit: Int,
+    ): Page<User> {
         val by = caller()
         val q = query?.trim()?.ifEmpty { null }
         if (!Access.isAdmin(by) && (q?.length ?: 0) < 2) throw Invalid("Continue typing a name or email")
         return users.list(q, cursor, limit.coerceIn(1, 500))
     }
+
     override suspend fun byIds(ids: Collection<String>): List<User> {
         if (ids.size > 500) throw Invalid("At most 500 user ids")
         return users.byIds(ids.toSet())
     }
 
     override suspend fun signIn(jwt: Jwt): Principal {
-        if (jwt.serviceAccount) agentOf(jwt.client)?.let { agent ->
-            return Principal(Actor(ActorKind.AGENT, agent.id, agent.name), null, agent.role, jwt.scopes, agentTeams = agent.teams)
+        if (jwt.serviceAccount) {
+            agentOf(jwt.client)?.let { agent ->
+                return Principal(Actor(ActorKind.AGENT, agent.id, agent.name), null, agent.role, jwt.scopes, agentTeams = agent.teams)
+            }
         }
         jwt.integrationClient?.let { return Principal.integration(it) }
         if (delegation.issued(jwt)) return delegated(jwt, jwt.id ?: throw Unauthenticated("Invalid token"))
@@ -100,38 +109,73 @@ class IdentityService(
         return agent
     }
 
-    private suspend fun delegated(claims: Jwt, delegationId: String): Principal {
+    private suspend fun delegated(
+        claims: Jwt,
+        delegationId: String,
+    ): Principal {
         val run = agents.delegatedRun(delegationId) ?: throw Unauthenticated("The run of this token is finished")
         val user = users.byExternalId(claims.externalId)?.takeIf { it.id == run.userId } ?: throw Unauthenticated("Invalid token")
         if (user.disabled) throw Forbidden("This account is disabled")
         if (!run.agent.enabled) throw Unauthenticated("Agent is disabled")
         val agent = run.agent
-        return Principal(Actor(ActorKind.AGENT, agent.id, agent.name, onBehalfOf = user.id), user, agent.role, claims.scopes intersect Principal.DELEGATED, run.runId)
+        return Principal(
+            Actor(ActorKind.AGENT, agent.id, agent.name, onBehalfOf = user.id),
+            user,
+            agent.role,
+            claims.scopes intersect Principal.DELEGATED,
+            run.runId,
+        )
     }
 
     private suspend fun account(claims: Jwt): User {
-        val email = claims.email?.trim()?.lowercase()?.ifEmpty { null } ?: throw Unauthenticated("The token has no email")
+        val email =
+            claims.email
+                ?.trim()
+                ?.lowercase()
+                ?.ifEmpty { null } ?: throw Unauthenticated("The token has no email")
         val name = claims.displayName?.trim().orEmpty()
-        val existing = users.byExternalId(claims.externalId) ?: users.byEmail(email)?.also {
-            if (it.externalId != null || !claims.emailVerified) throw Forbidden("An account with this email exists. Sign in with the identity that it uses, or ask an administrator.")
-        }
-        val user = if (existing != null) {
-            existing.copy(externalId = claims.externalId, email = email, name = name.ifBlank { existing.name })
-        } else {
-            val role = if (email in bootstrapAdmins || users.count() == 0L) OrgRole.ADMIN else OrgRole.MEMBER
-            User(Ids.new(), email, name.ifBlank { email.substringBefore('@') }, role, externalId = claims.externalId, createdAt = clock.instant())
-        }
+        val existing =
+            users.byExternalId(claims.externalId) ?: users.byEmail(email)?.also {
+                if (it.externalId != null ||
+                    !claims.emailVerified
+                ) {
+                    throw Forbidden("An account with this email exists. Sign in with the identity that it uses, or ask an administrator.")
+                }
+            }
+        val user =
+            if (existing != null) {
+                existing.copy(externalId = claims.externalId, email = email, name = name.ifBlank { existing.name })
+            } else {
+                val role = if (email in bootstrapAdmins || users.count() == 0L) OrgRole.ADMIN else OrgRole.MEMBER
+                User(
+                    Ids.new(),
+                    email,
+                    name.ifBlank { email.substringBefore('@') },
+                    role,
+                    externalId = claims.externalId,
+                    createdAt = clock.instant(),
+                )
+            }
         if (user.disabled) throw Forbidden("This account is disabled")
         if (user != existing) users.save(user)
         if (existing == null) {
-            audit.record(AuditCategory.IDENTITY, "user.provisioned", user.principalActor("sso_token"), user.target(),
-                mapOf("role" to user.orgRole.name, "via" to "sso"))
+            audit.record(
+                AuditCategory.IDENTITY,
+                "user.provisioned",
+                user.principalActor("sso_token"),
+                user.target(),
+                mapOf("role" to user.orgRole.name, "via" to "sso"),
+            )
         }
         return groups(claims.claims, groupsClaim)?.let { groupSync.signedIn(user, it) } ?: user
     }
 
     @IsAdmin
-    override suspend fun createUser(email: String, name: String, role: OrgRole): User {
+    override suspend fun createUser(
+        email: String,
+        name: String,
+        role: OrgRole,
+    ): User {
         val by = caller()
         val normalized = email.trim().lowercase()
         if (!normalized.contains('@')) throw Invalid("A valid email is required")
@@ -139,7 +183,16 @@ class IdentityService(
         return User(Ids.new(), normalized, name.ifBlank { normalized.substringBefore('@') }, role, createdAt = clock.instant())
             .also {
                 users.save(it)
-                audit.record(AuditCategory.IDENTITY, "user.created", by.audit(), it.target(), mapOf("email" to it.email, "role" to it.orgRole.name))
+                audit.record(
+                    AuditCategory.IDENTITY,
+                    "user.created",
+                    by.audit(),
+                    it.target(),
+                    mapOf(
+                        "email" to it.email,
+                        "role" to it.orgRole.name,
+                    ),
+                )
             }
     }
 
@@ -160,36 +213,60 @@ class IdentityService(
                 requireManualChange(t, u.teams[teamId], role)
             }
             for ((teamId, role) in u.teams) {
-                if (teamId !in teamsUpdate) directory.teamOrNull(teamId)?.takeIf { it.id == teamId }?.let { requireManualChange(it, role, null) }
+                if (teamId !in
+                    teamsUpdate
+                ) {
+                    directory.teamOrNull(teamId)?.takeIf { it.id == teamId }?.let { requireManualChange(it, role, null) }
+                }
             }
         }
-        if (by.user?.id == id && (role != null && role != OrgRole.ADMIN || disabled == true)) {
+        if ((by.user?.id == id) && ((role != null && role != OrgRole.ADMIN) || (disabled == true))) {
             throw Conflict("You cannot remove your own administrator access")
         }
-        return u.copy(
-            name = name ?: u.name,
-            orgRole = role ?: u.orgRole,
-            teams = teamsUpdate ?: u.teams,
-            projectAdmin = projectAdmin ?: u.projectAdmin,
-            disabled = disabled ?: u.disabled,
-        ).also { saved ->
-            users.save(saved)
-            (u.teams.keys - saved.teams.keys).forEach { membership.membershipRemoved(it, saved.id) }
-            val changes = changes(u, saved)
-            if (changes.isNotEmpty()) audit.record(AuditCategory.IDENTITY, "user.updated", by.audit(), saved.target(), changes, saved.teams.keys.toList())
-        }
+        return u
+            .copy(
+                name = name ?: u.name,
+                orgRole = role ?: u.orgRole,
+                teams = teamsUpdate ?: u.teams,
+                projectAdmin = projectAdmin ?: u.projectAdmin,
+                disabled = disabled ?: u.disabled,
+            ).also { saved ->
+                users.save(saved)
+                (u.teams.keys - saved.teams.keys).forEach { membership.membershipRemoved(it, saved.id) }
+                val changes = changes(u, saved)
+                if (changes.isNotEmpty()) {
+                    audit.record(
+                        AuditCategory.IDENTITY,
+                        "user.updated",
+                        by.audit(),
+                        saved.target(),
+                        changes,
+                        saved.teams.keys.toList(),
+                    )
+                }
+            }
     }
 
     @CanRead
     override suspend fun teamMembers(teamId: String): List<Member> {
         val t = directory.team(teamId)
         val managed = t.membershipManaged || t.ownersManaged
-        val people = users.byTeam(t.id).map { Member.of(it.teams.getValue(t.id), t.id, Actor(ActorKind.USER, it.id, it.name), it.email, managed, it.disabled) }
-        val bots = agents.byTeam(t.id).map { Member.of(it.teams.getValue(t.id), t.id, Actor(ActorKind.AGENT, it.id, it.name), disabled = !it.enabled) }
+        val people =
+            users.byTeam(t.id).map {
+                Member.of(it.teams.getValue(t.id), t.id, Actor(ActorKind.USER, it.id, it.name), it.email, managed, it.disabled)
+            }
+        val bots =
+            agents.byTeam(t.id).map {
+                Member.of(it.teams.getValue(t.id), t.id, Actor(ActorKind.AGENT, it.id, it.name), disabled = !it.enabled)
+            }
         return (people + bots).sortedBy { it.actor.name.lowercase() }
     }
 
-    override suspend fun setTeamMember(teamId: String, memberId: String, role: TeamRole?): Member? {
+    override suspend fun setTeamMember(
+        teamId: String,
+        memberId: String,
+        role: TeamRole?,
+    ): Member? {
         val by = caller()
         val t = directory.team(teamId)
         if (!Access.isTeamAdmin(by, t.id, t.projectId)) throw Forbidden("Only the team lead changes the team members")
@@ -199,42 +276,98 @@ class IdentityService(
         if (updated == u) return role?.let { Member.of(it, t.id, Actor(ActorKind.USER, u.id, u.name), u.email) }
         users.save(updated)
         if (role == null && t.id in u.teams) membership.membershipRemoved(t.id, u.id)
-        val action = when { role == null -> "team_member.removed"; t.id !in u.teams -> "team_member.added"; else -> "team_member.role_changed" }
-        audit.record(AuditCategory.IDENTITY, action, by.audit(), updated.target(),
-            buildMap { put("team", t.id); u.teams[t.id]?.let { put("from", it.name) }; role?.let { put("to", it.name) } }, listOf(t.id))
+        val action =
+            when {
+                role == null -> "team_member.removed"
+                t.id !in u.teams -> "team_member.added"
+                else -> "team_member.role_changed"
+            }
+        audit.record(
+            AuditCategory.IDENTITY,
+            action,
+            by.audit(),
+            updated.target(),
+            buildMap {
+                put("team", t.id)
+                u.teams[t.id]?.let { put("from", it.name) }
+                role?.let { put("to", it.name) }
+            },
+            listOf(t.id),
+        )
         return role?.let { Member.of(it, t.id, Actor(ActorKind.USER, u.id, u.name), u.email) }
     }
 
     /** Agents join teams by hand only: identity provider groups hold people. */
-    private suspend fun setAgentMember(by: Principal, t: Team, agentId: String, role: TeamRole?): Member? {
+    private suspend fun setAgentMember(
+        by: Principal,
+        t: Team,
+        agentId: String,
+        role: TeamRole?,
+    ): Member? {
         val before = agents.find(agentId) ?: throw NotFound("Member")
         if (before.teams[t.id] == role) return role?.let { Member.of(it, t.id, Actor(ActorKind.AGENT, before.id, before.name)) }
         val after = agents.setTeam(agentId, t.id, role)
         if (role == null) membership.membershipRemoved(t.id, agentId)
-        val action = when { role == null -> "team_member.removed"; t.id !in before.teams -> "team_member.added"; else -> "team_member.role_changed" }
-        audit.record(AuditCategory.IDENTITY, action, by.audit(), AuditTarget("agent", after.id, after.name),
-            buildMap { put("team", t.id); before.teams[t.id]?.let { put("from", it.name) }; role?.let { put("to", it.name) } }, listOf(t.id))
+        val action =
+            when {
+                role == null -> "team_member.removed"
+                t.id !in before.teams -> "team_member.added"
+                else -> "team_member.role_changed"
+            }
+        audit.record(
+            AuditCategory.IDENTITY,
+            action,
+            by.audit(),
+            AuditTarget("agent", after.id, after.name),
+            buildMap {
+                put("team", t.id)
+                before.teams[t.id]?.let { put("from", it.name) }
+                role?.let { put("to", it.name) }
+            },
+            listOf(t.id),
+        )
         return role?.let { Member.of(it, t.id, Actor(ActorKind.AGENT, after.id, after.name)) }
     }
 
-    private fun requireManualChange(t: Team, from: TeamRole?, to: TeamRole?) {
+    private fun requireManualChange(
+        t: Team,
+        from: TeamRole?,
+        to: TeamRole?,
+    ) {
         if (from == to) return
         if (t.membershipManaged && (from == null || to == null)) throw Conflict("The identity provider manages the members of ${t.name}")
-        if (t.ownersManaged && (from == TeamRole.ADMIN || to == TeamRole.ADMIN)) throw Conflict("The identity provider manages the owners of ${t.name}")
+        if (t.ownersManaged &&
+            (from == TeamRole.ADMIN || to == TeamRole.ADMIN)
+        ) {
+            throw Conflict("The identity provider manages the owners of ${t.name}")
+        }
     }
 
-    override fun principalForUser(user: User, scopes: Set<TokenScope>): Principal {
+    override fun principalForUser(
+        user: User,
+        scopes: Set<TokenScope>,
+    ): Principal {
         if (user.disabled) throw Forbidden("This account is disabled")
         return Principal(Actor(ActorKind.USER, user.id, user.name), user, null, scopes)
     }
 
-    override suspend fun delegate(agent: AgentIdentity, runId: String, scopes: Set<TokenScope>): Delegation? {
+    override suspend fun delegate(
+        agent: AgentIdentity,
+        runId: String,
+        scopes: Set<TokenScope>,
+    ): Delegation? {
         val by = caller()
         if (by.actor.kind != ActorKind.USER) return null
         val user = by.user ?: return null
         return delegation.exchange(scopes intersect by.scopes)?.also {
-            audit.record(AuditCategory.TOKEN, "token.delegated", AuditActor(AuditParty("agent", agent.id, agent.name), user.auditParty(), runId = runId),
-                AuditTarget("user", user.id, user.name), mapOf("scopes" to (scopes intersect by.scopes).lowercase()) + (it.expiresAt?.let { e -> mapOf("expiresAt" to e.toString()) } ?: emptyMap()))
+            audit.record(
+                AuditCategory.TOKEN,
+                "token.delegated",
+                AuditActor(AuditParty("agent", agent.id, agent.name), user.auditParty(), runId = runId),
+                AuditTarget("user", user.id, user.name),
+                mapOf("scopes" to (scopes intersect by.scopes).lowercase()) +
+                    (it.expiresAt?.let { e -> mapOf("expiresAt" to e.toString()) } ?: emptyMap()),
+            )
         }
     }
 
@@ -246,8 +379,12 @@ class IdentityService(
         val cleared = users.withAgentAdmin()
         cleared.forEach { users.save(it.copy(allowAgentAdmin = false)) }
         if (cleared.isNotEmpty()) {
-            audit.record(AuditCategory.IDENTITY, "agent_admin.cleared", AuditActor.system,
-                details = mapOf("count" to cleared.size.toString(), "users" to cleared.joinToString(",") { it.id }))
+            audit.record(
+                AuditCategory.IDENTITY,
+                "agent_admin.cleared",
+                AuditActor.system,
+                details = mapOf("count" to cleared.size.toString(), "users" to cleared.joinToString(",") { it.id }),
+            )
         }
     }
 
@@ -264,7 +401,16 @@ class IdentityService(
         }
         return u.copy(allowAgentAdmin = allow).also {
             users.save(it)
-            if (u.allowAgentAdmin != allow) audit.record(AuditCategory.IDENTITY, if (allow) "agent_admin.enabled" else "agent_admin.disabled", by.audit(), it.target())
+            if (u.allowAgentAdmin !=
+                allow
+            ) {
+                audit.record(
+                    AuditCategory.IDENTITY,
+                    if (allow) "agent_admin.enabled" else "agent_admin.disabled",
+                    by.audit(),
+                    it.target(),
+                )
+            }
         }
     }
 }

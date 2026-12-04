@@ -26,31 +26,58 @@ data class Signal(
 )
 
 /** What Mayday answered. [alertId] and [incidentKey] are empty when the call failed. */
-data class Delivery(val status: Int, val alertId: String = "", val incidentKey: String = "", val created: Boolean = false, val error: String = "")
+data class Delivery(
+    val status: Int,
+    val alertId: String = "",
+    val incidentKey: String = "",
+    val created: Boolean = false,
+    val error: String = "",
+)
 
 fun interface AlertSink {
     fun send(signal: Signal): Delivery
 }
 
 /** The public alert intake of Mayday. [token] gives an access token with the scope mayday.alerts. */
-class HttpIntake(private val base: String, private val token: () -> String, private val http: HttpClient = HttpClient.newHttpClient()) : AlertSink {
+class HttpIntake(
+    private val base: String,
+    private val token: () -> String,
+    private val http: HttpClient = HttpClient.newHttpClient(),
+) : AlertSink {
     private val json = Json { encodeDefaults = true }
 
-    override fun send(signal: Signal): Delivery = try {
-        val r = http.send(
-            HttpRequest.newBuilder(URI.create(base.trimEnd('/') + "/api/v1/alerts")).timeout(Duration.ofSeconds(10))
-                .header("Authorization", "Bearer ${token()}").header("Content-Type", "application/json")
-                .POST(HttpRequest.BodyPublishers.ofString(json.encodeToString(Signal.serializer(), signal))).build(),
-            HttpResponse.BodyHandlers.ofString(),
-        )
-        if (r.statusCode() in 200..299) {
-            val o = Json.parseToJsonElement(r.body()).jsonObject
-            Delivery(r.statusCode(), o["alert"]?.jsonObject?.get("id")?.jsonPrimitive?.content.orEmpty(),
-                o["incidentKey"]?.jsonPrimitive?.content.orEmpty(), o["created"]?.jsonPrimitive?.content == "true")
-        } else Delivery(r.statusCode(), error = r.body().take(300))
-    } catch (e: Exception) {
-        Delivery(0, error = e.javaClass.simpleName + (e.message?.let { ": $it" } ?: ""))
-    }
+    override fun send(signal: Signal): Delivery =
+        try {
+            val r =
+                http.send(
+                    HttpRequest
+                        .newBuilder(URI.create(base.trimEnd('/') + "/api/v1/alerts"))
+                        .timeout(Duration.ofSeconds(10))
+                        .header("Authorization", "Bearer ${token()}")
+                        .header("Content-Type", "application/json")
+                        .POST(HttpRequest.BodyPublishers.ofString(json.encodeToString(Signal.serializer(), signal)))
+                        .build(),
+                    HttpResponse.BodyHandlers.ofString(),
+                )
+            if (r.statusCode() in 200..299) {
+                val o = Json.parseToJsonElement(r.body()).jsonObject
+                Delivery(
+                    r.statusCode(),
+                    o["alert"]
+                        ?.jsonObject
+                        ?.get("id")
+                        ?.jsonPrimitive
+                        ?.content
+                        .orEmpty(),
+                    o["incidentKey"]?.jsonPrimitive?.content.orEmpty(),
+                    o["created"]?.jsonPrimitive?.content == "true",
+                )
+            } else {
+                Delivery(r.statusCode(), error = r.body().take(300))
+            }
+        } catch (e: Exception) {
+            Delivery(0, error = e.javaClass.simpleName + (e.message?.let { ": $it" } ?: ""))
+        }
 }
 
 /** OAuth 2.0 client credentials grant. The token is kept until one minute before it expires. */
@@ -67,11 +94,16 @@ class ClientCredentials(
     override fun invoke(): String {
         if (Instant.now().isBefore(expires)) return token
         val form = "grant_type=client_credentials&client_id=$clientId&client_secret=$clientSecret"
-        val r = http.send(
-            HttpRequest.newBuilder(URI.create(tokenUrl)).timeout(Duration.ofSeconds(10))
-                .header("Content-Type", "application/x-www-form-urlencoded").POST(HttpRequest.BodyPublishers.ofString(form)).build(),
-            HttpResponse.BodyHandlers.ofString(),
-        )
+        val r =
+            http.send(
+                HttpRequest
+                    .newBuilder(URI.create(tokenUrl))
+                    .timeout(Duration.ofSeconds(10))
+                    .header("Content-Type", "application/x-www-form-urlencoded")
+                    .POST(HttpRequest.BodyPublishers.ofString(form))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString(),
+            )
         check(r.statusCode() == 200) { "Token request failed with HTTP ${r.statusCode()}" }
         val o = Json.parseToJsonElement(r.body()).jsonObject
         token = o.getValue("access_token").jsonPrimitive.content

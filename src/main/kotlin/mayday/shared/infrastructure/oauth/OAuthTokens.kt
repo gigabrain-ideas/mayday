@@ -19,27 +19,51 @@ import java.net.http.HttpClient
 import java.time.Duration
 
 /** The token endpoint refused the request. [status] is the HTTP status. */
-class TokenEndpointError(val status: Int, error: OAuth2Error) : OAuth2AuthorizationException(error)
+class TokenEndpointError(
+    val status: Int,
+    error: OAuth2Error,
+) : OAuth2AuthorizationException(error)
 
 /**
  * The OAuth 2.0 token response clients of Mayday: the Spring Security clients on one shared HTTP client.
  * Token endpoint errors become [TokenEndpointError] with the HTTP status and the OAuth error.
  */
-class OAuthTokens(http: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build()) {
-    private val rest: RestClient = RestClient.builder()
-        .requestFactory(JdkClientHttpRequestFactory(http).apply { setReadTimeout(Duration.ofSeconds(10)) })
-        .messageConverters { it.add(0, FormHttpMessageConverter()); it.add(0, OAuth2AccessTokenResponseHttpMessageConverter()) }
-        .defaultStatusHandler({ it.isError }) { _, response -> throw error(response.statusCode.value(), response.body.readAllBytes().decodeToString()) }
-        .build()
+class OAuthTokens(
+    http: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
+) {
+    private val rest: RestClient =
+        RestClient
+            .builder()
+            .requestFactory(JdkClientHttpRequestFactory(http).apply { setReadTimeout(Duration.ofSeconds(10)) })
+            .messageConverters {
+                it.add(0, FormHttpMessageConverter())
+                it.add(0, OAuth2AccessTokenResponseHttpMessageConverter())
+            }.defaultStatusHandler({
+                it.isError
+            }) { _, response -> throw error(response.statusCode.value(), response.body.readAllBytes().decodeToString()) }
+            .build()
 
-    fun clientCredentials(customize: (MultiValueMap<String, String>) -> Unit = {}): OAuth2AccessTokenResponseClient<OAuth2ClientCredentialsGrantRequest> =
-        RestClientClientCredentialsTokenResponseClient().apply { setRestClient(rest); setParametersCustomizer(customize) }
+    fun clientCredentials(
+        customize: (MultiValueMap<String, String>) -> Unit = {
+        },
+    ): OAuth2AccessTokenResponseClient<OAuth2ClientCredentialsGrantRequest> =
+        RestClientClientCredentialsTokenResponseClient().apply {
+            setRestClient(rest)
+            setParametersCustomizer(customize)
+        }
 
     fun exchange(customize: (MultiValueMap<String, String>) -> Unit = {}): OAuth2AccessTokenResponseClient<TokenExchangeGrantRequest> =
-        RestClientTokenExchangeTokenResponseClient().apply { setRestClient(rest); setParametersCustomizer(customize) }
+        RestClientTokenExchangeTokenResponseClient().apply {
+            setRestClient(rest)
+            setParametersCustomizer(customize)
+        }
 
-    private fun error(status: Int, body: String): TokenEndpointError {
+    private fun error(
+        status: Int,
+        body: String,
+    ): TokenEndpointError {
         val json = runCatching { Json.parseToJsonElement(body).jsonObject }.getOrNull()
+
         fun text(key: String) = (json?.get(key) as? JsonPrimitive)?.content
         return TokenEndpointError(status, OAuth2Error(text("error") ?: "http_$status", text("error_description"), null))
     }

@@ -6,5 +6,6 @@ import mayday.audit.domain.model.AuditStats
 interface AuditHealth {
     val instance: String
     val reads: Boolean
+
     fun stats(): AuditStats
 }

@@ -34,11 +34,31 @@ data class IncidentJson(
     val version: Long = 1,
 )
 
-fun Incident.toJson() = IncidentJson(
-    id = id, number = number, key = key, title = title, description = description, severity = severity, status = status,
-    teamIds = teamIds, commanderId = commanderId, impactStartedAt = impactStartedAt, impactEndedAt = impactEndedAt,
-    discoveredAt = discoveredAt, reportedAt = reportedAt, acknowledgedAt = acknowledgedAt, resolvedAt = resolvedAt,
-    postmortemRequired = postmortemRequired, postmortemDueAt = postmortemDueAt, postmortem = postmortem?.toJson(),
-    resolutionNotes = resolutionNotes, alertIds = alertIds, labels = labels,
-    createdBy = createdBy.toJson(), createdAt = createdAt, updatedAt = updatedAt, version = version,
-)
+fun Incident.toJson() =
+    IncidentJson(
+        id = id,
+        number = number,
+        key = key,
+        title = title,
+        description = description,
+        severity = severity,
+        status = status,
+        teamIds = teamIds,
+        commanderId = commanderId,
+        impactStartedAt = impactStartedAt,
+        impactEndedAt = impactEndedAt,
+        discoveredAt = discoveredAt,
+        reportedAt = reportedAt,
+        acknowledgedAt = acknowledgedAt,
+        resolvedAt = resolvedAt,
+        postmortemRequired = postmortemRequired,
+        postmortemDueAt = postmortemDueAt,
+        postmortem = postmortem?.toJson(),
+        resolutionNotes = resolutionNotes,
+        alertIds = alertIds,
+        labels = labels,
+        createdBy = createdBy.toJson(),
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        version = version,
+    )

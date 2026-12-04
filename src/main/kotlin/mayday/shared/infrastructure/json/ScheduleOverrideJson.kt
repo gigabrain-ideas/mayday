@@ -16,7 +16,15 @@ data class ScheduleOverrideJson(
     val createdAt: Ts,
 )
 
-fun ScheduleOverride.toJson() = ScheduleOverrideJson(
-    id = id, scheduleId = scheduleId, teamIds = teamIds, userId = userId, startsAt = startsAt, endsAt = endsAt, reason = reason,
-    createdBy = createdBy, createdAt = createdAt,
-)
+fun ScheduleOverride.toJson() =
+    ScheduleOverrideJson(
+        id = id,
+        scheduleId = scheduleId,
+        teamIds = teamIds,
+        userId = userId,
+        startsAt = startsAt,
+        endsAt = endsAt,
+        reason = reason,
+        createdBy = createdBy,
+        createdAt = createdAt,
+    )

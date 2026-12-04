@@ -13,5 +13,8 @@ interface LlmConnection {
     suspend fun unavailable(): String?
 
     /** The gateway refused the call for budget. No call goes out before the end of the pause. */
-    fun pause(retryAfter: Duration?, reason: String): LlmPause
+    fun pause(
+        retryAfter: Duration?,
+        reason: String,
+    ): LlmPause
 }

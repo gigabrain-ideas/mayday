@@ -33,26 +33,34 @@ class KeycloakDelegationTokens(
     private val decoder: ObjectProvider<JwtDecoder>,
     tokens: OAuthTokens,
 ) : DelegationTokens {
-    private val provider = TokenExchangeOAuth2AuthorizedClientProvider().apply {
-        setAccessTokenResponseClient(tokens.exchange())
-        setSubjectTokenResolver { context -> (context.principal as CallerToken).jwt?.let { OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER, it.tokenValue, it.issuedAt, it.expiresAt) } }
-    }
+    private val provider =
+        TokenExchangeOAuth2AuthorizedClientProvider().apply {
+            setAccessTokenResponseClient(tokens.exchange())
+            setSubjectTokenResolver { context ->
+                (context.principal as CallerToken).jwt?.let {
+                    OAuth2AccessToken(OAuth2AccessToken.TokenType.BEARER, it.tokenValue, it.issuedAt, it.expiresAt)
+                }
+            }
+        }
 
     override suspend fun exchange(scopes: Set<TokenScope>): Delegation? {
         val caller = SecurityContextHolder.getContext().authentication as? CallerToken
         if (caller?.jwt == null) return null
         return withContext(Dispatchers.IO) {
-            val registration = registrations.ifAvailable?.findByRegistrationId(REGISTRATION)
-                ?: throw Unavailable("Token exchange is not configured. Set the client registration '$REGISTRATION'.")
-            val context = OAuth2AuthorizationContext
-                .withClientRegistration(ClientRegistration.withClientRegistration(registration).scope(scopes.map { it.scope }).build())
-                .principal(caller)
-                .build()
-            val client = try {
-                provider.authorize(context)
-            } catch (e: OAuth2AuthorizationException) {
-                throw Forbidden("The identity provider refused the delegation: ${e.error.errorCode}")
-            } ?: throw Unavailable("The client registration '$REGISTRATION' does not use the token exchange grant")
+            val registration =
+                registrations.ifAvailable?.findByRegistrationId(REGISTRATION)
+                    ?: throw Unavailable("Token exchange is not configured. Set the client registration '$REGISTRATION'.")
+            val context =
+                OAuth2AuthorizationContext
+                    .withClientRegistration(ClientRegistration.withClientRegistration(registration).scope(scopes.map { it.scope }).build())
+                    .principal(caller)
+                    .build()
+            val client =
+                try {
+                    provider.authorize(context)
+                } catch (e: OAuth2AuthorizationException) {
+                    throw Forbidden("The identity provider refused the delegation: ${e.error.errorCode}")
+                } ?: throw Unavailable("The client registration '$REGISTRATION' does not use the token exchange grant")
             val token = client.accessToken
             val jwt = decoder.getObject().decode(token.tokenValue)
             Delegation(jwt.id ?: throw Unavailable("The identity provider issued a token without an id"), token.tokenValue, token.expiresAt)

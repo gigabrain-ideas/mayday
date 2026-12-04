@@ -26,8 +26,21 @@ data class AgentConfigJson(
     val updatedAt: Ts,
 )
 
-fun Agent.toJson() = AgentConfigJson(
-    id = id, name = name, description = description, kind = kind, delivery = delivery, endpointUrl = endpointUrl,
-    secretSealed = secretSealed, actions = actions, triggers = triggers.map { it.toJson() }, role = role, enabled = enabled,
-    instructions = instructions, clientId = clientId, createdAt = createdAt, updatedAt = updatedAt,
-)
+fun Agent.toJson() =
+    AgentConfigJson(
+        id = id,
+        name = name,
+        description = description,
+        kind = kind,
+        delivery = delivery,
+        endpointUrl = endpointUrl,
+        secretSealed = secretSealed,
+        actions = actions,
+        triggers = triggers.map { it.toJson() },
+        role = role,
+        enabled = enabled,
+        instructions = instructions,
+        clientId = clientId,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+    )

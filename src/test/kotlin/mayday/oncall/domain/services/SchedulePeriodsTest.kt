@@ -16,12 +16,31 @@ import kotlin.test.assertNull
 
 class SchedulePeriodsTest {
     private val t0 = Instant.parse("2026-01-05T09:00:00Z")
-    private fun rotation(unit: PeriodUnit, length: Int = 1, start: Instant = t0, people: List<String> = listOf("a", "b", "c"), windows: List<DailyWindow> = emptyList()) =
-        ScheduleRotation("r", start, length, unit, people, windows)
-    private fun schedule(vararg rotations: ScheduleRotation, zone: String = "UTC") =
-        Schedule("s", listOf("t"), "Primary", zone, rotations.toList(), createdAt = t0, updatedAt = t0)
-    private fun window(from: String, to: String) = DailyWindow(LocalTime.parse(from), LocalTime.parse(to))
-    private fun resolve(s: Schedule, from: Instant, to: Instant, overrides: List<ScheduleOverride> = emptyList()) = SchedulePeriods.resolve(s, overrides, from, to)
+
+    private fun rotation(
+        unit: PeriodUnit,
+        length: Int = 1,
+        start: Instant = t0,
+        people: List<String> = listOf("a", "b", "c"),
+        windows: List<DailyWindow> = emptyList(),
+    ) = ScheduleRotation("r", start, length, unit, people, windows)
+
+    private fun schedule(
+        vararg rotations: ScheduleRotation,
+        zone: String = "UTC",
+    ) = Schedule("s", listOf("t"), "Primary", zone, rotations.toList(), createdAt = t0, updatedAt = t0)
+
+    private fun window(
+        from: String,
+        to: String,
+    ) = DailyWindow(LocalTime.parse(from), LocalTime.parse(to))
+
+    private fun resolve(
+        s: Schedule,
+        from: Instant,
+        to: Instant,
+        overrides: List<ScheduleOverride> = emptyList(),
+    ) = SchedulePeriods.resolve(s, overrides, from, to)
 
     @Test
     fun `a weekly rotation hands off every week in participant order and wraps`() {
@@ -43,7 +62,8 @@ class SchedulePeriodsTest {
     fun `a daily handoff keeps the local time across a daylight saving change`() {
         val zone = ZoneId.of("Europe/Berlin")
         val start = LocalDateTime.parse("2026-03-27T09:00").atZone(zone).toInstant()
-        val periods = resolve(schedule(rotation(PeriodUnit.DAYS, start = start), zone = "Europe/Berlin"), start, start.plus(Duration.ofDays(4)))
+        val periods =
+            resolve(schedule(rotation(PeriodUnit.DAYS, start = start), zone = "Europe/Berlin"), start, start.plus(Duration.ofDays(4)))
         periods.forEach { assertEquals(9, it.startsAt.atZone(zone).hour, "handoff at ${it.startsAt}") }
         assertEquals(Duration.ofHours(23), Duration.between(periods[1].startsAt, periods[2].startsAt))
     }
@@ -97,8 +117,25 @@ class SchedulePeriodsTest {
 
     @Test
     fun `a later override wins over an earlier one and both cut the rotation`() {
-        val o1 = ScheduleOverride("o1", "s", listOf("t"), "x", t0.plus(Duration.ofDays(1)), t0.plus(Duration.ofDays(4)), createdBy = "u", createdAt = t0)
-        val o2 = o1.copy(id = "o2", userId = "y", startsAt = t0.plus(Duration.ofDays(2)), endsAt = t0.plus(Duration.ofDays(3)), createdAt = t0.plusSeconds(1))
+        val o1 =
+            ScheduleOverride(
+                "o1",
+                "s",
+                listOf("t"),
+                "x",
+                t0.plus(Duration.ofDays(1)),
+                t0.plus(Duration.ofDays(4)),
+                createdBy = "u",
+                createdAt = t0,
+            )
+        val o2 =
+            o1.copy(
+                id = "o2",
+                userId = "y",
+                startsAt = t0.plus(Duration.ofDays(2)),
+                endsAt = t0.plus(Duration.ofDays(3)),
+                createdAt = t0.plusSeconds(1),
+            )
         val out = resolve(schedule(rotation(PeriodUnit.WEEKS)), t0, t0.plus(Duration.ofDays(7)), listOf(o2, o1))
         assertEquals(listOf("a", "x", "y", "x", "a"), out.map { it.userId })
         assertEquals(listOf(null, "o1", "o2", "o1", null), out.map { it.overrideId })
@@ -108,7 +145,17 @@ class SchedulePeriodsTest {
 
     @Test
     fun `an override longer than the time span is cut to the span`() {
-        val o = ScheduleOverride("o", "s", listOf("t"), "x", t0.minus(Duration.ofDays(3)), t0.plus(Duration.ofDays(3)), createdBy = "u", createdAt = t0)
+        val o =
+            ScheduleOverride(
+                "o",
+                "s",
+                listOf("t"),
+                "x",
+                t0.minus(Duration.ofDays(3)),
+                t0.plus(Duration.ofDays(3)),
+                createdBy = "u",
+                createdAt = t0,
+            )
         val out = resolve(schedule(rotation(PeriodUnit.DAYS)), t0, t0.plus(Duration.ofDays(1)), listOf(o))
         assertEquals(1, out.size)
         assertEquals(t0, out[0].startsAt)
@@ -119,7 +166,17 @@ class SchedulePeriodsTest {
     fun `an override fills a gap between windows`() {
         val day = Instant.parse("2026-01-05T00:00:00Z")
         val r = rotation(PeriodUnit.WEEKS, start = day, windows = listOf(window("09:00", "17:00")))
-        val o = ScheduleOverride("o", "s", listOf("t"), "x", day.plus(Duration.ofHours(17)), day.plus(Duration.ofHours(20)), createdBy = "u", createdAt = t0)
+        val o =
+            ScheduleOverride(
+                "o",
+                "s",
+                listOf("t"),
+                "x",
+                day.plus(Duration.ofHours(17)),
+                day.plus(Duration.ofHours(20)),
+                createdBy = "u",
+                createdAt = t0,
+            )
         val out = resolve(schedule(r), day, day.plus(Duration.ofDays(1)), listOf(o))
         assertEquals(listOf(null, "a", "x", null), out.map { it.userId })
     }

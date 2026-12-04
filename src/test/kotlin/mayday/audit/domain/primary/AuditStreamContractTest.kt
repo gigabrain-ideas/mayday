@@ -13,6 +13,7 @@ import mayday.ServerContract
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentInput
 import mayday.agents.domain.model.Delivery
+import mayday.agents.domain.model.LlmInput
 import mayday.agents.domain.model.SubjectKind
 import mayday.api.v1.AuditServiceGrpcKt
 import mayday.api.v1.AuthServiceGrpcKt
@@ -31,11 +32,10 @@ import mayday.audit.domain.model.AuditRecord
 import mayday.audit.domain.secondary.inmemory.RecordingSink
 import mayday.audit.infrastructure.AuditChain
 import mayday.audit.infrastructure.AuditLog
-import mayday.agents.domain.model.LlmInput
 import mayday.eventually
+import mayday.incidents.domain.model.NewIncident
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.services.asCaller
-import mayday.incidents.domain.model.NewIncident
 import mayday.policy.domain.model.Keys
 import mayday.shared.domain.model.Severity
 import mayday.shared.infrastructure.testcontainers.Keycloak
@@ -60,11 +60,15 @@ import mayday.policy.domain.model.Scope as DomainScope
 @TestPropertySource(properties = ["mayday.test.context=audit-stream-contract"])
 class AuditStreamContractTest : ServerContract() {
     @Autowired private lateinit var sink: RecordingSink
+
     @Autowired private lateinit var auditLog: AuditLog
 
     private fun unique() = UUID.randomUUID().toString().take(8)
 
-    private suspend fun await(what: String, match: (AuditRecord) -> Boolean): AuditRecord {
+    private suspend fun await(
+        what: String,
+        match: (AuditRecord) -> Boolean,
+    ): AuditRecord {
         var found: AuditRecord? = null
         eventually(5000, "no audit record: $what") {
             auditLog.flush()
@@ -75,153 +79,238 @@ class AuditStreamContractTest : ServerContract() {
     }
 
     @Test
-    fun `a denied gRPC call is recorded with the caller, credential, source and reason`() = suspendTest {
-        val key = "INC${unique().uppercase().take(4)}"
-        assertStatus(Status.Code.PERMISSION_DENIED, "forbidden") {
-            PolicyServiceGrpcKt.PolicyServiceCoroutineStub(channel).setSetting(SetSettingRequest.newBuilder()
-                .setScope(Scope.SCOPE_ORG).setKey(Keys.INCIDENT_PREFIX).setValue(key).setEnforcement(Enforcement.ENFORCEMENT_NONE).build(), auth("member"))
+    fun `a denied gRPC call is recorded with the caller, credential, source and reason`() =
+        suspendTest {
+            val key = "INC${unique().uppercase().take(4)}"
+            assertStatus(Status.Code.PERMISSION_DENIED, "forbidden") {
+                PolicyServiceGrpcKt.PolicyServiceCoroutineStub(channel).setSetting(
+                    SetSettingRequest
+                        .newBuilder()
+                        .setScope(Scope.SCOPE_ORG)
+                        .setKey(Keys.INCIDENT_PREFIX)
+                        .setValue(key)
+                        .setEnforcement(Enforcement.ENFORCEMENT_NONE)
+                        .build(),
+                    auth("member"),
+                )
+            }
+            val r = await("denied SetSetting") { it.action == "grpc:PolicyService/SetSetting" && it.actor.email == "member@example.com" }
+            assertEquals(AuditCategory.AUTHORIZATION, r.category)
+            assertEquals(AuditOutcome.DENIED, r.outcome)
+            assertEquals("forbidden", r.reason)
+            assertEquals("access_token", r.credential)
+            assertEquals("grpc", r.source.channel)
+            assertEquals("127.0.0.1", r.source.ip)
+            assertEquals(Keys.INCIDENT_PREFIX, r.details["req.key"])
+            assertNull(r.onBehalfOf)
         }
-        val r = await("denied SetSetting") { it.action == "grpc:PolicyService/SetSetting" && it.actor.email == "member@example.com" }
-        assertEquals(AuditCategory.AUTHORIZATION, r.category)
-        assertEquals(AuditOutcome.DENIED, r.outcome)
-        assertEquals("forbidden", r.reason)
-        assertEquals("access_token", r.credential)
-        assertEquals("grpc", r.source.channel)
-        assertEquals("127.0.0.1", r.source.ip)
-        assertEquals(Keys.INCIDENT_PREFIX, r.details["req.key"])
-        assertNull(r.onBehalfOf)
-    }
 
     @Test
-    fun `a call without valid credentials is recorded as anonymous and denied`() = suspendTest {
-        assertStatus(Status.Code.UNAUTHENTICATED, "unauthenticated") {
-            AuthServiceGrpcKt.AuthServiceCoroutineStub(channel).getMe(Empty.getDefaultInstance(), bearer("not-a-token"))
+    fun `a call without valid credentials is recorded as anonymous and denied`() =
+        suspendTest {
+            assertStatus(Status.Code.UNAUTHENTICATED, "unauthenticated") {
+                AuthServiceGrpcKt.AuthServiceCoroutineStub(channel).getMe(Empty.getDefaultInstance(), bearer("not-a-token"))
+            }
+            val r = await("anonymous GetMe") { it.action == "grpc:AuthService/GetMe" && it.outcome == AuditOutcome.DENIED }
+            assertEquals("anonymous", r.actor.type)
+            assertEquals("access_token", r.credential)
+            assertEquals("unauthenticated", r.reason)
         }
-        val r = await("anonymous GetMe") { it.action == "grpc:AuthService/GetMe" && it.outcome == AuditOutcome.DENIED }
-        assertEquals("anonymous", r.actor.type)
-        assertEquals("access_token", r.credential)
-        assertEquals("unauthenticated", r.reason)
-    }
 
     @Test
-    fun `policy changes carry the old and the new value`() = suspendTest {
-        val stub = PolicyServiceGrpcKt.PolicyServiceCoroutineStub(channel)
-        fun req(v: String) = SetSettingRequest.newBuilder().setScope(Scope.SCOPE_TEAM).setScopeId(team.id).setKey(Keys.POSTMORTEM_DUE_DAYS)
-            .setValue(v).setEnforcement(Enforcement.ENFORCEMENT_NONE).build()
-        stub.setSetting(req("5"), auth("lead"))
-        stub.setSetting(req("3"), auth("lead"))
-        val r = await("setting.set") { it.action == "setting.set" && it.details["value"] == "3" && it.details["scopeId"] == team.id }
-        assertEquals(AuditCategory.POLICY, r.category)
-        assertEquals("5", r.details["previous"])
-        assertEquals("lead@example.com", r.actor.email)
-        assertEquals(listOf(team.id), r.teams)
-    }
+    fun `policy changes carry the old and the new value`() =
+        suspendTest {
+            val stub = PolicyServiceGrpcKt.PolicyServiceCoroutineStub(channel)
 
-    @Test
-    fun `admin opt-in for agents is recorded`() = suspendTest {
-        asCaller(principal("admin")) { policyService.set(DomainScope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, "true", DomainEnforcement.NONE) }
-        UserServiceGrpcKt.UserServiceCoroutineStub(channel).setAgentAdmin(SetAgentAdminRequest.newBuilder().setAllow(true).build(), auth("admin"))
-        val r = await("agent_admin.enabled") { it.action == "agent_admin.enabled" }
-        assertEquals("admin@example.com", r.actor.email)
-        asCaller(principal("admin")) { policyService.set(DomainScope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, "false", DomainEnforcement.NONE) }
-        val cleared = await("agent_admin.cleared") { it.action == "agent_admin.cleared" }
-        assertEquals("system", cleared.actor.type)
-        assertTrue(userOf("admin").id in cleared.details.getValue("users"))
-    }
-
-    @Test
-    fun `an agent acting on behalf of a person is recorded with both identities on every tool call`() = suspendTest {
-        val creds = asCaller(principal("admin")) { agentService.create(AgentInput("Auditor ${unique()}", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE), clientId = AGENT_CLIENT)) }
-        await("agent.created") { it.action == "agent.created" && it.target?.id == creds.agent.id }
-        val delegated = Keycloak.tokenThrough(AGENT_CLIENT, "member")
-
-        val headers = mapOf("Authorization" to "Bearer $delegated", "User-Agent" to "coding-agent/1.0")
-        val ok = send("POST", "/mcp", """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_incidents","arguments":{"team":"checkout","title":"secret text"}}}""", headers)
-        assertEquals(200, ok.statusCode(), ok.body())
-        val call = await("tool call") { it.action == "tool:list_incidents" && it.actor.id == creds.agent.id }
-        assertEquals(AuditOutcome.SUCCESS, call.outcome)
-        assertEquals("member@example.com", call.onBehalfOf?.email)
-        assertEquals("access_token", call.credential)
-        assertEquals("mcp", call.source.channel)
-        assertEquals("coding-agent/1.0", call.source.userAgent)
-        assertEquals("checkout", call.details["arg.team"])
-        assertFalse(call.details.values.any { "secret text" in it }, "free text arguments stay out of the stream")
-
-        send("POST", "/mcp", """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"set_user_role","arguments":{"user_id":"u1","role":"ADMIN"}}}""", headers)
-        val refused = await("refused tool") { it.action == "tool:set_user_role" && it.actor.id == creds.agent.id }
-        assertEquals(AuditOutcome.DENIED, refused.outcome)
-        assertEquals("not_allowed", refused.reason)
-        assertEquals("member@example.com", refused.onBehalfOf?.email)
-        assertEquals("ADMIN", refused.details["arg.role"])
-    }
-
-    @Test
-    fun `a person starts the built-in agent and its tool calls name the person and the run`() = suspendTest {
-        asCaller(principal("admin")) { llmSettings.updateLlm(LlmInput(apiKey = "sk-test", enabled = true)) }
-        val inc = asCaller(principal("member")) { incidentService.declare(NewIncident("Audit ${unique()}", severity = Severity.SEV3, teamIds = listOf(team.id))) }
-        llm.toolCall("get_incident", buildJsonObject { put("ref", JsonPrimitive(inc.key)) })
-        llm.answer("Looked at it.")
-        val run = asCaller(principal("member")) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
-        val started = await("run.started") { it.action == "run.started" && it.target?.id == run.id }
-        assertEquals("member@example.com", started.actor.email)
-        val tool = await("internal tool call") { it.action == "tool:get_incident" && it.runId == run.id }
-        assertEquals("internal-agent", tool.source.channel)
-        assertEquals("agent", tool.actor.type)
-        assertEquals("member@example.com", tool.onBehalfOf?.email)
-        assertEquals(inc.key, tool.details["arg.ref"])
-        await("run.succeeded") { it.action == "run.succeeded" && it.target?.id == run.id }
-    }
-
-    @Test
-    fun `HTTP intake is recorded`() = suspendTest {
-        val denied = send("POST", "/api/v1/alerts", """{"title":"x","team":"checkout"}""", mapOf("Authorization" to "Bearer ${scoped("member", TokenScope.READ)}"))
-        assertEquals(403, denied.statusCode())
-        val r = await("denied intake") { it.action == "http:POST /api/v1/alerts" && it.outcome == AuditOutcome.DENIED }
-        assertEquals("forbidden", r.reason)
-        assertEquals("member@example.com", r.actor.email)
-        assertEquals("http", r.source.channel)
-    }
-
-    @Test
-    fun `gRPC calls through the gateway are recorded with the peer, the forwarded address and the user agent`() = suspendTest {
-        val md = auth("viewer").apply {
-            put(io.grpc.Metadata.Key.of("x-forwarded-for", io.grpc.Metadata.ASCII_STRING_MARSHALLER), "203.0.113.9")
+            fun req(v: String) =
+                SetSettingRequest
+                    .newBuilder()
+                    .setScope(Scope.SCOPE_TEAM)
+                    .setScopeId(team.id)
+                    .setKey(Keys.POSTMORTEM_DUE_DAYS)
+                    .setValue(v)
+                    .setEnforcement(Enforcement.ENFORCEMENT_NONE)
+                    .build()
+            stub.setSetting(req("5"), auth("lead"))
+            stub.setSetting(req("3"), auth("lead"))
+            val r = await("setting.set") { it.action == "setting.set" && it.details["value"] == "3" && it.details["scopeId"] == team.id }
+            assertEquals(AuditCategory.POLICY, r.category)
+            assertEquals("5", r.details["previous"])
+            assertEquals("lead@example.com", r.actor.email)
+            assertEquals(listOf(team.id), r.teams)
         }
-        AuthServiceGrpcKt.AuthServiceCoroutineStub(channel).whoAmI(Empty.getDefaultInstance(), md)
-        val rec = await("forwarded WhoAmI") { it.action == "grpc:AuthService/WhoAmI" && it.source.forwardedFor == "203.0.113.9" && it.actor.email == "viewer@example.com" }
-        assertEquals("grpc", rec.source.channel)
-        assertEquals("127.0.0.1", rec.source.ip)
-        assertTrue(rec.source.userAgent.orEmpty().contains("grpc-java"), rec.source.userAgent)
-    }
 
     @Test
-    fun `a client that closes its live stream is not a failure`() = suspendTest {
-        val stream = EventServiceGrpcKt.EventServiceCoroutineStub(channel)
-            .subscribe(SubscribeRequest.getDefaultInstance(), auth("lead"))
-        stream.first()
-        val r = await("closed Subscribe") { it.action == "grpc:EventService/Subscribe" && it.actor.email == "lead@example.com" }
-        assertEquals(AuditOutcome.SUCCESS, r.outcome)
-        assertEquals("cancelled", r.details["status"])
-        assertNull(r.reason)
-    }
+    fun `admin opt-in for agents is recorded`() =
+        suspendTest {
+            asCaller(
+                principal("admin"),
+            ) { policyService.set(DomainScope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, "true", DomainEnforcement.NONE) }
+            UserServiceGrpcKt
+                .UserServiceCoroutineStub(
+                    channel,
+                ).setAgentAdmin(SetAgentAdminRequest.newBuilder().setAllow(true).build(), auth("admin"))
+            val r = await("agent_admin.enabled") { it.action == "agent_admin.enabled" }
+            assertEquals("admin@example.com", r.actor.email)
+            asCaller(
+                principal("admin"),
+            ) { policyService.set(DomainScope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, "false", DomainEnforcement.NONE) }
+            val cleared = await("agent_admin.cleared") { it.action == "agent_admin.cleared" }
+            assertEquals("system", cleared.actor.type)
+            assertTrue(userOf("admin").id in cleared.details.getValue("users"))
+        }
 
     @Test
-    fun `only administrators read the stream status`() = suspendTest {
-        val stub = AuditServiceGrpcKt.AuditServiceCoroutineStub(channel)
-        val status = stub.getAuditStatus(Empty.getDefaultInstance(), auth("admin"))
-        assertEquals("mayday.audit.v1", status.schema)
-        assertEquals(listOf("recording"), status.sinksList.map { it.name })
-        assertTrue(status.accepted > 0)
-        assertStatus(Status.Code.PERMISSION_DENIED, "forbidden") { stub.getAuditStatus(Empty.getDefaultInstance(), auth("member")) }
-    }
+    fun `an agent acting on behalf of a person is recorded with both identities on every tool call`() =
+        suspendTest {
+            val creds =
+                asCaller(principal("admin")) {
+                    agentService.create(
+                        AgentInput(
+                            "Auditor ${unique()}",
+                            delivery = Delivery.PULL,
+                            actions = setOf(AgentAction.ANALYZE),
+                            clientId = AGENT_CLIENT,
+                        ),
+                    )
+                }
+            await("agent.created") { it.action == "agent.created" && it.target?.id == creds.agent.id }
+            val delegated = Keycloak.tokenThrough(AGENT_CLIENT, "member")
+
+            val headers = mapOf("Authorization" to "Bearer $delegated", "User-Agent" to "coding-agent/1.0")
+            val ok =
+                send(
+                    "POST",
+                    "/mcp",
+                    """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_incidents","arguments":{"team":"checkout","title":"secret text"}}}""",
+                    headers,
+                )
+            assertEquals(200, ok.statusCode(), ok.body())
+            val call = await("tool call") { it.action == "tool:list_incidents" && it.actor.id == creds.agent.id }
+            assertEquals(AuditOutcome.SUCCESS, call.outcome)
+            assertEquals("member@example.com", call.onBehalfOf?.email)
+            assertEquals("access_token", call.credential)
+            assertEquals("mcp", call.source.channel)
+            assertEquals("coding-agent/1.0", call.source.userAgent)
+            assertEquals("checkout", call.details["arg.team"])
+            assertFalse(call.details.values.any { "secret text" in it }, "free text arguments stay out of the stream")
+
+            send(
+                "POST",
+                "/mcp",
+                """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"set_user_role","arguments":{"user_id":"u1","role":"ADMIN"}}}""",
+                headers,
+            )
+            val refused = await("refused tool") { it.action == "tool:set_user_role" && it.actor.id == creds.agent.id }
+            assertEquals(AuditOutcome.DENIED, refused.outcome)
+            assertEquals("not_allowed", refused.reason)
+            assertEquals("member@example.com", refused.onBehalfOf?.email)
+            assertEquals("ADMIN", refused.details["arg.role"])
+        }
 
     @Test
-    fun `the whole stream verifies`() = suspendTest {
-        AuthServiceGrpcKt.AuthServiceCoroutineStub(channel).whoAmI(Empty.getDefaultInstance(), auth("member"))
-        await("any call") { it.action == "grpc:AuthService/WhoAmI" }
-        val report = AuditChain.verify(sink.lines.asSequence(), AuditChain.key("contract-test-secret"))
-        assertTrue(report.ok, report.problems.take(5).toString())
-        assertNotNull(report.instances.keys.singleOrNull())
-        assertEquals(1L, report.instances.values.single().first)
-    }
+    fun `a person starts the built-in agent and its tool calls name the person and the run`() =
+        suspendTest {
+            asCaller(principal("admin")) { llmSettings.updateLlm(LlmInput(apiKey = "sk-test", enabled = true)) }
+            val inc =
+                asCaller(principal("member")) {
+                    incidentService.declare(NewIncident("Audit ${unique()}", severity = Severity.SEV3, teamIds = listOf(team.id)))
+                }
+            llm.toolCall("get_incident", buildJsonObject { put("ref", JsonPrimitive(inc.key)) })
+            llm.answer("Looked at it.")
+            val run = asCaller(principal("member")) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
+            val started = await("run.started") { it.action == "run.started" && it.target?.id == run.id }
+            assertEquals("member@example.com", started.actor.email)
+            val tool = await("internal tool call") { it.action == "tool:get_incident" && it.runId == run.id }
+            assertEquals("internal-agent", tool.source.channel)
+            assertEquals("agent", tool.actor.type)
+            assertEquals("member@example.com", tool.onBehalfOf?.email)
+            assertEquals(inc.key, tool.details["arg.ref"])
+            await("run.succeeded") { it.action == "run.succeeded" && it.target?.id == run.id }
+        }
+
+    @Test
+    fun `HTTP intake is recorded`() =
+        suspendTest {
+            val denied =
+                send(
+                    "POST",
+                    "/api/v1/alerts",
+                    """{"title":"x","team":"checkout"}""",
+                    mapOf("Authorization" to "Bearer ${scoped("member", TokenScope.READ)}"),
+                )
+            assertEquals(403, denied.statusCode())
+            val r = await("denied intake") { it.action == "http:POST /api/v1/alerts" && it.outcome == AuditOutcome.DENIED }
+            assertEquals("forbidden", r.reason)
+            assertEquals("member@example.com", r.actor.email)
+            assertEquals("http", r.source.channel)
+        }
+
+    @Test
+    fun `gRPC calls through the gateway are recorded with the peer, the forwarded address and the user agent`() =
+        suspendTest {
+            val md =
+                auth("viewer").apply {
+                    put(
+                        io.grpc.Metadata.Key
+                            .of("x-forwarded-for", io.grpc.Metadata.ASCII_STRING_MARSHALLER),
+                        "203.0.113.9",
+                    )
+                }
+            AuthServiceGrpcKt.AuthServiceCoroutineStub(channel).whoAmI(Empty.getDefaultInstance(), md)
+            val rec =
+                await("forwarded WhoAmI") {
+                    it.action == "grpc:AuthService/WhoAmI" && it.source.forwardedFor == "203.0.113.9" &&
+                        it.actor.email == "viewer@example.com"
+                }
+            assertEquals("grpc", rec.source.channel)
+            assertEquals("127.0.0.1", rec.source.ip)
+            assertTrue(
+                rec.source.userAgent
+                    .orEmpty()
+                    .contains("grpc-java"),
+                rec.source.userAgent,
+            )
+        }
+
+    @Test
+    fun `a client that closes its live stream is not a failure`() =
+        suspendTest {
+            val stream =
+                EventServiceGrpcKt
+                    .EventServiceCoroutineStub(channel)
+                    .subscribe(SubscribeRequest.getDefaultInstance(), auth("lead"))
+            stream.first()
+            val r = await("closed Subscribe") { it.action == "grpc:EventService/Subscribe" && it.actor.email == "lead@example.com" }
+            assertEquals(AuditOutcome.SUCCESS, r.outcome)
+            assertEquals("cancelled", r.details["status"])
+            assertNull(r.reason)
+        }
+
+    @Test
+    fun `only administrators read the stream status`() =
+        suspendTest {
+            val stub = AuditServiceGrpcKt.AuditServiceCoroutineStub(channel)
+            val status = stub.getAuditStatus(Empty.getDefaultInstance(), auth("admin"))
+            assertEquals("mayday.audit.v1", status.schema)
+            assertEquals(listOf("recording"), status.sinksList.map { it.name })
+            assertTrue(status.accepted > 0)
+            assertStatus(Status.Code.PERMISSION_DENIED, "forbidden") { stub.getAuditStatus(Empty.getDefaultInstance(), auth("member")) }
+        }
+
+    @Test
+    fun `the whole stream verifies`() =
+        suspendTest {
+            AuthServiceGrpcKt.AuthServiceCoroutineStub(channel).whoAmI(Empty.getDefaultInstance(), auth("member"))
+            await("any call") { it.action == "grpc:AuthService/WhoAmI" }
+            val report = AuditChain.verify(sink.lines.asSequence(), AuditChain.key("contract-test-secret"))
+            assertTrue(report.ok, report.problems.take(5).toString())
+            assertNotNull(report.instances.keys.singleOrNull())
+            assertEquals(
+                1L,
+                report.instances.values
+                    .single()
+                    .first,
+            )
+        }
 }

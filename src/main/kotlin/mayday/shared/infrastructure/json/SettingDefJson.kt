@@ -19,7 +19,15 @@ data class SettingDefJson(
     val max: Int? = null,
 )
 
-fun SettingDef.toJson() = SettingDefJson(
-    key = key, label = label, description = description, type = type, default = default, scopes = scopes, strictness = strictness,
-    min = min, max = max,
-)
+fun SettingDef.toJson() =
+    SettingDefJson(
+        key = key,
+        label = label,
+        description = description,
+        type = type,
+        default = default,
+        scopes = scopes,
+        strictness = strictness,
+        min = min,
+        max = max,
+    )

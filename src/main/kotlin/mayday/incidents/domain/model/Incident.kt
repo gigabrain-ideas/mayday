@@ -1,9 +1,9 @@
 package mayday.incidents.domain.model
 
-import java.time.Instant
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.Severity
+import java.time.Instant
 
 data class Incident(
     val id: String,

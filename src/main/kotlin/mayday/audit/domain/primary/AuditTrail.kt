@@ -7,9 +7,9 @@ interface AuditTrail {
     fun emit(entry: AuditEntry)
 
     companion object {
-        val none: AuditTrail = object : AuditTrail {
-            override fun emit(entry: AuditEntry) = Unit
-        }
+        val none: AuditTrail =
+            object : AuditTrail {
+                override fun emit(entry: AuditEntry) = Unit
+            }
     }
 }
-

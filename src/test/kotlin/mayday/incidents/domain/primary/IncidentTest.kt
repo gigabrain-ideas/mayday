@@ -4,14 +4,14 @@ import mayday.ComponentTest
 import mayday.Fixture
 import mayday.agents.domain.secondary.ToolCatalog
 import mayday.alerting.domain.primary.Alerts
-import mayday.organization.domain.primary.Identity
-import mayday.organization.domain.services.asCaller
 import mayday.history.domain.model.ActivityKind
 import mayday.incidents.domain.model.IncidentPatch
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.primary.IncidentQueries
 import mayday.incidents.domain.primary.Incidents
+import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.services.asCaller
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
@@ -35,69 +35,109 @@ import kotlin.test.assertTrue
 @ComponentTest
 class IncidentTest {
     @Autowired private lateinit var f: Fixture
+
     @Autowired private lateinit var alerts: Alerts
+
     @Autowired private lateinit var identity: Identity
+
     @Autowired private lateinit var incidents: Incidents
+
     @Autowired private lateinit var incidentsQ: IncidentQueries
+
     @Autowired private lateinit var maydayTools: MaydayTools
+
     @Autowired private lateinit var tools: ToolCatalog
     private val svc get() = incidents
 
     @Test
-    fun `incidents get monotonic keys with the configured prefix`() = suspendTest {
-        val a = asCaller(f.member) { svc.declare(NewIncident("A", severity = Severity.SEV3, teamIds = listOf("checkout"))) }
-        asCaller(f.admin) { f.policy.set(Scope.ORG, "org", Keys.INCIDENT_PREFIX, "OPS", Enforcement.NONE) }
-        val b = asCaller(f.member) { svc.declare(NewIncident("B", severity = Severity.SEV3, teamIds = listOf(f.team.id))) }
-        assertEquals("INC-1", a.key)
-        assertEquals("OPS-2", b.key)
-        assertEquals(b.id, asCaller(f.viewer) { incidentsQ.get("OPS-2") }.id)
-        assertEquals(b.id, asCaller(f.viewer) { incidentsQ.get("2") }.id)
-    }
+    fun `incidents get monotonic keys with the configured prefix`() =
+        suspendTest {
+            val a = asCaller(f.member) { svc.declare(NewIncident("A", severity = Severity.SEV3, teamIds = listOf("checkout"))) }
+            asCaller(f.admin) { f.policy.set(Scope.ORG, "org", Keys.INCIDENT_PREFIX, "OPS", Enforcement.NONE) }
+            val b = asCaller(f.member) { svc.declare(NewIncident("B", severity = Severity.SEV3, teamIds = listOf(f.team.id))) }
+            assertEquals("INC-1", a.key)
+            assertEquals("OPS-2", b.key)
+            assertEquals(b.id, asCaller(f.viewer) { incidentsQ.get("OPS-2") }.id)
+            assertEquals(b.id, asCaller(f.viewer) { incidentsQ.get("2") }.id)
+        }
 
     @Test
-    fun `postmortem is mandatory by policy and gets a due date on resolution`() = suspendTest {
-        val i = asCaller(f.member) { svc.declare(NewIncident("Down", severity = Severity.SEV1, teamIds = listOf(f.team.id))) }
-        assertTrue(i.postmortemRequired)
-        assertFailsWith<Invalid> { asCaller(f.member) { svc.update(i.key, IncidentPatch(postmortemRequired = false)) } }
-        val r = asCaller(f.member) { svc.update(i.key, IncidentPatch(status = IncidentStatus.RESOLVED)) }
-        assertNotNull(r.resolvedAt)
-        assertNotNull(r.impactEndedAt)
-        assertEquals(Duration.ofDays(7), Duration.between(r.resolvedAt, r.postmortemDueAt))
-        val low = asCaller(f.member) { svc.declare(NewIncident("Slow", severity = Severity.SEV4, teamIds = listOf(f.team.id))) }
-        assertFalse(low.postmortemRequired)
-        assertTrue(asCaller(f.member) { svc.update(low.key, IncidentPatch(postmortemRequired = true)) }.postmortemRequired)
-    }
+    fun `postmortem is mandatory by policy and gets a due date on resolution`() =
+        suspendTest {
+            val i = asCaller(f.member) { svc.declare(NewIncident("Down", severity = Severity.SEV1, teamIds = listOf(f.team.id))) }
+            assertTrue(i.postmortemRequired)
+            assertFailsWith<Invalid> { asCaller(f.member) { svc.update(i.key, IncidentPatch(postmortemRequired = false)) } }
+            val r = asCaller(f.member) { svc.update(i.key, IncidentPatch(status = IncidentStatus.RESOLVED)) }
+            assertNotNull(r.resolvedAt)
+            assertNotNull(r.impactEndedAt)
+            assertEquals(Duration.ofDays(7), Duration.between(r.resolvedAt, r.postmortemDueAt))
+            val low = asCaller(f.member) { svc.declare(NewIncident("Slow", severity = Severity.SEV4, teamIds = listOf(f.team.id))) }
+            assertFalse(low.postmortemRequired)
+            assertTrue(asCaller(f.member) { svc.update(low.key, IncidentPatch(postmortemRequired = true)) }.postmortemRequired)
+        }
 
     @Test
-    fun `reopening clears the resolution time`() = suspendTest {
-        val i = asCaller(f.member) { svc.declare(NewIncident("X", severity = Severity.SEV3, teamIds = listOf(f.team.id))) }
-        asCaller(f.member) { svc.update(i.key, IncidentPatch(status = IncidentStatus.RESOLVED)) }
-        val reopened = asCaller(f.member) { svc.update(i.key, IncidentPatch(status = IncidentStatus.INVESTIGATING)) }
-        assertNull(reopened.resolvedAt)
-    }
+    fun `reopening clears the resolution time`() =
+        suspendTest {
+            val i = asCaller(f.member) { svc.declare(NewIncident("X", severity = Severity.SEV3, teamIds = listOf(f.team.id))) }
+            asCaller(f.member) { svc.update(i.key, IncidentPatch(status = IncidentStatus.RESOLVED)) }
+            val reopened = asCaller(f.member) { svc.update(i.key, IncidentPatch(status = IncidentStatus.INVESTIGATING)) }
+            assertNull(reopened.resolvedAt)
+        }
 
     @Test
-    fun `every change is on the timeline`() = suspendTest {
-        val i = asCaller(f.member) { svc.declare(NewIncident("X", severity = Severity.SEV3, teamIds = listOf(f.team.id))) }
-        asCaller(f.member) { svc.update(i.key, IncidentPatch(severity = Severity.SEV2, status = IncidentStatus.IDENTIFIED, title = "Y")) }
-        asCaller(f.member) { svc.addEntry(i.key, "Rolled back") }
-        val kinds = asCaller(f.viewer) { incidentsQ.timeline(i.key) }.map { it.kind }
-        assertEquals(listOf(ActivityKind.STATUS, ActivityKind.ALERT, ActivityKind.STATUS, ActivityKind.SEVERITY, ActivityKind.FIELD, ActivityKind.NOTE), kinds)
-    }
+    fun `every change is on the timeline`() =
+        suspendTest {
+            val i = asCaller(f.member) { svc.declare(NewIncident("X", severity = Severity.SEV3, teamIds = listOf(f.team.id))) }
+            asCaller(
+                f.member,
+            ) { svc.update(i.key, IncidentPatch(severity = Severity.SEV2, status = IncidentStatus.IDENTIFIED, title = "Y")) }
+            asCaller(f.member) { svc.addEntry(i.key, "Rolled back") }
+            val kinds = asCaller(f.viewer) { incidentsQ.timeline(i.key) }.map { it.kind }
+            assertEquals(
+                listOf(
+                    ActivityKind.STATUS,
+                    ActivityKind.ALERT,
+                    ActivityKind.STATUS,
+                    ActivityKind.SEVERITY,
+                    ActivityKind.FIELD,
+                    ActivityKind.NOTE,
+                ),
+                kinds,
+            )
+        }
 
     @Test
-    fun `viewers read but cannot write and stale versions are rejected`() = suspendTest {
-        val i = asCaller(f.member) { svc.declare(NewIncident("X", severity = Severity.SEV3, teamIds = listOf(f.team.id))) }
-        assertFailsWith<Forbidden> { asCaller(f.viewer) { svc.declare(NewIncident("X", severity = Severity.SEV3, teamIds = listOf(f.team.id))) } }
-        assertFailsWith<Forbidden> { asCaller(f.viewer) { svc.addEntry(i.key, "hi") } }
-        asCaller(f.member) { svc.update(i.key, IncidentPatch(title = "new")) }
-        assertFailsWith<Conflict> { asCaller(f.member) { svc.update(i.key, IncidentPatch(title = "stale", version = 1)) } }
-    }
+    fun `viewers read but cannot write and stale versions are rejected`() =
+        suspendTest {
+            val i = asCaller(f.member) { svc.declare(NewIncident("X", severity = Severity.SEV3, teamIds = listOf(f.team.id))) }
+            assertFailsWith<Forbidden> {
+                asCaller(
+                    f.viewer,
+                ) { svc.declare(NewIncident("X", severity = Severity.SEV3, teamIds = listOf(f.team.id))) }
+            }
+            assertFailsWith<Forbidden> { asCaller(f.viewer) { svc.addEntry(i.key, "hi") } }
+            asCaller(f.member) { svc.update(i.key, IncidentPatch(title = "new")) }
+            assertFailsWith<Conflict> { asCaller(f.member) { svc.update(i.key, IncidentPatch(title = "stale", version = 1)) } }
+        }
 
     @Test
-    fun `incidents need a title and a known team`() = suspendTest {
-        assertFailsWith<Invalid> { asCaller(f.member) { svc.declare(NewIncident(" ", severity = Severity.SEV3, teamIds = listOf(f.team.id))) } }
-        assertFailsWith<NotFound> { asCaller(f.member) { svc.declare(NewIncident("X", severity = Severity.SEV3, teamIds = listOf("nope"))) } }
-        assertFailsWith<Invalid> { asCaller(f.member) { svc.declare(NewIncident("X", severity = Severity.SEV3, teamIds = emptyList())) } }
-    }
+    fun `incidents need a title and a known team`() =
+        suspendTest {
+            assertFailsWith<Invalid> {
+                asCaller(
+                    f.member,
+                ) { svc.declare(NewIncident(" ", severity = Severity.SEV3, teamIds = listOf(f.team.id))) }
+            }
+            assertFailsWith<NotFound> {
+                asCaller(
+                    f.member,
+                ) { svc.declare(NewIncident("X", severity = Severity.SEV3, teamIds = listOf("nope"))) }
+            }
+            assertFailsWith<Invalid> {
+                asCaller(
+                    f.member,
+                ) { svc.declare(NewIncident("X", severity = Severity.SEV3, teamIds = emptyList())) }
+            }
+        }
 }

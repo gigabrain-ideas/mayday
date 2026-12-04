@@ -19,12 +19,30 @@ data class PostmortemDocument(
     val updatedAt: Ts? = null,
 )
 
-fun Postmortem.toDocument() = PostmortemDocument(
-    status = status, summary = summary, impact = impact, rootCause = rootCause, detection = detection, resolution = resolution,
-    lessons = lessons, actionItems = actionItems.map { it.toDocument() }, updatedBy = updatedBy?.toDocument(), updatedAt = updatedAt,
-)
+fun Postmortem.toDocument() =
+    PostmortemDocument(
+        status = status,
+        summary = summary,
+        impact = impact,
+        rootCause = rootCause,
+        detection = detection,
+        resolution = resolution,
+        lessons = lessons,
+        actionItems = actionItems.map { it.toDocument() },
+        updatedBy = updatedBy?.toDocument(),
+        updatedAt = updatedAt,
+    )
 
-fun PostmortemDocument.toDomain() = Postmortem(
-    status = status, summary = summary, impact = impact, rootCause = rootCause, detection = detection, resolution = resolution,
-    lessons = lessons, actionItems = actionItems.map { it.toDomain() }, updatedBy = updatedBy?.toDomain(), updatedAt = updatedAt,
-)
+fun PostmortemDocument.toDomain() =
+    Postmortem(
+        status = status,
+        summary = summary,
+        impact = impact,
+        rootCause = rootCause,
+        detection = detection,
+        resolution = resolution,
+        lessons = lessons,
+        actionItems = actionItems.map { it.toDomain() },
+        updatedBy = updatedBy?.toDomain(),
+        updatedAt = updatedAt,
+    )

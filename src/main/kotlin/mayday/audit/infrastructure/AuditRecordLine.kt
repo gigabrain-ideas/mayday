@@ -34,16 +34,54 @@ data class AuditRecordLine(
     val hash: String? = null,
 )
 
-fun AuditRecord.toLine() = AuditRecordLine(
-    schema = schema, id = id, time = time, instance = instance, seq = seq, category = category.name.lowercase(), action = action, outcome = outcome.name.lowercase(),
-    reason = reason, actor = actor.toLine(), onBehalfOf = onBehalfOf?.toLine(), role = role, scopes = scopes, runId = runId,
-    credential = credential, target = target?.toLine(), teams = teams, source = source.toLine(), traceId = traceId,
-    details = details, prev = prev, hash = hash,
-)
+fun AuditRecord.toLine() =
+    AuditRecordLine(
+        schema = schema,
+        id = id,
+        time = time,
+        instance = instance,
+        seq = seq,
+        category = category.name.lowercase(),
+        action = action,
+        outcome = outcome.name.lowercase(),
+        reason = reason,
+        actor = actor.toLine(),
+        onBehalfOf = onBehalfOf?.toLine(),
+        role = role,
+        scopes = scopes,
+        runId = runId,
+        credential = credential,
+        target = target?.toLine(),
+        teams = teams,
+        source = source.toLine(),
+        traceId = traceId,
+        details = details,
+        prev = prev,
+        hash = hash,
+    )
 
-fun AuditRecordLine.toDomain() = AuditRecord(
-    schema = schema, id = id, time = time, instance = instance, seq = seq, category = AuditCategory.valueOf(category.uppercase()), action = action,
-    outcome = AuditOutcome.valueOf(outcome.uppercase()), reason = reason, actor = actor.toDomain(), onBehalfOf = onBehalfOf?.toDomain(), role = role, scopes = scopes, runId = runId,
-    credential = credential, target = target?.toDomain(), teams = teams, source = source.toDomain(), traceId = traceId,
-    details = details, prev = prev, hash = hash,
-)
+fun AuditRecordLine.toDomain() =
+    AuditRecord(
+        schema = schema,
+        id = id,
+        time = time,
+        instance = instance,
+        seq = seq,
+        category = AuditCategory.valueOf(category.uppercase()),
+        action = action,
+        outcome = AuditOutcome.valueOf(outcome.uppercase()),
+        reason = reason,
+        actor = actor.toDomain(),
+        onBehalfOf = onBehalfOf?.toDomain(),
+        role = role,
+        scopes = scopes,
+        runId = runId,
+        credential = credential,
+        target = target?.toDomain(),
+        teams = teams,
+        source = source.toDomain(),
+        traceId = traceId,
+        details = details,
+        prev = prev,
+        hash = hash,
+    )

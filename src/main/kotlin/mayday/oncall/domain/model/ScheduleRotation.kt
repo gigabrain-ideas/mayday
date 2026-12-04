@@ -19,4 +19,7 @@ data class ScheduleRotation(
 )
 
 /** From [start] to [end] each day, local time. An [end] at or before [start] ends on the next day. */
-data class DailyWindow(val start: LocalTime, val end: LocalTime)
+data class DailyWindow(
+    val start: LocalTime,
+    val end: LocalTime,
+)

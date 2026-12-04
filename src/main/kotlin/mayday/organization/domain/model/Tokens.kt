@@ -28,16 +28,34 @@ val Jwt.integrationClient: String? get() = client?.takeIf { serviceAccount && sc
  * The groups at a dotted claim [path], for example `realm_access.roles`. A blank path turns group sync off. A missing claim means no groups
  * (Keycloak and Entra ID leave it out). A claim in `_claim_names` (OpenID Connect Core 5.6.2, group overage) means the groups are unknown.
  */
-fun groups(claims: Map<String, Any?>, path: String): Set<String>? {
+fun groups(
+    claims: Map<String, Any?>,
+    path: String,
+): Set<String>? {
     val p = path.trim()
     if (p.isEmpty()) return null
     if ((claims["_claim_names"] as? Map<*, *>)?.containsKey(p.substringBefore('.')) == true) return null
     var node: Any? = claims
     for (part in p.split('.')) node = (node as? Map<*, *>)?.get(part)
     return when (val v = node) {
-        null -> emptySet()
-        is Collection<*> -> v.mapNotNull { it?.toString()?.trim()?.ifEmpty { null } }.toSet()
-        is String -> v.split(',', ' ').map { it.trim() }.filter { it.isNotEmpty() }.toSet()
-        else -> null
+        null -> {
+            emptySet()
+        }
+
+        is Collection<*> -> {
+            v.mapNotNull { it?.toString()?.trim()?.ifEmpty { null } }.toSet()
+        }
+
+        is String -> {
+            v
+                .split(',', ' ')
+                .map { it.trim() }
+                .filter { it.isNotEmpty() }
+                .toSet()
+        }
+
+        else -> {
+            null
+        }
     }
 }

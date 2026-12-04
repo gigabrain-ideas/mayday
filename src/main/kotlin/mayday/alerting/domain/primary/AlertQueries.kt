@@ -8,7 +8,11 @@ import mayday.shared.domain.model.Page
 interface AlertQueries {
     suspend fun get(id: String): Alert
 
-    suspend fun list(filter: AlertFilter, cursor: String?, limit: Int): Page<Alert>
+    suspend fun list(
+        filter: AlertFilter,
+        cursor: String?,
+        limit: Int,
+    ): Page<Alert>
 
     suspend fun count(filter: AlertFilter): Long
 }

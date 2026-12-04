@@ -37,10 +37,32 @@ data class AgentRunJson(
     val version: Long = 1,
 )
 
-fun AgentRun.toJson() = AgentRunJson(
-    id = id, agentId = agentId, agentName = agentName, action = action, subjectKind = subjectKind, subjectId = subjectId,
-    subjectLabel = subjectLabel, status = status, trigger = trigger, requestedBy = requestedBy.toJson(), onBehalfOf = onBehalfOf,
-    prompt = prompt, output = output, error = error, createdAt = createdAt, startedAt = startedAt, finishedAt = finishedAt,
-    traceId = traceId, requiresApproval = requiresApproval, approvedBy = approvedBy?.toJson(), approvedAt = approvedAt,
-    alertId = alertId, runbookId = runbookId, runbookTitle = runbookTitle, raisedAt = raisedAt, version = version,
-)
+fun AgentRun.toJson() =
+    AgentRunJson(
+        id = id,
+        agentId = agentId,
+        agentName = agentName,
+        action = action,
+        subjectKind = subjectKind,
+        subjectId = subjectId,
+        subjectLabel = subjectLabel,
+        status = status,
+        trigger = trigger,
+        requestedBy = requestedBy.toJson(),
+        onBehalfOf = onBehalfOf,
+        prompt = prompt,
+        output = output,
+        error = error,
+        createdAt = createdAt,
+        startedAt = startedAt,
+        finishedAt = finishedAt,
+        traceId = traceId,
+        requiresApproval = requiresApproval,
+        approvedBy = approvedBy?.toJson(),
+        approvedAt = approvedAt,
+        alertId = alertId,
+        runbookId = runbookId,
+        runbookTitle = runbookTitle,
+        raisedAt = raisedAt,
+        version = version,
+    )

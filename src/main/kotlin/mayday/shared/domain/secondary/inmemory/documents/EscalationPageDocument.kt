@@ -14,10 +14,22 @@ data class EscalationPageDocument(
     val failed: Boolean = false,
 )
 
-fun EscalationPage.toDocument() = EscalationPageDocument(
-    at = at, level = level, cycle = cycle, userIds = userIds, manual = manual, failed = failed,
-)
+fun EscalationPage.toDocument() =
+    EscalationPageDocument(
+        at = at,
+        level = level,
+        cycle = cycle,
+        userIds = userIds,
+        manual = manual,
+        failed = failed,
+    )
 
-fun EscalationPageDocument.toDomain() = EscalationPage(
-    at = at, level = level, cycle = cycle, userIds = userIds, manual = manual, failed = failed,
-)
+fun EscalationPageDocument.toDomain() =
+    EscalationPage(
+        at = at,
+        level = level,
+        cycle = cycle,
+        userIds = userIds,
+        manual = manual,
+        failed = failed,
+    )

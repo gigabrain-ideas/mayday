@@ -1,8 +1,8 @@
 package mayday
 
+import mayday.agents.domain.model.LlmEnvironment
 import mayday.audit.application.cli.AuditVerify
 import mayday.audit.domain.model.AuditSettings
-import mayday.agents.domain.model.LlmEnvironment
 import mayday.organization.domain.model.GroupSyncSettings
 import mayday.shared.application.sidecar.TokenProxy
 import org.springframework.boot.SpringBootConfiguration
@@ -33,7 +33,14 @@ data class AppSettings(
 
 @SpringBootConfiguration
 @EnableAutoConfiguration
-@ComponentScan(excludeFilters = [Filter(type = FilterType.CUSTOM, classes = [TypeExcludeFilter::class]), Filter(type = FilterType.CUSTOM, classes = [AutoConfigurationExcludeFilter::class])])
+@ComponentScan(
+    excludeFilters = [
+        Filter(
+            type = FilterType.CUSTOM,
+            classes = [TypeExcludeFilter::class],
+        ), Filter(type = FilterType.CUSTOM, classes = [AutoConfigurationExcludeFilter::class]),
+    ],
+)
 @ConfigurationPropertiesScan
 class App
 

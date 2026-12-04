@@ -48,7 +48,10 @@ class RunExecutor(
     private val publicUrl = app.publicUrl
 
     /** A pull agent claims the run itself. */
-    suspend fun start(agent: Agent, run: AgentRun) {
+    suspend fun start(
+        agent: Agent,
+        run: AgentRun,
+    ) {
         ledger.publish(run)
         when {
             agent.kind == AgentKind.INTERNAL -> detach(internalRuns) { link -> executeInternal(agent, run.id, link) }
@@ -57,7 +60,11 @@ class RunExecutor(
     }
 
     /** Runs [work] in a span of its own after the caller returns. */
-    fun background(span: String, attributes: Map<String, Any?>, work: suspend () -> Unit) = detach(tasks) { link ->
+    fun background(
+        span: String,
+        attributes: Map<String, Any?>,
+        work: suspend () -> Unit,
+    ) = detach(tasks) { link ->
         runCatching { telemetry.span(span, attributes + (LINK to link)) { work() } }
     }
 
@@ -68,30 +75,46 @@ class RunExecutor(
      * A run continues the current span when it is sampled. Otherwise the run starts its own trace (agent runs are always sampled)
      * with a link to the caller.
      */
-    private fun detach(executor: TaskExecutor, work: suspend (link: String?) -> Unit) {
+    private fun detach(
+        executor: TaskExecutor,
+        work: suspend (link: String?) -> Unit,
+    ) {
         val trace = telemetry.propagate()
         val link = if (trace == EmptyCoroutineContext) telemetry.propagationHeaders()["traceparent"] else null
         executor.execute { runBlocking(trace) { work(link) } }
     }
 
-    private suspend fun push(agent: Agent, runId: String, link: String?) {
+    private suspend fun push(
+        agent: Agent,
+        runId: String,
+        link: String?,
+    ) {
         val run = runs.get(runId) ?: return
-        telemetry.span("agent.dispatch ${agent.name}", attributes(agent, run) + (LINK to link), SpanKind.PRODUCER) { span -> deliver(agent, run, span) }
+        telemetry.span(
+            "agent.dispatch ${agent.name}",
+            attributes(agent, run) + (LINK to link),
+            SpanKind.PRODUCER,
+        ) { span -> deliver(agent, run, span) }
     }
 
-    private suspend fun deliver(agent: Agent, run: AgentRun, span: SpanScope) {
+    private suspend fun deliver(
+        agent: Agent,
+        run: AgentRun,
+        span: SpanScope,
+    ) {
         try {
             val task = builder.build(agent, run)
-            val dispatch = RunDispatch(
-                event = "agent_run.requested",
-                run = run,
-                maydayUrl = publicUrl,
-                mcpUrl = "$publicUrl/mcp",
-                delegatedToken = delegatedToken(run),
-                subject = task.subject,
-                instructions = task.instructions,
-                task = task.task,
-            )
+            val dispatch =
+                RunDispatch(
+                    event = "agent_run.requested",
+                    run = run,
+                    maydayUrl = publicUrl,
+                    mcpUrl = "$publicUrl/mcp",
+                    delegatedToken = delegatedToken(run),
+                    subject = task.subject,
+                    instructions = task.instructions,
+                    task = task.task,
+                )
             dispatcher.dispatch(agent, box.open(agent.secretSealed), dispatch)
             ledger.transition(run.id) { it.copy(status = RunStatus.DISPATCHED, startedAt = clock.instant(), traceId = span.traceId) }
         } catch (e: CancellationException) {
@@ -102,13 +125,24 @@ class RunExecutor(
         }
     }
 
-    private suspend fun executeInternal(agent: Agent, runId: String, link: String?) {
+    private suspend fun executeInternal(
+        agent: Agent,
+        runId: String,
+        link: String?,
+    ) {
         val queued = runs.get(runId) ?: return
-        telemetry.span("invoke_agent ${agent.name}", attributes(agent, queued) + mapOf("gen_ai.operation.name" to "invoke_agent", LINK to link)) { span ->
+        telemetry.span(
+            "invoke_agent ${agent.name}",
+            attributes(agent, queued) + mapOf("gen_ai.operation.name" to "invoke_agent", LINK to link),
+        ) { span ->
             val run = ledger.transition(runId) { it.copy(status = RunStatus.RUNNING, startedAt = clock.instant(), traceId = span.traceId) }
             try {
                 val task = builder.build(agent, run)
-                if (run.runbookId != null && task.runbook == null) throw IllegalStateException("The runbook \"${run.runbookTitle}\" is no longer approved for autonomous work")
+                if (run.runbookId != null &&
+                    task.runbook == null
+                ) {
+                    throw IllegalStateException("The runbook \"${run.runbookTitle}\" is no longer approved for autonomous work")
+                }
                 val result = harness.run(task)
                 ledger.finish(runId, RunStatus.SUCCEEDED, result, "")
                 span.set("mayday.run.status", RunStatus.SUCCEEDED.name)
@@ -127,16 +161,20 @@ class RunExecutor(
         }
     }
 
-    private fun attributes(agent: Agent, run: AgentRun): Map<String, Any?> = mapOf(
-        "gen_ai.agent.id" to agent.id,
-        "gen_ai.agent.name" to agent.name,
-        "gen_ai.conversation.id" to run.id,
-        "mayday.run.id" to run.id,
-        "mayday.run.action" to run.action.name,
-        "mayday.run.trigger" to run.trigger.name,
-        "mayday.run.subject_kind" to run.subjectKind.name,
-        "mayday.run.subject_id" to run.subjectId,
-        "mayday.run.subject" to run.subjectLabel,
-        "mayday.run.on_behalf_of" to run.onBehalfOf,
-    )
+    private fun attributes(
+        agent: Agent,
+        run: AgentRun,
+    ): Map<String, Any?> =
+        mapOf(
+            "gen_ai.agent.id" to agent.id,
+            "gen_ai.agent.name" to agent.name,
+            "gen_ai.conversation.id" to run.id,
+            "mayday.run.id" to run.id,
+            "mayday.run.action" to run.action.name,
+            "mayday.run.trigger" to run.trigger.name,
+            "mayday.run.subject_kind" to run.subjectKind.name,
+            "mayday.run.subject_id" to run.subjectId,
+            "mayday.run.subject" to run.subjectLabel,
+            "mayday.run.on_behalf_of" to run.onBehalfOf,
+        )
 }

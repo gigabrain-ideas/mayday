@@ -30,7 +30,10 @@ class RunLedger(
     private val audit: AuditTrail,
 ) {
     /** Applies [f] with optimistic locking and retries a lost race. */
-    suspend fun transition(runId: String, f: (AgentRun) -> AgentRun): AgentRun {
+    suspend fun transition(
+        runId: String,
+        f: (AgentRun) -> AgentRun,
+    ): AgentRun {
         repeat(5) {
             val cur = runs.get(runId) ?: throw NotFound("Agent run")
             val next = f(cur).copy(version = cur.version + 1)
@@ -45,39 +48,100 @@ class RunLedger(
     }
 
     /** A successful run that requires approval waits in AWAITING_APPROVAL. A failed runbook run raises its alert to a person. */
-    suspend fun finish(runId: String, status: RunStatus, output: String, error: String, by: AuditActor? = null): AgentRun {
-        val done = transition(runId) {
-            val next = if (status == RunStatus.SUCCEEDED && it.requiresApproval) RunStatus.AWAITING_APPROVAL else status
-            it.copy(status = next, output = output.take(100_000), error = error.take(4000), finishedAt = if (next.terminal) clock.instant() else null)
-        }
-        audit.record(AuditCategory.AGENT, "run.${done.status.name.lowercase()}", by ?: done.agentActor(), done.target(), done.auditDetails(),
-            outcome = if (status == RunStatus.FAILED) AuditOutcome.FAILURE else AuditOutcome.SUCCESS)
+    suspend fun finish(
+        runId: String,
+        status: RunStatus,
+        output: String,
+        error: String,
+        by: AuditActor? = null,
+    ): AgentRun {
+        val done =
+            transition(runId) {
+                val next = if (status == RunStatus.SUCCEEDED && it.requiresApproval) RunStatus.AWAITING_APPROVAL else status
+                it.copy(
+                    status = next,
+                    output = output.take(100_000),
+                    error = error.take(4000),
+                    finishedAt = if (next.terminal) clock.instant() else null,
+                )
+            }
+        audit.record(
+            AuditCategory.AGENT,
+            "run.${done.status.name.lowercase()}",
+            by ?: done.agentActor(),
+            done.target(),
+            done.auditDetails(),
+            outcome = if (status == RunStatus.FAILED) AuditOutcome.FAILURE else AuditOutcome.SUCCESS,
+        )
         val agent = done.agent()
         if (done.runbookId != null && done.status in setOf(RunStatus.FAILED, RunStatus.CANCELLED)) {
             raiseToHuman(done.id, "The run ${done.status.name.lowercase()}: ${error.ifBlank { "no reason given" }.take(500)}")
         }
         when (done.status) {
-            RunStatus.SUCCEEDED -> if (output.isNotBlank()) subjects.note(done, output.take(20_000), agent)
-            RunStatus.AWAITING_APPROVAL -> subjects.note(done, "${output.take(20_000)}\n\nThis patch waits for approval. A person must approve or reject it in Mayday.".trimStart(), agent)
-            RunStatus.FAILED -> subjects.note(done, "${done.agentName} failed: ${error.take(500)}", agent)
-            else -> Unit
+            RunStatus.SUCCEEDED -> {
+                if (output.isNotBlank()) subjects.note(done, output.take(20_000), agent)
+            }
+
+            RunStatus.AWAITING_APPROVAL -> {
+                subjects.note(
+                    done,
+                    "${output.take(20_000)}\n\nThis patch waits for approval. A person must approve or reject it in Mayday.".trimStart(),
+                    agent,
+                )
+            }
+
+            RunStatus.FAILED -> {
+                subjects.note(done, "${done.agentName} failed: ${error.take(500)}", agent)
+            }
+
+            else -> {
+                Unit
+            }
         }
         return done
     }
 
     /** Raises the alert of a runbook run to a person, once per run. */
-    suspend fun raiseToHuman(runId: String, reason: String) {
+    suspend fun raiseToHuman(
+        runId: String,
+        reason: String,
+    ) {
         var first = false
-        val run = transition(runId) { cur -> first = cur.raisedAt == null; if (first) cur.copy(raisedAt = clock.instant()) else cur }
+        val run =
+            transition(runId) { cur ->
+                first = cur.raisedAt == null
+                if (first) cur.copy(raisedAt = clock.instant()) else cur
+            }
         if (!first) return
         val actor = run.agent()
-        audit.record(AuditCategory.AGENT, "run.raised_to_human", run.agentActor(), run.target(), run.auditDetails() + ("reason" to reason.take(500)))
+        audit.record(
+            AuditCategory.AGENT,
+            "run.raised_to_human",
+            run.agentActor(),
+            run.target(),
+            run.auditDetails() + ("reason" to reason.take(500)),
+        )
         run.alertId?.let { alerts.raiseToHuman(it, actor, reason) }
-        if (run.subjectKind == SubjectKind.INCIDENT) subjects.note(run, "${run.agentName} raised the alert to a person: ${reason.take(500)}", actor)
+        if (run.subjectKind ==
+            SubjectKind.INCIDENT
+        ) {
+            subjects.note(run, "${run.agentName} raised the alert to a person: ${reason.take(500)}", actor)
+        }
     }
 
     suspend fun publish(run: AgentRun) =
-        events.publish(DomainEvent("agent_run.updated", run.id, clock.instant(), data = mapOf("subjectId" to run.subjectId, "status" to run.status.name)))
+        events.publish(
+            DomainEvent(
+                "agent_run.updated",
+                run.id,
+                clock.instant(),
+                data =
+                    mapOf(
+                        "subjectId" to run.subjectId,
+                        "status" to run.status.name,
+                    ),
+            ),
+        )
 
     private fun AgentRun.agent() = Actor(ActorKind.AGENT, agentId, agentName, onBehalfOf)
 }

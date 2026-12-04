@@ -30,16 +30,48 @@ data class LlmInputJson(
     val headers: Map<String, String>? = null,
 )
 
-fun LlmInput.toJson() = LlmInputJson(
-    provider = provider, model = model, apiKey = apiKey, baseUrl = baseUrl, effort = effort, enabled = enabled,
-    authStyle = authStyle, credential = credential, tokenUrl = tokenUrl, issuer = issuer, grant = grant, clientAuth = clientAuth,
-    clientId = clientId, clientSecret = clientSecret, assertionFile = assertionFile, tokenFile = tokenFile, scope = scope,
-    tokenParams = tokenParams, headers = headers,
-)
+fun LlmInput.toJson() =
+    LlmInputJson(
+        provider = provider,
+        model = model,
+        apiKey = apiKey,
+        baseUrl = baseUrl,
+        effort = effort,
+        enabled = enabled,
+        authStyle = authStyle,
+        credential = credential,
+        tokenUrl = tokenUrl,
+        issuer = issuer,
+        grant = grant,
+        clientAuth = clientAuth,
+        clientId = clientId,
+        clientSecret = clientSecret,
+        assertionFile = assertionFile,
+        tokenFile = tokenFile,
+        scope = scope,
+        tokenParams = tokenParams,
+        headers = headers,
+    )
 
-fun LlmInputJson.toDomain() = LlmInput(
-    provider = provider, model = model, apiKey = apiKey, baseUrl = baseUrl, effort = effort, enabled = enabled,
-    authStyle = authStyle, credential = credential, tokenUrl = tokenUrl, issuer = issuer, grant = grant, clientAuth = clientAuth,
-    clientId = clientId, clientSecret = clientSecret, assertionFile = assertionFile, tokenFile = tokenFile, scope = scope,
-    tokenParams = tokenParams, headers = headers,
-)
+fun LlmInputJson.toDomain() =
+    LlmInput(
+        provider = provider,
+        model = model,
+        apiKey = apiKey,
+        baseUrl = baseUrl,
+        effort = effort,
+        enabled = enabled,
+        authStyle = authStyle,
+        credential = credential,
+        tokenUrl = tokenUrl,
+        issuer = issuer,
+        grant = grant,
+        clientAuth = clientAuth,
+        clientId = clientId,
+        clientSecret = clientSecret,
+        assertionFile = assertionFile,
+        tokenFile = tokenFile,
+        scope = scope,
+        tokenParams = tokenParams,
+        headers = headers,
+    )

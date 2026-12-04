@@ -7,19 +7,19 @@ import mayday.agents.domain.model.IncidentSubject
 import mayday.agents.domain.model.RunSubject
 import mayday.agents.domain.model.SubjectKind
 import mayday.alerting.domain.primary.AlertQueries
-import mayday.organization.domain.model.Principal
-import mayday.organization.domain.services.asCaller
 import mayday.history.domain.model.ActivityKind
 import mayday.history.domain.primary.ActivityLog
-import mayday.history.domain.model.Subject as HistorySubject
 import mayday.incidents.domain.primary.IncidentQueries
 import mayday.incidents.domain.primary.Incidents
+import mayday.organization.domain.model.Principal
+import mayday.organization.domain.services.asCaller
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.primary.PolicyReader
 import mayday.runbooks.domain.model.Runbook
 import mayday.runbooks.domain.primary.Runbooks
 import mayday.shared.domain.model.Actor
 import org.springframework.stereotype.Component
+import mayday.history.domain.model.Subject as HistorySubject
 
 /** The incident or alert that a run works on: its data, its timeline notes, and the runbook that the run follows. */
 @Component
@@ -31,24 +31,44 @@ class RunSubjects(
     private val policy: PolicyReader,
     private val activity: ActivityLog,
 ) {
-    data class Subject(val id: String, val label: String, val teamIds: List<String>)
+    data class Subject(
+        val id: String,
+        val label: String,
+        val teamIds: List<String>,
+    )
 
-    suspend fun of(kind: SubjectKind, ref: String): Subject = when (kind) {
-        SubjectKind.INCIDENT -> incidentQueries.get(ref).let { Subject(it.id, it.key, it.teamIds) }
-        SubjectKind.ALERT -> alertQueries.get(ref).let { Subject(it.id, it.title.take(80), it.teamIds) }
-    }
+    suspend fun of(
+        kind: SubjectKind,
+        ref: String,
+    ): Subject =
+        when (kind) {
+            SubjectKind.INCIDENT -> incidentQueries.get(ref).let { Subject(it.id, it.key, it.teamIds) }
+            SubjectKind.ALERT -> alertQueries.get(ref).let { Subject(it.id, it.title.take(80), it.teamIds) }
+        }
 
-    suspend fun approvalRequired(action: AgentAction, teams: List<String>) =
-        action == AgentAction.PATCH && policy.bool(Keys.AGENT_PATCH_APPROVAL, teams)
+    suspend fun approvalRequired(
+        action: AgentAction,
+        teams: List<String>,
+    ) = action == AgentAction.PATCH && policy.bool(Keys.AGENT_PATCH_APPROVAL, teams)
 
     /** Adds [text] to the history of the incident or the alert. */
-    suspend fun note(run: AgentRun, text: String, actor: Actor = Actor.system, kind: ActivityKind = ActivityKind.AGENT) {
+    suspend fun note(
+        run: AgentRun,
+        text: String,
+        actor: Actor = Actor.system,
+        kind: ActivityKind = ActivityKind.AGENT,
+    ) {
         val data = mapOf("runId" to run.id) + (run.runbookId?.let { mapOf("runbookId" to it) } ?: emptyMap())
         when (run.subjectKind) {
-            SubjectKind.INCIDENT -> incidents.systemEntry(run.subjectId, kind, actor, text, data)
-            SubjectKind.ALERT -> runCatching {
-                val alert = asCaller(Principal.system) { alertQueries.get(run.subjectId) }
-                activity.append(HistorySubject.alert(alert.id), kind, actor, text, data, alert.teamIds)
+            SubjectKind.INCIDENT -> {
+                incidents.systemEntry(run.subjectId, kind, actor, text, data)
+            }
+
+            SubjectKind.ALERT -> {
+                runCatching {
+                    val alert = asCaller(Principal.system) { alertQueries.get(run.subjectId) }
+                    activity.append(HistorySubject.alert(alert.id), kind, actor, text, data, alert.teamIds)
+                }
             }
         }
     }
@@ -61,7 +81,10 @@ class RunSubjects(
                 val inc = asCaller(Principal.system) { incidentQueries.get(run.subjectId) }
                 IncidentSubject(inc, asCaller(Principal.system) { incidentQueries.timeline(inc.id) }.takeLast(200), runbook)
             }
-            SubjectKind.ALERT -> AlertSubject(asCaller(Principal.system) { alertQueries.get(run.subjectId) }, runbook)
+
+            SubjectKind.ALERT -> {
+                AlertSubject(asCaller(Principal.system) { alertQueries.get(run.subjectId) }, runbook)
+            }
         }
     }
 

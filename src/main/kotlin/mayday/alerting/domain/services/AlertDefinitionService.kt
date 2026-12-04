@@ -51,21 +51,47 @@ class AlertDefinitionService(
     override suspend fun create(input: AlertDefinitionInput): AlertDefinition {
         val by = caller()
         val now = clock.instant()
-        val d = validated(AlertDefinition(Ids.new(), input.name.trim(), teams(by, input.teamIds), input.source.trim(), input.labels.trimmed(),
-            input.groupBy.map { it.trim() }.distinct(), now, now))
+        val d =
+            validated(
+                AlertDefinition(
+                    Ids.new(),
+                    input.name.trim(),
+                    teams(by, input.teamIds),
+                    input.source.trim(),
+                    input.labels.trimmed(),
+                    input.groupBy.map { it.trim() }.distinct(),
+                    now,
+                    now,
+                ),
+            )
         definitions.save(d, null)
         changed("alert_definition.created", by, d)
         return d
     }
 
     @CanWrite
-    override suspend fun update(id: String, input: AlertDefinitionInput, expectedVersion: Long?): AlertDefinition {
+    override suspend fun update(
+        id: String,
+        input: AlertDefinitionInput,
+        expectedVersion: Long?,
+    ): AlertDefinition {
         val by = caller()
         val cur = get(id)
         requireLeads(by, cur.teamIds)
         if (expectedVersion != null && expectedVersion != cur.version) throw Conflict("The alert definition changed. Reload and try again.")
-        val next = validated(cur.copy(name = input.name.trim(), teamIds = teams(by, input.teamIds.ifEmpty { cur.teamIds }), source = input.source.trim(),
-            labels = input.labels.trimmed(), groupBy = input.groupBy.map { it.trim() }.distinct(), updatedAt = clock.instant(), version = cur.version + 1))
+        val next =
+            validated(
+                cur.copy(
+                    name = input.name.trim(),
+                    teamIds = teams(by, input.teamIds.ifEmpty { cur.teamIds }),
+                    source = input.source.trim(),
+                    labels = input.labels.trimmed(),
+                    groupBy = input.groupBy.map { it.trim() }.distinct(),
+                    updatedAt = clock.instant(),
+                    version =
+                        cur.version + 1,
+                ),
+            )
         definitions.save(next, cur.version)
         changed("alert_definition.updated", by, next)
         return next
@@ -80,17 +106,31 @@ class AlertDefinitionService(
         changed("alert_definition.deleted", by, cur)
     }
 
-    override suspend fun matchFor(signal: AlertSignal): AlertDefinition? = definitions.list().filter { it.matches(signal) }
-        .minWithOrNull(compareByDescending<AlertDefinition> { it.criteria }.thenBy { it.createdAt }.thenBy { it.id })
+    override suspend fun matchFor(signal: AlertSignal): AlertDefinition? =
+        definitions
+            .list()
+            .filter { it.matches(signal) }
+            .minWithOrNull(compareByDescending<AlertDefinition> { it.criteria }.thenBy { it.createdAt }.thenBy { it.id })
 
-    private suspend fun teams(by: Principal, refs: List<String>): List<String> {
+    private suspend fun teams(
+        by: Principal,
+        refs: List<String>,
+    ): List<String> {
         val teamIds = refs.ifEmpty { throw Invalid("A team is required") }.map { directory.team(it).id }.distinct()
         requireLeads(by, teamIds)
         return teamIds
     }
 
-    private suspend fun requireLeads(by: Principal, teamIds: List<String>) {
-        if (!teamIds.all { Access.isTeamAdmin(by, it, directory.teamOrNull(it)?.projectId) }) throw Forbidden("Only the team leads of each team change an alert definition")
+    private suspend fun requireLeads(
+        by: Principal,
+        teamIds: List<String>,
+    ) {
+        if (!teamIds.all {
+                Access.isTeamAdmin(by, it, directory.teamOrNull(it)?.projectId)
+            }
+        ) {
+            throw Forbidden("Only the team leads of each team change an alert definition")
+        }
     }
 
     private fun Map<String, String>.trimmed() = mapKeys { it.key.trim() }.mapValues { it.value.trim() }
@@ -103,9 +143,24 @@ class AlertDefinitionService(
         return d
     }
 
-    private suspend fun changed(type: String, by: Principal, d: AlertDefinition) {
-        audit.record(AuditCategory.ALERT, type, by.audit(), AuditTarget("alert_definition", d.id, d.name),
-            mapOf("teams" to d.teamIds.joinToString(","), "source" to d.source, "group_by" to d.groupBy.joinToString(","), "version" to d.version.toString()), d.teamIds)
+    private suspend fun changed(
+        type: String,
+        by: Principal,
+        d: AlertDefinition,
+    ) {
+        audit.record(
+            AuditCategory.ALERT,
+            type,
+            by.audit(),
+            AuditTarget("alert_definition", d.id, d.name),
+            mapOf(
+                "teams" to d.teamIds.joinToString(","),
+                "source" to d.source,
+                "group_by" to d.groupBy.joinToString(","),
+                "version" to d.version.toString(),
+            ),
+            d.teamIds,
+        )
         events.publish(DomainEvent(type, d.id, clock.instant(), d.teamIds))
     }
 }

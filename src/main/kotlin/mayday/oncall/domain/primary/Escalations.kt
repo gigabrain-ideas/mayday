@@ -9,7 +9,11 @@ import mayday.organization.domain.model.Principal
 interface Escalations {
     suspend fun create(input: EscalationPolicyInput): EscalationPolicy
 
-    suspend fun update(id: String, input: EscalationPolicyInput, expectedVersion: Long?): EscalationPolicy
+    suspend fun update(
+        id: String,
+        input: EscalationPolicyInput,
+        expectedVersion: Long?,
+    ): EscalationPolicy
 
     suspend fun delete(id: String)
 
