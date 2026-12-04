@@ -271,6 +271,22 @@ abstract class StoreContract {
     }
 
     @Test
+    fun `an incident keeps its alert while the alert changes`() = suspendTest {
+        val t = team("a")
+        val inc = savedIncident(t)
+        val first = alert("linked", t).copy(incidentId = inc.id)
+        alerts.save(first, null)
+        val writer = async(Dispatchers.IO) {
+            var a = first
+            repeat(500) { a = a.copy(count = a.count + 1, version = a.version + 1).also { next -> alerts.save(next, a.version) } }
+        }
+        val readers = (1..4).map { async(Dispatchers.IO) { buildList { while (!writer.isCompleted) add(runCatching { incidents.get(inc.id)!!.alertIds })
+        } } }
+        writer.await()
+        readers.awaitAll().flatten().forEach { assertEquals(listOf(first.id), it.getOrThrow()) }
+    }
+
+    @Test
     fun `a team has at most one open alert for a fingerprint`() = suspendTest {
         val a = team("a"); val b = team("b")
         val open = alert("one", a)

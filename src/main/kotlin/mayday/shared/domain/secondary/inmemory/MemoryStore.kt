@@ -188,8 +188,8 @@ class MemoryStore(dataDir: Path?) : AdapterStore, AutoCloseable {
     private fun alertKey(a: Alert) = "${a.firstSeenAt}|${a.id}"
     private fun indexAlert(a: Alert, old: Alert? = null) {
         alertOrder[alertKey(a)] = a.id
-        old?.incidentId?.let { alertsByIncident[it]?.remove(alertKey(old)) }
         a.incidentId?.let { alertsByIncident.computeIfAbsent(it) { ConcurrentSkipListMap() }[alertKey(a)] = a.id }
+        if (old?.incidentId != null && (old.incidentId != a.incidentId || alertKey(old) != alertKey(a))) alertsByIncident[old.incidentId]?.remove(alertKey(old))
         alertByFingerprint.merge("${a.teamIds.sorted()}|${a.fingerprint}", a.id) { cur, new -> if ((alertsC.map[cur]?.firstSeenAt ?: Instant.MIN) > a.firstSeenAt) cur else new }
     }
     private fun indexUser(u: User) { usersByEmail[u.email] = u.id; u.externalId?.let { usersByExternal[it] = u.id } }
@@ -200,7 +200,7 @@ class MemoryStore(dataDir: Path?) : AdapterStore, AutoCloseable {
     }
 
     /** The alerts of an incident are the alerts that point to it, oldest first. */
-    private fun withAlerts(i: Incident) = i.copy(alertIds = alertsByIncident[i.id]?.values?.toList().orEmpty())
+    private fun withAlerts(i: Incident) = i.copy(alertIds = alertsByIncident[i.id]?.values?.let(::ArrayList).orEmpty())
 
     /** History is never deleted: a row that history refers to stays. */
     private fun keep(inUse: Boolean) { if (inUse) throw Conflict("It is in use. The audit trail keeps its references.") }
@@ -216,7 +216,7 @@ class MemoryStore(dataDir: Path?) : AdapterStore, AutoCloseable {
     override val projects = object : ProjectRepository {
         override suspend fun get(id: String) = projectsC.map[id]
         override suspend fun bySlug(slug: String) = projectsC.map.values.firstOrNull { it.slug == slug }
-        override suspend fun list() = projectsC.map.values.toList()
+        override suspend fun list() = projectsC.map.values.let(::ArrayList)
         override suspend fun save(project: Project) = projectsC.put(project.id, project)
         override suspend fun delete(id: String) {
             keep(teamsC.map.values.any { it.projectId == id } || requestsC.map.values.any { it.scope == Scope.PROJECT && it.scopeId == id })
@@ -227,7 +227,7 @@ class MemoryStore(dataDir: Path?) : AdapterStore, AutoCloseable {
     override val teams = object : TeamRepository {
         override suspend fun get(id: String) = teamsC.map[id]
         override suspend fun bySlug(slug: String) = teamsC.map.values.firstOrNull { it.slug == slug }
-        override suspend fun list() = teamsC.map.values.toList()
+        override suspend fun list() = teamsC.map.values.let(::ArrayList)
         override suspend fun save(team: Team) = teamsC.put(team.id, team)
         override suspend fun delete(id: String) {
             keep(alertsC.map.values.any { id in it.teamIds } || incidentsC.map.values.any { id in it.teamIds } || runbooksC.map.values.any { id in it.teamIds } || definitionsC.map.values.any { id in it.teamIds } ||
@@ -266,7 +266,7 @@ class MemoryStore(dataDir: Path?) : AdapterStore, AutoCloseable {
     }
 
     override val settings = object : SettingRepository {
-        override suspend fun all() = settingsC.map.values.toList()
+        override suspend fun all() = settingsC.map.values.let(::ArrayList)
         override suspend fun save(value: SettingValue) = settingsC.put(value.id, value)
         override suspend fun delete(id: String) = settingsC.remove(id)
     }
@@ -384,7 +384,7 @@ class MemoryStore(dataDir: Path?) : AdapterStore, AutoCloseable {
     /** Open, so the Spring cache can proxy it. */
     open inner class Agents : AgentRepository {
         override suspend fun get(id: String) = agentsC.map[id]
-        override suspend fun list() = agentsC.map.values.toList()
+        override suspend fun list() = agentsC.map.values.let(::ArrayList)
         override suspend fun byClientId(clientId: String) = agentsC.map.values.firstOrNull { it.clientId == clientId }
         override suspend fun save(agent: Agent) = agentsC.put(agent.id, agent)
         override suspend fun delete(id: String) {
@@ -417,7 +417,7 @@ class MemoryStore(dataDir: Path?) : AdapterStore, AutoCloseable {
 
     override val mcpServers = object : McpServerRepository {
         override suspend fun get(id: String) = mcpC.map[id]
-        override suspend fun list() = mcpC.map.values.toList()
+        override suspend fun list() = mcpC.map.values.let(::ArrayList)
         override suspend fun save(server: McpServerConfig) = mcpC.put(server.id, server)
         override suspend fun delete(id: String) = mcpC.remove(id)
     }
@@ -425,7 +425,7 @@ class MemoryStore(dataDir: Path?) : AdapterStore, AutoCloseable {
     override val schedules = object : ScheduleRepository {
         override suspend fun get(id: String) = schedulesC.map[id]
         override suspend fun byTeam(teamId: String) = schedulesC.map.values.filter { teamId in it.teamIds }
-        override suspend fun list() = schedulesC.map.values.toList()
+        override suspend fun list() = schedulesC.map.values.let(::ArrayList)
         override suspend fun delete(id: String) {
             keep(escalationPoliciesC.map.values.any { p -> p.levels.any { l -> l.targets.any { it.kind == TargetKind.SCHEDULE && it.id == id } } })
             schedulesC.remove(id)
@@ -511,7 +511,7 @@ class MemoryStore(dataDir: Path?) : AdapterStore, AutoCloseable {
 
     override val groups = object : GroupRepository {
         override suspend fun get(id: String) = groupsC.map[id]
-        override suspend fun list() = groupsC.map.values.toList()
+        override suspend fun list() = groupsC.map.values.let(::ArrayList)
         override suspend fun save(group: DirectoryGroup) = groupsC.put(group.id, group)
         override suspend fun delete(id: String) = groupsC.remove(id)
     }
