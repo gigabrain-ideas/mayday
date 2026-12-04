@@ -41,7 +41,7 @@ object AuditHeaders {
 /**
  * Records every gRPC call (native clients, and browsers through the gRPC-Web gateway) as an authorization decision: the method, the identifiers in the request,
  * the caller as the authenticator resolved it, and the result. Allowed reads follow MAYDAY_AUDIT_READS.
- * It runs inside [ErrorInterceptor], so it sees the domain error before the translation.
+ * It runs outside Spring gRPC security, so it records refused tokens too. The translated status keeps the domain error as its cause.
  */
 @Component
 @GlobalServerInterceptor
@@ -49,6 +49,7 @@ object AuditHeaders {
 class AuditInterceptor(private val audit: AuditTrail, private val telemetry: Telemetry) : ServerInterceptor {
     override fun <Q, R> interceptCall(call: ServerCall<Q, R>, headers: Metadata, next: ServerCallHandler<Q, R>): ServerCall.Listener<Q> {
         val ctx = AuditContext(source(call, headers))
+        if (headers.containsKey(Grpc.AUTHORIZATION)) ctx.caller = AuditActor.anonymous.copy(credential = "access_token")
         val traceId = telemetry.currentTraceId().ifEmpty { null }
         var request: Any? = null
         val audited = object : ForwardingServerCall.SimpleForwardingServerCall<Q, R>(call) {

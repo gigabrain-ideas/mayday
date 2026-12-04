@@ -31,13 +31,9 @@ annotation class CanWrite
 @HandleAuthorizationDenied(handlerClass = Denied::class)
 annotation class IsAdmin
 
-/** Method security refuses a call with a domain error: the refused sign-in, `unauthenticated` without a caller, else `forbidden`. */
+/** Method security refuses a call with a domain error: `unauthenticated` without a caller, else `forbidden`. */
 @Component
 class Denied : MethodAuthorizationDeniedHandler {
     override fun handleDeniedInvocation(methodInvocation: MethodInvocation, authorizationResult: AuthorizationResult): Any? =
-        throw when (val auth = SecurityContextHolder.getContext().authentication) {
-            is FailedSignIn -> auth.error
-            is CallerToken -> Forbidden()
-            else -> Unauthenticated()
-        }
+        throw if (SecurityContextHolder.getContext().authentication is CallerToken) Forbidden() else Unauthenticated()
 }

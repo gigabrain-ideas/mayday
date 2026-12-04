@@ -4,7 +4,6 @@ import kotlinx.coroutines.ThreadContextElement
 import kotlinx.coroutines.withContext
 import mayday.audit.domain.model.AuditActor
 import mayday.identity.domain.model.Principal
-import mayday.shared.domain.model.DomainException
 import mayday.shared.domain.model.Unauthenticated
 import org.springframework.security.authentication.AbstractAuthenticationToken
 import org.springframework.security.core.Authentication
@@ -28,18 +27,8 @@ class CallerToken(private val caller: Principal, val credential: String? = null,
     fun requireUnexpired(now: Instant) { if (expiresAt?.isAfter(now) == false) throw Unauthenticated("The token expired") }
 }
 
-/** A call whose token Mayday refused. Services that need a caller report [error]. */
-class FailedSignIn(val error: DomainException) : AbstractAuthenticationToken(emptyList()) {
-    override fun getPrincipal(): Any? = null
-    override fun getCredentials(): Any? = null
-}
-
 /** The principal of the current call, from the Spring Security context. */
-fun caller(): Principal = when (val auth = SecurityContextHolder.getContext().authentication) {
-    is CallerToken -> auth.principal
-    is FailedSignIn -> throw auth.error
-    else -> throw Unauthenticated()
-}
+fun caller(): Principal = SecurityContextHolder.getContext().authentication?.principal as? Principal ?: throw Unauthenticated()
 
 /** The principal of the current call, or null when the call has none. */
 fun callerOrNull(): Principal? = SecurityContextHolder.getContext().authentication?.principal as? Principal
