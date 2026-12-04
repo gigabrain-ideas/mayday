@@ -206,12 +206,12 @@ object IncidentRunbooksT : Rows("incident_runbooks") {
     val generatedBy = ActorColumns(this, "generated_by"); val createdAt = timestamp("created_at")
 }
 
-object TimelineT : Rows("timeline") {
-    val id = id("id"); val incidentId = id("incident_id"); val at = timestamp("at"); val kind = varchar("kind")
+object ActivityT : Rows("activity") {
+    val id = id("id"); val subjectType = varchar("subject_type"); val subjectId = id("subject_id"); val at = timestamp("at"); val kind = varchar("kind")
     val actor = ActorColumns(this, "actor"); val text = varchar("text")
 }
 
-object TimelineDataT : Rows("timeline_data") {
+object ActivityDataT : Rows("activity_data") {
     val entryId = id("entry_id"); val key = varchar("key"); val value = varchar("value")
 }
 
@@ -228,9 +228,6 @@ object AlertLabelsT : Rows("alert_labels") {
     val alertId = id("alert_id"); val key = varchar("key"); val value = varchar("value")
 }
 
-object AlertUpdatesT : Rows("alert_updates") {
-    val alertId = id("alert_id"); val ordinal = int("ordinal"); val at = timestamp("at"); val actor = ActorColumns(this, "actor"); val text = varchar("text")
-}
 
 object RunsT : Rows("agent_runs") {
     val id = id("id"); val agentId = id("agent_id"); val action = varchar("action"); val subjectKind = varchar("subject_kind")

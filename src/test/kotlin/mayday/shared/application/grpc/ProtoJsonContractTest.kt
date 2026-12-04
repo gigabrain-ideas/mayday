@@ -30,7 +30,6 @@ import mayday.agents.infrastructure.json.*
 import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.model.AlertStatus
-import mayday.alerting.domain.model.AlertUpdate
 import mayday.api.v1.CreateOverrideRequest
 import mayday.api.v1.DeclareIncidentRequest
 import mayday.api.v1.Event
@@ -48,14 +47,15 @@ import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.model.User
 import mayday.incidents.domain.model.ActionItem
-import mayday.incidents.domain.model.EntryKind
+import mayday.history.domain.model.ActivityKind
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.model.Postmortem
 import mayday.incidents.domain.model.PostmortemStatus
 import mayday.incidents.domain.model.Runbook
-import mayday.incidents.domain.model.TimelineEntry
+import mayday.history.domain.model.ActivityEntry
+import mayday.history.domain.model.Subject
 import mayday.oncall.domain.model.OnCall
 import mayday.oncall.domain.model.OverrideInput
 import mayday.oncall.domain.model.Schedule
@@ -223,7 +223,7 @@ class ProtoJsonContractTest {
 
     @Test
     fun `timeline entry`() {
-        val e = TimelineEntry("e1", "i1", t0, EntryKind.RESOLUTION, agent, "Done", mapOf("from" to "SEV2"))
+        val e = ActivityEntry("e1", Subject.incident("i1"), t0, ActivityKind.RESOLUTION, agent, "Done", mapOf("from" to "SEV2"))
         assertEquals(e.toJson(), roundTrip(e.toJson(), TimelineEntryProto.newBuilder()))
     }
 
@@ -231,7 +231,7 @@ class ProtoJsonContractTest {
     fun alert() {
         val minimal = Alert("al1", "fp", "api", "Disk", severity = Severity.SEV4, teamIds = listOf("t1"), firstSeenAt = t0, lastSeenAt = t0)
         val full = minimal.copy(description = "d", status = AlertStatus.ACKNOWLEDGED, labels = mapOf("a" to "b"), externalUrl = "https://x",
-            incidentId = "i1", count = 12, acknowledgedBy = user, resolvedAt = t1, updates = listOf(AlertUpdate(t1, user, "looking")), version = 3)
+            incidentId = "i1", count = 12, acknowledgedBy = user, resolvedAt = t1, version = 3)
         assertEquals(minimal.toJson(), roundTrip(minimal.toJson(), AlertProto.newBuilder()))
         assertEquals(full.toJson(), roundTrip(full.toJson(), AlertProto.newBuilder()))
     }
@@ -289,7 +289,7 @@ class ProtoJsonContractTest {
 
     @Test
     fun `claimed run carries its subject`() {
-        val entry = TimelineEntry("e1", "i1", t0, EntryKind.NOTE, user, "Rolled back")
+        val entry = ActivityEntry("e1", Subject.incident("i1"), t0, ActivityKind.NOTE, user, "Rolled back")
         val c = ClaimedRun(run, "delegated", IncidentSubject(fullIncident, listOf(entry), RunbookDefinition("rb1", listOf("t1"), "Restore", "1. Do it", AlertMatch(), listOf("get_incident"), createdBy = agent, createdAt = t0, updatedAt = t1)))
         assertEquals(c.toJson(), roundTrip(c.toJson(), ClaimedRunProto.newBuilder()))
         val alertRun = ClaimedRun(run, null, AlertSubject(Alert("al1", "fp", "api", "Disk", severity = Severity.SEV4, teamIds = listOf("t1"), firstSeenAt = t0, lastSeenAt = t0)))
@@ -309,7 +309,7 @@ class ProtoJsonContractTest {
         ActorKind.entries.toTypedArray() to ActorKindProto.getDescriptor(),
         IncidentStatus.entries.toTypedArray() to IncidentStatusProto.getDescriptor(),
         PostmortemStatus.entries.toTypedArray() to PostmortemStatusProto.getDescriptor(),
-        EntryKind.entries.toTypedArray() to EntryKindProto.getDescriptor(),
+        ActivityKind.entries.toTypedArray() to EntryKindProto.getDescriptor(),
         AlertStatus.entries.toTypedArray() to AlertStatusProto.getDescriptor(),
         OrgRole.entries.toTypedArray() to OrgRoleProto.getDescriptor(),
         TeamRole.entries.toTypedArray() to TeamRoleProto.getDescriptor(),

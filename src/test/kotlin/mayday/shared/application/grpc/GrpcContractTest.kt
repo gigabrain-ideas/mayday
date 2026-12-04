@@ -49,6 +49,7 @@ class GrpcContractTest : ServerContract() {
     private val authn by lazy { AuthServiceGrpcKt.AuthServiceCoroutineStub(channel) }
     private val users by lazy { UserServiceGrpcKt.UserServiceCoroutineStub(channel) }
     private val directory by lazy { DirectoryServiceGrpcKt.DirectoryServiceCoroutineStub(channel) }
+    private val history by lazy { HistoryServiceGrpcKt.HistoryServiceCoroutineStub(channel) }
     private val incidents by lazy { IncidentServiceGrpcKt.IncidentServiceCoroutineStub(channel) }
     private val alerts by lazy { AlertServiceGrpcKt.AlertServiceCoroutineStub(channel) }
     private val policy by lazy { PolicyServiceGrpcKt.PolicyServiceCoroutineStub(channel) }
@@ -240,7 +241,9 @@ class GrpcContractTest : ServerContract() {
         assertTrue(first.alert.id in incidents.getIncident(ref(i.key), auth("viewer")).alertIdsList)
 
         val updated = alerts.addAlertUpdate(AlertTextRequest.newBuilder().setId(first.alert.id).setText("Cleaning up").build(), auth("member"))
-        assertTrue(updated.updatesList.any { it.text == "Cleaning up" })
+        assertEquals(first.alert.id, updated.id)
+        val entries = history.listActivity(SubjectRef.newBuilder().setType(SubjectType.SUBJECT_TYPE_ALERT).setId(first.alert.id).build(), auth("viewer")).itemsList
+        assertTrue(entries.any { it.text == "Cleaning up" && it.kind == EntryKind.ENTRY_KIND_NOTE })
         val resolved = alerts.resolveAlert(AlertTextRequest.newBuilder().setId(first.alert.id).setText("Freed space").build(), auth("member"))
         assertEquals(AlertStatus.ALERT_STATUS_RESOLVED, resolved.status)
         assertTrue(resolved.hasResolvedAt())

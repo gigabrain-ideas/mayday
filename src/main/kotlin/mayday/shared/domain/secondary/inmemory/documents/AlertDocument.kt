@@ -28,7 +28,6 @@ data class AlertDocument(
     val resolvedAt: Ts? = null,
     val resolvedBy: ActorDocument? = null,
     val resolvedUnderRunbook: String? = null,
-    val updates: List<AlertUpdateDocument> = emptyList(),
     val version: Long = 1,
 )
 
@@ -36,7 +35,7 @@ fun Alert.toDocument() = AlertDocument(
     id = id, fingerprint = fingerprint, source = source, title = title, description = description, severity = severity,
     status = status, teamIds = teamIds, labels = labels, externalUrl = externalUrl, incidentId = incidentId, firstSeenAt = firstSeenAt,
     lastSeenAt = lastSeenAt, count = count, acknowledgedBy = acknowledgedBy?.toDocument(), resolvedAt = resolvedAt,
-    resolvedBy = resolvedBy?.toDocument(), resolvedUnderRunbook = resolvedUnderRunbook, updates = updates.map { it.toDocument() },
+    resolvedBy = resolvedBy?.toDocument(), resolvedUnderRunbook = resolvedUnderRunbook,
     version = version,
 )
 
@@ -44,6 +43,6 @@ fun AlertDocument.toDomain() = Alert(
     id = id, fingerprint = fingerprint, source = source, title = title, description = description, severity = severity,
     status = status, teamIds = teamIds.ifEmpty { listOf(teamId) }, labels = labels, externalUrl = externalUrl, incidentId = incidentId, firstSeenAt = firstSeenAt,
     lastSeenAt = lastSeenAt, count = count, acknowledgedBy = acknowledgedBy?.toDomain(), resolvedAt = resolvedAt,
-    resolvedBy = resolvedBy?.toDomain(), resolvedUnderRunbook = resolvedUnderRunbook, updates = updates.map { it.toDomain() },
+    resolvedBy = resolvedBy?.toDomain(), resolvedUnderRunbook = resolvedUnderRunbook,
     version = version,
 )

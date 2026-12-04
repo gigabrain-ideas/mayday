@@ -36,9 +36,10 @@ import mayday.organization.domain.secondary.GroupRepository
 import mayday.organization.domain.secondary.UserRepository
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentFilter
-import mayday.incidents.domain.model.TimelineEntry
+import mayday.history.domain.model.ActivityEntry
+import mayday.history.domain.model.Subject
 import mayday.incidents.domain.secondary.IncidentRepository
-import mayday.incidents.domain.secondary.TimelineRepository
+import mayday.history.domain.secondary.ActivityRepository
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleOverride
 import mayday.oncall.domain.secondary.OverrideRepository
@@ -144,7 +145,8 @@ class MemoryStore(dataDir: Path?) : AdapterStore, AutoCloseable {
     private val settingsC = Coll("settings", Documents.settingValue, journal)
     private val requestsC = Coll("change_requests", Documents.changeRequest, journal)
     private val incidentsC = Coll("incidents", Documents.incident, journal)
-    private val timelineC = Coll("timeline", Documents.timelineEntry, journal)
+    /** The journal name stays "timeline": earlier journals hold incident entries under it. */
+    private val activityC = Coll("timeline", Documents.activityEntry, journal)
     private val alertsC = Coll("alerts", Documents.alert, journal)
     private val agentsC = Coll("agents", Documents.agentConfig, journal)
     private val runsC = Coll("runs", Documents.agentRun, journal)
@@ -156,12 +158,12 @@ class MemoryStore(dataDir: Path?) : AdapterStore, AutoCloseable {
     private val escalationPoliciesC = Coll("escalation_policies", Documents.escalationPolicy, journal)
     private val escalationsC = Coll("escalations", Documents.escalation, journal)
     private val runbooksC = Coll("runbooks", Documents.runbook, journal)
-    private val all = listOf(projectsC, teamsC, usersC, settingsC, requestsC, incidentsC, timelineC, alertsC, agentsC, runsC, mcpC, configC,
+    private val all = listOf(projectsC, teamsC, usersC, settingsC, requestsC, incidentsC, activityC, alertsC, agentsC, runsC, mcpC, configC,
         schedulesC, overridesC, groupsC, escalationPoliciesC, escalationsC, runbooksC)
 
     private val incidentOrder = ConcurrentSkipListMap<Long, String>(reverseOrder())
     private val counter = AtomicLong(0)
-    private val timelineByIncident = ConcurrentHashMap<String, CopyOnWriteArrayList<TimelineEntry>>()
+    private val activityBySubject = ConcurrentHashMap<String, CopyOnWriteArrayList<ActivityEntry>>()
     private val alertOrder = ConcurrentSkipListMap<String, String>(reverseOrder())
     private val alertByFingerprint = ConcurrentHashMap<String, String>()
     private val usersByEmail = ConcurrentHashMap<String, String>()
@@ -172,7 +174,7 @@ class MemoryStore(dataDir: Path?) : AdapterStore, AutoCloseable {
         val byName = all.associateBy { it.name }
         journal.replay { c, id, v -> if (c == "counter") counter.set(v!!.jsonPrimitive.content.toLong()) else byName[c]?.load(id, v) }
         incidentsC.map.values.forEach { incidentOrder[it.number] = it.id; if (it.number > counter.get()) counter.set(it.number) }
-        timelineC.map.values.sortedBy { it.at }.forEach { timelineByIncident.computeIfAbsent(it.incidentId) { CopyOnWriteArrayList() } += it }
+        activityC.map.values.sortedBy { it.at }.forEach { activityBySubject.computeIfAbsent(it.subject.key) { CopyOnWriteArrayList() } += it }
         alertsC.map.values.sortedBy { it.firstSeenAt }.forEach { indexAlert(it) }
         usersC.map.values.forEach { indexUser(it) }
         journal.open(all.asSequence().flatMap { it.dump() } + sequenceOf(Journal.line("counter", "incident", JsonPrimitive(counter.get().toString()))))
@@ -200,8 +202,8 @@ class MemoryStore(dataDir: Path?) : AdapterStore, AutoCloseable {
     /** History is never deleted: a row that history refers to stays. */
     private fun keep(inUse: Boolean) { if (inUse) throw Conflict("It is in use. The audit trail keeps its references.") }
 
-    private fun historyActors(): Sequence<Actor> = alertsC.map.values.asSequence().flatMap { a -> listOfNotNull(a.acknowledgedBy, a.resolvedBy) + a.updates.map { it.actor } } +
-        timelineC.map.values.asSequence().map { it.actor } + incidentsC.map.values.asSequence().map { it.createdBy } +
+    private fun historyActors(): Sequence<Actor> = alertsC.map.values.asSequence().flatMap { a -> listOfNotNull(a.acknowledgedBy, a.resolvedBy) } +
+        activityC.map.values.asSequence().map { it.actor } + incidentsC.map.values.asSequence().map { it.createdBy } +
         runsC.map.values.asSequence().flatMap { listOfNotNull(it.requestedBy, it.approvedBy) } +
         runbooksC.map.values.asSequence().flatMap { listOfNotNull(it.createdBy, it.approvedBy, it.revokedBy) } +
         requestsC.map.values.asSequence().flatMap { listOfNotNull(it.requestedBy, it.decidedBy) }
@@ -314,16 +316,16 @@ class MemoryStore(dataDir: Path?) : AdapterStore, AutoCloseable {
         }
     }
 
-    override val timeline = object : TimelineRepository {
-        override suspend fun append(entry: TimelineEntry) {
-            timelineC.put(entry.id, entry)
-            val list = timelineByIncident.computeIfAbsent(entry.incidentId) { CopyOnWriteArrayList() }
+    override val activity = object : ActivityRepository {
+        override suspend fun append(entry: ActivityEntry) {
+            activityC.put(entry.id, entry)
+            val list = activityBySubject.computeIfAbsent(entry.subject.key) { CopyOnWriteArrayList() }
             synchronized(list) {
                 val idx = list.indexOfLast { !it.at.isAfter(entry.at) } + 1
                 list.add(idx, entry)
             }
         }
-        override suspend fun list(incidentId: String): List<TimelineEntry> = timelineByIncident[incidentId]?.toList() ?: emptyList()
+        override suspend fun list(subject: Subject): List<ActivityEntry> = activityBySubject[subject.key]?.toList() ?: emptyList()
     }
 
     private val alertRows = Alerts()

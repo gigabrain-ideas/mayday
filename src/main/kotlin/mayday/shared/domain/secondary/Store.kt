@@ -10,7 +10,7 @@ import mayday.escalation.domain.secondary.EscalationRepository
 import mayday.organization.domain.secondary.GroupRepository
 import mayday.organization.domain.secondary.UserRepository
 import mayday.incidents.domain.secondary.IncidentRepository
-import mayday.incidents.domain.secondary.TimelineRepository
+import mayday.history.domain.secondary.ActivityRepository
 import mayday.oncall.domain.secondary.OverrideRepository
 import mayday.oncall.domain.secondary.ScheduleRepository
 import mayday.policy.domain.secondary.ChangeRequestRepository
@@ -26,7 +26,7 @@ interface Store {
     val settings: SettingRepository
     val changeRequests: ChangeRequestRepository
     val incidents: IncidentRepository
-    val timeline: TimelineRepository
+    val activity: ActivityRepository
     val alerts: AlertRepository
     val reportSource: ReportSource
     val agents: AgentRepository

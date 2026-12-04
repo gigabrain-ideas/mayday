@@ -43,6 +43,7 @@ flowchart LR
   subgraph Supporting
     POL[Policy]
     ORG[Organization: teams, projects, members, sign-in]
+    HIS[History: activity of alerts and incidents]
     ONC[On-call]
     ESC[Escalation]
     REP[Reporting]
@@ -51,6 +52,10 @@ flowchart LR
   AUD[Audit: stream for the SIEM]
 
   ALR -- opens incidents, adds timeline entries --> INC
+  ALR -- ActivityLog --> HIS
+  INC -- ActivityLog --> HIS
+  AGT -- ActivityLog --> HIS
+  HIS -- AuditTrail --> AUD
   ALR -- AlertAutomation port --> AGT
   AGT -- writes through --> TOOLS
   TOOLS --> INC
@@ -137,8 +142,8 @@ erDiagram
   users ||--o{ user_teams : joins
   incidents ||--o{ incident_teams : involves
   incidents ||--o{ alerts : links
-  incidents ||--o{ timeline : records
-  alerts ||--o{ alert_updates : records
+  incidents ||--o{ activity : records
+  alerts ||--o{ activity : records
   alerts ||--o| escalations : pages
   escalation_policies ||--o{ escalations : drives
   agents ||--o{ agent_runs : runs
@@ -152,9 +157,9 @@ erDiagram
 - An incident has its own ID. Its key (for example `INC-42`) is `key_prefix` plus `number`, and `number` is unique.
 - ID columns are `uuid`. The domain ID is the same 128 bits as 32 hex characters. A lookup with an ID that is not hex finds nothing.
 - An actor is stored as columns: kind, user or agent foreign key, reference, name and `on_behalf_of`. The check `actor_valid` accepts only complete sets.
-- History is never deleted. A team, project, agent, runbook, schedule or escalation policy that incidents, alerts, timeline entries, runs or escalations refer to cannot be deleted: both stores answer `Conflict`. Deleting an unused one works.
+- History is never deleted. A team, project, agent, runbook, schedule or escalation policy that incidents, alerts, activity entries, runs or escalations refer to cannot be deleted: both stores answer `Conflict`. Deleting an unused one works.
 - Search uses `pg_trgm` GIN indexes on user names and e-mails, alert titles and the generated column `incidents.search` (key and title).
-- Alert updates and escalation pages only grow: a save adds the new entries.
+- Activity (the history of alerts and incidents) and escalation pages only grow. `activity.subject_type` and `subject_id` name the alert or the incident.
 - Due runs and escalations are claimed with `FOR UPDATE SKIP LOCKED`, so parallel ticks claim each row once.
 
 ## Key interactions

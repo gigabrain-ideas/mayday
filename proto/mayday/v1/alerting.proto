@@ -15,12 +15,6 @@ enum AlertStatus {
   ALERT_STATUS_RESOLVED = 3;
 }
 
-message AlertUpdate {
-  google.protobuf.Timestamp at = 1;
-  Actor actor = 2;
-  string text = 3;
-}
-
 message Alert {
   string id = 1;
   string fingerprint = 2;
@@ -39,7 +33,9 @@ message Alert {
   int64 count = 14;
   Actor acknowledged_by = 15;
   google.protobuf.Timestamp resolved_at = 16;
-  repeated AlertUpdate updates = 17;
+  // The history of the alert is in HistoryService.
+  reserved 17;
+  reserved "updates";
   int64 version = 18;
   // Who resolved the alert. An automated agent with no resolved_under_runbook leaves the alert waiting for a person: paging goes on.
   optional Actor resolved_by = 19;

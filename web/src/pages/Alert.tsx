@@ -1,7 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { Check, CheckCheck, ExternalLink, Link2, Send, Siren } from "lucide-react";
-import { rpc, waitsForHuman, type Alert, type Incident } from "@/lib/api";
+import { rpc, waitsForHuman, type ActivityEntry, type Alert, type Incident } from "@/lib/api";
 import { useLive, useQuery } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
@@ -19,7 +19,8 @@ export function AlertPage() {
   const [text, setText] = useState("");
   const [incidentRef, setIncidentRef] = useState("");
   const incident = useQuery(a?.incidentId ? () => rpc.incidents.getIncident<Incident>({ ref: a.incidentId! }) : null, [a?.incidentId]);
-  useLive({ subject: id }, (t, sid) => t === "alert.updated" && sid === id, reload);
+  const history = useQuery(() => rpc.history.listActivity<{ items?: ActivityEntry[] }>({ type: "ALERT", id }).then((r) => r.items ?? []), [id]);
+  useLive({ subject: id }, (t, sid) => (t === "alert.updated" || t === "alert.history") && sid === id, () => { reload(); history.reload(); });
 
   useEffect(() => { if (error && a) toast.error(error); }, [error]);
 
@@ -27,7 +28,7 @@ export function AlertPage() {
   if (!a) return <div className="flex justify-center p-16"><Spinner /></div>;
   /** True when the call succeeded. */
   const act = async (call: Promise<Alert>) => {
-    try { setData(await call); return true; } catch (e) { toast.error(e); return false; }
+    try { setData(await call); history.reload(); return true; } catch (e) { toast.error(e); return false; }
   };
 
   return (
@@ -55,26 +56,26 @@ export function AlertPage() {
       <div className="grid gap-5 lg:grid-cols-[minmax(0,1fr)_340px]">
         <div className="space-y-5">
           <Card>
-            <CardHeader title="Updates" />
+            <CardHeader title="History" />
             {a.description && <p className="whitespace-pre-wrap border-b px-5 py-4 text-muted-foreground">{a.description}</p>}
             {canWrite && (
               <form className="flex gap-2 border-b p-4" onSubmit={(e) => { e.preventDefault(); if (text.trim()) act(rpc.alerts.addAlertUpdate({ id: a.id, text })).then((ok) => ok && setText("")); }}>
-                <Textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Add an update" className="min-h-14" />
+                <Textarea value={text} onChange={(e) => setText(e.target.value)} placeholder="Add a note" className="min-h-14" />
                 <DictateButton onText={(t) => setText((p) => (p ? p + " " : "") + t)} />
                 <Button type="submit" size="icon" aria-label="Post"><Send /></Button>
               </form>
             )}
             <ol className="divide-y">
-              {[...a.updates].reverse().map((u, i) => (
-                <li key={i} className="flex gap-3 px-5 py-3">
+              {[...(history.data ?? [])].reverse().map((u) => (
+                <li key={u.id} className="flex gap-3 px-5 py-3">
                   <ActorIcon actor={u.actor} className="mt-0.5 size-4" />
                   <div className="flex-1">
-                    <div className="flex text-[12px]"><span className="font-medium"><ActorName actor={u.actor} userName={userName} /></span><span className="ml-auto text-muted-foreground">{ago(u.at)}</span></div>
+                    <div className="flex text-[12px]"><span className="font-medium"><ActorName actor={u.actor} userName={userName} /></span><span className="ml-2 text-muted-foreground">{kindLabel(u.kind)}</span><span className="ml-auto text-muted-foreground">{ago(u.at)}</span></div>
                     <p className="whitespace-pre-wrap">{u.text}</p>
                   </div>
                 </li>
               ))}
-              {a.updates.length === 0 && <li className="px-5 py-6 text-center text-muted-foreground">No updates yet.</li>}
+              {history.data?.length === 0 && <li className="px-5 py-6 text-center text-muted-foreground">No history yet.</li>}
             </ol>
           </Card>
           <Card>
@@ -114,4 +115,10 @@ export function AlertPage() {
       </div>
     </>
   );
+}
+
+/** RUNBOOK_OPENED → "Runbook opened". */
+function kindLabel(kind: string) {
+  const words = kind.toLowerCase().split("_").join(" ");
+  return words.charAt(0).toUpperCase() + words.slice(1);
 }

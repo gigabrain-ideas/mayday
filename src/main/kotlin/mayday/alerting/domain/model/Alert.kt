@@ -25,7 +25,6 @@ data class Alert(
     val resolvedBy: Actor? = null,
     /** The approved runbook that an automated agent followed when it resolved the alert. */
     val resolvedUnderRunbook: String? = null,
-    val updates: List<AlertUpdate> = emptyList(),
     val version: Long = 1,
 ) {
     /**

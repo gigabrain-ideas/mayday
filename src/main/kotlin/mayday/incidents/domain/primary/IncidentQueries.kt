@@ -2,7 +2,8 @@ package mayday.incidents.domain.primary
 
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentFilter
-import mayday.incidents.domain.model.TimelineEntry
+import mayday.history.domain.model.ActivityEntry
+import mayday.history.domain.model.Subject
 import mayday.shared.domain.model.Page
 
 /** Reads of incidents and their timelines. They carry no domain rule, so they go straight to storage. */
@@ -12,5 +13,5 @@ interface IncidentQueries {
 
     suspend fun list(filter: IncidentFilter, cursor: String?, limit: Int): Page<Incident>
 
-    suspend fun timeline(ref: String): List<TimelineEntry>
+    suspend fun timeline(ref: String): List<ActivityEntry>
 }

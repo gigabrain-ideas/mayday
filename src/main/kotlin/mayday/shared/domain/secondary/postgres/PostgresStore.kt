@@ -17,7 +17,6 @@ import mayday.agents.domain.secondary.RunRepository
 import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertFilter
 import mayday.alerting.domain.model.AlertStatus
-import mayday.alerting.domain.model.AlertUpdate
 import mayday.alerting.domain.secondary.AlertRepository
 import mayday.connections.domain.model.AuthStyle
 import mayday.connections.domain.model.ClientAuth
@@ -47,15 +46,16 @@ import mayday.organization.domain.model.User
 import mayday.organization.domain.secondary.GroupRepository
 import mayday.organization.domain.secondary.UserRepository
 import mayday.incidents.domain.model.ActionItem
-import mayday.incidents.domain.model.EntryKind
+import mayday.history.domain.model.ActivityKind
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.Postmortem
 import mayday.incidents.domain.model.PostmortemStatus
-import mayday.incidents.domain.model.TimelineEntry
+import mayday.history.domain.model.ActivityEntry
+import mayday.history.domain.model.Subject
 import mayday.incidents.domain.secondary.IncidentRepository
-import mayday.incidents.domain.secondary.TimelineRepository
+import mayday.history.domain.secondary.ActivityRepository
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleOverride
 import mayday.oncall.domain.model.ShiftUnit
@@ -519,28 +519,29 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
         }
     }
 
-    override val timeline = object : TimelineRepository {
-        override suspend fun append(entry: TimelineEntry) {
+    override val activity = object : ActivityRepository {
+        override suspend fun append(entry: ActivityEntry) {
             io {
                 useTransaction {
-                    insert(TimelineT) {
-                        set(TimelineT.id, entry.id); set(TimelineT.incidentId, entry.incidentId); set(TimelineT.at, entry.at)
-                        set(TimelineT.kind, entry.kind.name); set(TimelineT.actor, entry.actor); set(TimelineT.text, entry.text)
+                    insert(ActivityT) {
+                        set(ActivityT.id, entry.id); set(ActivityT.subjectType, entry.subject.type.name); set(ActivityT.subjectId, entry.subject.id)
+                        set(ActivityT.at, entry.at); set(ActivityT.kind, entry.kind.name); set(ActivityT.actor, entry.actor); set(ActivityT.text, entry.text)
                     }
-                    if (entry.data.isNotEmpty()) batchInsert(TimelineDataT) {
-                        entry.data.forEach { (k, v) -> item { set(TimelineDataT.entryId, entry.id); set(TimelineDataT.key, k); set(TimelineDataT.value, v) } }
+                    if (entry.data.isNotEmpty()) batchInsert(ActivityDataT) {
+                        entry.data.forEach { (k, v) -> item { set(ActivityDataT.entryId, entry.id); set(ActivityDataT.key, k); set(ActivityDataT.value, v) } }
                     }
                 }
             }
         }
-        override suspend fun list(incidentId: String) = if (!Uuids.valid(incidentId)) emptyList() else io {
-            val rows = from(TimelineT).select().where { TimelineT.incidentId eq incidentId }.orderBy(TimelineT.at.asc(), TimelineT.id.asc()).rows(TimelineT.columns)
-            val data = if (rows.isEmpty()) emptyMap() else from(TimelineDataT).select().where { TimelineDataT.entryId inList rows.map { it[TimelineT.id]!! } }
-                .map { it[TimelineDataT.entryId]!! to (it[TimelineDataT.key]!! to it[TimelineDataT.value]!!) }.groupBy({ it.first }, { it.second })
-            val names = names(rows.map { TimelineT.actor.read(it) })
+        override suspend fun list(subject: Subject) = if (!Uuids.valid(subject.id)) emptyList() else io {
+            val rows = from(ActivityT).select().where { (ActivityT.subjectType eq subject.type.name) and (ActivityT.subjectId eq subject.id) }
+                .orderBy(ActivityT.at.asc(), ActivityT.id.asc()).rows(ActivityT.columns)
+            val data = if (rows.isEmpty()) emptyMap() else from(ActivityDataT).select().where { ActivityDataT.entryId inList rows.map { it[ActivityT.id]!! } }
+                .map { it[ActivityDataT.entryId]!! to (it[ActivityDataT.key]!! to it[ActivityDataT.value]!!) }.groupBy({ it.first }, { it.second })
+            val names = names(rows.map { ActivityT.actor.read(it) })
             rows.map { r ->
-                TimelineEntry(r[TimelineT.id]!!, r[TimelineT.incidentId]!!, r[TimelineT.at]!!, EntryKind.valueOf(r[TimelineT.kind]!!),
-                    TimelineT.actor.read(r)!!.actor(names), r[TimelineT.text]!!, data[r[TimelineT.id]!!].orEmpty().toMap())
+                ActivityEntry(r[ActivityT.id]!!, subject, r[ActivityT.at]!!, ActivityKind.valueOf(r[ActivityT.kind]!!),
+                    ActivityT.actor.read(r)!!.actor(names), r[ActivityT.text]!!, data[r[ActivityT.id]!!].orEmpty().toMap())
             }
         }
     }
@@ -564,11 +565,8 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
         val keys = rows.map { it[AlertsT.id]!! }
         val labels = from(AlertLabelsT).select().where { AlertLabelsT.alertId inList keys }
             .map { it[AlertLabelsT.alertId]!! to (it[AlertLabelsT.key]!! to it[AlertLabelsT.value]!!) }.groupBy({ it.first }, { it.second })
-        val updates = from(AlertUpdatesT).select().where { AlertUpdatesT.alertId inList keys }.orderBy(AlertUpdatesT.ordinal.asc()).rows(AlertUpdatesT.columns)
-            .groupBy { it[AlertUpdatesT.alertId]!! }
         val teams = teamsOf(AlertTeamsT, keys)
-        val names = names(rows.flatMap { listOf(AlertsT.acknowledgedBy.read(it), AlertsT.resolvedBy.read(it)) } +
-            updates.values.flatten().map { AlertUpdatesT.actor.read(it) })
+        val names = names(rows.flatMap { listOf(AlertsT.acknowledgedBy.read(it), AlertsT.resolvedBy.read(it)) })
         return rows.map { r ->
             val id = r[AlertsT.id]!!
             Alert(
@@ -578,7 +576,6 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
                 firstSeenAt = r[AlertsT.firstSeenAt]!!, lastSeenAt = r[AlertsT.lastSeenAt]!!, count = r[AlertsT.count]!!,
                 acknowledgedBy = AlertsT.acknowledgedBy.read(r)?.actor(names), resolvedAt = r[AlertsT.resolvedAt],
                 resolvedBy = AlertsT.resolvedBy.read(r)?.actor(names), resolvedUnderRunbook = r[AlertsT.resolvedUnderRunbook],
-                updates = updates[id].orEmpty().map { u -> AlertUpdate(u[AlertUpdatesT.at]!!, AlertUpdatesT.actor.read(u)!!.actor(names), u[AlertUpdatesT.text]!!) },
                 version = r[AlertsT.version]!!,
             )
         }
@@ -600,7 +597,7 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
     private val alertRows = Alerts()
     override val alerts: AlertRepository = alertRows
 
-    /** Open, so the Spring cache can proxy it. Updates are history: a save adds the new ones. */
+    /** Open, so the Spring cache can proxy it. */
     open inner class Alerts : AlertRepository {
         override suspend fun get(id: String) = if (!Uuids.valid(id)) null else io { alerts(from(AlertsT).select().where { AlertsT.id eq id }.rows(AlertsT.columns)).firstOrNull() }
         override suspend fun latestByFingerprint(teamIds: List<String>, fingerprint: String) = io {
@@ -624,13 +621,6 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
                     delete(AlertLabelsT) { it.alertId eq a.id }
                     if (a.labels.isNotEmpty()) batchInsert(AlertLabelsT) {
                         a.labels.forEach { (k, v) -> item { set(AlertLabelsT.alertId, a.id); set(AlertLabelsT.key, k); set(AlertLabelsT.value, v) } }
-                    }
-                    val stored = from(AlertUpdatesT).select(count()).where { AlertUpdatesT.alertId eq a.id }.map { it.getInt(1) }.first()
-                    val added = a.updates.drop(stored)
-                    if (added.isNotEmpty()) batchInsert(AlertUpdatesT) {
-                        added.forEachIndexed { n, u ->
-                            item { set(AlertUpdatesT.alertId, a.id); set(AlertUpdatesT.ordinal, stored + n); set(AlertUpdatesT.at, u.at); set(AlertUpdatesT.actor, u.actor); set(AlertUpdatesT.text, u.text) }
-                        }
                     }
                 }
             }

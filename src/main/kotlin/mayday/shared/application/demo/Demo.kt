@@ -3,7 +3,6 @@ package mayday.shared.application.demo
 import mayday.agents.domain.model.INTERNAL_AGENT_ID
 import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertStatus
-import mayday.alerting.domain.model.AlertUpdate
 import mayday.alerting.domain.secondary.AlertRepository
 import mayday.alerting.domain.services.alertFingerprint
 import mayday.organization.domain.model.Team
@@ -22,15 +21,16 @@ import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.User
 import mayday.organization.domain.secondary.UserRepository
 import mayday.incidents.domain.model.ActionItem
-import mayday.incidents.domain.model.EntryKind
+import mayday.history.domain.model.ActivityKind
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.Postmortem
 import mayday.incidents.domain.model.PostmortemStatus
-import mayday.incidents.domain.model.TimelineEntry
+import mayday.history.domain.model.ActivityEntry
+import mayday.history.domain.model.Subject
 import mayday.incidents.domain.secondary.IncidentRepository
-import mayday.incidents.domain.secondary.TimelineRepository
+import mayday.history.domain.secondary.ActivityRepository
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleOverride
 import mayday.oncall.domain.model.ShiftUnit
@@ -62,7 +62,7 @@ class Demo(
     private val users: UserRepository,
     private val settings: SettingRepository,
     private val incidents: IncidentRepository,
-    private val timeline: TimelineRepository,
+    private val timeline: ActivityRepository,
     private val alerts: AlertRepository,
     private val schedules: ScheduleRepository,
     private val overrides: OverrideRepository,
@@ -160,8 +160,8 @@ class Demo(
                 createdBy = actorAna, createdAt = reported, updatedAt = resolved,
             )
             incidents.save(inc, null)
-            timeline.append(TimelineEntry(Ids.new(), inc.id, reported, EntryKind.STATUS, actorAna, "Incident declared as $sev."))
-            timeline.append(TimelineEntry(Ids.new(), inc.id, resolved, EntryKind.STATUS, actorAna, "Status changed from MONITORING to RESOLVED."))
+            timeline.append(ActivityEntry(Ids.new(), Subject.incident(inc.id), reported, ActivityKind.STATUS, actorAna, "Incident declared as $sev."))
+            timeline.append(ActivityEntry(Ids.new(), Subject.incident(inc.id), resolved, ActivityKind.STATUS, actorAna, "Status changed from MONITORING to RESOLVED."))
         }
 
         // Current incident with a rich timeline.
@@ -173,7 +173,7 @@ class Demo(
             severity = Severity.SEV1, status = AlertStatus.ACKNOWLEDGED, teamIds = listOf(checkout.id),
             labels = mapOf("service" to "checkout-api", "region" to "eu-west-1", "severity" to "critical"),
             firstSeenAt = start.plus(Duration.ofMinutes(3)), lastSeenAt = now.minus(Duration.ofMinutes(2)), count = 17,
-            acknowledgedBy = actorAna, updates = listOf(AlertUpdate(start.plus(Duration.ofMinutes(9)), actorAna, "Acknowledged.")),
+            acknowledgedBy = actorAna,
         )
         val current = Incident(
             id = Ids.new(), number = number, key = "INC-$number", title = "Checkout API returns HTTP 502 for card payments",
@@ -193,16 +193,16 @@ class Demo(
                 EscalationPage(paged.plus(Duration.ofMinutes(5)), 2, 0, listOfNotNull(onCall.onCallFor(checkoutSecondary.id, paged)))),
             paged, start.plus(Duration.ofMinutes(9))), null)
         val tl = listOf(
-            3L to (EntryKind.ALERT to (Actor.system to "Alert from prometheus: CheckoutHighErrorRate: 5xx ratio above 5% for 5m")),
-            6L to (EntryKind.STATUS to (Actor.system to "Incident declared as SEV1 with status INVESTIGATING.")),
-            7L to (EntryKind.AGENT to (Actor(ActorKind.AGENT, INTERNAL_AGENT_ID, "Mayday agent") to "Mayday agent started automatically: Analyze.")),
-            9L to (EntryKind.NOTE to (actorAna to "I am incident commander. Joining the bridge.")),
-            14L to (EntryKind.AGENT to (agent to "Summary: checkout-api returns 502 for card payments only.\nEvidence: errors started 2 minutes after deploy v2024.11.4; upstream 'card-processor' connection pool is exhausted (pool_wait_seconds p99 = 30s).\nProbable cause: the deploy reduced the pool size from 200 to 20.\nNext steps: roll back checkout-api to v2024.11.3.")),
-            19L to (EntryKind.STATUS to (actorAna to "Status changed from INVESTIGATING to IDENTIFIED.")),
-            23L to (EntryKind.NOTE to (actorAna to "Rollback to v2024.11.3 started.")),
-            31L to (EntryKind.NOTE to (Actor(ActorKind.USER, sam.id, sam.name) to "Error rate is at 0.1%. Monitoring.")),
+            3L to (ActivityKind.ALERT to (Actor.system to "Alert from prometheus: CheckoutHighErrorRate: 5xx ratio above 5% for 5m")),
+            6L to (ActivityKind.STATUS to (Actor.system to "Incident declared as SEV1 with status INVESTIGATING.")),
+            7L to (ActivityKind.AGENT to (Actor(ActorKind.AGENT, INTERNAL_AGENT_ID, "Mayday agent") to "Mayday agent started automatically: Analyze.")),
+            9L to (ActivityKind.NOTE to (actorAna to "I am incident commander. Joining the bridge.")),
+            14L to (ActivityKind.AGENT to (agent to "Summary: checkout-api returns 502 for card payments only.\nEvidence: errors started 2 minutes after deploy v2024.11.4; upstream 'card-processor' connection pool is exhausted (pool_wait_seconds p99 = 30s).\nProbable cause: the deploy reduced the pool size from 200 to 20.\nNext steps: roll back checkout-api to v2024.11.3.")),
+            19L to (ActivityKind.STATUS to (actorAna to "Status changed from INVESTIGATING to IDENTIFIED.")),
+            23L to (ActivityKind.NOTE to (actorAna to "Rollback to v2024.11.3 started.")),
+            31L to (ActivityKind.NOTE to (Actor(ActorKind.USER, sam.id, sam.name) to "Error rate is at 0.1%. Monitoring.")),
         )
-        tl.forEach { (m, v) -> timeline.append(TimelineEntry(Ids.new(), current.id, start.plus(Duration.ofMinutes(m)), v.first, v.second.first, v.second.second)) }
+        tl.forEach { (m, v) -> timeline.append(ActivityEntry(Ids.new(), Subject.incident(current.id), start.plus(Duration.ofMinutes(m)), v.first, v.second.first, v.second.second)) }
 
         // Open alerts without incidents.
         listOf(

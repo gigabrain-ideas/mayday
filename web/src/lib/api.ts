@@ -5,6 +5,7 @@ import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { createGrpcWebTransport } from "@connectrpc/connect-web";
 import { AgentRunService, AgentService } from "@/gen/mayday/v1/agents_pb";
 import { AlertService } from "@/gen/mayday/v1/alerting_pb";
+import { HistoryService } from "@/gen/mayday/v1/history_pb";
 import { AuditService } from "@/gen/mayday/v1/audit_pb";
 import { DirectoryService } from "@/gen/mayday/v1/directory_pb";
 import { EscalationService } from "@/gen/mayday/v1/escalation_pb";
@@ -95,11 +96,13 @@ export interface Incident {
   createdBy: Actor; createdAt: string; updatedAt: string; version: number;
 }
 export interface TimelineEntry { id: string; incidentId: string; at: string; kind: string; actor: Actor; text: string; data: Record<string, string> }
-export interface AlertUpdate { at: string; actor: Actor; text: string }
+export type SubjectType = "ALERT" | "INCIDENT";
+/** One action on an alert or an incident, by a person, an agent or Mayday. */
+export interface ActivityEntry { id: string; subject: { type: SubjectType; id: string }; at: string; kind: string; actor: Actor; text: string; data: Record<string, string> }
 export interface Alert {
   id: string; fingerprint: string; source: string; title: string; description: string; severity: Severity; status: AlertStatus;
   teamIds: string[]; labels: Record<string, string>; externalUrl?: string; incidentId?: string; firstSeenAt: string; lastSeenAt: string;
-  count: number; acknowledgedBy?: Actor; resolvedAt?: string; resolvedBy?: Actor; resolvedUnderRunbook?: string; updates: AlertUpdate[]; version: number;
+  count: number; acknowledgedBy?: Actor; resolvedAt?: string; resolvedBy?: Actor; resolvedUnderRunbook?: string; version: number;
 }
 export interface AgentTrigger { event: "ALERT_CREATED"; minSeverity: Severity; teamIds: string[]; action: AgentAction }
 export interface AgentConfig {
@@ -297,6 +300,7 @@ export const rpc = {
   escalation: service(EscalationService),
   runbooks: service(RunbookService),
   audit: service(AuditService),
+  history: service(HistoryService),
 };
 
 /** Link to the trace of a run in the tracing UI, or undefined when tracing or the link template is not configured. */

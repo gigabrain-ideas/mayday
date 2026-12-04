@@ -13,7 +13,7 @@ import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.primary.signInAs
 import mayday.organization.domain.services.asCaller
-import mayday.incidents.domain.model.EntryKind
+import mayday.history.domain.model.ActivityKind
 import mayday.incidents.domain.model.IncidentPatch
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
@@ -123,7 +123,7 @@ class AlertTest {
             assertEquals("mayday", it.source)
             assertEquals("${inc.key}: Checkout returns errors", it.title)
         }
-        assertEquals(2, asCaller(f.admin) { incidentsQ.timeline(inc.key) }.count { it.kind == EntryKind.ALERT })
+        assertEquals(2, asCaller(f.admin) { incidentsQ.timeline(inc.key) }.count { it.kind == ActivityKind.ALERT })
     }
 
     @Test
@@ -135,7 +135,7 @@ class AlertTest {
         assertEquals(inc.alertIds + added.id, next.alertIds)
         assertEquals(AlertStatus.FIRING, added.status)
         assertEquals(inc.id, added.incidentId)
-        assertEquals(2, asCaller(f.admin) { incidentsQ.timeline(inc.key) }.count { it.kind == EntryKind.ALERT })
+        assertEquals(2, asCaller(f.admin) { incidentsQ.timeline(inc.key) }.count { it.kind == ActivityKind.ALERT })
     }
 
     @Test

@@ -5,7 +5,6 @@ import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertFilter
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.model.AlertStatus
-import mayday.alerting.domain.model.AlertUpdate
 import mayday.alerting.domain.model.IngestResult
 import mayday.alerting.domain.primary.Alerts
 import mayday.alerting.domain.secondary.AlertAutomation
@@ -22,7 +21,10 @@ import mayday.organization.domain.services.CanRead
 import mayday.organization.domain.services.CanWrite
 import mayday.organization.domain.services.asCaller
 import mayday.organization.domain.services.caller
-import mayday.incidents.domain.model.EntryKind
+import mayday.organization.domain.services.callerOrNull
+import mayday.history.domain.model.ActivityKind
+import mayday.history.domain.model.Subject
+import mayday.history.domain.primary.ActivityLog
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
@@ -61,6 +63,7 @@ class AlertService(
     private val events: EventPublisher,
     private val clock: Clock,
     private val telemetry: Telemetry,
+    private val activity: ActivityLog,
     @Lazy private val automation: AlertAutomation,
     @Lazy private val lifecycle: AlertLifecycle,
     @Lazy private val coverage: RunbookCoverage,
@@ -135,11 +138,11 @@ class AlertService(
                 count = target.count + 1,
                 severity = if (signal.severity.rank < target.severity.rank) signal.severity else target.severity,
                 labels = target.labels + signal.labels,
-                updates = if (reopened) target.updates + AlertUpdate(now, sourceActor, "Firing again.") else target.updates,
                 version = target.version + 1,
             )
             alerts.save(next, target.version)
             span.set(OUTCOME, if (reopened) "reopened" else "deduplicated")
+            if (reopened) note(next, ActivityKind.STATUS, sourceActor, "Firing again.")
             if (reopened) next.incidentId?.let { incidentTimeline(it, sourceActor, "Alert firing again: ${next.title}") }
             if (reopened || next.severity != target.severity || repeats.due(next.id, now)) publish("alert.updated", next)
             if (reopened) runCatching { lifecycle.opened(next) }
@@ -166,7 +169,7 @@ class AlertService(
             )
             result = alerts.get(created.id) ?: created
             incidentKey = inc.key
-            incidents.systemEntry(inc.id, EntryKind.ALERT, Actor.system, "Alert from ${created.source}: ${created.title}", mapOf("alertId" to created.id))
+            incidents.systemEntry(inc.id, ActivityKind.ALERT, Actor.system, "Alert from ${created.source}: ${created.title}", mapOf("alertId" to created.id))
         }
         publish("alert.created", result)
         runCatching { lifecycle.opened(result) }
@@ -234,9 +237,9 @@ class AlertService(
             incidentId = incident.id,
             firstSeenAt = now,
             lastSeenAt = now,
-            updates = listOf(AlertUpdate(now, actor, "Raised for incident ${incident.key}.")),
         )
         alerts.save(a, null)
+        note(a, ActivityKind.ALERT, actor, "Raised for incident ${incident.key}.")
         return RaisedAlert(a.id, "Alert raised for $team: ${a.title}")
     }
 
@@ -244,8 +247,8 @@ class AlertService(
         for (id in alertIds) {
             val a = alerts.get(id)?.takeIf { it.source == INCIDENT_SOURCE && it.status != AlertStatus.RESOLVED } ?: continue
             val now = clock.instant()
-            alerts.save(a.copy(status = AlertStatus.RESOLVED, resolvedAt = now, incidentId = null, version = a.version + 1,
-                updates = a.updates + AlertUpdate(now, actor, "Withdrawn: the incident update that raised this alert did not save.")), a.version)
+            alerts.save(a.copy(status = AlertStatus.RESOLVED, resolvedAt = now, incidentId = null, version = a.version + 1), a.version)
+            note(a, ActivityKind.STATUS, actor, "Withdrawn: the incident update that raised this alert did not save.")
         }
     }
 
@@ -283,6 +286,7 @@ class AlertService(
             lastSeenAt = now,
         )
         alerts.save(a, null)
+        note(a, ActivityKind.ALERT, callerOrNull()?.actor ?: Actor.system, "Alert from ${a.source}.")
         return a
     }
 
@@ -303,10 +307,10 @@ class AlertService(
         val next = cur.copy(
             status = if (cur.status == AlertStatus.RESOLVED) AlertStatus.RESOLVED else AlertStatus.ACKNOWLEDGED,
             acknowledgedBy = actor,
-            updates = cur.updates + AlertUpdate(clock.instant(), actor, "Acknowledged."),
             version = cur.version + 1,
         )
         alerts.save(next, cur.version)
+        note(next, ActivityKind.ACKNOWLEDGED, actor, "Acknowledged.")
         publish("alert.updated", next)
         if (!actor.automated) runCatching { lifecycle.closed(next) }
         return next
@@ -330,20 +334,17 @@ class AlertService(
         val now = clock.instant()
         val runbook = if (actor.automated) runCatching { coverage.runbookFor(cur, actor) }.getOrNull() else null
         val waiting = actor.automated && runbook == null && cur.acknowledgedBy?.automated != false
-        val notes = buildList {
-            add(AlertUpdate(now, actor, text))
-            if (runbook != null) add(AlertUpdate(now, Actor.system, "Resolved under an approved runbook. No person must confirm."))
-            if (waiting) add(AlertUpdate(now, Actor.system, "No approved runbook covers this resolve. Paging goes on until a person acknowledges."))
-        }
         val next = cur.copy(
             status = AlertStatus.RESOLVED,
             resolvedAt = now,
             resolvedBy = actor,
             resolvedUnderRunbook = runbook,
-            updates = cur.updates + notes,
             version = cur.version + 1,
         )
         alerts.save(next, cur.version)
+        note(next, ActivityKind.RESOLUTION, actor, text, runbook?.let { mapOf("runbookId" to it) } ?: emptyMap())
+        if (runbook != null) note(next, ActivityKind.RESOLUTION, Actor.system, "Resolved under an approved runbook. No person must confirm.")
+        if (waiting) note(next, ActivityKind.RESOLUTION, Actor.system, "No approved runbook covers this resolve. Paging goes on until a person acknowledges.")
         next.incidentId?.let { incidentTimeline(it, actor, "Alert resolved: ${next.title}") }
         publish("alert.updated", next)
         if (!next.waitsForHuman) runCatching { lifecycle.closed(next) }
@@ -352,8 +353,9 @@ class AlertService(
 
     /** A person or the monitoring source confirms a resolve that waits for a person. Paging stops. */
     private suspend fun confirmResolve(cur: Alert, actor: Actor, text: String): Alert {
-        val next = cur.copy(resolvedBy = actor, updates = cur.updates + AlertUpdate(clock.instant(), actor, text), version = cur.version + 1)
+        val next = cur.copy(resolvedBy = actor, version = cur.version + 1)
         alerts.save(next, cur.version)
+        note(next, ActivityKind.RESOLUTION, actor, text)
         publish("alert.updated", next)
         runCatching { lifecycle.closed(next) }
         return next
@@ -364,7 +366,6 @@ class AlertService(
             val cur = alerts.get(id) ?: return null
             val next = cur.copy(
                 resolvedUnderRunbook = null,
-                updates = cur.updates + AlertUpdate(clock.instant(), agent, "Raised to a person: ${reason.take(1000)}"),
                 version = cur.version + 1,
             )
             try {
@@ -372,6 +373,7 @@ class AlertService(
             } catch (_: Conflict) {
                 return@repeat
             }
+            note(next, ActivityKind.AGENT, agent, "Raised to a person: ${reason.take(1000)}")
             next.incidentId?.let { incidentTimeline(it, agent, "${agent.name} raised the alert to a person: ${reason.take(500)}") }
             publish("alert.updated", next)
             runCatching { lifecycle.needsHuman(next) }
@@ -385,8 +387,8 @@ class AlertService(
         val by = caller()
         if (text.isBlank()) throw Invalid("Text is required")
         val cur = load(id)
-        val next = cur.copy(updates = cur.updates + AlertUpdate(clock.instant(), by.actor, text.trim()), version = cur.version + 1)
-        alerts.save(next, cur.version)
+        val next = cur
+        note(next, if (by.isAgent) ActivityKind.AGENT else ActivityKind.NOTE, by.actor, text.trim())
         next.incidentId?.let { incidentTimeline(it, by.actor, "Alert update (${next.title}): ${text.trim()}") }
         publish("alert.updated", next)
         return next
@@ -400,14 +402,18 @@ class AlertService(
         val next = cur.copy(incidentId = inc.id, version = cur.version + 1)
         alerts.save(next, cur.version)
         incidents.linkAlert(inc.id, cur.id)
-        incidents.systemEntry(inc.id, EntryKind.ALERT, by.actor, "Alert linked: ${cur.title}", mapOf("alertId" to cur.id))
+        incidents.systemEntry(inc.id, ActivityKind.ALERT, by.actor, "Alert linked: ${cur.title}", mapOf("alertId" to cur.id))
         publish("alert.updated", next)
         return next
     }
 
+    private suspend fun note(a: Alert, kind: ActivityKind, actor: Actor, text: String, data: Map<String, String> = emptyMap()) {
+        activity.append(Subject.alert(a.id), kind, actor, text, data, a.teamIds)
+    }
+
     private suspend fun incidentTimeline(incidentId: String, actor: Actor, text: String) {
         val inc = runCatching { asCaller(Principal.system) { incidentQueries.get(incidentId) } }.getOrNull() ?: return
-        if (policy.bool(Keys.TIMELINE_AUTO, inc.teamIds)) incidents.systemEntry(incidentId, EntryKind.ALERT, actor, text)
+        if (policy.bool(Keys.TIMELINE_AUTO, inc.teamIds)) incidents.systemEntry(incidentId, ActivityKind.ALERT, actor, text)
     }
 
     /** "firing" is the number of firing alerts after the change: one count here, so open browsers need not each ask for it. */

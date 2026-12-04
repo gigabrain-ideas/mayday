@@ -11,6 +11,13 @@ import kotlinx.serialization.json.intOrNull
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import kotlinx.serialization.json.putJsonObject
+import mayday.history.domain.model.ActivityKind
+import mayday.history.domain.model.Subject
+import mayday.history.domain.model.SubjectType
+import mayday.history.domain.primary.History
+import mayday.shared.infrastructure.json.toActivityJson
+import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import mayday.agents.domain.model.ToolOutcome
@@ -108,6 +115,7 @@ class MaydayTools(
     private val scheduleQueries: ScheduleQueries,
     private val runbookQueries: RunbookQueries,
     private val toolPolicy: ToolPolicy,
+    private val history: History,
 ) : ToolCatalog {
     private class Tool(val spec: ToolSpec, val handler: suspend (Principal, JsonObject, Gate) -> JsonElement)
 
@@ -155,8 +163,26 @@ class MaydayTools(
                 a.str("team")?.let { setOf(directory.team(it).id) } ?: emptySet(), a.str("query"))
             JSON.encodeToJsonElement(alertQueries.list(f, null, a.int("limit") ?: 25).items.map { it.toJson() })
         },
-        Tool(ToolSpec("get_alert", "Get one alert with its updates.", S.obj(listOf("id"), "id" to S.str("Alert id")))) { p, a, _ ->
-            JSON.encodeToJsonElement(alertQueries.get(a.req("id")).toJson())
+        Tool(ToolSpec("get_alert", "Get one alert with its history.", S.obj(listOf("id"), "id" to S.str("Alert id")))) { p, a, _ ->
+            val alert = alertQueries.get(a.req("id"))
+            buildJsonObject {
+                put("alert", JSON.encodeToJsonElement(alert.toJson()))
+                put("history", JSON.encodeToJsonElement(history.list(Subject.alert(alert.id)).takeLast(300).map { it.toActivityJson() }))
+            }
+        },
+        Tool(ToolSpec("report_activity", "Add what you did to the history of an alert or an incident: a tool call, code you ran, your analysis, or a runbook step.",
+            S.obj(listOf("subject", "id", "kind", "text"),
+                "subject" to S.str("What the entry is about", SubjectType.entries.map { it.name }),
+                "id" to S.str("Alert id, or incident key, number or id"),
+                "kind" to S.str("Kind of entry", ActivityKind.REPORTED.map { it.name }),
+                "text" to S.str("What you did and what you found"),
+                "data" to buildJsonObject { put("type", "object"); put("description", "Facts as key and value, for example the tool name or the exit code"); putJsonObject("additionalProperties") { put("type", "string") } },
+            ), write = true)) { p, a, g ->
+            val type = a.enum<SubjectType>("subject") ?: throw Invalid("subject must be ALERT or INCIDENT")
+            val kind = a.enum<ActivityKind>("kind") ?: throw Invalid("kind is required")
+            if (type == SubjectType.ALERT) g.alert(a.req("id")) else g.incident(a.req("id"))
+            val data = (a["data"] as? JsonObject)?.mapValues { it.value.jsonPrimitive.content } ?: emptyMap()
+            JSON.encodeToJsonElement(history.report(Subject(type, a.req("id")), kind, a.req("text"), data).toActivityJson())
         },
         Tool(ToolSpec("list_teams", "List teams and projects.", S.obj())) { p, _, _ ->
             buildJsonObject {

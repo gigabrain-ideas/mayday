@@ -7,10 +7,11 @@ import mayday.agents.domain.model.IncidentSubject
 import mayday.agents.domain.model.RunSubject
 import mayday.agents.domain.model.SubjectKind
 import mayday.alerting.domain.primary.AlertQueries
-import mayday.alerting.domain.primary.Alerts
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.services.asCaller
-import mayday.incidents.domain.model.EntryKind
+import mayday.history.domain.model.ActivityKind
+import mayday.history.domain.primary.ActivityLog
+import mayday.history.domain.model.Subject as HistorySubject
 import mayday.incidents.domain.primary.IncidentQueries
 import mayday.incidents.domain.primary.Incidents
 import mayday.policy.domain.model.Keys
@@ -24,11 +25,11 @@ import org.springframework.stereotype.Component
 @Component
 class RunSubjects(
     private val incidents: Incidents,
-    private val alerts: Alerts,
     private val incidentQueries: IncidentQueries,
     private val alertQueries: AlertQueries,
     private val runbooks: Runbooks,
     private val policy: PolicyReader,
+    private val activity: ActivityLog,
 ) {
     data class Subject(val id: String, val label: String, val teamIds: List<String>)
 
@@ -40,11 +41,15 @@ class RunSubjects(
     suspend fun approvalRequired(action: AgentAction, teams: List<String>) =
         action == AgentAction.PATCH && policy.bool(Keys.AGENT_PATCH_APPROVAL, teams)
 
-    /** Adds [text] to the incident timeline or to the alert updates. */
-    suspend fun note(run: AgentRun, text: String, actor: Actor = Actor.system) {
+    /** Adds [text] to the history of the incident or the alert. */
+    suspend fun note(run: AgentRun, text: String, actor: Actor = Actor.system, kind: ActivityKind = ActivityKind.AGENT) {
+        val data = mapOf("runId" to run.id) + (run.runbookId?.let { mapOf("runbookId" to it) } ?: emptyMap())
         when (run.subjectKind) {
-            SubjectKind.INCIDENT -> incidents.systemEntry(run.subjectId, EntryKind.AGENT, actor, text, mapOf("runId" to run.id))
-            SubjectKind.ALERT -> runCatching { asCaller(Principal.system) { alerts.addUpdate(run.subjectId, text) } }
+            SubjectKind.INCIDENT -> incidents.systemEntry(run.subjectId, kind, actor, text, data)
+            SubjectKind.ALERT -> runCatching {
+                val alert = asCaller(Principal.system) { alertQueries.get(run.subjectId) }
+                activity.append(HistorySubject.alert(alert.id), kind, actor, text, data, alert.teamIds)
+            }
         }
     }
 

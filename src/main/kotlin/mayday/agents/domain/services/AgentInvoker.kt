@@ -31,7 +31,9 @@ import mayday.policy.domain.model.Keys
 import mayday.policy.domain.primary.PolicyReader
 import mayday.runbooks.domain.model.Runbook
 import mayday.runbooks.domain.primary.Runbooks
+import mayday.history.domain.model.ActivityKind
 import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Ids
@@ -91,7 +93,7 @@ class AgentInvoker(
         ).let { delegated(by, agent, it) }
         runs.save(run, null)
         audit.record(AuditCategory.AGENT, "run.started", by.audit(), run.target(), run.auditDetails())
-        subjects.note(run, "${by.actor.name} started ${agent.name}: ${action.label}.")
+        subjects.note(run, "${by.actor.name} started ${agent.name}: ${action.label}.", by.actor)
         executor.start(agent, run)
         return runs.get(run.id) ?: run
     }
@@ -146,7 +148,9 @@ class AgentInvoker(
         )
         runs.save(run, null)
         audit.record(AuditCategory.AGENT, "run.started", AuditActor.system, run.target(), run.auditDetails(), alert.teamIds)
-        subjects.note(run, "${agent.name} started automatically: ${t.action.label}." + (runbook?.let { " It follows the approved runbook \"${it.title}\"." } ?: ""))
+        val agentActor = Actor(ActorKind.AGENT, agent.id, agent.name)
+        subjects.note(run, "${agent.name} started automatically: ${t.action.label}.", agentActor)
+        if (runbook != null) subjects.note(run, "${agent.name} opened the approved runbook \"${runbook.title}\".", agentActor, ActivityKind.RUNBOOK_OPENED)
         executor.start(agent, run)
     }
 }

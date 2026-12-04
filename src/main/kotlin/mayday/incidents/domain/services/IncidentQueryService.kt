@@ -3,10 +3,11 @@ package mayday.incidents.domain.services
 import mayday.organization.domain.services.CanRead
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentFilter
-import mayday.incidents.domain.model.TimelineEntry
+import mayday.history.domain.model.ActivityEntry
+import mayday.history.domain.model.Subject
 import mayday.incidents.domain.primary.IncidentQueries
 import mayday.incidents.domain.secondary.IncidentRepository
-import mayday.incidents.domain.secondary.TimelineRepository
+import mayday.history.domain.secondary.ActivityRepository
 import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.model.Page
 import org.springframework.stereotype.Service
@@ -21,7 +22,7 @@ internal suspend fun IncidentRepository.byRef(ref: String): Incident {
 }
 
 @Service
-class IncidentQueryService(private val incidents: IncidentRepository, private val timeline: TimelineRepository) : IncidentQueries {
+class IncidentQueryService(private val incidents: IncidentRepository, private val timeline: ActivityRepository) : IncidentQueries {
     @CanRead
     override suspend fun get(ref: String): Incident = incidents.byRef(ref)
 
@@ -29,5 +30,5 @@ class IncidentQueryService(private val incidents: IncidentRepository, private va
     override suspend fun list(filter: IncidentFilter, cursor: String?, limit: Int): Page<Incident> = incidents.list(filter, cursor, limit.coerceIn(1, 200))
 
     @CanRead
-    override suspend fun timeline(ref: String): List<TimelineEntry> = timeline.list(incidents.byRef(ref).id)
+    override suspend fun timeline(ref: String): List<ActivityEntry> = timeline.list(Subject.incident(incidents.byRef(ref).id))
 }

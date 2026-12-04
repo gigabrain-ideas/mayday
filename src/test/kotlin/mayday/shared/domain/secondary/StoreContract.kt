@@ -20,7 +20,6 @@ import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertFilter
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.model.AlertStatus
-import mayday.alerting.domain.model.AlertUpdate
 import mayday.alerting.domain.primary.Alerts
 import mayday.alerting.domain.secondary.AlertRepository
 import mayday.connections.domain.model.LlmConfig
@@ -46,14 +45,15 @@ import mayday.organization.domain.secondary.GroupRepository
 import mayday.organization.domain.secondary.UserRepository
 import mayday.organization.domain.services.asCaller
 import mayday.incidents.domain.model.ActionItem
-import mayday.incidents.domain.model.EntryKind
+import mayday.history.domain.model.ActivityKind
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.Postmortem
-import mayday.incidents.domain.model.TimelineEntry
+import mayday.history.domain.model.ActivityEntry
+import mayday.history.domain.model.Subject
 import mayday.incidents.domain.secondary.IncidentRepository
-import mayday.incidents.domain.secondary.TimelineRepository
+import mayday.history.domain.secondary.ActivityRepository
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleOverride
 import mayday.oncall.domain.model.ShiftUnit
@@ -96,7 +96,7 @@ abstract class StoreContract {
     @Autowired private lateinit var agentStore: AgentRepository
     @Autowired private lateinit var settings: SettingRepository
     @Autowired private lateinit var incidents: IncidentRepository
-    @Autowired private lateinit var timeline: TimelineRepository
+    @Autowired private lateinit var timeline: ActivityRepository
     @Autowired private lateinit var alerts: AlertRepository
     @Autowired private lateinit var runs: RunRepository
     @Autowired private lateinit var config: LlmConfigRepository
@@ -221,14 +221,20 @@ abstract class StoreContract {
     }
 
     @Test
-    fun `timeline is ordered by event time and keeps its actor and data`() = suspendTest {
+    fun `history is kept per alert or incident, ordered by event time, with its actor and data`() = suspendTest {
         val i = savedIncident(team())
         val ana = user("Ana")
-        val late = TimelineEntry(Ids.new(), i.id, now, EntryKind.NOTE, Actor(ActorKind.USER, ana, "Ana"), "late", mapOf("alertId" to "x"))
-        val early = TimelineEntry(Ids.new(), i.id, now.minusSeconds(60), EntryKind.NOTE, Actor(ActorKind.INTEGRATION, "grafana", "grafana"), "early")
+        val late = ActivityEntry(Ids.new(), Subject.incident(i.id), now, ActivityKind.NOTE, Actor(ActorKind.USER, ana, "Ana"), "late", mapOf("alertId" to "x"))
+        val early = ActivityEntry(Ids.new(), Subject.incident(i.id), now.minusSeconds(60), ActivityKind.NOTE, Actor(ActorKind.INTEGRATION, "grafana", "grafana"), "early")
         timeline.append(late); timeline.append(early)
-        assertEquals(listOf(early, late), timeline.list(i.id))
-        assertTrue(timeline.list("other").isEmpty())
+        assertEquals(listOf(early, late), timeline.list(Subject.incident(i.id)))
+        val a = alert("h", team())
+        alerts.save(a, null)
+        val ack = ActivityEntry(Ids.new(), Subject.alert(a.id), now, ActivityKind.ACKNOWLEDGED, Actor(ActorKind.USER, ana, "Ana"), "Acknowledged.")
+        timeline.append(ack)
+        assertEquals(listOf(ack), timeline.list(Subject.alert(a.id)))
+        assertTrue(timeline.list(Subject.alert(i.id)).isEmpty(), "an incident id is not an alert")
+        assertTrue(timeline.list(Subject.incident(Ids.new())).isEmpty())
     }
 
     // ---- alerts ----
@@ -316,17 +322,6 @@ abstract class StoreContract {
         alerts.save(acked, 1)
         assertFailsWith<Conflict> { alerts.save(acked.copy(version = 3), 1) }
         assertEquals(1, alerts.list(AlertFilter(statuses = setOf(AlertStatus.ACKNOWLEDGED)), null, 10).items.size)
-    }
-
-    @Test
-    fun `alert updates are kept in order and only added`() = suspendTest {
-        val t = team(); val ana = user("Ana")
-        val a = alert("u", t).copy(labels = mapOf("service" to "db"), updates = listOf(AlertUpdate(now, Actor.system, "Raised.")))
-        alerts.save(a, null)
-        val next = a.copy(acknowledgedBy = Actor(ActorKind.USER, ana, "Ana"), status = AlertStatus.ACKNOWLEDGED, version = 2,
-            updates = a.updates + AlertUpdate(now.plusSeconds(1), Actor(ActorKind.USER, ana, "Ana"), "Acknowledged."))
-        alerts.save(next, 1)
-        assertEquals(next, alerts.get(a.id))
     }
 
     @Test

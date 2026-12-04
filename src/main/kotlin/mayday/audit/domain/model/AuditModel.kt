@@ -14,6 +14,8 @@ enum class AuditCategory {
     IDENTITY,
     POLICY,
     AGENT,
+    ALERT,
+    INCIDENT,
     CONFIGURATION,
     SYSTEM,
 }

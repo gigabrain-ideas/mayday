@@ -30,6 +30,12 @@ import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.primary.AlertQueries
 import mayday.alerting.domain.primary.Alerts
 import mayday.api.v1.*
+import mayday.api.v1.ActivityEntry as ActivityEntryProto
+import mayday.history.domain.model.ActivityKind
+import mayday.history.domain.model.Subject
+import mayday.history.domain.model.SubjectType
+import mayday.history.domain.primary.History
+import mayday.shared.infrastructure.json.toActivityJson
 import mayday.audit.domain.model.AUDIT_SCHEMA
 import mayday.audit.domain.model.SinkStats
 import mayday.audit.domain.primary.AuditHealth
@@ -653,4 +659,22 @@ class RunbookGrpc(private val runbooks: Runbooks, private val queries: RunbookQu
         runbooks.approve(request.id, request.version).toJson().into(AgentRunbook.newBuilder()).build()
 
     override suspend fun revokeRunbook(request: IdRequest): AgentRunbook = runbooks.revoke(request.id).toJson().into(AgentRunbook.newBuilder()).build()
+}
+
+@GrpcService
+class HistoryGrpc(private val history: History) : HistoryServiceGrpcKt.HistoryServiceCoroutineImplBase() {
+
+    override suspend fun listActivity(request: SubjectRef): ActivityEntries =
+        history.list(request.subject()).map { it.toActivityJson() }.itemsInto(ActivityEntries.newBuilder()).build()
+
+    override suspend fun reportActivity(request: ReportActivityRequest): ActivityEntryProto {
+        val kind = ActivityKind.entries.firstOrNull { it.name == ProtoJson.enumName(request.kind.valueDescriptor) } ?: throw Invalid("kind is required")
+        val e = history.report(request.subject.subject(), kind, request.text, request.dataMap, request.at.instant(request.hasAt()))
+        return e.toActivityJson().into(ActivityEntryProto.newBuilder()).build()
+    }
+
+    private fun SubjectRef.subject(): Subject {
+        val type = SubjectType.entries.firstOrNull { it.name == ProtoJson.enumName(type.valueDescriptor) } ?: throw Invalid("subject type is required")
+        return Subject(type, id)
+    }
 }

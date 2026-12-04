@@ -1,0 +1,55 @@
+syntax = "proto3";
+
+package mayday.v1;
+
+import "google/protobuf/timestamp.proto";
+import "mayday/v1/common.proto";
+import "mayday/v1/incidents.proto";
+
+option java_multiple_files = true;
+option java_package = "mayday.api.v1";
+option java_outer_classname = "HistoryProto";
+
+enum SubjectType {
+  SUBJECT_TYPE_UNSPECIFIED = 0;
+  SUBJECT_TYPE_ALERT = 1;
+  SUBJECT_TYPE_INCIDENT = 2;
+}
+
+// An alert, or an incident by id, key or number.
+message SubjectRef {
+  SubjectType type = 1;
+  string id = 2;
+}
+
+// One action on an alert or an incident, by a person, an agent or Mayday. History never changes.
+message ActivityEntry {
+  string id = 1;
+  SubjectRef subject = 2;
+  google.protobuf.Timestamp at = 3;
+  EntryKind kind = 4;
+  Actor actor = 5;
+  string text = 6;
+  map<string, string> data = 7;
+}
+
+message ActivityEntries {
+  repeated ActivityEntry items = 1;
+}
+
+// Kinds that a caller reports: NOTE, RUNBOOK_OPENED, RUNBOOK_STEP, TOOL_CALL, CODE_RUN, ANALYSIS, UI_ACTION.
+message ReportActivityRequest {
+  SubjectRef subject = 1;
+  EntryKind kind = 2;
+  string text = 3;
+  map<string, string> data = 4;
+  // Default: now. A time in the future is now.
+  optional google.protobuf.Timestamp at = 5;
+}
+
+// The history of alerts and incidents. Each entry is also in the organization audit log.
+service HistoryService {
+  // Oldest first.
+  rpc ListActivity(SubjectRef) returns (ActivityEntries);
+  rpc ReportActivity(ReportActivityRequest) returns (ActivityEntry);
+}

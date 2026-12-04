@@ -6,7 +6,6 @@ import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.put
 import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertStatus
-import mayday.alerting.domain.model.AlertUpdate
 import mayday.api.v1.AlertPage
 import mayday.api.v1.Event
 import mayday.api.v1.IncidentPage
@@ -57,7 +56,7 @@ class ProtoMappersContractTest {
         incidentId = maybe(full) { s() + "i" }, firstSeenAt = t(), lastSeenAt = t(), count = r.nextLong(1, 1_000),
         acknowledgedBy = maybe(full) { actor(full) }, resolvedAt = maybe(full) { t() }, resolvedBy = maybe(full) { actor(full) },
         resolvedUnderRunbook = maybe(full) { s() + "rb" },
-        updates = List(if (full) 2 else r.nextInt(0, 3)) { AlertUpdate(t(), actor(full), s()) }, version = r.nextLong(1, 100),
+        version = r.nextLong(1, 100),
     )
 
     private fun incident(full: Boolean = false): Incident {

@@ -13,7 +13,7 @@ import mayday.escalation.domain.secondary.EscalationRepository
 import mayday.organization.domain.secondary.GroupRepository
 import mayday.organization.domain.secondary.UserRepository
 import mayday.incidents.domain.secondary.IncidentRepository
-import mayday.incidents.domain.secondary.TimelineRepository
+import mayday.history.domain.secondary.ActivityRepository
 import mayday.oncall.domain.secondary.OverrideRepository
 import mayday.oncall.domain.secondary.ScheduleRepository
 import mayday.policy.domain.secondary.ChangeRequestRepository
@@ -45,7 +45,7 @@ class StorageConfiguration {
     @Bean fun settingRepository(store: Store): SettingRepository = store.settings
     @Bean fun changeRequestRepository(store: Store): ChangeRequestRepository = store.changeRequests
     @Bean fun incidentRepository(store: Store): IncidentRepository = store.incidents
-    @Bean fun timelineRepository(store: Store): TimelineRepository = store.timeline
+    @Bean fun activityRepository(store: Store): ActivityRepository = store.activity
     @Bean fun alertRepository(store: Store): AlertRepository = store.alerts
     @Bean fun reportSource(store: Store): ReportSource = store.reportSource
     @Bean fun agentRepository(store: Store): AgentRepository = store.agents

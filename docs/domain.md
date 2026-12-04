@@ -44,3 +44,25 @@ Negative cases:
 - A signal with no team is invalid.
 - A lead of only one of the teams cannot change a shared schedule.
 - A runbook of other teams does not cover the alert.
+
+## History and audit
+
+Each alert and each incident has a history: a list of `ActivityEntry` items, oldest first. An entry has the subject (alert or incident), the time, the kind, the actor (a person, an agent, an integration or Mayday) and, for an agent that acts for a person, that person. History is never changed or deleted. The incident timeline is the incident history.
+
+Mayday records the changes it makes: alert created, firing again, acknowledged, resolved, raised to a person; incident declared, status, severity, fields, postmortem; agent started (by a person or automatically) and runbook opened by an agent.
+
+Callers report what Mayday cannot see, with `History.report` or the `report_activity` tool: a note, runbook opened, runbook step run, tool call, code run, analysis, or a web interface action.
+
+Each history entry also goes to the organization audit log (category `ALERT` or `INCIDENT`, action `alert.acknowledged`, `incident.status` and so on), with the teams of the subject. The audit log also records the members, agents, tokens, settings and every API call.
+
+Positive cases:
+
+- A person acknowledges an alert. The history shows the person and the time, and the audit log has `alert.acknowledged`.
+- An agent that acts for a person reports a tool call and its analysis. The history shows the agent and the person.
+- A viewer reads the history of an alert or an incident.
+
+Negative cases:
+
+- A caller cannot report a kind that Mayday records (status, acknowledged, resolution and so on).
+- A viewer cannot add to a history.
+- An entry for an alert or incident that does not exist is refused.

@@ -22,6 +22,7 @@ import mayday.agents.domain.model.SubjectKind
 import mayday.agents.domain.primary.AgentRuns
 import mayday.agents.domain.secondary.inmemory.ScriptedLlm
 import mayday.alerting.domain.model.AlertSignal
+import mayday.history.domain.model.Subject
 import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.primary.Alerts
 import mayday.alerting.domain.secondary.RunbookCoverage
@@ -105,6 +106,8 @@ class RunbookTest {
         asCaller(f.lead) { escalation.create(EscalationPolicyInput(f.team.id, "Default", levels = listOf(EscalationLevel(5, listOf(EscalationTarget(TargetKind.SCHEDULE, s.id))),
             EscalationLevel(10, listOf(EscalationTarget(TargetKind.USER, f.memberUser.id)))), teamDefault = true)) }
     }
+
+    private suspend fun history(alertId: String) = f.store.activity.list(Subject.alert(alertId))
 
     private suspend fun fire(source: String = "prometheus", severity: Severity = Severity.SEV2, labels: Map<String, String> = emptyMap()) =
         asCaller(f.admin) { alerts.ingest(AlertSignal("Disk 95% on db-1", severity, "checkout", source = source, labels = labels)) }.alert
@@ -358,7 +361,7 @@ class RunbookTest {
         assertNotNull(run.raisedAt)
         val after = asCaller(f.viewer) { alertsQ.get(alert.id) }
         assertEquals(AlertStatus.FIRING, after.status, "the refused tool changed nothing")
-        assertTrue(after.updates.any { it.text.startsWith("Raised to a person") && "acknowledge_alert" in it.text })
+        assertTrue(history(alert.id).any { it.text.startsWith("Raised to a person") && "acknowledge_alert" in it.text })
         assertEquals(EscalationStatus.ACTIVE, asCaller(f.viewer) { escalationQ.escalation(alert.id) }.status)
         assertEquals(listOf(f.teamAdminUser.id), f.pager.pages.single().recipients.map { it.id })
         assertTrue(f.auditSink.records.any { it.action == "run.raised_to_human" })
@@ -379,7 +382,7 @@ class RunbookTest {
         val alert = fire()
         val run = autoRun()
         assertNotNull(run.raisedAt)
-        assertTrue(asCaller(f.viewer) { alertsQ.get(alert.id) }.updates.any { "database files" in it.text })
+        assertTrue(history(alert.id).any { "database files" in it.text })
     }
 
     @Test
@@ -392,7 +395,7 @@ class RunbookTest {
         val alert = fire()
         val run = autoRun()
         assertEquals(RunStatus.FAILED, run.status)
-        val raised: suspend () -> Int = { asCaller(f.viewer) { alertsQ.get(alert.id) }.updates.count { it.text.startsWith("Raised to a person") } }
+        val raised: suspend () -> Int = { history(alert.id).count { it.text.startsWith("Raised to a person") } }
         eventually { f.store.runs.get(run.id)!!.raisedAt != null && raised() > 0 }
         assertEquals(1, raised())
     }

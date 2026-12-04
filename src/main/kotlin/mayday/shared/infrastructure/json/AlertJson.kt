@@ -25,7 +25,6 @@ data class AlertJson(
     val resolvedAt: Ts? = null,
     val resolvedBy: ActorJson? = null,
     val resolvedUnderRunbook: String? = null,
-    val updates: List<AlertUpdateJson> = emptyList(),
     val version: Long = 1,
 )
 
@@ -33,6 +32,6 @@ fun Alert.toJson() = AlertJson(
     id = id, fingerprint = fingerprint, source = source, title = title, description = description, severity = severity,
     status = status, teamIds = teamIds, labels = labels, externalUrl = externalUrl, incidentId = incidentId, firstSeenAt = firstSeenAt,
     lastSeenAt = lastSeenAt, count = count, acknowledgedBy = acknowledgedBy?.toJson(), resolvedAt = resolvedAt,
-    resolvedBy = resolvedBy?.toJson(), resolvedUnderRunbook = resolvedUnderRunbook, updates = updates.map { it.toJson() },
+    resolvedBy = resolvedBy?.toJson(), resolvedUnderRunbook = resolvedUnderRunbook,
     version = version,
 )

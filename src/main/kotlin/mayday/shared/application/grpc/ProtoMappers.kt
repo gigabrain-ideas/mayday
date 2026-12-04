@@ -3,7 +3,6 @@ package mayday.shared.application.grpc
 import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertStatus
 import mayday.api.v1.AlertPage
-import mayday.api.v1.AlertUpdate
 import mayday.api.v1.DayRow
 import mayday.api.v1.Event
 import mayday.api.v1.IncidentPage
@@ -60,7 +59,6 @@ object ProtoMappers {
         a.resolvedAt?.let { b.setResolvedAt(ts(it)) }
         a.resolvedBy?.let { b.setResolvedBy(actor(it)) }
         a.resolvedUnderRunbook?.let { b.setResolvedUnderRunbook(it) }
-        for (u in a.updates) b.addUpdates(AlertUpdate.newBuilder().setAt(ts(u.at)).setActor(actor(u.actor)).setText(u.text))
         return b.build()
     }
 

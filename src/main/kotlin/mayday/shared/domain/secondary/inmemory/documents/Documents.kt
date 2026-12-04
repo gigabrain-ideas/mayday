@@ -12,7 +12,8 @@ import mayday.escalation.domain.model.EscalationPolicy
 import mayday.organization.domain.model.DirectoryGroup
 import mayday.organization.domain.model.User
 import mayday.incidents.domain.model.Incident
-import mayday.incidents.domain.model.TimelineEntry
+import mayday.history.domain.model.ActivityEntry
+import mayday.history.domain.model.Subject
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleOverride
 import mayday.policy.domain.model.ChangeRequest
@@ -37,6 +38,6 @@ object Documents {
     val scheduleOverride = DocumentCodec(ScheduleOverrideDocument.serializer(), ScheduleOverride::toDocument, ScheduleOverrideDocument::toDomain)
     val settingValue = DocumentCodec(SettingValueDocument.serializer(), SettingValue::toDocument, SettingValueDocument::toDomain)
     val team = DocumentCodec(TeamDocument.serializer(), Team::toDocument, TeamDocument::toDomain)
-    val timelineEntry = DocumentCodec(TimelineEntryDocument.serializer(), TimelineEntry::toDocument, TimelineEntryDocument::toDomain)
+    val activityEntry = DocumentCodec(ActivityEntryDocument.serializer(), ActivityEntry::toDocument, ActivityEntryDocument::toDomain)
     val user = DocumentCodec(UserDocument.serializer(), User::toDocument, UserDocument::toDomain)
 }

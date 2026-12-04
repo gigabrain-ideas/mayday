@@ -6,7 +6,7 @@ import mayday.agents.domain.secondary.ToolCatalog
 import mayday.alerting.domain.primary.Alerts
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.services.asCaller
-import mayday.incidents.domain.model.EntryKind
+import mayday.history.domain.model.ActivityKind
 import mayday.incidents.domain.model.IncidentPatch
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
@@ -82,7 +82,7 @@ class IncidentTest {
         asCaller(f.member) { svc.update(i.key, IncidentPatch(severity = Severity.SEV2, status = IncidentStatus.IDENTIFIED, title = "Y")) }
         asCaller(f.member) { svc.addEntry(i.key, "Rolled back") }
         val kinds = asCaller(f.viewer) { incidentsQ.timeline(i.key) }.map { it.kind }
-        assertEquals(listOf(EntryKind.STATUS, EntryKind.ALERT, EntryKind.STATUS, EntryKind.SEVERITY, EntryKind.FIELD, EntryKind.NOTE), kinds)
+        assertEquals(listOf(ActivityKind.STATUS, ActivityKind.ALERT, ActivityKind.STATUS, ActivityKind.SEVERITY, ActivityKind.FIELD, ActivityKind.NOTE), kinds)
     }
 
     @Test
