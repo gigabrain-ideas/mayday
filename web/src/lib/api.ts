@@ -28,8 +28,8 @@ export type AlertStatus = "FIRING" | "ACKNOWLEDGED" | "RESOLVED";
 export type OrgRole = "VIEWER" | "MEMBER" | "ADMIN";
 export type TeamRole = "MEMBER" | "ADMIN";
 export type TokenScope = "READ" | "WRITE" | "ADMIN" | "ALERTS_INGEST" | "SCIM";
-export type AgentAction = "ANALYZE" | "REMEDIATE" | "PATCH" | "TIMELINE" | "POSTMORTEM" | "RUNBOOK";
-export const AGENT_ACTIONS: AgentAction[] = ["ANALYZE", "REMEDIATE", "PATCH", "TIMELINE", "POSTMORTEM", "RUNBOOK"];
+export type AgentAction = "ANALYZE" | "REMEDIATE" | "PATCH" | "TIMELINE" | "POSTMORTEM" | "RUNBOOK" | "ALERT_RULE";
+export const AGENT_ACTIONS: AgentAction[] = ["ANALYZE", "REMEDIATE", "PATCH", "TIMELINE", "POSTMORTEM", "RUNBOOK", "ALERT_RULE"];
 export const ACTION_LABEL: Record<AgentAction, string> = {
   ANALYZE: "Analyze",
   REMEDIATE: "Remediate",
@@ -37,6 +37,7 @@ export const ACTION_LABEL: Record<AgentAction, string> = {
   TIMELINE: "Update timeline",
   POSTMORTEM: "Draft postmortem",
   RUNBOOK: "Draft runbook",
+  ALERT_RULE: "Propose alert rule",
 };
 export type RunStatus = "QUEUED" | "DISPATCHED" | "RUNNING" | "AWAITING_APPROVAL" | "SUCCEEDED" | "FAILED" | "CANCELLED" | "REJECTED";
 export const FINISHED_RUN: RunStatus[] = ["SUCCEEDED", "FAILED", "CANCELLED", "REJECTED"];

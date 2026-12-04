@@ -28,7 +28,7 @@ Mayday is an AI-first, self-hosted incident management platform.
 3. The built-in agent starts automatically. It calls the company AI gateway with its workload identity token, queries the metrics and deploy history through the tools gateway, and posts: *"Errors started 2 minutes after deploy v2024.11.4. The card-processor connection pool is exhausted. Probable cause: pool size reduced from 200 to 20."*
 4. Ana, the incident commander, presses **Create patch**. The coding agent receives a signed webhook with a token that acts as Ana, opens a pull request that restores the pool size, and reports the link on the timeline: *"Mayday agent for Ana Responder"*.
 5. The team rolls back and sets the status to **Resolved**. Mayday records the resolution time and sets the postmortem due date.
-6. Ana dictates how they solved it in **Resolution** and presses **Draft runbook**: an agent drafts a team runbook for this type of alert. She presses **Draft postmortem**, reviews the draft and publishes it.
+6. Ana dictates how they solved it in **Resolution** and presses **Draft runbook**: an agent drafts a team runbook for this type of alert. With **Propose alert rule**, an agent opens a pull request in the alert rules repository that adds the missing rule with a link to that runbook. She presses **Draft postmortem**, reviews the draft and publishes it.
 7. On Friday, the director opens **Reports** for the Payments teams: MTTA, MTTR and postmortem compliance for the quarter.
 
 Each step is in the audit stream: the alert intake, the agent's tool calls *as Ana*, the delegated token, the status change. Security finds them in Sentinel with one query.

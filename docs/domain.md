@@ -177,3 +177,27 @@ Negative cases:
 
 - A member cannot change the LLM settings or the MCP servers.
 - A SCIM list with no total from the store reports the number of items on the page.
+
+## Alert rules proposed by an agent
+
+An incident that no alert announced shows a missing alert rule. "Propose alert rule" on the resolution tab starts an agent run with the action `ALERT_RULE`:
+
+1. The agent reads the cause in the resolution notes, the postmortem and the timeline.
+2. It finds the repository with the alert rules (Prometheus, Grafana or Loki ruler files) with the repository tools that it has.
+3. It finds the runbook of the team with `list_runbooks`, or writes a draft with `draft_runbook`.
+4. It writes one rule in the format of the rules near it, with the label `team` and the annotation `runbook_url`.
+5. It opens a pull request on a new branch. A person reviews and merges it.
+
+The organization decides what the agent can do. The tools are the Mayday tools that the role of the agent allows and the tools of the MCP servers that an admin adds, each limited by its allowlist. The action runs only for an agent that has the action, and a run on behalf of a person has only the rights of that person. A runbook link has the form `<public URL>/runbooks/<id>`. It opens the runbook in the runbooks of its team. When Alertmanager or Grafana sends the alert, Mayday takes `runbook_url` from the annotation.
+
+Positive cases:
+
+- After INC-47, the agent opens a pull request that adds `CheckoutDbPoolFull` to `rules/checkout.yaml` with the link to the Checkout runbook.
+- The Checkout team has no runbook for the cause. The agent writes a draft first and links it.
+
+Negative cases:
+
+- The organization grants no repository tool: the agent opens no pull request and says why.
+- The agent calls a tool outside the grant, for example a merge: the call fails as an unknown tool.
+- A viewer cannot start the run.
+- The notes do not show the cause: the agent names the missing signal and opens no pull request.

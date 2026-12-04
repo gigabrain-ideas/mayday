@@ -1,5 +1,5 @@
-import { useState } from "react";
-import { Link } from "react-router";
+import { useEffect, useState } from "react";
+import { Link, Navigate, useParams, useSearchParams } from "react-router";
 import { BadgeCheck, Ban, ChevronDown, ChevronRight, Pencil, Plus, ScrollText, TriangleAlert } from "lucide-react";
 import { items, rpc, type AgentRunbook, type EffectiveSetting, type RunbookStatus, type SettingsView, type Team } from "@/lib/api";
 import { RELOAD_SPREAD, useLive, useQuery } from "@/lib/hooks";
@@ -37,7 +37,22 @@ export function TeamRunbooks({ team }: { team: Team }) {
   useLive({ types: ["setting.changed"] }, (t) => t === "setting.changed", settings.reload, RELOAD_SPREAD);
   const autonomy = settings.data?.effective.find((s) => s.key === AUTO_REMEDIATION);
   const showBlocked = !!autonomy && autonomy.value !== "true" && !!list.data?.some((rb) => rb.status === "APPROVED" || isOwner);
-  const [open, setOpen] = useState<string | null>(null);
+  const [params] = useSearchParams();
+  const [linked] = useState(() => params.get("runbook"));
+  const [open, setOpen] = useState<string | null>(linked);
+  useEffect(() => {
+    const el = list.data && linked ? document.getElementById(`runbook-${linked}`) : null;
+    if (!el) return;
+    const center = () => el.scrollIntoView({ block: "center" });
+    center();
+    const layout = new ResizeObserver(center);
+    layout.observe(document.body);
+    const stop = () => layout.disconnect();
+    const timer = setTimeout(stop, 3000);
+    const inputs = ["wheel", "touchstart", "keydown"];
+    inputs.forEach((e) => addEventListener(e, stop, { once: true }));
+    return () => { stop(); clearTimeout(timer); inputs.forEach((e) => removeEventListener(e, stop)); };
+  }, [!!list.data, linked]);
   const act = async (call: Promise<unknown>) => {
     try { await call; list.reload(); } catch (e) { toast.error(e); }
   };
@@ -52,7 +67,7 @@ export function TeamRunbooks({ team }: { team: Team }) {
       ) : (
         <div className="divide-y">
           {list.data.map((rb) => (
-            <div key={rb.id} className="space-y-2 px-4 py-3">
+            <div key={rb.id} id={`runbook-${rb.id}`} className="space-y-2 px-4 py-3">
               <div className="flex flex-wrap items-center gap-2">
                 <button className="flex items-center gap-1 font-medium" aria-expanded={open === rb.id} onClick={() => setOpen(open === rb.id ? null : rb.id)}>
                   {open === rb.id ? <ChevronDown className="size-4" /> : <ChevronRight className="size-4" />}{rb.title}
@@ -155,4 +170,15 @@ function AutonomyBlocked({ setting }: { setting: EffectiveSetting }) {
       </div>
     </div>
   );
+}
+
+/** The stable link of a runbook (for example the runbook_url of an alert rule): opens it in the runbooks of its team. */
+export function RunbookLinkPage() {
+  const { id = "" } = useParams();
+  const { teams } = useSession();
+  const runbook = useQuery(() => rpc.runbooks.getRunbook<AgentRunbook>({ id }), [id]);
+  if (runbook.error) return <Navigate to="/oncall" replace />;
+  if (!runbook.data) return <div className="flex justify-center p-8"><Spinner /></div>;
+  const team = teams.find((t) => t.id === runbook.data!.teamIds[0]);
+  return <Navigate to={`/oncall?team=${encodeURIComponent(team?.slug ?? runbook.data.teamIds[0])}&runbook=${encodeURIComponent(id)}`} replace />;
 }

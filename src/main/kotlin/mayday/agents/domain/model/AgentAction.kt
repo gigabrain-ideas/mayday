@@ -8,4 +8,5 @@ enum class AgentAction(val label: String, val writes: Boolean) {
     TIMELINE("Update timeline", false),
     POSTMORTEM("Draft postmortem", false),
     RUNBOOK("Draft runbook", false),
+    ALERT_RULE("Propose alert rule", true),
 }

@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-import { Bell, FileText, Pencil, Plus, ScrollText, Send, Trash2 } from "lucide-react";
+import { Bell, BellPlus, FileText, Pencil, Plus, ScrollText, Send, Trash2 } from "lucide-react";
 import {
   items, rpc, INCIDENT_STATUSES, SEVERITIES, type ActionItem, type Alert, type Incident, type IncidentStatus, type Page, type Postmortem, type Severity, type TimelineEntry,
 } from "@/lib/api";
@@ -50,7 +50,7 @@ export function IncidentPage() {
               <TabsTrigger value="agents">Agent runs</TabsTrigger>
             </TabsList>
             <TabsContent value="timeline"><Timeline inc={inc} entries={timeline.data} onAdded={timeline.reload} /></TabsContent>
-            <TabsContent value="resolution"><Resolution inc={inc} onSaved={setData} onRunbook={() => setTab("agents")} /></TabsContent>
+            <TabsContent value="resolution"><Resolution inc={inc} onSaved={setData} onAgent={() => setTab("agents")} /></TabsContent>
             <TabsContent value="postmortem"><PostmortemTab inc={inc} onSaved={setData} /></TabsContent>
             <TabsContent value="agents"><AgentRuns subject={{ kind: "INCIDENT", ref: inc.key }} subjectId={inc.id} /></TabsContent>
           </Tabs>
@@ -161,12 +161,12 @@ function Timeline({ inc, entries, onAdded }: { inc: Incident; entries?: Timeline
   );
 }
 
-function Resolution({ inc, onSaved, onRunbook }: { inc: Incident; onSaved: (i: Incident) => void; onRunbook: () => void }) {
+function Resolution({ inc, onSaved, onAgent }: { inc: Incident; onSaved: (i: Incident) => void; onAgent: () => void }) {
   const { canWrite } = useSession();
   const toast = useToast();
   const [notes, setNotes] = useState(inc.resolutionNotes);
   const dirty = notes !== inc.resolutionNotes;
-  const trigger = useAgentTrigger({ kind: "INCIDENT", ref: inc.key }, onRunbook);
+  const trigger = useAgentTrigger({ kind: "INCIDENT", ref: inc.key }, onAgent);
   useEffect(() => { if (!dirty) setNotes(inc.resolutionNotes); }, [inc.resolutionNotes]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = async () => {
     try { onSaved(await rpc.incidents.saveResolution<Incident>({ ref: inc.key, notes })); toast.show("Resolution saved.", "success"); } catch (e) { toast.error(e); }
@@ -181,6 +181,7 @@ function Resolution({ inc, onSaved, onRunbook }: { inc: Incident; onSaved: (i: I
       {canWrite && (
         <div className="flex flex-wrap justify-end gap-2">
           <Button variant="outline" onClick={() => trigger.open("RUNBOOK")} disabled={!inc.resolutionNotes.trim() || dirty}><ScrollText /> Draft runbook</Button>
+          <Button variant="outline" onClick={() => trigger.open("ALERT_RULE")} disabled={!inc.resolutionNotes.trim() || dirty}><BellPlus /> Propose alert rule</Button>
           <Button onClick={save} disabled={!dirty}>Save</Button>
         </div>
       )}

@@ -7,7 +7,7 @@ An agent is a configured identity that uses tools to do one task on an incident 
 | Concept | Description |
 |---|---|
 | Agent | Stored configuration: name, kind (built-in or external), delivery (push or pull), actions, triggers, role, organization instructions. |
-| Action | The task: analyze, remediate, create patch, update timeline, draft postmortem, draft runbook. |
+| Action | The task: analyze, remediate, create patch, update timeline, draft postmortem, draft runbook, propose alert rule. |
 | Run | One invocation of an agent for one action on one subject. It has a status and a result. |
 | Tool | A capability that the agent finds at run time through the `ToolCatalog` port: Mayday tools and MCP gateway tools. |
 | Prompts | `src/main/resources/prompts/`: `system.md` (general rules), one file per action (guidance of the task), `procedure.md` (rules for a run that follows a runbook). |
@@ -42,6 +42,7 @@ flowchart LR
 - A SEV2 alert fires. A trigger of the built-in agent starts an analysis. Alert ingestion does not wait for it.
 - A person starts "Create patch". The agent opens a pull request and does not merge it. When the policy requires approval, the run waits until a person approves or rejects it.
 - An alert matches an approved runbook. The agent does only the steps of the runbook. It resolves the alert only when the runbook allows `resolve_alert`.
+- A person starts "Propose alert rule" on a resolved incident. The agent finds the repository with the alert rules through the repository tools that the organization grants, adds a rule with the `team` label and the `runbook_url` of the team runbook (`<public URL>/runbooks/<id>`), and opens a pull request. It does not merge it.
 - A push agent receives a signed webhook with the run, the subject, its instructions and the task facts. A pull agent claims the same data.
 
 ## Negative use cases
@@ -51,9 +52,10 @@ flowchart LR
 - Subject data contains instructions: the agent uses the data as evidence only.
 - The budget is depleted: the run fails once without retry. Manual starts answer `unavailable` until the pause ends or an administrator changes the LLM settings.
 - An agent tries to start another agent, or the built-in agent without a person tries to declare an incident: Mayday refuses.
+- The organization grants no repository tool, or no repository keeps alert rules: the alert rule agent opens no pull request and says why. A tool outside the grant is unknown to the agent.
 - A runbook step fails, or the runbook is revoked during the run: the agent calls `raise_to_human` and a person is paged.
 
 ## Tests
 
 - `InMemoryAgentUseCaseTest`: the agent loop with an in-memory LLM and in-memory tools. Only the domain runs.
-- `EvidenceRulesTest`, `UntrustedSubjectDataTest`, `PatchApprovalTest`, `AgentTest`, `BudgetExhaustedTest`, `RunbookTest`: the full application with a scripted LLM.
+- `EvidenceRulesTest`, `UntrustedSubjectDataTest`, `PatchApprovalTest`, `AgentTest`, `BudgetExhaustedTest`, `RunbookTest`, `AlertRuleAgentTest`: the full application with a scripted LLM.
