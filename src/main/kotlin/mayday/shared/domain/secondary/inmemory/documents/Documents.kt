@@ -5,12 +5,12 @@ import mayday.agents.domain.model.AgentRun
 import mayday.alerting.domain.model.Alert
 import mayday.connections.domain.model.LlmConfig
 import mayday.connections.domain.model.McpServerConfig
-import mayday.directory.domain.model.Project
-import mayday.directory.domain.model.Team
+import mayday.organization.domain.model.Project
+import mayday.organization.domain.model.Team
 import mayday.escalation.domain.model.Escalation
 import mayday.escalation.domain.model.EscalationPolicy
-import mayday.identity.domain.model.DirectoryGroup
-import mayday.identity.domain.model.User
+import mayday.organization.domain.model.DirectoryGroup
+import mayday.organization.domain.model.User
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.TimelineEntry
 import mayday.oncall.domain.model.Schedule

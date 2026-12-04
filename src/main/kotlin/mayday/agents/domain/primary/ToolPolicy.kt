@@ -1,7 +1,7 @@
 package mayday.agents.domain.primary
 
 import mayday.agents.domain.model.ToolSpec
-import mayday.identity.domain.model.Principal
+import mayday.organization.domain.model.Principal
 
 /** Who sees and calls which Mayday tool: external agents over MCP, and the built-in agent ([internal]). */
 interface ToolPolicy {

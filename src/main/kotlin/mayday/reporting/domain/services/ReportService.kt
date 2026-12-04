@@ -1,8 +1,8 @@
 package mayday.reporting.domain.services
 
 import mayday.alerting.domain.model.AlertFilter
-import mayday.directory.domain.primary.Directory
-import mayday.identity.domain.services.CanRead
+import mayday.organization.domain.primary.Organization
+import mayday.organization.domain.services.CanRead
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.PostmortemStatus
 import mayday.reporting.domain.model.DayStats
@@ -27,7 +27,7 @@ import java.util.PriorityQueue
 class ReportService(
     private val source: ReportSource,
     private val clock: Clock,
-    private val directory: Directory,
+    private val directory: Organization,
 ) : Reports {
     @CanRead
     override suspend fun report(q: ReportQuery): Report {

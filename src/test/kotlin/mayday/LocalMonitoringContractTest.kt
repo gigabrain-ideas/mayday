@@ -6,7 +6,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mayday.alerting.domain.model.AlertFilter
-import mayday.identity.domain.services.asCaller
+import mayday.organization.domain.services.asCaller
 import mayday.shared.application.telemetry.BrowserTraces
 import mayday.shared.domain.model.Severity
 import mayday.shared.infrastructure.telemetry.TelemetryConfiguration

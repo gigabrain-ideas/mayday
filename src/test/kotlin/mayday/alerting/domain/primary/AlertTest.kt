@@ -9,10 +9,10 @@ import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.primary.AlertQueries
 import mayday.alerting.domain.primary.Alerts
-import mayday.identity.domain.model.TokenScope
-import mayday.identity.domain.primary.Identity
-import mayday.identity.domain.primary.signInAs
-import mayday.identity.domain.services.asCaller
+import mayday.organization.domain.model.TokenScope
+import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.primary.signInAs
+import mayday.organization.domain.services.asCaller
 import mayday.incidents.domain.model.EntryKind
 import mayday.incidents.domain.model.IncidentPatch
 import mayday.incidents.domain.model.IncidentStatus

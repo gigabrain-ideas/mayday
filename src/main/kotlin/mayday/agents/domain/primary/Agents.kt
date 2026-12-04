@@ -4,7 +4,7 @@ import mayday.agents.domain.model.Agent
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentCredentials
 import mayday.agents.domain.model.AgentInput
-import mayday.identity.domain.model.Principal
+import mayday.organization.domain.model.Principal
 
 /** The agents of the organization: the built-in agent and the external agents. Secrets are redacted in every answer. */
 interface Agents {

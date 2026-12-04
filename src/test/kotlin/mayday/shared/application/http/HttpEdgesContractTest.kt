@@ -19,9 +19,9 @@ import mayday.alerting.domain.model.AlertStatus
 import mayday.api.v1.AuthServiceGrpcKt
 import mayday.api.v1.SetAgentAdminRequest
 import mayday.api.v1.UserServiceGrpcKt
-import mayday.identity.domain.model.OrgRole
-import mayday.identity.domain.model.TokenScope
-import mayday.identity.domain.services.asCaller
+import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.TokenScope
+import mayday.organization.domain.services.asCaller
 import mayday.incidents.domain.model.NewIncident
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys

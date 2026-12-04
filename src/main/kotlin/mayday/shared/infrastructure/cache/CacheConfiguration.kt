@@ -3,8 +3,8 @@ package mayday.shared.infrastructure.cache
 import com.github.benmanes.caffeine.cache.Caffeine
 import mayday.agents.domain.secondary.AGENT_CLIENTS_CACHE
 import mayday.alerting.domain.secondary.ALERT_PAGES_CACHE
-import mayday.identity.domain.secondary.SIGN_INS_CACHE
-import mayday.identity.domain.secondary.USERS_CACHE
+import mayday.organization.domain.secondary.SIGN_INS_CACHE
+import mayday.organization.domain.secondary.USERS_CACHE
 import mayday.incidents.domain.secondary.INCIDENT_PAGES_CACHE
 import org.springframework.boot.cache.autoconfigure.CacheManagerCustomizer
 import org.springframework.cache.annotation.EnableCaching

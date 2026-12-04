@@ -6,9 +6,9 @@ import mayday.shared.application.demo.Demo
 import mayday.alerting.domain.model.AlertFilter
 import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.secondary.AlertRepository
-import mayday.identity.domain.primary.Identity
-import mayday.identity.domain.secondary.UserRepository
-import mayday.identity.domain.services.asCaller
+import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.secondary.UserRepository
+import mayday.organization.domain.services.asCaller
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.secondary.IncidentRepository
 import mayday.incidents.domain.secondary.TimelineRepository

@@ -3,12 +3,12 @@ package mayday.shared.domain.secondary
 import mayday.agents.domain.secondary.AgentRepository
 import mayday.agents.domain.secondary.RunRepository
 import mayday.alerting.domain.secondary.AlertRepository
-import mayday.directory.domain.secondary.ProjectRepository
-import mayday.directory.domain.secondary.TeamRepository
+import mayday.organization.domain.secondary.ProjectRepository
+import mayday.organization.domain.secondary.TeamRepository
 import mayday.escalation.domain.secondary.EscalationPolicyRepository
 import mayday.escalation.domain.secondary.EscalationRepository
-import mayday.identity.domain.secondary.GroupRepository
-import mayday.identity.domain.secondary.UserRepository
+import mayday.organization.domain.secondary.GroupRepository
+import mayday.organization.domain.secondary.UserRepository
 import mayday.incidents.domain.secondary.IncidentRepository
 import mayday.incidents.domain.secondary.TimelineRepository
 import mayday.oncall.domain.secondary.OverrideRepository

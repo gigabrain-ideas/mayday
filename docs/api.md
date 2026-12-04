@@ -32,7 +32,7 @@ Mayday is an OAuth 2.0 resource server. Each call carries an access token of the
 | Run token | The agent on behalf of the person who started the run. Mayday gets it with token exchange (below). `mayday.read` and `mayday.write` only. It stops when the run is finished. |
 | Access token with `mayday.scim` of an administrator | `/scim/v2` only |
 
-Scopes: `mayday.read`, `mayday.write`, `mayday.admin`, `mayday.alerts` and `mayday.scim`. Each use case needs a scope and an organization role (ADMIN > MEMBER > VIEWER). Team owners also manage their team, its settings and its schedules.
+Scopes: `mayday.read`, `mayday.write`, `mayday.admin`, `mayday.alerts` and `mayday.scim`. Each use case needs a scope and an organization role (ADMIN > MEMBER > VIEWER). Team leads (team role ADMIN) also manage their team, its settings and its schedules.
 
 Errors:
 - A call without a token continues without a caller. `GetAuthConfig` answers. Other calls answer `UNAUTHENTICATED`.

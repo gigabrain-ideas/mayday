@@ -8,8 +8,8 @@ import mayday.agents.domain.model.RunSubject
 import mayday.agents.domain.model.SubjectKind
 import mayday.alerting.domain.primary.AlertQueries
 import mayday.alerting.domain.primary.Alerts
-import mayday.identity.domain.model.Principal
-import mayday.identity.domain.services.asCaller
+import mayday.organization.domain.model.Principal
+import mayday.organization.domain.services.asCaller
 import mayday.incidents.domain.model.EntryKind
 import mayday.incidents.domain.primary.IncidentQueries
 import mayday.incidents.domain.primary.Incidents

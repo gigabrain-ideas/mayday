@@ -10,16 +10,16 @@ import mayday.agents.domain.secondary.inmemory.ScriptedLlm
 import mayday.audit.domain.secondary.inmemory.RecordingSink
 import mayday.connections.domain.model.LlmInput
 import mayday.connections.domain.primary.LlmSettings
-import mayday.directory.domain.primary.Directory
+import mayday.organization.domain.primary.Organization
 import mayday.escalation.domain.secondary.inmemory.RecordingPager
-import mayday.identity.domain.model.OrgRole
-import mayday.identity.domain.model.Principal
-import mayday.identity.domain.model.TeamRole
-import mayday.identity.domain.model.User
-import mayday.identity.domain.primary.Identity
-import mayday.identity.domain.secondary.UserRepository
-import mayday.identity.domain.secondary.inmemory.RecordingDelegations
-import mayday.identity.domain.services.asCaller
+import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.Principal
+import mayday.organization.domain.model.TeamRole
+import mayday.organization.domain.model.User
+import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.secondary.UserRepository
+import mayday.organization.domain.secondary.inmemory.RecordingDelegations
+import mayday.organization.domain.services.asCaller
 import mayday.policy.domain.services.PolicyService
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.secondary.EventBus
@@ -34,7 +34,7 @@ import java.time.Instant
 @Lazy
 class Fixture(
     val store: Store,
-    val directory: Directory,
+    val directory: Organization,
     val users: UserRepository,
     val runs: RunRepository,
     val identity: Identity,

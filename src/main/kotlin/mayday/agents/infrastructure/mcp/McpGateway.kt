@@ -14,8 +14,8 @@ import mayday.agents.infrastructure.ratelimit.DEFAULT_COOLDOWN
 import mayday.connections.domain.model.AuthStyle
 import mayday.connections.domain.model.McpServerConfig
 import mayday.connections.domain.secondary.McpServerRepository
-import mayday.directory.domain.model.slugify
-import mayday.identity.domain.model.Principal
+import mayday.organization.domain.model.slugify
+import mayday.organization.domain.model.Principal
 import mayday.shared.domain.secondary.SpanKind
 import mayday.shared.domain.secondary.SpanScope
 import mayday.shared.domain.secondary.Telemetry

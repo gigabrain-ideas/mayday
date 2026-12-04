@@ -5,7 +5,7 @@ import mayday.agents.domain.secondary.inmemory.RecordingDispatcher
 import mayday.agents.domain.secondary.inmemory.ScriptedLlm
 import mayday.audit.domain.secondary.inmemory.RecordingSink
 import mayday.escalation.domain.secondary.inmemory.RecordingPager
-import mayday.identity.domain.secondary.inmemory.RecordingDelegations
+import mayday.organization.domain.secondary.inmemory.RecordingDelegations
 import mayday.shared.domain.secondary.inmemory.TestClock
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import

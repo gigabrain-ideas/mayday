@@ -1,7 +1,7 @@
 package mayday.shared.infrastructure.json
 
 import kotlinx.serialization.Serializable
-import mayday.directory.domain.model.Project
+import mayday.organization.domain.model.Project
 
 @Serializable
 data class ProjectJson(

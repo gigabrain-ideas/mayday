@@ -5,13 +5,13 @@ import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.model.AuditTarget
 import mayday.audit.domain.primary.AuditTrail
 import mayday.audit.domain.services.record
-import mayday.directory.domain.primary.Directory
-import mayday.identity.domain.model.Principal
-import mayday.identity.domain.services.Access
-import mayday.identity.domain.services.CanRead
-import mayday.identity.domain.services.CanWrite
-import mayday.identity.domain.services.audit
-import mayday.identity.domain.services.caller
+import mayday.organization.domain.primary.Organization
+import mayday.organization.domain.model.Principal
+import mayday.organization.domain.services.Access
+import mayday.organization.domain.services.CanRead
+import mayday.organization.domain.services.CanWrite
+import mayday.organization.domain.services.audit
+import mayday.organization.domain.services.caller
 import mayday.runbooks.domain.model.AlertMatch
 import mayday.runbooks.domain.model.Runbook
 import mayday.runbooks.domain.model.RunbookInput
@@ -34,7 +34,7 @@ private val TOOL_NAME = Regex("^[A-Za-z0-9_.:-]{1,64}$")
 @Service
 class RunbookService(
     private val runbooks: RunbookRepository,
-    private val directory: Directory,
+    private val directory: Organization,
     private val events: EventPublisher,
     private val clock: Clock,
     private val audit: AuditTrail,

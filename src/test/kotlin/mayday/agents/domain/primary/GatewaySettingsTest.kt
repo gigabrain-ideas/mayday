@@ -15,7 +15,7 @@ import mayday.connections.domain.model.McpServerInput
 import mayday.connections.domain.model.OAuthGrant
 import mayday.connections.domain.primary.LlmSettings
 import mayday.connections.domain.primary.McpServers
-import mayday.identity.domain.services.asCaller
+import mayday.organization.domain.services.asCaller
 import mayday.incidents.domain.primary.Incidents
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Invalid

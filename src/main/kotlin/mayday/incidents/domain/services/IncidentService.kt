@@ -1,12 +1,12 @@
 package mayday.incidents.domain.services
 
 import kotlinx.coroutines.CancellationException
-import mayday.directory.domain.primary.Directory
-import mayday.identity.domain.model.Principal
-import mayday.identity.domain.services.Access
-import mayday.identity.domain.services.CanRead
-import mayday.identity.domain.services.CanWrite
-import mayday.identity.domain.services.caller
+import mayday.organization.domain.primary.Organization
+import mayday.organization.domain.model.Principal
+import mayday.organization.domain.services.Access
+import mayday.organization.domain.services.CanRead
+import mayday.organization.domain.services.CanWrite
+import mayday.organization.domain.services.caller
 import mayday.incidents.domain.model.EntryKind
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentFilter
@@ -44,7 +44,7 @@ import java.time.Instant
 class IncidentService(
     private val incidents: IncidentRepository,
     private val timeline: TimelineRepository,
-    private val directory: Directory,
+    private val directory: Organization,
     private val policy: PolicyReader,
     private val events: EventPublisher,
     private val clock: Clock,

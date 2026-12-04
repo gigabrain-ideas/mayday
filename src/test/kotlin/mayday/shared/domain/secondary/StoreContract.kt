@@ -25,9 +25,9 @@ import mayday.alerting.domain.primary.Alerts
 import mayday.alerting.domain.secondary.AlertRepository
 import mayday.connections.domain.model.LlmConfig
 import mayday.connections.domain.secondary.LlmConfigRepository
-import mayday.directory.domain.model.Team
-import mayday.directory.domain.primary.Directory
-import mayday.directory.domain.secondary.TeamRepository
+import mayday.organization.domain.model.Team
+import mayday.organization.domain.primary.Organization
+import mayday.organization.domain.secondary.TeamRepository
 import mayday.escalation.domain.model.Escalation
 import mayday.escalation.domain.model.EscalationLevel
 import mayday.escalation.domain.model.EscalationPage
@@ -37,14 +37,14 @@ import mayday.escalation.domain.model.EscalationTarget
 import mayday.escalation.domain.model.TargetKind
 import mayday.escalation.domain.secondary.EscalationPolicyRepository
 import mayday.escalation.domain.secondary.EscalationRepository
-import mayday.identity.domain.model.DirectoryGroup
-import mayday.identity.domain.model.Principal
-import mayday.identity.domain.model.TeamRole
-import mayday.identity.domain.model.TokenScope
-import mayday.identity.domain.model.User
-import mayday.identity.domain.secondary.GroupRepository
-import mayday.identity.domain.secondary.UserRepository
-import mayday.identity.domain.services.asCaller
+import mayday.organization.domain.model.DirectoryGroup
+import mayday.organization.domain.model.Principal
+import mayday.organization.domain.model.TeamRole
+import mayday.organization.domain.model.TokenScope
+import mayday.organization.domain.model.User
+import mayday.organization.domain.secondary.GroupRepository
+import mayday.organization.domain.secondary.UserRepository
+import mayday.organization.domain.services.asCaller
 import mayday.incidents.domain.model.ActionItem
 import mayday.incidents.domain.model.EntryKind
 import mayday.incidents.domain.model.Incident
@@ -107,7 +107,7 @@ abstract class StoreContract {
     @Autowired private lateinit var groups: GroupRepository
     @Autowired private lateinit var runbooks: RunbookRepository
     @Autowired private lateinit var reports: ReportSource
-    @Autowired private lateinit var directory: Directory
+    @Autowired private lateinit var directory: Organization
     @Autowired private lateinit var alertService: Alerts
     private val now: Instant = Instant.now().truncatedTo(ChronoUnit.MILLIS)
 

@@ -135,6 +135,10 @@ object AgentTriggersT : Rows("agent_triggers") {
     val action = varchar("action")
 }
 
+object AgentTeamsT : Rows("agent_teams") {
+    val agentId = id("agent_id"); val teamId = id("team_id"); val role = varchar("role")
+}
+
 object AgentTriggerTeamsT : Rows("agent_trigger_teams") {
     val agentId = id("agent_id"); val ordinal = int("ordinal"); val position = int("position"); val teamId = id("team_id")
 }

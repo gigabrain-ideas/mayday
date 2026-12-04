@@ -1,9 +1,9 @@
 package mayday.shared.domain.secondary.inmemory.documents
 
 import kotlinx.serialization.Serializable
-import mayday.identity.domain.model.OrgRole
-import mayday.identity.domain.model.TeamRole
-import mayday.identity.domain.model.User
+import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.TeamRole
+import mayday.organization.domain.model.User
 import mayday.shared.infrastructure.json.Ts
 
 @Serializable

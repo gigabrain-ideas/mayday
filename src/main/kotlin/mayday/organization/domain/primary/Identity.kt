@@ -1,0 +1,64 @@
+package mayday.organization.domain.primary
+
+import mayday.organization.domain.model.AgentIdentity
+import mayday.organization.domain.model.Delegation
+import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.Principal
+import mayday.organization.domain.model.Member
+import mayday.organization.domain.model.TeamRole
+import mayday.organization.domain.model.TokenScope
+import mayday.organization.domain.model.User
+import mayday.shared.domain.model.Page
+import org.springframework.security.oauth2.jwt.Jwt
+
+/** Users, team membership and the principals that requests run as. The identity provider owns credentials. */
+interface Identity {
+    suspend fun user(id: String): User
+
+    /** Administrators browse the directory. Everyone else finds a person with [query] of at least 2 characters. */
+    suspend fun list(query: String?, cursor: String?, limit: Int): Page<User>
+
+    suspend fun byIds(ids: Collection<String>): List<User>
+
+    /**
+     * The principal of a verified access token. A person's account is found or created. An account found only by email is linked when it
+     * never signed in and the identity provider verified the email: otherwise anybody who can put an email in a token would sign in as that person.
+     */
+    suspend fun signIn(jwt: Jwt): Principal
+
+    /** Refuses the caller when an administrator disabled its account or its agent after it signed in. Long-lived calls check it again. */
+    suspend fun requireActive()
+
+    suspend fun createUser(email: String, name: String, role: OrgRole): User
+
+    suspend fun updateUser(
+        id: String,
+        name: String? = null,
+        role: OrgRole? = null,
+        teamsUpdate: Map<String, TeamRole>? = null,
+        projectAdmin: Set<String>? = null,
+        disabled: Boolean? = null,
+    ): User
+
+    /** The people and the agents of the team. */
+    suspend fun teamMembers(teamId: String): List<Member>
+
+    /**
+     * The team lead adds, removes and promotes members: people and agents ([memberId] is a user id or an agent id). [role] null removes the member
+     * and returns null. Groups of the identity provider win over manual changes to people.
+     */
+    suspend fun setTeamMember(teamId: String, memberId: String, role: TeamRole?): Member?
+
+    fun principalForUser(user: User, scopes: Set<TokenScope> = Principal.ALL): Principal
+
+    /**
+     * A token for [agent] to act for the person [by] during [runId], with [scopes] and never more than the person has. Null when the request
+     * carries no exchangeable credential.
+     */
+    suspend fun delegate(agent: AgentIdentity, runId: String, scopes: Set<TokenScope>): Delegation?
+
+    suspend fun agentAdminOrgAllowed(): Boolean
+
+    /** Only the person, with their own token, changes this. Agents never do, also not on behalf of the person. */
+    suspend fun setAgentAdmin(allow: Boolean): User
+}

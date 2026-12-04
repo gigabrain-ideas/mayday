@@ -1,8 +1,8 @@
 package mayday.shared.infrastructure.json
 
 import kotlinx.serialization.Serializable
-import mayday.identity.domain.model.TeamMember
-import mayday.identity.domain.model.TeamRole
+import mayday.organization.domain.model.Member
+import mayday.organization.domain.model.TeamRole
 
 @Serializable
 data class TeamMemberJson(
@@ -12,6 +12,7 @@ data class TeamMemberJson(
     val role: TeamRole,
     val managed: Boolean,
     val disabled: Boolean = false,
+    val agent: Boolean = false,
 )
 
-fun TeamMember.toJson() = TeamMemberJson(userId = userId, name = name, email = email, role = role, managed = managed, disabled = disabled)
+fun Member.toJson() = TeamMemberJson(userId = actor.id, name = actor.name, email = email, role = role, managed = managed, disabled = disabled, agent = isAgent)

@@ -2,8 +2,8 @@ package mayday.oncall.domain.primary
 
 import mayday.ComponentTest
 import mayday.Fixture
-import mayday.identity.domain.primary.Identity
-import mayday.identity.domain.services.asCaller
+import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.services.asCaller
 import mayday.oncall.domain.model.OverrideInput
 import mayday.oncall.domain.model.ScheduleInput
 import mayday.oncall.domain.model.ShiftUnit

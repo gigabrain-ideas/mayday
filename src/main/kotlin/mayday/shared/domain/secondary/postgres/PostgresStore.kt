@@ -27,10 +27,10 @@ import mayday.connections.domain.model.McpServerConfig
 import mayday.connections.domain.model.OAuthGrant
 import mayday.connections.domain.secondary.LlmConfigRepository
 import mayday.connections.domain.secondary.McpServerRepository
-import mayday.directory.domain.model.Project
-import mayday.directory.domain.model.Team
-import mayday.directory.domain.secondary.ProjectRepository
-import mayday.directory.domain.secondary.TeamRepository
+import mayday.organization.domain.model.Project
+import mayday.organization.domain.model.Team
+import mayday.organization.domain.secondary.ProjectRepository
+import mayday.organization.domain.secondary.TeamRepository
 import mayday.escalation.domain.model.Escalation
 import mayday.escalation.domain.model.EscalationLevel
 import mayday.escalation.domain.model.EscalationPage
@@ -40,12 +40,12 @@ import mayday.escalation.domain.model.EscalationTarget
 import mayday.escalation.domain.model.TargetKind
 import mayday.escalation.domain.secondary.EscalationPolicyRepository
 import mayday.escalation.domain.secondary.EscalationRepository
-import mayday.identity.domain.model.DirectoryGroup
-import mayday.identity.domain.model.OrgRole
-import mayday.identity.domain.model.TeamRole
-import mayday.identity.domain.model.User
-import mayday.identity.domain.secondary.GroupRepository
-import mayday.identity.domain.secondary.UserRepository
+import mayday.organization.domain.model.DirectoryGroup
+import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.TeamRole
+import mayday.organization.domain.model.User
+import mayday.organization.domain.secondary.GroupRepository
+import mayday.organization.domain.secondary.UserRepository
 import mayday.incidents.domain.model.ActionItem
 import mayday.incidents.domain.model.EntryKind
 import mayday.incidents.domain.model.Incident
@@ -662,6 +662,8 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
         val keys = rows.map { it[AgentsT.id]!! }
         val actions = from(AgentActionsT).select().where { AgentActionsT.agentId inList keys }
             .map { it[AgentActionsT.agentId]!! to AgentAction.valueOf(it[AgentActionsT.action]!!) }.groupBy({ it.first }, { it.second })
+        val memberships = from(AgentTeamsT).select().where { AgentTeamsT.agentId inList keys }
+            .map { it[AgentTeamsT.agentId]!! to (it[AgentTeamsT.teamId]!! to TeamRole.valueOf(it[AgentTeamsT.role]!!)) }.groupBy({ it.first }, { it.second })
         val teams = from(AgentTriggerTeamsT).select().where { AgentTriggerTeamsT.agentId inList keys }.orderBy(AgentTriggerTeamsT.position.asc())
             .map { (it[AgentTriggerTeamsT.agentId]!! to it[AgentTriggerTeamsT.ordinal]!!) to it[AgentTriggerTeamsT.teamId]!! }.groupBy({ it.first }, { it.second })
         val triggers = from(AgentTriggersT).select().where { AgentTriggersT.agentId inList keys }.orderBy(AgentTriggersT.ordinal.asc()).map { t ->
@@ -673,7 +675,7 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
             val id = r[AgentsT.id]!!
             Agent(id, r[AgentsT.name]!!, r[AgentsT.description]!!, AgentKind.valueOf(r[AgentsT.kind]!!), Delivery.valueOf(r[AgentsT.delivery]!!),
                 r[AgentsT.endpointUrl], r[AgentsT.secretSealed]!!, actions[id].orEmpty().toSet(), triggers[id].orEmpty(), OrgRole.valueOf(r[AgentsT.role]!!),
-                r[AgentsT.enabled]!!, r[AgentsT.instructions]!!, r[AgentsT.clientId], r[AgentsT.createdAt]!!, r[AgentsT.updatedAt]!!)
+                r[AgentsT.enabled]!!, r[AgentsT.instructions]!!, r[AgentsT.clientId], memberships[id].orEmpty().toMap(), r[AgentsT.createdAt]!!, r[AgentsT.updatedAt]!!)
         }
     }
 
@@ -693,6 +695,10 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
                         set(AgentsT.delivery, a.delivery.name); set(AgentsT.endpointUrl, a.endpointUrl); set(AgentsT.secretSealed, a.secretSealed)
                         set(AgentsT.role, a.role.name); set(AgentsT.enabled, a.enabled); set(AgentsT.instructions, a.instructions)
                         set(AgentsT.clientId, a.clientId); set(AgentsT.createdAt, a.createdAt); set(AgentsT.updatedAt, a.updatedAt)
+                    }
+                    delete(AgentTeamsT) { it.agentId eq a.id }
+                    if (a.teams.isNotEmpty()) batchInsert(AgentTeamsT) {
+                        a.teams.forEach { (team, role) -> item { set(AgentTeamsT.agentId, a.id); set(AgentTeamsT.teamId, team); set(AgentTeamsT.role, role.name) } }
                     }
                     delete(AgentActionsT) { it.agentId eq a.id }
                     if (a.actions.isNotEmpty()) batchInsert(AgentActionsT) { a.actions.forEach { x -> item { set(AgentActionsT.agentId, a.id); set(AgentActionsT.action, x.name) } } }

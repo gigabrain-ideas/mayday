@@ -1,14 +1,14 @@
 package mayday.oncall.domain.services
 
-import mayday.directory.domain.model.Team
-import mayday.directory.domain.primary.Directory
-import mayday.identity.domain.model.Principal
-import mayday.identity.domain.primary.Identity
-import mayday.identity.domain.secondary.TeamMembershipListener
-import mayday.identity.domain.services.Access
-import mayday.identity.domain.services.CanRead
-import mayday.identity.domain.services.CanWrite
-import mayday.identity.domain.services.caller
+import mayday.organization.domain.model.Team
+import mayday.organization.domain.primary.Organization
+import mayday.organization.domain.model.Principal
+import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.secondary.TeamMembershipListener
+import mayday.organization.domain.services.Access
+import mayday.organization.domain.services.CanRead
+import mayday.organization.domain.services.CanWrite
+import mayday.organization.domain.services.caller
 import mayday.oncall.domain.model.OnCall
 import mayday.oncall.domain.model.OverrideInput
 import mayday.oncall.domain.model.Schedule
@@ -39,7 +39,7 @@ class OnCallService(
     private val schedules: ScheduleRepository,
     private val overrides: OverrideRepository,
     private val identity: Identity,
-    private val directory: Directory,
+    private val directory: Organization,
     private val events: EventPublisher,
     private val clock: Clock,
 ) : OnCallSchedules, TeamMembershipListener {

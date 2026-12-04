@@ -19,7 +19,7 @@ import mayday.agents.infrastructure.llm.BudgetExhausted
 import mayday.api.v1.*
 import mayday.api.v1.Event
 import mayday.eventually
-import mayday.identity.domain.services.asCaller
+import mayday.organization.domain.services.asCaller
 import mayday.policy.domain.model.Keys
 import mayday.shared.application.http.HttpErrors
 import mayday.shared.domain.model.Ids
@@ -34,9 +34,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import mayday.identity.domain.model.OrgRole as DomainOrgRole
-import mayday.identity.domain.model.TokenScope as DomainTokenScope
-import mayday.identity.domain.model.User as DomainUser
+import mayday.organization.domain.model.OrgRole as DomainOrgRole
+import mayday.organization.domain.model.TokenScope as DomainTokenScope
+import mayday.organization.domain.model.User as DomainUser
 
 /** Native gRPC contract: status codes, trailers and payloads that clients and agents rely on. */
 @TestPropertySource(properties = [

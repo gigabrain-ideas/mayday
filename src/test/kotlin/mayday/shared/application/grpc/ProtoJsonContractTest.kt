@@ -34,7 +34,7 @@ import mayday.alerting.domain.model.AlertUpdate
 import mayday.api.v1.CreateOverrideRequest
 import mayday.api.v1.DeclareIncidentRequest
 import mayday.api.v1.Event
-import mayday.directory.domain.model.Team
+import mayday.organization.domain.model.Team
 import mayday.escalation.domain.model.Escalation
 import mayday.escalation.domain.model.EscalationLevel
 import mayday.escalation.domain.model.EscalationPage
@@ -42,11 +42,11 @@ import mayday.escalation.domain.model.EscalationPolicy
 import mayday.escalation.domain.model.EscalationStatus
 import mayday.escalation.domain.model.EscalationTarget
 import mayday.escalation.domain.model.TargetKind
-import mayday.identity.domain.model.OrgRole
-import mayday.identity.domain.model.TeamMember
-import mayday.identity.domain.model.TeamRole
-import mayday.identity.domain.model.TokenScope
-import mayday.identity.domain.model.User
+import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.TeamLead
+import mayday.organization.domain.model.TeamRole
+import mayday.organization.domain.model.TokenScope
+import mayday.organization.domain.model.User
 import mayday.incidents.domain.model.ActionItem
 import mayday.incidents.domain.model.EntryKind
 import mayday.incidents.domain.model.Incident
@@ -210,7 +210,7 @@ class ProtoJsonContractTest {
     fun `team keeps its group links and team members carry the managed flag`() {
         val t = Team("t1", "sre", "SRE", "p1", "d", t0, setOf("g1"), setOf("g1-owners"))
         assertEquals(t.toJson(), roundTrip(t.toJson(), TeamProto.newBuilder()))
-        val m = TeamMember("u1", "Ann", "ann@example.com", TeamRole.ADMIN, true, false)
+        val m = TeamLead("t1", Actor(ActorKind.USER, "u1", "Ann"), "ann@example.com", true, false)
         assertEquals(m.toJson(), roundTrip(m.toJson(), TeamMemberProto.newBuilder()))
     }
 
@@ -250,7 +250,7 @@ class ProtoJsonContractTest {
     @Test
     fun `agent config`() {
         val c = Agent("a1", "Bot", "desc", AgentKind.EXTERNAL, Delivery.PULL, "https://hook", "set", setOf(AgentAction.ANALYZE, AgentAction.RUNBOOK),
-            listOf(AgentTrigger(TriggerEvent.ALERT_CREATED, Severity.SEV3, listOf("t1"), AgentAction.RUNBOOK)), OrgRole.MEMBER, false, "be brief", "bot-client", t0, t1)
+            listOf(AgentTrigger(TriggerEvent.ALERT_CREATED, Severity.SEV3, listOf("t1"), AgentAction.RUNBOOK)), OrgRole.MEMBER, false, "be brief", "bot-client", mapOf("t1" to TeamRole.ADMIN), t0, t1)
         assertEquals(c.toJson(), roundTrip(c.toJson(), AgentConfigProto.newBuilder()))
         val bare = c.copy(endpointUrl = null, secretSealed = "", triggers = emptyList())
         assertEquals(bare.toJson(), roundTrip(bare.toJson(), AgentConfigProto.newBuilder()))

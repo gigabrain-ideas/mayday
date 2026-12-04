@@ -21,16 +21,17 @@ import mayday.audit.domain.model.AuditActor
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.primary.AuditTrail
 import mayday.audit.domain.services.record
-import mayday.identity.domain.model.AgentIdentity
-import mayday.identity.domain.model.DelegatedRun
-import mayday.identity.domain.model.Principal
-import mayday.identity.domain.primary.Identity
-import mayday.identity.domain.secondary.AgentIdentityLookup
-import mayday.identity.domain.services.Access
-import mayday.identity.domain.services.CanRead
-import mayday.identity.domain.services.CanWrite
-import mayday.identity.domain.services.audit
-import mayday.identity.domain.services.caller
+import mayday.organization.domain.model.AgentIdentity
+import mayday.organization.domain.model.TeamRole
+import mayday.organization.domain.model.DelegatedRun
+import mayday.organization.domain.model.Principal
+import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.secondary.AgentIdentityLookup
+import mayday.organization.domain.services.Access
+import mayday.organization.domain.services.CanRead
+import mayday.organization.domain.services.CanWrite
+import mayday.organization.domain.services.audit
+import mayday.organization.domain.services.caller
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.primary.PolicyReader
 import mayday.runbooks.domain.model.Runbook
@@ -60,11 +61,20 @@ class AgentRunService(
     private val clock: Clock,
     private val audit: AuditTrail,
 ) : AgentRuns, AgentIdentityLookup, RunbookCoverage {
-    override suspend fun find(agentId: String): AgentIdentity? =
-        agents.get(agentId)?.let { AgentIdentity(it.id, it.name, it.role, it.enabled) }
+    override suspend fun find(agentId: String): AgentIdentity? = agents.get(agentId)?.identity()
 
-    override suspend fun byClientId(clientId: String): AgentIdentity? =
-        agents.byClientId(clientId)?.let { AgentIdentity(it.id, it.name, it.role, it.enabled) }
+    override suspend fun byClientId(clientId: String): AgentIdentity? = agents.byClientId(clientId)?.identity()
+
+    override suspend fun byTeam(teamId: String): List<AgentIdentity> = agents.list().filter { teamId in it.teams }.map { it.identity() }
+
+    override suspend fun setTeam(agentId: String, teamId: String, role: TeamRole?): AgentIdentity {
+        val a = agents.get(agentId) ?: throw NotFound("Agent")
+        val next = a.copy(teams = if (role == null) a.teams - teamId else a.teams + (teamId to role), updatedAt = clock.instant())
+        if (next.teams != a.teams) agents.save(next)
+        return next.identity()
+    }
+
+    private fun Agent.identity() = AgentIdentity(id, name, role, enabled, teams)
 
     override suspend fun delegatedRun(delegationId: String): DelegatedRun? {
         val run = runs.byDelegation(delegationId)?.takeIf { it.status.active } ?: return null

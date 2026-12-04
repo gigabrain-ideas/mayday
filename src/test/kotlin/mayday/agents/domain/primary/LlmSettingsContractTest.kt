@@ -9,7 +9,7 @@ import mayday.connections.domain.model.CredentialMode
 import mayday.connections.domain.model.LlmInput
 import mayday.connections.domain.model.OAuthGrant
 import mayday.connections.domain.primary.LlmSettings
-import mayday.identity.domain.services.asCaller
+import mayday.organization.domain.services.asCaller
 import mayday.shared.domain.model.DomainException
 import mayday.shared.domain.model.Invalid
 import mayday.suspendTest

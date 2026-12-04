@@ -2,7 +2,7 @@ package mayday.connections.domain.primary
 
 import mayday.connections.domain.model.McpServerInput
 import mayday.connections.domain.model.McpServerView
-import mayday.identity.domain.model.Principal
+import mayday.organization.domain.model.Principal
 
 /** The remote MCP servers whose tools the built-in agent calls. */
 interface McpServers {

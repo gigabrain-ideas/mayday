@@ -1,6 +1,6 @@
 package mayday.reporting.domain.primary
 
-import mayday.identity.domain.model.Principal
+import mayday.organization.domain.model.Principal
 import mayday.reporting.domain.model.Report
 import mayday.reporting.domain.model.ReportQuery
 

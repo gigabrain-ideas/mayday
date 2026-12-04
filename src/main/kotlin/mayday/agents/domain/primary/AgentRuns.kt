@@ -4,7 +4,7 @@ import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentRun
 import mayday.agents.domain.model.ClaimedRun
 import mayday.agents.domain.model.SubjectKind
-import mayday.identity.domain.model.Principal
+import mayday.organization.domain.model.Principal
 import java.time.Duration
 
 /** The life of agent runs after their invocation: pull agents claim and report, people approve, cancel and reject. */

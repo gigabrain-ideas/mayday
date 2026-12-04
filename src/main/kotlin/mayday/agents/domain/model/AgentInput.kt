@@ -1,6 +1,6 @@
 package mayday.agents.domain.model
 
-import mayday.identity.domain.model.OrgRole
+import mayday.organization.domain.model.OrgRole
 
 data class AgentInput(
     val name: String,

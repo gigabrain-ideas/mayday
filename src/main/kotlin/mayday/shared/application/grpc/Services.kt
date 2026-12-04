@@ -35,19 +35,19 @@ import mayday.audit.domain.model.SinkStats
 import mayday.audit.domain.primary.AuditHealth
 import mayday.connections.domain.primary.LlmSettings
 import mayday.connections.domain.primary.McpServers
-import mayday.directory.domain.primary.Directory
+import mayday.organization.domain.primary.Organization
 import mayday.escalation.domain.model.EscalationPolicyInput
 import mayday.escalation.domain.primary.EscalationQueries
 import mayday.escalation.domain.primary.Escalations
-import mayday.identity.domain.model.OrgRole
-import mayday.identity.domain.model.TeamRole
-import mayday.identity.domain.model.TokenScope
-import mayday.identity.domain.primary.Identity
-import mayday.identity.domain.primary.Provisioning
-import mayday.identity.domain.services.CallerToken
-import mayday.identity.domain.services.CanRead
-import mayday.identity.domain.services.IsAdmin
-import mayday.identity.domain.services.caller
+import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.TeamRole
+import mayday.organization.domain.model.TokenScope
+import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.primary.Provisioning
+import mayday.organization.domain.services.CallerToken
+import mayday.organization.domain.services.CanRead
+import mayday.organization.domain.services.IsAdmin
+import mayday.organization.domain.services.caller
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
@@ -85,7 +85,7 @@ import java.util.concurrent.atomic.AtomicInteger
 import mayday.agents.domain.primary.AgentRuns as DomainAgentRuns
 import mayday.alerting.domain.model.AlertSignal as DomainAlertSignal
 import mayday.connections.domain.model.LlmInput as DomainLlmInput
-import mayday.identity.domain.model.User as DomainUser
+import mayday.organization.domain.model.User as DomainUser
 import mayday.incidents.domain.model.IncidentPatch as DomainIncidentPatch
 import mayday.policy.domain.model.EffectiveSetting as DomainEffectiveSetting
 import mayday.policy.domain.model.SettingDef as DomainSettingDef
@@ -162,7 +162,7 @@ class UserGrpc(private val identity: Identity) : UserServiceGrpcKt.UserServiceCo
 }
 
 @GrpcService
-class DirectoryGrpc(private val identity: Identity, private val provisioning: Provisioning, private val directory: Directory) : DirectoryServiceGrpcKt.DirectoryServiceCoroutineImplBase() {
+class DirectoryGrpc(private val identity: Identity, private val provisioning: Provisioning, private val directory: Organization) : DirectoryServiceGrpcKt.DirectoryServiceCoroutineImplBase() {
     @CanRead
     override suspend fun listProjects(request: Empty): Projects {
         return directory.projects().map { it.toJson() }.itemsInto(Projects.newBuilder()).build()
@@ -274,7 +274,7 @@ class EscalationGrpc(private val escalation: Escalations, private val queries: E
 }
 
 @GrpcService
-class IncidentGrpc(private val incidents: Incidents, private val queries: IncidentQueries, private val directory: Directory) : IncidentServiceGrpcKt.IncidentServiceCoroutineImplBase() {
+class IncidentGrpc(private val incidents: Incidents, private val queries: IncidentQueries, private val directory: Organization) : IncidentServiceGrpcKt.IncidentServiceCoroutineImplBase() {
 
     override suspend fun listIncidents(request: ListIncidentsRequest): IncidentPage {
         val p = caller()
@@ -334,7 +334,7 @@ class IncidentGrpc(private val incidents: Incidents, private val queries: Incide
 }
 
 @GrpcService
-class AlertGrpc(private val alerts: Alerts, private val queries: AlertQueries, private val directory: Directory) : AlertServiceGrpcKt.AlertServiceCoroutineImplBase() {
+class AlertGrpc(private val alerts: Alerts, private val queries: AlertQueries, private val directory: Organization) : AlertServiceGrpcKt.AlertServiceCoroutineImplBase() {
 
     override suspend fun listAlerts(request: ListAlertsRequest): AlertPage {
         val p = caller()
@@ -383,7 +383,7 @@ class ReportGrpc(private val reports: Reports) : ReportServiceGrpcKt.ReportServi
 }
 
 @GrpcService
-class PolicyGrpc(private val policy: DomainPolicy, private val directory: Directory) : PolicyServiceGrpcKt.PolicyServiceCoroutineImplBase() {
+class PolicyGrpc(private val policy: DomainPolicy, private val directory: Organization) : PolicyServiceGrpcKt.PolicyServiceCoroutineImplBase() {
 
     @CanRead
     override suspend fun getSettings(request: GetSettingsRequest): SettingsView {

@@ -1,7 +1,8 @@
 package mayday.agents.domain.model
 
 import java.time.Instant
-import mayday.identity.domain.model.OrgRole
+import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.TeamRole
 
 data class Agent(
     val id: String,
@@ -18,6 +19,8 @@ data class Agent(
     val instructions: String = "",
     /** The identity provider client of an external agent: its service account acts as the agent. */
     val clientId: String? = null,
+    /** The teams that the agent is a member of, with its role in each. */
+    val teams: Map<String, TeamRole> = emptyMap(),
     val createdAt: Instant,
     val updatedAt: Instant,
 )

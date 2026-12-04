@@ -12,11 +12,11 @@ import mayday.agents.domain.primary.AgentInvocation
 import mayday.agents.domain.primary.AgentRuns
 import mayday.agents.domain.primary.Agents
 import mayday.eventually
-import mayday.identity.domain.model.Principal
-import mayday.identity.domain.primary.Identity
-import mayday.identity.domain.primary.agentSignIn
-import mayday.identity.domain.primary.delegatedSignIn
-import mayday.identity.domain.services.asCaller
+import mayday.organization.domain.model.Principal
+import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.primary.agentSignIn
+import mayday.organization.domain.primary.delegatedSignIn
+import mayday.organization.domain.services.asCaller
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.primary.Incidents
 import mayday.policy.domain.model.Enforcement

@@ -2,7 +2,7 @@ package mayday.shared.application.telemetry
 
 import kotlinx.coroutines.future.await
 import mayday.MaydayProperties
-import mayday.identity.domain.model.Principal
+import mayday.organization.domain.model.Principal
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.model.Unavailable

@@ -42,8 +42,7 @@ flowchart LR
   end
   subgraph Supporting
     POL[Policy]
-    IDN[Identity and access]
-    DIR[Directory]
+    ORG[Organization: teams, projects, members, sign-in]
     ONC[On-call]
     ESC[Escalation]
     REP[Reporting]
@@ -60,19 +59,18 @@ flowchart LR
   INC -- PolicyReader --> POL
   ALR -- PolicyReader --> POL
   AGT -- PolicyReader --> POL
-  IDN -- AgentIdentityLookup --> AGT
-  POL --> DIR
-  INC --> DIR
+  ORG -- AgentIdentityLookup --> AGT
+  POL --> ORG
+  INC --> ORG
   REP -- ReportSource --> INC
   REP -- ReportSource --> ALR
-  ONC --> DIR
-  IDN -- TeamMembershipListener --> ONC
-  IDN -- team links, team roles --> DIR
+  ONC --> ORG
+  ORG -- TeamMembershipListener --> ONC
   TOOLS --> ONC
   ALR -- AlertLifecycle port --> ESC
   ESC -- who is on call --> ONC
   ESC -- PolicyReader --> POL
-  IDN -- AuditTrail --> AUD
+  ORG -- AuditTrail --> AUD
   POL -- AuditTrail --> AUD
   AGT -- AuditTrail --> AUD
   TOOLS -- AuditedTools --> AUD

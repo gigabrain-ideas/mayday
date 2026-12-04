@@ -12,15 +12,15 @@ import mayday.alerting.domain.secondary.AlertAutomation
 import mayday.alerting.domain.secondary.AlertLifecycle
 import mayday.alerting.domain.secondary.AlertRepository
 import mayday.alerting.domain.secondary.RunbookCoverage
-import mayday.directory.domain.primary.Directory
-import mayday.identity.domain.model.OrgRole
-import mayday.identity.domain.model.Principal
-import mayday.identity.domain.model.TokenScope
-import mayday.identity.domain.services.Access
-import mayday.identity.domain.services.CanRead
-import mayday.identity.domain.services.CanWrite
-import mayday.identity.domain.services.asCaller
-import mayday.identity.domain.services.caller
+import mayday.organization.domain.primary.Organization
+import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.Principal
+import mayday.organization.domain.model.TokenScope
+import mayday.organization.domain.services.Access
+import mayday.organization.domain.services.CanRead
+import mayday.organization.domain.services.CanWrite
+import mayday.organization.domain.services.asCaller
+import mayday.organization.domain.services.caller
 import mayday.incidents.domain.model.EntryKind
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentStatus
@@ -55,7 +55,7 @@ class AlertService(
     private val alerts: AlertRepository,
     private val incidents: Incidents,
     private val incidentQueries: IncidentQueries,
-    private val directory: Directory,
+    private val directory: Organization,
     private val policy: PolicyReader,
     private val events: EventPublisher,
     private val clock: Clock,

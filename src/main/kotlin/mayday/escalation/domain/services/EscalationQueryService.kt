@@ -1,12 +1,12 @@
 package mayday.escalation.domain.services
 
-import mayday.directory.domain.primary.Directory
+import mayday.organization.domain.primary.Organization
 import mayday.escalation.domain.model.Escalation
 import mayday.escalation.domain.model.EscalationPolicy
 import mayday.escalation.domain.primary.EscalationQueries
 import mayday.escalation.domain.secondary.EscalationPolicyRepository
 import mayday.escalation.domain.secondary.EscalationRepository
-import mayday.identity.domain.services.CanRead
+import mayday.organization.domain.services.CanRead
 import mayday.shared.domain.model.NotFound
 import org.springframework.stereotype.Service
 
@@ -14,7 +14,7 @@ import org.springframework.stereotype.Service
 class EscalationQueryService(
     private val policies: EscalationPolicyRepository,
     private val escalations: EscalationRepository,
-    private val directory: Directory,
+    private val directory: Organization,
 ) : EscalationQueries {
     @CanRead
     override suspend fun policies(teamId: String): List<EscalationPolicy> =

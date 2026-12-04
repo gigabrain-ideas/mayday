@@ -23,18 +23,18 @@ import mayday.alerting.domain.primary.AlertQueries
 import mayday.alerting.domain.primary.Alerts
 import mayday.audit.domain.secondary.inmemory.RecordingSink
 import mayday.connections.domain.primary.LlmSettings
-import mayday.directory.domain.model.Team
-import mayday.directory.domain.primary.Directory
+import mayday.organization.domain.model.Team
+import mayday.organization.domain.primary.Organization
 import mayday.escalation.domain.primary.Escalations
 import mayday.escalation.domain.secondary.inmemory.RecordingPager
-import mayday.identity.domain.model.OrgRole
-import mayday.identity.domain.model.Principal
-import mayday.identity.domain.model.TeamRole
-import mayday.identity.domain.model.TokenScope
-import mayday.identity.domain.model.User
-import mayday.identity.domain.primary.Identity
-import mayday.identity.domain.secondary.UserRepository
-import mayday.identity.domain.services.asCaller
+import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.Principal
+import mayday.organization.domain.model.TeamRole
+import mayday.organization.domain.model.TokenScope
+import mayday.organization.domain.model.User
+import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.secondary.UserRepository
+import mayday.organization.domain.services.asCaller
 import mayday.incidents.domain.primary.Incidents
 import mayday.incidents.domain.secondary.IncidentRepository
 import mayday.oncall.domain.primary.OnCallSchedules
@@ -114,7 +114,7 @@ abstract class ServerContract {
     @Autowired protected lateinit var incidentRepository: IncidentRepository
     @Autowired protected lateinit var eventBus: EventBus
     @Autowired protected lateinit var telemetry: Telemetry
-    @Autowired protected lateinit var directoryService: Directory
+    @Autowired protected lateinit var directoryService: Organization
     @Autowired protected lateinit var policyService: Policy
     @Autowired protected lateinit var llm: ScriptedLlm
     @Autowired protected lateinit var dispatcher: RecordingDispatcher

@@ -13,7 +13,7 @@ import kotlinx.serialization.serializer
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.primary.Alerts
-import mayday.identity.domain.model.Principal
+import mayday.organization.domain.model.Principal
 import mayday.shared.application.mcp.McpServer
 import mayday.shared.domain.model.DomainException
 import mayday.shared.domain.model.Invalid

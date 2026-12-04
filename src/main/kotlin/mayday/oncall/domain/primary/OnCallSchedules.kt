@@ -1,7 +1,7 @@
 package mayday.oncall.domain.primary
 
-import mayday.directory.domain.model.Team
-import mayday.identity.domain.model.Principal
+import mayday.organization.domain.model.Team
+import mayday.organization.domain.model.Principal
 import mayday.oncall.domain.model.OnCall
 import mayday.oncall.domain.model.OverrideInput
 import mayday.oncall.domain.model.Schedule

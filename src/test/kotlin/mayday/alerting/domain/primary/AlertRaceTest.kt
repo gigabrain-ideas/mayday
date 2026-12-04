@@ -7,7 +7,7 @@ import mayday.Fixture
 import mayday.alerting.domain.model.AlertFilter
 import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.primary.Alerts
-import mayday.identity.domain.services.asCaller
+import mayday.organization.domain.services.asCaller
 import mayday.incidents.domain.model.IncidentPatch
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.primary.Incidents

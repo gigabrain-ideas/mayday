@@ -23,11 +23,11 @@ import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.primary.AlertQueries
 import mayday.alerting.domain.primary.Alerts
-import mayday.directory.domain.primary.Directory
-import mayday.identity.domain.model.OrgRole
-import mayday.identity.domain.model.Principal
-import mayday.identity.domain.primary.Identity
-import mayday.identity.domain.services.asCaller
+import mayday.organization.domain.primary.Organization
+import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.Principal
+import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.services.asCaller
 import mayday.incidents.domain.model.ActionItem
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentFilter
@@ -97,7 +97,7 @@ private inline fun <reified E : Enum<E>> JsonObject.enum(k: String): E? = str(k)
 class MaydayTools(
     private val incidents: Incidents,
     private val alerts: Alerts,
-    private val directory: Directory,
+    private val directory: Organization,
     private val policy: Policy,
     private val identity: Identity,
     @Lazy private val agents: AgentRuns,

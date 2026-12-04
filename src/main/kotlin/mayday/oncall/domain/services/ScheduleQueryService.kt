@@ -1,7 +1,7 @@
 package mayday.oncall.domain.services
 
-import mayday.directory.domain.primary.Directory
-import mayday.identity.domain.services.CanRead
+import mayday.organization.domain.primary.Organization
+import mayday.organization.domain.services.CanRead
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleOverride
 import mayday.oncall.domain.primary.ScheduleQueries
@@ -15,7 +15,7 @@ import java.time.Instant
 class ScheduleQueryService(
     private val schedules: ScheduleRepository,
     private val overrides: OverrideRepository,
-    private val directory: Directory,
+    private val directory: Organization,
 ) : ScheduleQueries {
     @CanRead
     override suspend fun schedules(teamId: String?): List<Schedule> {

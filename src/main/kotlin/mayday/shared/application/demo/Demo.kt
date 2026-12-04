@@ -6,8 +6,8 @@ import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.model.AlertUpdate
 import mayday.alerting.domain.secondary.AlertRepository
 import mayday.alerting.domain.services.alertFingerprint
-import mayday.directory.domain.model.Team
-import mayday.directory.domain.primary.Directory
+import mayday.organization.domain.model.Team
+import mayday.organization.domain.primary.Organization
 import mayday.escalation.domain.model.Escalation
 import mayday.escalation.domain.model.EscalationLevel
 import mayday.escalation.domain.model.EscalationPage
@@ -17,10 +17,10 @@ import mayday.escalation.domain.model.EscalationTarget
 import mayday.escalation.domain.model.TargetKind
 import mayday.escalation.domain.secondary.EscalationPolicyRepository
 import mayday.escalation.domain.secondary.EscalationRepository
-import mayday.identity.domain.model.OrgRole
-import mayday.identity.domain.model.TeamRole
-import mayday.identity.domain.model.User
-import mayday.identity.domain.secondary.UserRepository
+import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.TeamRole
+import mayday.organization.domain.model.User
+import mayday.organization.domain.secondary.UserRepository
 import mayday.incidents.domain.model.ActionItem
 import mayday.incidents.domain.model.EntryKind
 import mayday.incidents.domain.model.Incident
@@ -57,7 +57,7 @@ import kotlin.random.Random
 /** Sample data for local trials and screenshots. Runs only when the store has no incidents. */
 @Component
 class Demo(
-    private val directory: Directory,
+    private val directory: Organization,
     private val onCall: OnCallSchedules,
     private val users: UserRepository,
     private val settings: SettingRepository,

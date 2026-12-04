@@ -17,10 +17,10 @@ import mayday.escalation.domain.model.EscalationTarget
 import mayday.escalation.domain.model.TargetKind
 import mayday.escalation.domain.primary.EscalationQueries
 import mayday.escalation.domain.primary.Escalations
-import mayday.identity.domain.model.OrgRole
-import mayday.identity.domain.model.Principal
-import mayday.identity.domain.model.TokenScope
-import mayday.identity.domain.services.asCaller
+import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.Principal
+import mayday.organization.domain.model.TokenScope
+import mayday.organization.domain.services.asCaller
 import mayday.incidents.domain.model.IncidentPatch
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident

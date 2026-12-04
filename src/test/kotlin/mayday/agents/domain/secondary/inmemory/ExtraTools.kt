@@ -4,7 +4,7 @@ import kotlinx.serialization.json.JsonObject
 import mayday.agents.domain.model.ToolOutcome
 import mayday.agents.domain.model.ToolSpec
 import mayday.agents.domain.secondary.ToolCatalog
-import mayday.identity.domain.model.Principal
+import mayday.organization.domain.model.Principal
 import org.springframework.boot.test.context.TestComponent
 import org.springframework.context.annotation.Fallback
 import org.springframework.core.Ordered

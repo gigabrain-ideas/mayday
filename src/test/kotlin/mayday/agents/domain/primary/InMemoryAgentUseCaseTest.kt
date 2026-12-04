@@ -24,7 +24,7 @@ import mayday.agents.domain.services.AgentHarness
 import mayday.agents.domain.services.AgentTask
 import mayday.agents.domain.services.Prompts
 import mayday.alerting.domain.model.Alert
-import mayday.identity.domain.model.Principal
+import mayday.organization.domain.model.Principal
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.Severity
 import mayday.shared.domain.secondary.Telemetry

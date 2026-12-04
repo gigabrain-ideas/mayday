@@ -2,7 +2,7 @@ package mayday.connections.domain.primary
 
 import mayday.connections.domain.model.LlmInput
 import mayday.connections.domain.model.LlmView
-import mayday.identity.domain.model.Principal
+import mayday.organization.domain.model.Principal
 
 /** The LLM provider of the built-in agent. Environment settings override the stored settings and lock them. */
 interface LlmSettings {

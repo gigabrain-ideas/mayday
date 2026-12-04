@@ -1,6 +1,6 @@
 package mayday.shared.application.security
 
-import mayday.identity.application.security.SignIn
+import mayday.organization.application.security.SignIn
 import mayday.shared.application.http.errorBody
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.context.annotation.Bean

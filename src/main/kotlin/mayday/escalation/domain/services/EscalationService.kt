@@ -5,8 +5,8 @@ import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.primary.AlertQueries
 import mayday.alerting.domain.secondary.AlertLifecycle
-import mayday.directory.domain.model.Team
-import mayday.directory.domain.primary.Directory
+import mayday.organization.domain.model.Team
+import mayday.organization.domain.primary.Organization
 import mayday.escalation.domain.model.Escalation
 import mayday.escalation.domain.model.EscalationPage
 import mayday.escalation.domain.model.EscalationPolicy
@@ -20,13 +20,13 @@ import mayday.escalation.domain.primary.Escalations
 import mayday.escalation.domain.secondary.EscalationPolicyRepository
 import mayday.escalation.domain.secondary.EscalationRepository
 import mayday.escalation.domain.secondary.Pager
-import mayday.identity.domain.model.Principal
-import mayday.identity.domain.primary.Identity
-import mayday.identity.domain.services.Access
-import mayday.identity.domain.services.CanRead
-import mayday.identity.domain.services.CanWrite
-import mayday.identity.domain.services.asCaller
-import mayday.identity.domain.services.caller
+import mayday.organization.domain.model.Principal
+import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.services.Access
+import mayday.organization.domain.services.CanRead
+import mayday.organization.domain.services.CanWrite
+import mayday.organization.domain.services.asCaller
+import mayday.organization.domain.services.caller
 import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.primary.PolicyReader
@@ -58,7 +58,7 @@ class EscalationService(
     private val alerts: AlertQueries,
     private val onCall: OnCallSchedules,
     private val identity: Identity,
-    private val directory: Directory,
+    private val directory: Organization,
     private val settings: PolicyReader,
     private val events: EventPublisher,
     private val clock: Clock,

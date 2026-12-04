@@ -1,6 +1,6 @@
 package mayday.incidents.domain.services
 
-import mayday.identity.domain.services.CanRead
+import mayday.organization.domain.services.CanRead
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.TimelineEntry

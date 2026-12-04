@@ -1,7 +1,7 @@
 package mayday.runbooks.domain.primary
 
 import mayday.alerting.domain.model.Alert
-import mayday.identity.domain.model.Principal
+import mayday.organization.domain.model.Principal
 import mayday.runbooks.domain.model.Runbook
 import mayday.runbooks.domain.model.RunbookInput
 
