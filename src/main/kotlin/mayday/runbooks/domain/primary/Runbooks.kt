@@ -10,11 +10,12 @@ interface Runbooks {
     /** Everyone with write access drafts runbooks, also agents. A new runbook is a DRAFT. */
     suspend fun create(input: RunbookInput): Runbook
 
-    /** A change of an approved runbook needs a team owner and makes it a DRAFT again: a person must approve the new text. */
+    /** A change of an approved runbook needs an admin of the proposing team and makes it a DRAFT again: people must approve the new text. */
     suspend fun update(id: String, input: RunbookInput, expectedVersion: Long?): Runbook
 
     /**
-     * A team owner approves the runbook for agentic use. Only a person decides: agents, delegated tokens and the system cannot.
+     * One approval of the text: an admin of the proposing team, or a member of the team that last amended it. With both, the runbook is approved
+     * for agentic use. Only a person decides: agents, delegated tokens and the system cannot.
      * [expectedVersion] is the version that the person read, so nobody approves a text that they did not see.
      */
     suspend fun approve(id: String, expectedVersion: Long): Runbook

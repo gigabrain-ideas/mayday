@@ -92,7 +92,7 @@ class TracingTest {
         val first = ingests.first()
         assertEquals("prometheus", first.str("mayday.alert.source"))
         assertEquals("SEV1", first.str("mayday.alert.severity"))
-        assertEquals(team.id, first.str("mayday.alert.team_id"))
+        assertEquals(listOf(team.id), first.attributes.get(AttributeKey.stringArrayKey("mayday.alert.team_ids")))
         val declare = children(first).single { it.name == "incident.declare" }
         assertEquals("alert", declare.str("mayday.incident.trigger"))
         assertEquals(first.str("mayday.incident.key"), declare.str("mayday.incident.key"))

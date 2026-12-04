@@ -44,6 +44,8 @@ import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Severity
 import mayday.shared.domain.model.Unavailable
 import mayday.suspendTest
+import mayday.runbooks.domain.model.RunbookStatus
+import mayday.runbooks.domain.primary.RunbookQueries
 import org.springframework.beans.factory.annotation.Autowired
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -64,6 +66,7 @@ class AgentTest {
     @Autowired private lateinit var identity: Identity
     @Autowired private lateinit var incidents: Incidents
     @Autowired private lateinit var incidentsQ: IncidentQueries
+    @Autowired private lateinit var runbookQueries: RunbookQueries
     @Autowired private lateinit var maydayTools: MaydayTools
     @Autowired private lateinit var tools: ToolCatalog
 
@@ -209,17 +212,18 @@ class AgentTest {
     }
 
     @Test
-    fun `postmortem and runbook generation write through the tools`() = suspendTest {
+    fun `the postmortem and the runbook draft write through the tools`() = suspendTest {
         f.enableLlm()
         val i = incident()
         f.llm.toolCall("set_postmortem", buildJsonObject { put("ref", i.key); put("summary", "Pool exhausted"); put("rootCause", "Config change") })
         f.llm.answer("Postmortem drafted.")
         f.awaitRun(asCaller(f.member) { invocation.invoke(AgentAction.POSTMORTEM, SubjectKind.INCIDENT, i.key, null, "") }.id)
         assertEquals("Pool exhausted", asCaller(f.viewer) { incidentsQ.get(i.key) }.postmortem!!.summary)
-        f.llm.toolCall("save_runbook", buildJsonObject { put("ref", i.key); put("title", "Restore pool"); put("body", "1. Open the dashboard.") })
-        f.llm.answer("Runbook saved.")
+        f.llm.toolCall("draft_runbook", buildJsonObject { put("team", "checkout"); put("title", "Restore pool"); put("body", "1. Open the dashboard."); put("source", "prometheus") })
+        f.llm.answer("Runbook drafted.")
         f.awaitRun(asCaller(f.member) { invocation.invoke(AgentAction.RUNBOOK, SubjectKind.INCIDENT, i.key, null, "") }.id)
-        assertEquals("Restore pool", asCaller(f.viewer) { incidentsQ.get(i.key) }.runbook!!.title)
+        val draft = asCaller(f.viewer) { runbookQueries.list("checkout") }.single { it.title == "Restore pool" }
+        assertEquals(RunbookStatus.DRAFT, draft.status)
         assertTrue(f.llm.requests.last().system.contains("ASD-STE100"))
     }
 }

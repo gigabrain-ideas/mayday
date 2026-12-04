@@ -208,12 +208,9 @@ class GrpcContractTest : ServerContract() {
 
         val res = incidents.saveResolution(SaveResolutionRequest.newBuilder().setRef(i.key).setNotes("We rolled back.").build(), auth("member"))
         assertEquals("We rolled back.", res.resolutionNotes)
-        val rb = incidents.saveRunbook(SaveRunbookRequest.newBuilder().setRef(i.key).setTitle("Restore").setBody("1. Restart").build(), auth("member"))
-        assertEquals("Restore", rb.runbook.title)
-        assertEquals(ActorKind.ACTOR_KIND_USER, rb.runbook.generatedBy.kind)
 
         val kinds = incidents.listTimeline(ref(i.key), auth("viewer")).itemsList.map { it.kind }
-        assertTrue(kinds.containsAll(listOf(EntryKind.ENTRY_KIND_NOTE, EntryKind.ENTRY_KIND_POSTMORTEM, EntryKind.ENTRY_KIND_RESOLUTION, EntryKind.ENTRY_KIND_RUNBOOK)), kinds.toString())
+        assertTrue(kinds.containsAll(listOf(EntryKind.ENTRY_KIND_NOTE, EntryKind.ENTRY_KIND_POSTMORTEM, EntryKind.ENTRY_KIND_RESOLUTION)), kinds.toString())
     }
 
     // ---- alerts ----

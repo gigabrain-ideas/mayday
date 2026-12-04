@@ -5,8 +5,11 @@ import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertFilter
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.model.AlertStatus
+import mayday.alerting.domain.model.safeRunbookUrl
 import mayday.alerting.domain.model.IngestResult
+import mayday.alerting.domain.primary.AlertDefinitions
 import mayday.alerting.domain.primary.Alerts
+import mayday.alerting.domain.model.AlertDefinition
 import mayday.alerting.domain.secondary.AlertAutomation
 import mayday.alerting.domain.secondary.AlertLifecycle
 import mayday.alerting.domain.secondary.AlertRepository
@@ -64,6 +67,7 @@ class AlertService(
     private val clock: Clock,
     private val telemetry: Telemetry,
     private val activity: ActivityLog,
+    private val definitions: AlertDefinitions,
     @Lazy private val automation: AlertAutomation,
     @Lazy private val lifecycle: AlertLifecycle,
     @Lazy private val coverage: RunbookCoverage,
@@ -97,22 +101,24 @@ class AlertService(
     private suspend fun ingest(by: Principal, signal: AlertSignal, span: SpanScope): IngestResult {
         if (!by.has(TokenScope.ALERTS_INGEST) && !by.has(TokenScope.WRITE)) throw Forbidden("The token cannot send alerts")
         if (signal.title.isBlank()) throw Invalid("Alert title is required")
-        val teams = signal.teamRefs.ifEmpty { throw Invalid("A team is required") }.map { directory.team(it) }.distinctBy { it.id }
+        val definition = definitions.matchFor(signal)
+        definition?.let { span.set("mayday.alert.definition", it.id) }
+        val teams = signal.teamRefs.ifEmpty { definition?.teamIds.orEmpty() }.ifEmpty { throw Invalid("A team is required") }.map { directory.team(it) }.distinctBy { it.id }
         if (!by.has(TokenScope.WRITE)) requireIngestTeams(by, teams)
         val teamIds = teams.map { it.id }
         for (attempt in 1 until INGEST_ATTEMPTS) {
             try {
-                return attempt(signal, teamIds, span)
+                return attempt(signal, teamIds, definition, span)
             } catch (_: Conflict) {
                 delay(Random.nextLong(1, 5L * attempt + 2))
             }
         }
-        return attempt(signal, teamIds, span)
+        return attempt(signal, teamIds, definition, span)
     }
 
-    private suspend fun attempt(signal: AlertSignal, teamIds: List<String>, span: SpanScope): IngestResult {
+    private suspend fun attempt(signal: AlertSignal, teamIds: List<String>, definition: AlertDefinition?, span: SpanScope): IngestResult {
         val now = clock.instant()
-        val fp = signal.fingerprint?.takeIf { it.isNotBlank() } ?: alertFingerprint(signal.source, signal.title, teamIds, signal.labels)
+        val fp = definition?.fingerprint(signal) ?: signal.fingerprint?.takeIf { it.isNotBlank() } ?: alertFingerprint(signal.source, signal.title, teamIds, signal.labels)
         val window = Duration.ofMinutes(policy.int(Keys.ALERT_DEDUP_MINUTES, teamIds).toLong())
         val latest = alerts.latestByFingerprint(teamIds, fp)
         val active = latest?.takeIf { it.status != AlertStatus.RESOLVED }
@@ -138,6 +144,7 @@ class AlertService(
                 count = target.count + 1,
                 severity = if (signal.severity.rank < target.severity.rank) signal.severity else target.severity,
                 labels = target.labels + signal.labels,
+                runbookUrl = signal.safeRunbookUrl ?: target.runbookUrl,
                 version = target.version + 1,
             )
             alerts.save(next, target.version)
@@ -282,6 +289,7 @@ class AlertService(
             teamIds = teamIds,
             labels = signal.labels,
             externalUrl = signal.externalUrl,
+            runbookUrl = signal.safeRunbookUrl,
             firstSeenAt = now,
             lastSeenAt = now,
         )

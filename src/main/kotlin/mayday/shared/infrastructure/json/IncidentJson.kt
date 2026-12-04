@@ -26,7 +26,6 @@ data class IncidentJson(
     val postmortemDueAt: Ts? = null,
     val postmortem: PostmortemJson? = null,
     val resolutionNotes: String = "",
-    val runbook: IncidentRunbookJson? = null,
     val alertIds: List<String> = emptyList(),
     val labels: Map<String, String> = emptyMap(),
     val createdBy: ActorJson,
@@ -40,6 +39,6 @@ fun Incident.toJson() = IncidentJson(
     teamIds = teamIds, commanderId = commanderId, impactStartedAt = impactStartedAt, impactEndedAt = impactEndedAt,
     discoveredAt = discoveredAt, reportedAt = reportedAt, acknowledgedAt = acknowledgedAt, resolvedAt = resolvedAt,
     postmortemRequired = postmortemRequired, postmortemDueAt = postmortemDueAt, postmortem = postmortem?.toJson(),
-    resolutionNotes = resolutionNotes, runbook = runbook?.toJson(), alertIds = alertIds, labels = labels,
+    resolutionNotes = resolutionNotes, alertIds = alertIds, labels = labels,
     createdBy = createdBy.toJson(), createdAt = createdAt, updatedAt = updatedAt, version = version,
 )

@@ -14,7 +14,6 @@ import mayday.incidents.domain.model.IncidentPatch
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.model.Postmortem
-import mayday.incidents.domain.model.Runbook
 import mayday.history.domain.model.ActivityEntry
 import mayday.history.domain.model.Subject
 import mayday.incidents.domain.primary.Incidents
@@ -242,22 +241,6 @@ class IncidentService(
         if (cur.resolutionNotes.isBlank() && notes.isNotBlank()) {
             record(next, ActivityKind.RESOLUTION, by.actor, "Resolution notes added.")
         }
-        publish("incident.updated", next)
-        return next
-    }
-
-    @CanWrite
-    override suspend fun saveRunbook(ref: String, title: String, body: String): Incident {
-        val by = caller()
-        if (body.isBlank()) throw Invalid("Runbook body is required")
-        val cur = get(ref)
-        val next = cur.copy(
-            runbook = Runbook(title.ifBlank { "Runbook: ${cur.title}" }, body, by.actor, clock.instant()),
-            updatedAt = clock.instant(),
-            version = cur.version + 1,
-        )
-        incidents.save(next, cur.version)
-        record(next, ActivityKind.RUNBOOK, by.actor, "Runbook generated.")
         publish("incident.updated", next)
         return next
     }

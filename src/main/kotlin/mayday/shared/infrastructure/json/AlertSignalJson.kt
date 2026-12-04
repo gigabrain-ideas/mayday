@@ -17,14 +17,15 @@ data class AlertSignalJson(
     val labels: Map<String, String> = emptyMap(),
     val externalUrl: String? = null,
     val teams: List<String> = emptyList(),
+    val runbookUrl: String? = null,
 )
 
 fun AlertSignal.toJson() = AlertSignalJson(
     title = title, severity = severity, team = team, source = source, fingerprint = fingerprint, status = status,
-    description = description, labels = labels, externalUrl = externalUrl, teams = teams,
+    description = description, labels = labels, externalUrl = externalUrl, teams = teams, runbookUrl = runbookUrl,
 )
 
 fun AlertSignalJson.toDomain() = AlertSignal(
     title = title, severity = severity, team = team, source = source, fingerprint = fingerprint, status = status,
-    description = description, labels = labels, externalUrl = externalUrl, teams = teams,
+    description = description, labels = labels, externalUrl = externalUrl, teams = teams, runbookUrl = runbookUrl,
 )

@@ -53,7 +53,6 @@ import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.model.Postmortem
 import mayday.incidents.domain.model.PostmortemStatus
-import mayday.incidents.domain.model.Runbook
 import mayday.history.domain.model.ActivityEntry
 import mayday.history.domain.model.Subject
 import mayday.oncall.domain.model.OnCall
@@ -95,6 +94,10 @@ import mayday.api.v1.AgentKind as AgentKindProto
 import mayday.api.v1.AgentRun as AgentRunProto
 import mayday.api.v1.AgentTrigger as AgentTriggerProto
 import mayday.api.v1.Alert as AlertProto
+import mayday.api.v1.AlertDefinition as AlertDefinitionProto
+import mayday.api.v1.AgentRunbook
+import mayday.shared.infrastructure.json.AlertDefinitionJson
+import mayday.shared.infrastructure.json.RunbookJson
 import mayday.api.v1.AlertSignal as AlertSignalProto
 import mayday.api.v1.AlertStatus as AlertStatusProto
 import mayday.api.v1.ChangeRequest as ChangeRequestProto
@@ -118,7 +121,6 @@ import mayday.api.v1.Postmortem as PostmortemProto
 import mayday.api.v1.PostmortemStatus as PostmortemStatusProto
 import mayday.api.v1.RunStatus as RunStatusProto
 import mayday.api.v1.RunTrigger as RunTriggerProto
-import mayday.api.v1.Runbook as RunbookProto
 import mayday.api.v1.Schedule as ScheduleProto
 import mayday.api.v1.ScheduleOverride as ScheduleOverrideProto
 import mayday.api.v1.Scope as ScopeProto
@@ -157,7 +159,7 @@ class ProtoJsonContractTest {
         commanderId = "u1", impactStartedAt = t0, impactEndedAt = t1, discoveredAt = t0, reportedAt = t0, acknowledgedAt = t0,
         resolvedAt = t1, postmortemRequired = true, postmortemDueAt = t1,
         postmortem = Postmortem(PostmortemStatus.IN_REVIEW, "s", "i", "rc", "d", "r", "l", listOf(ActionItem("fix", "ann", true), ActionItem("doc")), agent, t1),
-        resolutionNotes = "Rolled back", runbook = Runbook("Restore", "1. Do it", agent, t1), alertIds = listOf("al1"),
+        resolutionNotes = "Rolled back", alertIds = listOf("al1"),
         labels = mapOf("env" to "prod", "region" to "eu"), createdBy = user, createdAt = t0, updatedAt = t1, version = 9,
     )
 
@@ -165,7 +167,7 @@ class ProtoJsonContractTest {
     fun `incident with every optional field unset`() {
         assertEquals(minimalIncident.toJson(), roundTrip(minimalIncident.toJson(), IncidentProto.newBuilder()))
         val proto = minimalIncident.toJson().into(IncidentProto.newBuilder()).build()
-        assertFalse(proto.hasCommanderId() || proto.hasPostmortem() || proto.hasRunbook() || proto.hasResolvedAt())
+        assertFalse(proto.hasCommanderId() || proto.hasPostmortem() || proto.hasResolvedAt())
     }
 
     @Test
@@ -344,9 +346,10 @@ class ProtoJsonContractTest {
     private val messages: List<Pair<KSerializer<*>, Descriptor>> = listOf(
         serializer<IncidentJson>() to IncidentProto.getDescriptor(),
         serializer<PostmortemJson>() to PostmortemProto.getDescriptor(),
-        serializer<IncidentRunbookJson>() to RunbookProto.getDescriptor(),
         serializer<TimelineEntryJson>() to TimelineEntryProto.getDescriptor(),
         serializer<AlertJson>() to AlertProto.getDescriptor(),
+        serializer<AlertDefinitionJson>() to AlertDefinitionProto.getDescriptor(),
+        serializer<RunbookJson>() to AgentRunbook.getDescriptor(),
         serializer<AgentRunJson>() to AgentRunProto.getDescriptor(),
         serializer<AgentConfigJson>() to AgentConfigProto.getDescriptor(),
         serializer<AgentTriggerJson>() to AgentTriggerProto.getDescriptor(),

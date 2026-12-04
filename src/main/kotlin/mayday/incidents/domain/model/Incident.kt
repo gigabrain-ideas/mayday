@@ -25,7 +25,6 @@ data class Incident(
     val postmortemDueAt: Instant? = null,
     val postmortem: Postmortem? = null,
     val resolutionNotes: String = "",
-    val runbook: Runbook? = null,
     val alertIds: List<String> = emptyList(),
     val labels: Map<String, String> = emptyMap(),
     val createdBy: Actor,

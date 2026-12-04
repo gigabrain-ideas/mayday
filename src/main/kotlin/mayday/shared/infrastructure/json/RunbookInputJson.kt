@@ -10,12 +10,13 @@ data class RunbookInputJson(
     val body: String,
     val match: AlertMatchJson = AlertMatchJson(),
     val allowedTools: List<String> = emptyList(),
+    val proposingTeam: String = "",
 )
 
 fun RunbookInput.toJson() = RunbookInputJson(
-    teamIds = teamIds, title = title, body = body, match = match.toJson(), allowedTools = allowedTools,
+    teamIds = teamIds, title = title, body = body, match = match.toJson(), allowedTools = allowedTools, proposingTeam = proposingTeam,
 )
 
 fun RunbookInputJson.toDomain() = RunbookInput(
-    teamIds = teamIds, title = title, body = body, match = match.toDomain(), allowedTools = allowedTools,
+    teamIds = teamIds, title = title, body = body, match = match.toDomain(), allowedTools = allowedTools, proposingTeam = proposingTeam,
 )

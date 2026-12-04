@@ -36,7 +36,7 @@ export const ACTION_LABEL: Record<AgentAction, string> = {
   PATCH: "Create patch",
   TIMELINE: "Update timeline",
   POSTMORTEM: "Draft postmortem",
-  RUNBOOK: "Generate runbook",
+  RUNBOOK: "Draft runbook",
 };
 export type RunStatus = "QUEUED" | "DISPATCHED" | "RUNNING" | "AWAITING_APPROVAL" | "SUCCEEDED" | "FAILED" | "CANCELLED" | "REJECTED";
 export const FINISHED_RUN: RunStatus[] = ["SUCCEEDED", "FAILED", "CANCELLED", "REJECTED"];
@@ -87,13 +87,16 @@ export interface Postmortem {
   status: "DRAFT" | "IN_REVIEW" | "PUBLISHED"; summary: string; impact: string; rootCause: string; detection: string;
   resolution: string; lessons: string; actionItems: ActionItem[]; updatedBy?: Actor; updatedAt?: string;
 }
-export interface Runbook { title: string; body: string; generatedBy: Actor; createdAt: string }
 export interface Incident {
   id: string; number: number; key: string; title: string; description: string; severity: Severity; status: IncidentStatus;
   teamIds: string[]; commanderId?: string; impactStartedAt?: string; impactEndedAt?: string; discoveredAt?: string;
   reportedAt: string; acknowledgedAt?: string; resolvedAt?: string; postmortemRequired: boolean; postmortemDueAt?: string;
-  postmortem?: Postmortem; resolutionNotes: string; runbook?: Runbook; alertIds: string[]; labels: Record<string, string>;
+  postmortem?: Postmortem; resolutionNotes: string; alertIds: string[]; labels: Record<string, string>;
   createdBy: Actor; createdAt: string; updatedAt: string; version: number;
+}
+export interface RunbookApproval { userId: string; at: string }
+export interface AlertDefinition {
+  id: string; name: string; teamIds: string[]; source: string; labels: Record<string, string>; groupBy: string[]; createdAt: string; updatedAt: string; version: number;
 }
 export interface TimelineEntry { id: string; incidentId: string; at: string; kind: string; actor: Actor; text: string; data: Record<string, string> }
 export type SubjectType = "ALERT" | "INCIDENT";
@@ -101,7 +104,7 @@ export type SubjectType = "ALERT" | "INCIDENT";
 export interface ActivityEntry { id: string; subject: { type: SubjectType; id: string }; at: string; kind: string; actor: Actor; text: string; data: Record<string, string> }
 export interface Alert {
   id: string; fingerprint: string; source: string; title: string; description: string; severity: Severity; status: AlertStatus;
-  teamIds: string[]; labels: Record<string, string>; externalUrl?: string; incidentId?: string; firstSeenAt: string; lastSeenAt: string;
+  teamIds: string[]; labels: Record<string, string>; externalUrl?: string; runbookUrl?: string; incidentId?: string; firstSeenAt: string; lastSeenAt: string;
   count: number; acknowledgedBy?: Actor; resolvedAt?: string; resolvedBy?: Actor; resolvedUnderRunbook?: string; version: number;
 }
 export interface AgentTrigger { event: "ALERT_CREATED"; minSeverity: Severity; teamIds: string[]; action: AgentAction }
@@ -122,6 +125,7 @@ export interface AlertMatch { source: string; labels: Record<string, string>; fi
 export interface AgentRunbook {
   id: string; teamIds: string[]; title: string; body: string; match: AlertMatch; allowedTools: string[]; status: RunbookStatus;
   approvedBy?: Actor; approvedAt?: string; revokedBy?: Actor; revokedAt?: string; createdBy: Actor; createdAt: string; updatedAt: string; version: number;
+  proposedByTeam?: string; amendedByTeam?: string; proposerApproval?: RunbookApproval; amenderApproval?: RunbookApproval;
 }
 export type LlmProvider = "anthropic" | "openai";
 export type AuthStyle = "API_KEY" | "BEARER";

@@ -2,6 +2,8 @@ package mayday.shared.domain.secondary.postgres
 
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
+import mayday.alerting.domain.model.AlertDefinition
+import mayday.alerting.domain.secondary.AlertDefinitionRepository
 import mayday.agents.domain.model.Agent
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentKind
@@ -73,6 +75,7 @@ import mayday.reporting.domain.model.AlertCount
 import mayday.reporting.domain.secondary.ReportSource
 import mayday.runbooks.domain.model.AlertMatch
 import mayday.runbooks.domain.model.Runbook
+import mayday.runbooks.domain.model.RunbookApproval
 import mayday.runbooks.domain.model.RunbookStatus
 import mayday.runbooks.domain.secondary.RunbookRepository
 import mayday.shared.domain.model.Conflict
@@ -103,7 +106,6 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import javax.sql.DataSource
-import mayday.incidents.domain.model.Runbook as IncidentRunbook
 
 /**
  * Flyway owns the schema (`db/migration`); the store expects it migrated. Each repository maps rows to domain objects.
@@ -401,9 +403,7 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
         val pms = from(PostmortemsT).select().where { PostmortemsT.incidentId inList keys }.rows(PostmortemsT.columns).associateBy { it[PostmortemsT.incidentId]!! }
         val items = from(ActionItemsT).select().where { ActionItemsT.incidentId inList keys }.orderBy(ActionItemsT.ordinal.asc())
             .map { it[ActionItemsT.incidentId]!! to ActionItem(it[ActionItemsT.text]!!, it[ActionItemsT.owner]!!, it[ActionItemsT.done]!!) }.groupBy({ it.first }, { it.second })
-        val runbooks = from(IncidentRunbooksT).select().where { IncidentRunbooksT.incidentId inList keys }.rows(IncidentRunbooksT.columns).associateBy { it[IncidentRunbooksT.incidentId]!! }
-        val names = names(rows.map { IncidentsT.createdBy.read(it) } + pms.values.map { PostmortemsT.updatedBy.read(it) } +
-            runbooks.values.map { IncidentRunbooksT.generatedBy.read(it) })
+        val names = names(rows.map { IncidentsT.createdBy.read(it) } + pms.values.map { PostmortemsT.updatedBy.read(it) })
         return rows.map { r ->
             val id = r[IncidentsT.id]!!
             val number = r[IncidentsT.number]!!
@@ -419,9 +419,6 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
                         PostmortemsT.updatedBy.read(p)?.actor(names), p[PostmortemsT.updatedAt])
                 },
                 resolutionNotes = r[IncidentsT.resolutionNotes]!!,
-                runbook = runbooks[id]?.let { b ->
-                    IncidentRunbook(b[IncidentRunbooksT.title]!!, b[IncidentRunbooksT.body]!!, IncidentRunbooksT.generatedBy.read(b)!!.actor(names), b[IncidentRunbooksT.createdAt]!!)
-                },
                 alertIds = alerts[id].orEmpty(), labels = labels[id].orEmpty().toMap(), createdBy = IncidentsT.createdBy.read(r)!!.actor(names),
                 createdAt = r[IncidentsT.createdAt]!!, updatedAt = r[IncidentsT.updatedAt]!!, version = r[IncidentsT.version]!!,
             )
@@ -496,11 +493,6 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
                             }
                         }
                     }
-                    val rb = i.runbook
-                    if (rb == null) delete(IncidentRunbooksT) { it.incidentId eq i.id } else upsert(IncidentRunbooksT, IncidentRunbooksT.incidentId) {
-                        set(IncidentRunbooksT.incidentId, i.id); set(IncidentRunbooksT.title, rb.title); set(IncidentRunbooksT.body, rb.body)
-                        set(IncidentRunbooksT.generatedBy, rb.generatedBy); set(IncidentRunbooksT.createdAt, rb.createdAt)
-                    }
                 }
             }
         }
@@ -572,7 +564,7 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
             Alert(
                 id = id, fingerprint = r[AlertsT.fingerprint]!!, source = r[AlertsT.source]!!, title = r[AlertsT.title]!!, description = r[AlertsT.description]!!,
                 severity = Severity.valueOf(r[AlertsT.severity]!!), status = AlertStatus.valueOf(r[AlertsT.status]!!), teamIds = teams[id].orEmpty(),
-                labels = labels[id].orEmpty().toMap(), externalUrl = r[AlertsT.externalUrl], incidentId = r[AlertsT.incidentId],
+                labels = labels[id].orEmpty().toMap(), externalUrl = r[AlertsT.externalUrl], runbookUrl = r[AlertsT.runbookUrl], incidentId = r[AlertsT.incidentId],
                 firstSeenAt = r[AlertsT.firstSeenAt]!!, lastSeenAt = r[AlertsT.lastSeenAt]!!, count = r[AlertsT.count]!!,
                 acknowledgedBy = AlertsT.acknowledgedBy.read(r)?.actor(names), resolvedAt = r[AlertsT.resolvedAt],
                 resolvedBy = AlertsT.resolvedBy.read(r)?.actor(names), resolvedUnderRunbook = r[AlertsT.resolvedUnderRunbook],
@@ -612,7 +604,7 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
                     versioned(AlertsT, AlertsT.id, AlertsT.version, a.id, expectedVersion, "The alert changed. Reload and try again.") {
                         set(AlertsT.id, a.id); set(AlertsT.fingerprint, a.fingerprint); set(AlertsT.source, a.source); set(AlertsT.title, a.title)
                         set(AlertsT.description, a.description); set(AlertsT.severity, a.severity.name); set(AlertsT.status, a.status.name)
-                        set(AlertsT.teamKey, teamKey(a.teamIds)); set(AlertsT.externalUrl, a.externalUrl); set(AlertsT.incidentId, a.incidentId)
+                        set(AlertsT.teamKey, teamKey(a.teamIds)); set(AlertsT.externalUrl, a.externalUrl); set(AlertsT.runbookUrl, a.runbookUrl); set(AlertsT.incidentId, a.incidentId)
                         set(AlertsT.firstSeenAt, a.firstSeenAt); set(AlertsT.lastSeenAt, a.lastSeenAt); set(AlertsT.count, a.count)
                         set(AlertsT.acknowledgedBy, a.acknowledgedBy); set(AlertsT.resolvedAt, a.resolvedAt); set(AlertsT.resolvedBy, a.resolvedBy)
                         set(AlertsT.resolvedUnderRunbook, a.resolvedUnderRunbook); set(AlertsT.version, a.version)
@@ -1067,9 +1059,54 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
             val id = r[RunbooksT.id]!!
             Runbook(id, teams[id].orEmpty(), r[RunbooksT.title]!!, r[RunbooksT.body]!!,
                 AlertMatch(r[RunbooksT.matchSource]!!, labels[id].orEmpty().toMap(), r[RunbooksT.matchFingerprint]!!), tools[id].orEmpty(),
-                RunbookStatus.valueOf(r[RunbooksT.status]!!), RunbooksT.approvedBy.read(r)?.actor(names), r[RunbooksT.approvedAt],
+                RunbookStatus.valueOf(r[RunbooksT.status]!!), r[RunbooksT.proposedByTeam], r[RunbooksT.amendedByTeam],
+                r[RunbooksT.proposerApprovedBy]?.let { RunbookApproval(it, r[RunbooksT.proposerApprovedAt]!!) },
+                r[RunbooksT.amenderApprovedBy]?.let { RunbookApproval(it, r[RunbooksT.amenderApprovedAt]!!) },
+                RunbooksT.approvedBy.read(r)?.actor(names), r[RunbooksT.approvedAt],
                 RunbooksT.revokedBy.read(r)?.actor(names), r[RunbooksT.revokedAt], RunbooksT.createdBy.read(r)!!.actor(names), r[RunbooksT.createdAt]!!,
                 r[RunbooksT.updatedAt]!!, r[RunbooksT.version]!!)
+        }
+    }
+
+    private fun Database.alertDefinitions(): List<AlertDefinition> {
+        val rows = from(AlertDefinitionsT).select().orderBy(AlertDefinitionsT.createdAt.asc(), AlertDefinitionsT.id.asc()).rows(AlertDefinitionsT.columns)
+        if (rows.isEmpty()) return emptyList()
+        val keys = rows.map { it[AlertDefinitionsT.id]!! }
+        val labels = from(AlertDefinitionLabelsT).select().where { AlertDefinitionLabelsT.definitionId inList keys }
+            .map { it[AlertDefinitionLabelsT.definitionId]!! to (it[AlertDefinitionLabelsT.key]!! to it[AlertDefinitionLabelsT.value]!!) }.groupBy({ it.first }, { it.second })
+        val groupBy = from(AlertDefinitionGroupByT).select().where { AlertDefinitionGroupByT.definitionId inList keys }.orderBy(AlertDefinitionGroupByT.ordinal.asc())
+            .map { it[AlertDefinitionGroupByT.definitionId]!! to it[AlertDefinitionGroupByT.label]!! }.groupBy({ it.first }, { it.second })
+        val teams = teamsOf(AlertDefinitionTeamsT, keys)
+        return rows.map { r ->
+            val id = r[AlertDefinitionsT.id]!!
+            AlertDefinition(id, r[AlertDefinitionsT.name]!!, teams[id].orEmpty(), r[AlertDefinitionsT.source]!!, labels[id].orEmpty().toMap(), groupBy[id].orEmpty(),
+                r[AlertDefinitionsT.createdAt]!!, r[AlertDefinitionsT.updatedAt]!!, r[AlertDefinitionsT.version]!!)
+        }
+    }
+
+    override val alertDefinitions = object : AlertDefinitionRepository {
+        override suspend fun get(id: String) = if (!Uuids.valid(id)) null else list().firstOrNull { it.id == id }
+        override suspend fun list() = io { alertDefinitions() }
+        override suspend fun delete(id: String) { if (Uuids.valid(id)) io { delete(AlertDefinitionsT) { it.id eq id } } }
+        override suspend fun save(definition: AlertDefinition, expectedVersion: Long?) {
+            val d = definition
+            io(unique = "Alert definition exists") {
+                useTransaction {
+                    versioned(AlertDefinitionsT, AlertDefinitionsT.id, AlertDefinitionsT.version, d.id, expectedVersion, "The alert definition changed. Reload and try again.") {
+                        set(AlertDefinitionsT.id, d.id); set(AlertDefinitionsT.name, d.name); set(AlertDefinitionsT.source, d.source)
+                        set(AlertDefinitionsT.createdAt, d.createdAt); set(AlertDefinitionsT.updatedAt, d.updatedAt); set(AlertDefinitionsT.version, d.version)
+                    }
+                    linkTeams(AlertDefinitionTeamsT, d.id, d.teamIds)
+                    delete(AlertDefinitionLabelsT) { it.definitionId eq d.id }
+                    if (d.labels.isNotEmpty()) batchInsert(AlertDefinitionLabelsT) {
+                        d.labels.forEach { (k, v) -> item { set(AlertDefinitionLabelsT.definitionId, d.id); set(AlertDefinitionLabelsT.key, k); set(AlertDefinitionLabelsT.value, v) } }
+                    }
+                    delete(AlertDefinitionGroupByT) { it.definitionId eq d.id }
+                    if (d.groupBy.isNotEmpty()) batchInsert(AlertDefinitionGroupByT) {
+                        d.groupBy.forEachIndexed { n, l -> item { set(AlertDefinitionGroupByT.definitionId, d.id); set(AlertDefinitionGroupByT.ordinal, n); set(AlertDefinitionGroupByT.label, l) } }
+                    }
+                }
+            }
         }
     }
 
@@ -1087,6 +1124,9 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
                         set(RunbooksT.approvedBy, b.approvedBy); set(RunbooksT.approvedAt, b.approvedAt); set(RunbooksT.revokedBy, b.revokedBy)
                         set(RunbooksT.revokedAt, b.revokedAt); set(RunbooksT.createdBy, b.createdBy); set(RunbooksT.createdAt, b.createdAt)
                         set(RunbooksT.updatedAt, b.updatedAt); set(RunbooksT.version, b.version)
+                        set(RunbooksT.proposedByTeam, b.proposedByTeam); set(RunbooksT.amendedByTeam, b.amendedByTeam)
+                        set(RunbooksT.proposerApprovedBy, b.proposerApproval?.userId); set(RunbooksT.proposerApprovedAt, b.proposerApproval?.at)
+                        set(RunbooksT.amenderApprovedBy, b.amenderApproval?.userId); set(RunbooksT.amenderApprovedAt, b.amenderApproval?.at)
                     }
                     linkTeams(RunbookTeamsT, b.id, b.teamIds)
                     delete(RunbookMatchLabelsT) { it.runbookId eq b.id }

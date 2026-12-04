@@ -18,6 +18,12 @@ import kotlinx.coroutines.flow.merge
 import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.launch
 import kotlinx.serialization.Serializable
+import mayday.alerting.domain.primary.AlertDefinitions
+import mayday.api.v1.AlertDefinition as AlertDefinitionProto
+import mayday.api.v1.AlertDefinitions as AlertDefinitionsProto
+import mayday.api.v1.ListAlertDefinitionsRequest
+import mayday.api.v1.SaveAlertDefinitionRequest
+import mayday.shared.infrastructure.json.AlertDefinitionInputJson
 import mayday.MaydayProperties
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.SubjectKind
@@ -334,13 +340,24 @@ class IncidentGrpc(private val incidents: Incidents, private val queries: Incide
 
     override suspend fun saveResolution(request: SaveResolutionRequest): Incident =
         ProtoMappers.incident(incidents.saveResolution(request.ref, request.notes))
-
-    override suspend fun saveRunbook(request: SaveRunbookRequest): Incident =
-        ProtoMappers.incident(incidents.saveRunbook(request.ref, request.title, request.body))
 }
 
 @GrpcService
-class AlertGrpc(private val alerts: Alerts, private val queries: AlertQueries, private val directory: Organization) : AlertServiceGrpcKt.AlertServiceCoroutineImplBase() {
+class AlertGrpc(private val alerts: Alerts, private val queries: AlertQueries, private val directory: Organization, private val definitions: AlertDefinitions) : AlertServiceGrpcKt.AlertServiceCoroutineImplBase() {
+
+    override suspend fun listAlertDefinitions(request: ListAlertDefinitionsRequest): AlertDefinitionsProto =
+        definitions.list(request.team.ifBlank { null }).map { it.toJson() }.itemsInto(AlertDefinitionsProto.newBuilder()).build()
+
+    override suspend fun saveAlertDefinition(request: SaveAlertDefinitionRequest): AlertDefinitionProto {
+        val input = request.decode<AlertDefinitionInputJson>().toDomain()
+        val d = if (request.id.isBlank()) definitions.create(input) else definitions.update(request.id, input, if (request.hasVersion()) request.version else null)
+        return d.toJson().into(AlertDefinitionProto.newBuilder()).build()
+    }
+
+    override suspend fun deleteAlertDefinition(request: IdRequest): Empty {
+        definitions.delete(request.id)
+        return Empty.getDefaultInstance()
+    }
 
     override suspend fun listAlerts(request: ListAlertsRequest): AlertPage {
         val p = caller()

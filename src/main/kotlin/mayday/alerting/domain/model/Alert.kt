@@ -16,6 +16,8 @@ data class Alert(
     val teamIds: List<String>,
     val labels: Map<String, String> = emptyMap(),
     val externalUrl: String? = null,
+    /** The runbook of the alert rule. The last signal that brings one sets it. */
+    val runbookUrl: String? = null,
     val incidentId: String? = null,
     val firstSeenAt: Instant,
     val lastSeenAt: Instant,

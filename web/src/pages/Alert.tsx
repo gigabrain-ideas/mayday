@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-import { Check, CheckCheck, ExternalLink, Link2, Send, Siren } from "lucide-react";
+import { BookOpen, Check, CheckCheck, ExternalLink, Link2, Send, Siren } from "lucide-react";
 import { rpc, waitsForHuman, type ActivityEntry, type Alert, type Incident } from "@/lib/api";
 import { useLive, useQuery } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
@@ -26,6 +26,7 @@ export function AlertPage() {
 
   if (error && !a) return <Empty title="Alert not found">{error.message}</Empty>;
   if (!a) return <div className="flex justify-center p-16"><Spinner /></div>;
+  const openRunbook = () => { rpc.history.reportActivity({ subject: { type: "ALERT", id: a.id }, kind: "RUNBOOK_OPENED", text: `Opened the runbook ${a.runbookUrl}`, data: { url: a.runbookUrl ?? "" } }).then(history.reload, () => undefined); };
   /** True when the call succeeded. */
   const act = async (call: Promise<Alert>) => {
     try { setData(await call); history.reload(); return true; } catch (e) { toast.error(e); return false; }
@@ -45,10 +46,14 @@ export function AlertPage() {
           <Badge tone="outline">×{a.count}</Badge>
         </div>
         <h1 className="text-[22px] font-light leading-snug tracking-tight">{a.title}</h1>
+        {a.runbookUrl && !canWrite && (
+          <div className="mt-4"><Button variant="outline" asChild><a href={a.runbookUrl} target="_blank" rel="noreferrer noopener"><BookOpen /> Runbook</a></Button></div>
+        )}
         {canWrite && (
           <div className="mt-4 flex flex-wrap gap-2">
             {waitsForHuman(a) && <Button onClick={() => act(rpc.alerts.acknowledgeAlert({ id: a.id }))}><Check /> Acknowledge</Button>}
             {a.status !== "RESOLVED" && <Button variant="outline" onClick={() => act(rpc.alerts.resolveAlert({ id: a.id, text: "" }))}><CheckCheck /> Resolve</Button>}
+            {a.runbookUrl && <Button variant="outline" asChild><a href={a.runbookUrl} target="_blank" rel="noreferrer noopener" onClick={openRunbook}><BookOpen /> Runbook</a></Button>}
             {a.externalUrl && <Button variant="ghost" asChild><a href={a.externalUrl} target="_blank" rel="noreferrer noopener"><ExternalLink /> Source</a></Button>}
           </div>
         )}

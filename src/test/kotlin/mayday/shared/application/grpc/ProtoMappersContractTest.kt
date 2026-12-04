@@ -12,7 +12,6 @@ import mayday.api.v1.IncidentPage
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.Postmortem
-import mayday.incidents.domain.model.Runbook
 import mayday.reporting.domain.model.DayStats
 import mayday.reporting.domain.model.IncidentDuration
 import mayday.reporting.domain.model.Report
@@ -52,7 +51,7 @@ class ProtoMappersContractTest {
     private fun alert(full: Boolean = false) = Alert(
         id = s() + "a", fingerprint = s() + "f", source = s() + "s", title = s() + "t", description = if (full) "d" + s() else s(),
         severity = Severity.entries.random(r), status = AlertStatus.entries.random(r), teamIds = listOf(s() + "team"),
-        labels = if (full) labels() + ("k" to "v") else labels(), externalUrl = maybe(full) { "https://x/" + s() },
+        labels = if (full) labels() + ("k" to "v") else labels(), externalUrl = maybe(full) { "https://x/" + s() }, runbookUrl = maybe(full) { "https://rb/" + s() },
         incidentId = maybe(full) { s() + "i" }, firstSeenAt = t(), lastSeenAt = t(), count = r.nextLong(1, 1_000),
         acknowledgedBy = maybe(full) { actor(full) }, resolvedAt = maybe(full) { t() }, resolvedBy = maybe(full) { actor(full) },
         resolvedUnderRunbook = maybe(full) { s() + "rb" },
@@ -72,7 +71,7 @@ class ProtoMappersContractTest {
         reportedAt = t(), acknowledgedAt = maybe(full) { t() }, resolvedAt = maybe(full) { t() },
         postmortemRequired = full || r.nextBoolean(), postmortemDueAt = maybe(full) { t() },
         postmortem = maybe(full) { Postmortem(summary = s(), rootCause = s()) }, resolutionNotes = if (full) "n" + s() else s(),
-        runbook = maybe(full) { Runbook("rb" + s(), s(), actor(), t()) }, alertIds = List(if (full) 2 else r.nextInt(0, 3)) { s() + "a" },
+        alertIds = List(if (full) 2 else r.nextInt(0, 3)) { s() + "a" },
         labels = if (full) labels() + ("k" to "v") else labels(), createdBy = actor(full), createdAt = t(), updatedAt = t(),
         version = r.nextLong(1, 100),
     )

@@ -248,6 +248,36 @@ class HttpEdgesContractTest : ServerContract() {
     }
 
     @Test
+    fun `grafana and loki webhooks bring the panel link, the runbook link and the resolve`() = suspendTest {
+        val h = bearerHeader(scoped("admin", TokenScope.ALERTS_INGEST))
+        val name = "G${unique()}"
+        val grafana = """{"receiver":"mayday","status":"firing","orgId":1,"alerts":[{"status":"firing","labels":{"alertname":"$name","severity":"critical","team":"checkout"},
+            "annotations":{"summary":"Errors","runbook_url":"https://wiki.example.com/runbooks/errors"},"fingerprint":"g-$name","dashboardURL":"http://grafana/d/1",
+            "panelURL":"http://grafana/d/1?viewPanel=2","values":{"A":5.2},"valueString":"[ var='A' value=5.2 ]"}]}"""
+        assertEquals(200, send("POST", "/api/v1/integrations/grafana", grafana, h).statusCode())
+        val list = suspend { asCaller(principal("viewer")) { alertQueries.list(AlertFilter(), null, 200) }.items }
+        val g = list().single { it.fingerprint == "g-$name" }
+        assertEquals("grafana", g.source)
+        assertEquals(Severity.SEV1, g.severity)
+        assertEquals("http://grafana/d/1?viewPanel=2", g.externalUrl)
+        assertEquals("https://wiki.example.com/runbooks/errors", g.runbookUrl)
+        assertEquals("[ var='A' value=5.2 ]", g.description)
+
+        val loki = """[{"labels":{"alertname":"L$name","team":"sre"},"annotations":{"summary":"Log errors","runbook_url":"javascript:alert(1)"},
+            "startsAt":"2000-01-01T00:00:00Z","generatorURL":"http://loki"}]"""
+        assertEquals(200, send("POST", "/api/v1/integrations/loki/api/v2/alerts", loki, h).statusCode())
+        val l = list().single { it.labels["alertname"] == "L$name" }
+        assertEquals("loki", l.source)
+        assertEquals(listOf(other.id), l.teamIds)
+        assertEquals(AlertStatus.FIRING, l.status)
+        assertNull(l.runbookUrl, "only web links are kept")
+        val ended = loki.replace("\"startsAt\"", "\"endsAt\":\"2000-01-01T00:05:00Z\",\"startsAt\"")
+        assertEquals(200, send("POST", "/api/v1/integrations/loki/api/v2/alerts", ended, h).statusCode())
+        assertEquals(AlertStatus.RESOLVED, asCaller(principal("viewer")) { alertQueries.get(l.id) }.status)
+        assertError(send("POST", "/api/v1/integrations/loki/api/v2/alerts", "{}", h), 400, "invalid")
+    }
+
+    @Test
     fun `an alertmanager batch keeps the valid alerts when one alert is invalid`() = suspendTest {
         val h = bearerHeader(scoped("admin", TokenScope.ALERTS_INGEST))
         val fp = "am-${unique()}"

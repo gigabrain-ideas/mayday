@@ -163,6 +163,9 @@ object RunbooksT : Rows("runbooks") {
     val revokedBy = ActorColumns(this, "revoked_by"); val revokedAt = timestamp("revoked_at")
     val createdBy = ActorColumns(this, "created_by"); val createdAt = timestamp("created_at"); val updatedAt = timestamp("updated_at")
     val version = long("version")
+    val proposedByTeam = id("proposed_by_team"); val amendedByTeam = id("amended_by_team")
+    val proposerApprovedBy = id("proposer_approved_by"); val proposerApprovedAt = timestamp("proposer_approved_at")
+    val amenderApprovedBy = id("amender_approved_by"); val amenderApprovedAt = timestamp("amender_approved_at")
 }
 
 object RunbookMatchLabelsT : Rows("runbook_match_labels") {
@@ -201,11 +204,6 @@ object ActionItemsT : Rows("postmortem_action_items") {
     val incidentId = id("incident_id"); val ordinal = int("ordinal"); val text = varchar("text"); val owner = varchar("owner"); val done = boolean("done")
 }
 
-object IncidentRunbooksT : Rows("incident_runbooks") {
-    val incidentId = id("incident_id"); val title = varchar("title"); val body = varchar("body")
-    val generatedBy = ActorColumns(this, "generated_by"); val createdAt = timestamp("created_at")
-}
-
 object ActivityT : Rows("activity") {
     val id = id("id"); val subjectType = varchar("subject_type"); val subjectId = id("subject_id"); val at = timestamp("at"); val kind = varchar("kind")
     val actor = ActorColumns(this, "actor"); val text = varchar("text")
@@ -218,7 +216,7 @@ object ActivityDataT : Rows("activity_data") {
 object AlertsT : Rows("alerts") {
     val id = id("id"); val fingerprint = varchar("fingerprint"); val source = varchar("source"); val title = varchar("title")
     val description = varchar("description"); val severity = varchar("severity"); val status = varchar("status"); val teamKey = varchar("team_key")
-    val externalUrl = varchar("external_url"); val incidentId = id("incident_id"); val firstSeenAt = timestamp("first_seen_at")
+    val externalUrl = varchar("external_url"); val runbookUrl = varchar("runbook_url"); val incidentId = id("incident_id"); val firstSeenAt = timestamp("first_seen_at")
     val lastSeenAt = timestamp("last_seen_at"); val count = long("count"); val acknowledgedBy = ActorColumns(this, "acknowledged_by")
     val resolvedAt = timestamp("resolved_at"); val resolvedBy = ActorColumns(this, "resolved_by"); val resolvedUnderRunbook = id("resolved_under_runbook")
     val version = long("version")
@@ -312,3 +310,18 @@ abstract class TeamLinksT(name: String, owner: String) : Rows(name) {
 object AlertTeamsT : TeamLinksT("alert_teams", "alert_id")
 object RunbookTeamsT : TeamLinksT("runbook_teams", "runbook_id")
 object ScheduleTeamsT : TeamLinksT("schedule_teams", "schedule_id")
+
+object AlertDefinitionTeamsT : TeamLinksT("alert_definition_teams", "definition_id")
+
+object AlertDefinitionsT : Rows("alert_definitions") {
+    val id = id("id"); val name = varchar("name"); val source = varchar("source")
+    val createdAt = timestamp("created_at"); val updatedAt = timestamp("updated_at"); val version = long("version")
+}
+
+object AlertDefinitionLabelsT : Rows("alert_definition_labels") {
+    val definitionId = id("definition_id"); val key = varchar("key"); val value = varchar("value")
+}
+
+object AlertDefinitionGroupByT : Rows("alert_definition_group_by") {
+    val definitionId = id("definition_id"); val ordinal = int("ordinal"); val label = varchar("label")
+}

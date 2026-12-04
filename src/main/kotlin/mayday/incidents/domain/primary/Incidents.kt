@@ -29,5 +29,4 @@ interface Incidents {
 
     suspend fun saveResolution(ref: String, notes: String): Incident
 
-    suspend fun saveRunbook(ref: String, title: String, body: String): Incident
 }

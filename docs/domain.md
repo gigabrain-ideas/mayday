@@ -66,3 +66,55 @@ Negative cases:
 - A caller cannot report a kind that Mayday records (status, acknowledged, resolution and so on).
 - A viewer cannot add to a history.
 - An entry for an alert or incident that does not exist is refused.
+
+## Alert intake, alert definitions and runbook links
+
+Monitoring systems send alerts to typed webhooks:
+
+- `POST /api/v1/integrations/alertmanager`: the Prometheus Alertmanager webhook body.
+- `POST /api/v1/integrations/grafana`: the Grafana alerting webhook body. The panel link (or the dashboard link) is the source link. When the alert has no description, `valueString` is the description.
+- `POST /api/v1/integrations/loki/api/v2/alerts`: the Alertmanager API v2 for the Loki ruler. Set the ruler `alertmanager_url` to `/api/v1/integrations/loki`. An end time in the past resolves the alert.
+
+The team comes from `?team=`, the `team` label or an alert definition, in this order. The `runbook_url` annotation becomes the runbook link of the alert. Mayday keeps only `http` and `https` links. When a person opens the link, the alert history gets a "runbook opened" entry.
+
+An `AlertDefinition` describes one type of alert:
+
+- A source (empty takes every source) and labels that must all be equal select the signals.
+- Teams own the signals that name no team.
+- `groupBy` labels set the dedup scope: signals with equal values of these labels are one alert. An empty `groupBy` keeps the fingerprint of the signal.
+- The most specific definition (source and labels) takes a signal. With equal specificity, the oldest one.
+- The team leads of each team of a definition create, change and delete it. Each change goes to the audit log.
+
+Positive cases:
+
+- The Loki ruler sends `DiskFull` with no team. The definition for `job=disk` gives it to `checkout` and groups by `host`. Two pods on host `db-1` make one alert with count 2.
+- Grafana sends an alert with `runbook_url`. The alert page shows a "Runbook" button, and a click adds "runbook opened" to the history.
+
+Negative cases:
+
+- A signal with no team and no matching definition is refused.
+- A `javascript:` runbook link is dropped.
+- A member, or the lead of one team of a two-team definition, cannot change the definition.
+- A definition with no source and no labels is refused.
+
+## Runbook approval by two teams
+
+A runbook text needs two approvals before agents follow it:
+
+- An admin of the proposing team. The proposing team is a runbook team that the author belongs to.
+- A member of the team that proposed the last approved text. A new runbook has no such team.
+
+One person who is both gives both approvals. When the text is approved, the proposing team becomes the team that amended it last. A change of an approved runbook needs an admin of the proposing team and makes it a draft again. Only a person approves.
+
+The incident has no runbook of its own. "Draft runbook" on an incident starts an agent that writes a team runbook draft from the resolution notes.
+
+Positive cases:
+
+- The SRE lead proposes a change of a runbook that Checkout amended last. The SRE lead approves for SRE, a Checkout member approves for Checkout, and the runbook is approved again.
+- A Checkout lead writes and approves a new Checkout runbook alone.
+
+Negative cases:
+
+- The SRE lead cannot give the Checkout approval.
+- A member cannot propose a text for a team that they are not in.
+- An agent, or an agent that acts for a person, cannot approve.

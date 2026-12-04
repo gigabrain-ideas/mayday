@@ -142,7 +142,7 @@ class MaydayTools(
                 a.str("team")?.let { setOf(directory.team(it).id) } ?: emptySet(), a.str("query"))
             JSON.encodeToJsonElement(incidentQueries.list(f, null, a.int("limit") ?: 25).items.map { summary(it) })
         },
-        Tool(ToolSpec("get_incident", "Get one incident with its timeline, postmortem and runbook.",
+        Tool(ToolSpec("get_incident", "Get one incident with its timeline and postmortem.",
             S.obj(listOf("ref"), "ref" to S.str("Incident key (INC-42), number or id")))) { p, a, _ ->
             val inc = incidentQueries.get(a.req("ref"))
             buildJsonObject {
@@ -272,15 +272,6 @@ class MaydayTools(
             )
             summary(incidents.savePostmortem(inc.id, pm))
         },
-        Tool(ToolSpec("save_runbook", "Save a runbook (standard operating procedure) for an incident. Use ASD-STE100.",
-            S.obj(listOf("ref", "title", "body"),
-                "ref" to S.str("Incident key, number or id"),
-                "title" to S.str("Runbook title"),
-                "body" to S.str("Runbook in Markdown"),
-            ), write = true)) { p, a, g ->
-            val inc = g.incident(a.req("ref"))
-            summary(incidents.saveRunbook(inc.id, a.str("title").orEmpty(), a.req("body")))
-        },
         Tool(ToolSpec("save_resolution", "Write how the issue was solved.",
             S.obj(listOf("ref", "notes"), "ref" to S.str("Incident key, number or id"), "notes" to S.str("Resolution notes")), write = true)) { p, a, g ->
             val inc = g.incident(a.req("ref"))
@@ -313,7 +304,7 @@ class MaydayTools(
             S.obj(listOf("id"), "id" to S.str("Runbook id")))) { p, a, _ ->
             JSON.encodeToJsonElement(runbookQueries.get(a.req("id")).toJson())
         },
-        Tool(ToolSpec("draft_runbook", "Create a runbook draft, or change a runbook. A change makes it a draft again: a team owner must approve it before agents follow it.",
+        Tool(ToolSpec("draft_runbook", "Create a runbook draft, or change a runbook. A change makes it a draft again: an admin of the proposing team and a member of the team that last amended it approve it before agents follow it.",
             S.obj(listOf("title", "body"),
                 "id" to S.str("Runbook id. Empty creates a new draft."),
                 "team" to S.str("Team id or slug. Required for a new draft."),
@@ -324,6 +315,7 @@ class MaydayTools(
                 "fingerprint" to S.str("Alert fingerprint pattern. * matches any text."),
                 "allowed_tools" to S.arr("Write tools that an agent can call when it follows the runbook. resolve_alert lets it resolve the alert.", S.str("Tool name")),
                 "version" to S.int("Version that you read, for a change"),
+                "proposing_team" to S.str("Team id or slug of a runbook team that you belong to. Empty: your first runbook team."),
             ), write = true)) { p, a, g ->
             val labels = (a["labels"] as? JsonObject)?.mapValues { it.value.jsonPrimitive.content } ?: emptyMap()
             val match = AlertMatch(a.str("source").orEmpty(), labels, a.str("fingerprint").orEmpty())
@@ -331,14 +323,14 @@ class MaydayTools(
             val rb = if (id == null) {
                 val team = directory.team(a.req("team"))
                 g.write(listOf(team.id))
-                runbooks.create(RunbookInput(listOf(team.id), a.req("title"), a.req("body"), match, a.strList("allowed_tools").orEmpty()))
+                runbooks.create(RunbookInput(listOf(team.id), a.req("title"), a.req("body"), match, a.strList("allowed_tools").orEmpty(), a.str("proposing_team").orEmpty()))
             } else {
                 g.write(runbookQueries.get(id).teamIds)
-                runbooks.update(id, RunbookInput(title = a.req("title"), body = a.req("body"), match = match, allowedTools = a.strList("allowed_tools").orEmpty()), a.int("version")?.toLong())
+                runbooks.update(id, RunbookInput(title = a.req("title"), body = a.req("body"), match = match, allowedTools = a.strList("allowed_tools").orEmpty(), proposingTeam = a.str("proposing_team").orEmpty()), a.int("version")?.toLong())
             }
             JSON.encodeToJsonElement(rb.toJson())
         },
-        Tool(ToolSpec("approve_runbook", "Team owners: approve a runbook for agentic use. Only a person can approve. Give the version that you read.",
+        Tool(ToolSpec("approve_runbook", "Approve a runbook for agentic use. A text needs an admin of the proposing team and a member of the team that last amended it. Only a person can approve. Give the version that you read.",
             S.obj(listOf("id", "version"), "id" to S.str("Runbook id"), "version" to S.int("Version that you read")), write = true)) { p, a, g ->
             g.write(runbookQueries.get(a.req("id")).teamIds)
             JSON.encodeToJsonElement(runbooks.approve(a.req("id"), a.int("version")?.toLong() ?: throw Invalid("'version' is required")).toJson())

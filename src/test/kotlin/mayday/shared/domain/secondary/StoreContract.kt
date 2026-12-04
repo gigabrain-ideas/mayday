@@ -67,7 +67,10 @@ import mayday.reporting.domain.model.AlertCount
 import mayday.reporting.domain.secondary.ReportSource
 import mayday.runbooks.domain.model.AlertMatch
 import mayday.runbooks.domain.model.Runbook
+import mayday.runbooks.domain.model.RunbookApproval
 import mayday.runbooks.domain.model.RunbookStatus
+import mayday.alerting.domain.model.AlertDefinition
+import mayday.alerting.domain.secondary.AlertDefinitionRepository
 import mayday.runbooks.domain.secondary.RunbookRepository
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
@@ -84,7 +87,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import mayday.incidents.domain.model.Runbook as IncidentRunbook
 
 /**
  * Contract for every storage adapter. An adapter is correct when it passes this suite.
@@ -106,6 +108,7 @@ abstract class StoreContract {
     @Autowired private lateinit var escalations: EscalationRepository
     @Autowired private lateinit var groups: GroupRepository
     @Autowired private lateinit var runbooks: RunbookRepository
+    @Autowired private lateinit var alertDefinitions: AlertDefinitionRepository
     @Autowired private lateinit var reports: ReportSource
     @Autowired private lateinit var directory: Organization
     @Autowired private lateinit var alertService: Alerts
@@ -150,7 +153,6 @@ abstract class StoreContract {
             commanderId = commander, labels = mapOf("service" to "db"), resolutionNotes = "rolled back",
             postmortem = Postmortem(summary = "s", actionItems = listOf(ActionItem("canary", "sre", false), ActionItem("alert", done = true)),
                 updatedBy = Actor(ActorKind.USER, commander, "Cora"), updatedAt = now),
-            runbook = IncidentRunbook("Runbook", "1. Look.", Actor.system, now),
         )
         incidents.save(i, null)
         assertEquals(i, incidents.get(i.id))
@@ -631,6 +633,27 @@ abstract class StoreContract {
         assertEquals(approved, runbooks.get(a.id))
         runbooks.delete(a.id)
         assertNull(runbooks.get(a.id))
+    }
+
+    @Test
+    fun `alert definitions, runbook approvals and runbook links round trip`() = suspendTest {
+        val t1 = team("t1"); val t2 = team("t2"); val ana = user("Ana")
+        val d = AlertDefinition(Ids.new(), "Disk", listOf(t2, t1), "loki", mapOf("job" to "disk"), listOf("host", "disk"), now, now)
+        alertDefinitions.save(d, null)
+        assertEquals(d, alertDefinitions.get(d.id))
+        assertFailsWith<Conflict> { alertDefinitions.save(d, null) }
+        val changed = d.copy(labels = emptyMap(), groupBy = listOf("host"), version = 2)
+        alertDefinitions.save(changed, 1)
+        assertFailsWith<Conflict> { alertDefinitions.save(changed.copy(version = 3), 1) }
+        assertEquals(listOf(changed), alertDefinitions.list())
+        alertDefinitions.delete(d.id)
+        assertNull(alertDefinitions.get(d.id))
+        val rb = runbook(t1).copy(teamIds = listOf(t1, t2), proposedByTeam = t2, amendedByTeam = t1, proposerApproval = RunbookApproval(ana, now))
+        runbooks.save(rb, null)
+        assertEquals(rb, runbooks.get(rb.id))
+        val a = alert("fp-rb", t1).copy(runbookUrl = "https://wiki.example.com/rb")
+        alerts.save(a, null)
+        assertEquals("https://wiki.example.com/rb", alerts.get(a.id)!!.runbookUrl)
     }
 
     @Test

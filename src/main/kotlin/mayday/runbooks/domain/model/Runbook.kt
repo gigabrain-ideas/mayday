@@ -17,6 +17,14 @@ data class Runbook(
     val match: AlertMatch,
     val allowedTools: List<String> = emptyList(),
     val status: RunbookStatus = RunbookStatus.DRAFT,
+    /** The team that proposed the current text. */
+    val proposedByTeam: String? = null,
+    /** The team that proposed the last approved text. A member of this team approves the next change. */
+    val amendedByTeam: String? = null,
+    /** The approval of an admin of [proposedByTeam] for the current text. */
+    val proposerApproval: RunbookApproval? = null,
+    /** The approval of a member of [amendedByTeam] for the current text. */
+    val amenderApproval: RunbookApproval? = null,
     val approvedBy: Actor? = null,
     val approvedAt: Instant? = null,
     val revokedBy: Actor? = null,
@@ -27,6 +35,9 @@ data class Runbook(
     val version: Long = 1,
 ) {
     val approved: Boolean get() = status == RunbookStatus.APPROVED
+
+    /** The approvals that the current text still needs: an admin of the proposing team, and a member of the team that last amended it. */
+    val approvalsComplete: Boolean get() = proposerApproval != null && (amendedByTeam == null || amenderApproval != null)
 
     fun allows(tool: String) = tool in allowedTools || tool in READ_TOOLS
 

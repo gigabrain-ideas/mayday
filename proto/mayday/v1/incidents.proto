@@ -69,13 +69,6 @@ message Postmortem {
   google.protobuf.Timestamp updated_at = 10;
 }
 
-message Runbook {
-  string title = 1;
-  string body = 2;
-  Actor generated_by = 3;
-  google.protobuf.Timestamp created_at = 4;
-}
-
 message Incident {
   string id = 1;
   int64 number = 2;
@@ -96,7 +89,8 @@ message Incident {
   google.protobuf.Timestamp postmortem_due_at = 17;
   Postmortem postmortem = 18;
   string resolution_notes = 19;
-  Runbook runbook = 20;
+  reserved 20;
+  reserved "runbook";
   repeated string alert_ids = 21;
   map<string, string> labels = 22;
   Actor created_by = 23;
@@ -192,12 +186,6 @@ message SaveResolutionRequest {
   string notes = 2;
 }
 
-message SaveRunbookRequest {
-  string ref = 1;
-  string title = 2;
-  string body = 3;
-}
-
 service IncidentService {
   rpc ListIncidents(ListIncidentsRequest) returns (IncidentPage);
   rpc DeclareIncident(DeclareIncidentRequest) returns (Incident);
@@ -207,5 +195,4 @@ service IncidentService {
   rpc AddTimelineEntry(AddTimelineEntryRequest) returns (TimelineEntry);
   rpc SavePostmortem(SavePostmortemRequest) returns (Incident);
   rpc SaveResolution(SaveResolutionRequest) returns (Incident);
-  rpc SaveRunbook(SaveRunbookRequest) returns (Incident);
 }

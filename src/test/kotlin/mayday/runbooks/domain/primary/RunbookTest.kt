@@ -36,6 +36,7 @@ import mayday.eventually
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.TeamRole
+import mayday.organization.domain.model.User
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.services.asCaller
@@ -157,6 +158,29 @@ class RunbookTest {
         assertEquals(RunbookStatus.DRAFT, changed.status)
         assertNull(changed.approvedBy)
         assertNull(runbooks.matchFor(fire()))
+    }
+
+    @Test
+    fun `a change that another team proposes needs an admin of that team and a member of the team that last amended the runbook`() = suspendTest {
+        val shared = approved(input().copy(teamIds = listOf(f.team.id, f.other.id)))
+        assertEquals(f.team.id, shared.amendedByTeam)
+        val sreLeadUser = User(Ids.new(), "sre-lead@example.com", "sre-lead", OrgRole.MEMBER, mapOf(f.other.id to TeamRole.ADMIN), emptySet(), createdAt = clock.instant())
+        f.users.save(sreLeadUser)
+        val sreLead = identity.principalForUser(sreLeadUser)
+        assertFailsWith<Forbidden> { asCaller(f.member) { runbooks.update(shared.id, input().copy(proposingTeam = "sre"), shared.version) } }
+        val proposal = asCaller(sreLead) { runbooks.update(shared.id, input(tools = listOf(Runbook.RESOLVE, "restart_pod")).copy(proposingTeam = "sre"), shared.version) }
+        assertEquals(f.other.id, proposal.proposedByTeam)
+        assertEquals(RunbookStatus.DRAFT, proposal.status)
+        val half = asCaller(sreLead) { runbooks.approve(proposal.id, proposal.version) }
+        assertEquals(RunbookStatus.DRAFT, half.status, "the team that last amended it has not approved yet")
+        assertEquals(sreLeadUser.id, half.proposerApproval?.userId)
+        assertNull(runbooks.matchFor(fire()))
+        assertFailsWith<Forbidden> { asCaller(sreLead) { runbooks.approve(half.id, half.version) } }
+        val ok = asCaller(f.member) { runbooks.approve(half.id, half.version) }
+        assertEquals(RunbookStatus.APPROVED, ok.status)
+        assertEquals(f.memberUser.id, ok.amenderApproval?.userId)
+        assertEquals(f.other.id, ok.amendedByTeam, "the proposing team amended it last")
+        assertEquals(ok.id, runbooks.matchFor(fire())?.id)
     }
 
     @Test

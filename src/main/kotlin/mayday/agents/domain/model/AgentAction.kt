@@ -7,5 +7,5 @@ enum class AgentAction(val label: String, val writes: Boolean) {
     PATCH("Create patch", true),
     TIMELINE("Update timeline", false),
     POSTMORTEM("Draft postmortem", false),
-    RUNBOOK("Generate runbook", false),
+    RUNBOOK("Draft runbook", false),
 }

@@ -1,5 +1,6 @@
 package mayday.shared.domain.secondary.inmemory.documents
 
+import mayday.alerting.domain.model.AlertDefinition
 import mayday.agents.domain.model.Agent
 import mayday.agents.domain.model.AgentRun
 import mayday.alerting.domain.model.Alert
@@ -24,6 +25,7 @@ import mayday.runbooks.domain.model.Runbook
 object Documents {
     val agentConfig = DocumentCodec(AgentConfigDocument.serializer(), Agent::toDocument, AgentConfigDocument::toDomain)
     val agentRun = DocumentCodec(AgentRunDocument.serializer(), AgentRun::toDocument, AgentRunDocument::toDomain)
+    val alertDefinition = DocumentCodec(AlertDefinitionDocument.serializer(), AlertDefinition::toDocument, AlertDefinitionDocument::toDomain)
     val alert = DocumentCodec(AlertDocument.serializer(), Alert::toDocument, AlertDocument::toDomain)
     val changeRequest = DocumentCodec(ChangeRequestDocument.serializer(), ChangeRequest::toDocument, ChangeRequestDocument::toDomain)
     val directoryGroup = DocumentCodec(DirectoryGroupDocument.serializer(), DirectoryGroup::toDocument, DirectoryGroupDocument::toDomain)

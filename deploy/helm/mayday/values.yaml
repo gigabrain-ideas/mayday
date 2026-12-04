@@ -195,7 +195,7 @@ route:
   # ConfigMap with ca.crt: the CA of the Envoy certificate (for example from trust-manager). Default: <release>-mayday-envoy-ca.
   envoyCaConfigMap: ""
   # gRPC services of proto/mayday/v1 (one path prefix each). HelmChartContractTest checks this list against the proto files.
-  grpcServices: [AgentRunService, AgentService, AlertService, AuditService, AuthService, DirectoryService, EscalationService, EventService, IncidentService, OnCallService, PolicyService, ReportService, RunbookService, UserService]
+  grpcServices: [AgentRunService, AgentService, AlertService, AuditService, AuthService, DirectoryService, EscalationService, EventService, HistoryService, IncidentService, OnCallService, PolicyService, ReportService, RunbookService, UserService]
 
 resources:
   requests: { cpu: 500m, memory: 768Mi }

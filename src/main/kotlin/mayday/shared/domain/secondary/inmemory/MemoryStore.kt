@@ -7,6 +7,8 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
+import mayday.alerting.domain.model.AlertDefinition
+import mayday.alerting.domain.secondary.AlertDefinitionRepository
 import mayday.agents.domain.model.Agent
 import mayday.agents.domain.model.AgentRun
 import mayday.agents.domain.model.RunStatus
@@ -158,8 +160,9 @@ class MemoryStore(dataDir: Path?) : AdapterStore, AutoCloseable {
     private val escalationPoliciesC = Coll("escalation_policies", Documents.escalationPolicy, journal)
     private val escalationsC = Coll("escalations", Documents.escalation, journal)
     private val runbooksC = Coll("runbooks", Documents.runbook, journal)
+    private val definitionsC = Coll("alert_definitions", Documents.alertDefinition, journal)
     private val all = listOf(projectsC, teamsC, usersC, settingsC, requestsC, incidentsC, activityC, alertsC, agentsC, runsC, mcpC, configC,
-        schedulesC, overridesC, groupsC, escalationPoliciesC, escalationsC, runbooksC)
+        schedulesC, overridesC, groupsC, escalationPoliciesC, escalationsC, runbooksC, definitionsC)
 
     private val incidentOrder = ConcurrentSkipListMap<Long, String>(reverseOrder())
     private val counter = AtomicLong(0)
@@ -227,7 +230,7 @@ class MemoryStore(dataDir: Path?) : AdapterStore, AutoCloseable {
         override suspend fun list() = teamsC.map.values.toList()
         override suspend fun save(team: Team) = teamsC.put(team.id, team)
         override suspend fun delete(id: String) {
-            keep(alertsC.map.values.any { id in it.teamIds } || incidentsC.map.values.any { id in it.teamIds } || runbooksC.map.values.any { id in it.teamIds } ||
+            keep(alertsC.map.values.any { id in it.teamIds } || incidentsC.map.values.any { id in it.teamIds } || runbooksC.map.values.any { id in it.teamIds } || definitionsC.map.values.any { id in it.teamIds } ||
                 schedulesC.map.values.any { id in it.teamIds } || escalationPoliciesC.map.values.any { it.teamId == id } ||
                 requestsC.map.values.any { it.scope == Scope.TEAM && it.scopeId == id })
             teamsC.remove(id)
@@ -475,6 +478,18 @@ class MemoryStore(dataDir: Path?) : AdapterStore, AutoCloseable {
             if (expectedVersion == null && cur != null) throw Conflict("Runbook exists")
             if (expectedVersion != null && cur?.version != expectedVersion) throw Conflict("The runbook changed. Reload and try again.")
             runbooksC.put(runbook.id, runbook)
+        }
+    }
+
+    override val alertDefinitions = object : AlertDefinitionRepository {
+        override suspend fun get(id: String) = definitionsC.map[id]
+        override suspend fun list() = definitionsC.map.values.sortedWith(compareBy({ it.createdAt }, { it.id }))
+        override suspend fun delete(id: String) { definitionsC.remove(id) }
+        override suspend fun save(definition: AlertDefinition, expectedVersion: Long?) = synchronized(this) {
+            val cur = definitionsC.map[definition.id]
+            if (expectedVersion == null && cur != null) throw Conflict("Alert definition exists")
+            if (expectedVersion != null && cur?.version != expectedVersion) throw Conflict("The alert definition changed. Reload and try again.")
+            definitionsC.put(definition.id, definition)
         }
     }
 

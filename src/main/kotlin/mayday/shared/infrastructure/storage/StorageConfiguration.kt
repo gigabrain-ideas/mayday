@@ -1,5 +1,6 @@
 package mayday.shared.infrastructure.storage
 
+import mayday.alerting.domain.secondary.AlertDefinitionRepository
 import mayday.MaydayProperties
 import mayday.agents.domain.secondary.AgentRepository
 import mayday.agents.domain.secondary.RunRepository
@@ -55,6 +56,7 @@ class StorageConfiguration {
     @Bean fun overrideRepository(store: Store): OverrideRepository = store.overrides
     @Bean fun escalationPolicyRepository(store: Store): EscalationPolicyRepository = store.escalationPolicies
     @Bean fun runbookRepository(store: Store): RunbookRepository = store.runbooks
+    @Bean fun alertDefinitionRepository(store: Store): AlertDefinitionRepository = store.alertDefinitions
     @Bean fun escalationRepository(store: Store): EscalationRepository = store.escalations
     @Bean fun groupRepository(store: Store): GroupRepository = store.groups
     @Bean fun configRepository(store: AdapterStore): LlmConfigRepository = store.config

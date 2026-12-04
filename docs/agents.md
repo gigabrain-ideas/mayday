@@ -7,7 +7,7 @@ An agent is a configured identity that uses tools to do one task on an incident 
 | Concept | Description |
 |---|---|
 | Agent | Stored configuration: name, kind (built-in or external), delivery (push or pull), actions, triggers, role, organization instructions. |
-| Action | The task: analyze, remediate, create patch, update timeline, draft postmortem, generate runbook. |
+| Action | The task: analyze, remediate, create patch, update timeline, draft postmortem, draft runbook. |
 | Run | One invocation of an agent for one action on one subject. It has a status and a result. |
 | Tool | A capability that the agent finds at run time through the `ToolCatalog` port: Mayday tools and MCP gateway tools. |
 | Prompts | `src/main/resources/prompts/`: `system.md` (general rules), one file per action (guidance of the task), `procedure.md` (rules for a run that follows a runbook). |

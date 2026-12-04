@@ -17,6 +17,7 @@ data class AlertJson(
     val teamIds: List<String> = emptyList(),
     val labels: Map<String, String> = emptyMap(),
     val externalUrl: String? = null,
+    val runbookUrl: String? = null,
     val incidentId: String? = null,
     val firstSeenAt: Ts,
     val lastSeenAt: Ts,
@@ -30,7 +31,7 @@ data class AlertJson(
 
 fun Alert.toJson() = AlertJson(
     id = id, fingerprint = fingerprint, source = source, title = title, description = description, severity = severity,
-    status = status, teamIds = teamIds, labels = labels, externalUrl = externalUrl, incidentId = incidentId, firstSeenAt = firstSeenAt,
+    status = status, teamIds = teamIds, labels = labels, externalUrl = externalUrl, runbookUrl = runbookUrl, incidentId = incidentId, firstSeenAt = firstSeenAt,
     lastSeenAt = lastSeenAt, count = count, acknowledgedBy = acknowledgedBy?.toJson(), resolvedAt = resolvedAt,
     resolvedBy = resolvedBy?.toJson(), resolvedUnderRunbook = resolvedUnderRunbook,
     version = version,
