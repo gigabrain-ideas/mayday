@@ -1,7 +1,6 @@
 package mayday.identity.infrastructure.keycloak
 
 import mayday.MaydayProperties
-import mayday.identity.domain.model.Credential
 import mayday.identity.domain.model.IdentityClaims
 import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.secondary.TokenClaims
@@ -35,7 +34,6 @@ class KeycloakClaims(props: MaydayProperties, clients: ObjectProvider<OAuth2Clie
             client = client,
             serviceAccount = "client_id" in claims,
             delegationId = text("jti")?.takeIf { client != null && client == exchangeClient },
-            credential = Credential(token),
         )
     }
 

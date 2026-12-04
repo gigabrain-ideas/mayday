@@ -12,7 +12,6 @@ import mayday.connections.domain.model.LlmInput
 import mayday.connections.domain.primary.LlmSettings
 import mayday.directory.domain.primary.Directory
 import mayday.escalation.domain.secondary.inmemory.RecordingPager
-import mayday.identity.domain.model.Credential
 import mayday.identity.domain.model.OrgRole
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.model.TeamRole
@@ -69,7 +68,7 @@ class Fixture(
     val viewer: Principal get() = signedIn(viewerUser)
 
     /** The principal of a person who signed in: it carries the access token that agent runs exchange. */
-    fun signedIn(user: User): Principal = identity.principalForUser(user).copy(credential = Credential("token-of-${user.email}"))
+    fun signedIn(user: User): Principal = identity.principalForUser(user)
 
     suspend fun enableLlm() = asCaller(admin) { llmSettings.updateLlm(LlmInput(apiKey = "sk-test", enabled = true)) }
 

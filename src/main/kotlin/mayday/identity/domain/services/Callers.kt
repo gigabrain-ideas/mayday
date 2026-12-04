@@ -10,21 +10,22 @@ import org.springframework.security.core.Authentication
 import org.springframework.security.core.context.SecurityContext
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.core.context.SecurityContextImpl
+import org.springframework.security.oauth2.jwt.Jwt
 import java.time.Instant
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
 /**
  * The Spring Security authentication of a Mayday caller. [credential] names how the caller proved itself, for the audit stream.
- * [expiresAt] is the end of the access token: long-lived calls end there.
+ * [jwt] is the access token of the call, when the caller signed in with one: long-lived calls end when it expires, and agent runs exchange it.
  */
-class CallerToken(private val caller: Principal, val credential: String? = null, val expiresAt: Instant? = null) : AbstractAuthenticationToken(caller.authorities) {
+class CallerToken(private val caller: Principal, val credential: String? = null, val jwt: Jwt? = null) : AbstractAuthenticationToken(caller.authorities) {
     init { isAuthenticated = true }
 
     override fun getPrincipal(): Principal = caller
     override fun getCredentials(): Any? = null
     fun audit(): AuditActor = caller.audit(credential)
-    fun requireUnexpired(now: Instant) { if (expiresAt?.isAfter(now) == false) throw Unauthenticated("The token expired") }
+    fun requireUnexpired(now: Instant) { if (jwt?.expiresAt?.isAfter(now) == false) throw Unauthenticated("The token expired") }
 }
 
 /** The principal of the current call, from the Spring Security context. */

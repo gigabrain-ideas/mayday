@@ -1,13 +1,17 @@
 package mayday.identity.infrastructure.keycloak
 
 import kotlinx.coroutines.runBlocking
-import mayday.identity.domain.model.Credential
+import mayday.identity.application.security.SignIn
+import mayday.identity.domain.model.Principal
 import mayday.identity.domain.model.TokenScope
+import mayday.identity.domain.services.CallerToken
+import mayday.identity.domain.services.asCaller
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.infrastructure.testcontainers.Keycloak
 import mayday.shared.infrastructure.testcontainers.KeycloakTest
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
+import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.security.oauth2.jwt.JwtDecoder
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -26,6 +30,7 @@ class KeycloakContractTest {
     @Autowired lateinit var decoder: JwtDecoder
     @Autowired lateinit var claims: KeycloakClaims
     @Autowired lateinit var delegations: KeycloakDelegationTokens
+    @Autowired lateinit var signIn: SignIn
 
     private fun read(token: String) = runBlocking { claims.of(decoder.decode(token)) }
 
@@ -69,7 +74,7 @@ class KeycloakContractTest {
 
     @Test
     fun `token exchange issues a run token with fewer scopes that names its delegation`() = runBlocking {
-        val d = delegations.exchange(Credential(Keycloak.token("lead")), setOf(TokenScope.READ, TokenScope.WRITE))
+        val d = asCaller(signIn.of(decoder.decode(Keycloak.token("lead")))) { delegations.exchange(setOf(TokenScope.READ, TokenScope.WRITE)) }!!
         val c = read(d.token)
         assertEquals(d.id, c.delegationId)
         assertEquals(setOf(TokenScope.READ, TokenScope.WRITE), c.scopes)
@@ -79,7 +84,8 @@ class KeycloakContractTest {
 
     @Test
     fun `the provider refuses to exchange a token that is not a token`() {
-        assertFailsWith<Forbidden> { runBlocking { delegations.exchange(Credential("not-a-token"), setOf(TokenScope.READ)) } }
+        val forged = Jwt.withTokenValue("not-a-token").header("alg", "none").claim("sub", "nobody").build()
+        assertFailsWith<Forbidden> { runBlocking { asCaller(CallerToken(Principal.system, jwt = forged)) { delegations.exchange(setOf(TokenScope.READ)) } } }
     }
 
     @Test

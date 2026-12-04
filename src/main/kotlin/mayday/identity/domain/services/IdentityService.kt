@@ -73,7 +73,7 @@ class IdentityService(
         claims.integrationClient?.let { return Principal.integration(it) }
         claims.delegationId?.let { return delegated(claims, it) }
         val user = account(claims)
-        val agent = agentOf(claims.client) ?: return principalForUser(user, claims.scopes).copy(credential = claims.credential)
+        val agent = agentOf(claims.client) ?: return principalForUser(user, claims.scopes)
         val scopes = (if (agentAdminAllowed(user)) claims.scopes else claims.scopes - TokenScope.ADMIN) - TokenScope.SCIM
         return Principal(Actor(ActorKind.AGENT, agent.id, agent.name, onBehalfOf = user.id), user, agent.role, scopes)
     }
@@ -206,9 +206,9 @@ class IdentityService(
 
     override suspend fun delegate(agent: AgentIdentity, runId: String, scopes: Set<TokenScope>): Delegation? {
         val by = caller()
+        if (by.actor.kind != ActorKind.USER) return null
         val user = by.user ?: return null
-        val credential = by.credential ?: return null
-        return delegation.exchange(credential, scopes intersect by.scopes).also {
+        return delegation.exchange(scopes intersect by.scopes)?.also {
             audit.record(AuditCategory.TOKEN, "token.delegated", AuditActor(AuditParty("agent", agent.id, agent.name), user.auditParty(), runId = runId),
                 AuditTarget("user", user.id, user.name), mapOf("scopes" to (scopes intersect by.scopes).lowercase()) + (it.expiresAt?.let { e -> mapOf("expiresAt" to e.toString()) } ?: emptyMap()))
         }

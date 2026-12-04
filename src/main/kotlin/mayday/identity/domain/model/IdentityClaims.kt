@@ -18,7 +18,6 @@ data class IdentityClaims(
     val client: String?,
     val serviceAccount: Boolean,
     val delegationId: String?,
-    val credential: Credential?,
 ) {
     val integrationClient: String? get() = client?.takeIf { serviceAccount && scopes == Principal.INTEGRATION }
 }

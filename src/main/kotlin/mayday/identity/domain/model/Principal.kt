@@ -15,8 +15,6 @@ data class Principal(
     val agentRole: OrgRole?,
     val scopes: Set<TokenScope>,
     val runId: String? = null,
-    /** The token of the request. Identity exchanges it when the person starts an external agent. */
-    val credential: Credential? = null,
 ) {
     val role: OrgRole get() = user?.orgRole ?: agentRole ?: OrgRole.VIEWER
 

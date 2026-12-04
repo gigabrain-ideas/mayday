@@ -32,6 +32,6 @@ class SignIn(private val identity: Identity, private val claims: TokenClaims) : 
             c.serviceAccount -> "service_account"
             else -> "access_token"
         }
-        return CallerToken(identity.signIn(c), credential, jwt.expiresAt)
+        return CallerToken(identity.signIn(c), credential, jwt)
     }
 }
