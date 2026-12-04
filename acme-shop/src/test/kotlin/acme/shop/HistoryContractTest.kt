@@ -8,6 +8,7 @@ import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.secondary.AlertRepository
 import mayday.identity.domain.primary.Identity
 import mayday.identity.domain.secondary.UserRepository
+import mayday.identity.domain.services.asCaller
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.secondary.IncidentRepository
 import mayday.incidents.domain.secondary.TimelineRepository
@@ -118,7 +119,7 @@ class HistoryContractTest {
         assertTrue(incidentStore.nextNumber() > incidents.maxOf { it.number }, "Mayday's own incidents continue the numbers")
 
         val admin = identity.principalForUser(userStore.byEmail(Demo.ADMIN_EMAIL)!!)
-        val report = reports.report(admin, ReportQuery(from = Instant.now().minus(Duration.ofDays(61)), to = Instant.now()))
+        val report = asCaller(admin) { reports.report(ReportQuery(from = Instant.now().minus(Duration.ofDays(61)), to = Instant.now())) }
         assertTrue((report.mttrMinutes ?: 0.0) > 0, "reports compute response times over the history")
 
         val sum = checksum(url)

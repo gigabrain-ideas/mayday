@@ -5,6 +5,7 @@ import mayday.Fixture
 import mayday.agents.domain.secondary.ToolCatalog
 import mayday.alerting.domain.primary.Alerts
 import mayday.identity.domain.primary.Identity
+import mayday.identity.domain.services.asCaller
 import mayday.incidents.domain.primary.Incidents
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
@@ -36,43 +37,43 @@ class PolicyTest {
 
     @Test
     fun `team admins override within the admin minimum and cannot go below it`() = suspendTest {
-        policy.set(f.admin, Scope.ORG, "org", Keys.POSTMORTEM_MIN_SEVERITY, "SEV2", Enforcement.MINIMUM)
-        policy.set(f.lead, Scope.TEAM, f.team.id, Keys.POSTMORTEM_MIN_SEVERITY, "SEV4", Enforcement.NONE)
+        asCaller(f.admin) { policy.set(Scope.ORG, "org", Keys.POSTMORTEM_MIN_SEVERITY, "SEV2", Enforcement.MINIMUM) }
+        asCaller(f.lead) { policy.set(Scope.TEAM, f.team.id, Keys.POSTMORTEM_MIN_SEVERITY, "SEV4", Enforcement.NONE) }
         assertEquals("SEV4", policy.effective(listOf(f.team.id))[Keys.POSTMORTEM_MIN_SEVERITY])
-        assertFailsWith<SettingLocked> { policy.set(f.lead, Scope.TEAM, f.team.id, Keys.POSTMORTEM_MIN_SEVERITY, "SEV1", Enforcement.NONE) }
-        assertFailsWith<SettingLocked> { policy.set(f.lead, Scope.TEAM, f.team.id, Keys.POSTMORTEM_MIN_SEVERITY, "NONE", Enforcement.NONE) }
+        assertFailsWith<SettingLocked> { asCaller(f.lead) { policy.set(Scope.TEAM, f.team.id, Keys.POSTMORTEM_MIN_SEVERITY, "SEV1", Enforcement.NONE) } }
+        assertFailsWith<SettingLocked> { asCaller(f.lead) { policy.set(Scope.TEAM, f.team.id, Keys.POSTMORTEM_MIN_SEVERITY, "NONE", Enforcement.NONE) } }
     }
 
     @Test
     fun `locked settings cannot change and a change request grants an exception`() = suspendTest {
-        policy.set(f.admin, Scope.ORG, "org", Keys.AGENT_AUTO_ANALYSIS, "false", Enforcement.LOCKED)
-        assertFailsWith<SettingLocked> { policy.set(f.lead, Scope.TEAM, f.team.id, Keys.AGENT_AUTO_ANALYSIS, "true", Enforcement.NONE) }
-        val cr = policy.requestChange(f.lead, Scope.TEAM, f.team.id, Keys.AGENT_AUTO_ANALYSIS, "true", "Our agent is safe")
-        assertFailsWith<Forbidden> { policy.decide(f.lead, cr.id, true, "") }
-        policy.decide(f.admin, cr.id, true, "OK")
+        asCaller(f.admin) { policy.set(Scope.ORG, "org", Keys.AGENT_AUTO_ANALYSIS, "false", Enforcement.LOCKED) }
+        assertFailsWith<SettingLocked> { asCaller(f.lead) { policy.set(Scope.TEAM, f.team.id, Keys.AGENT_AUTO_ANALYSIS, "true", Enforcement.NONE) } }
+        val cr = asCaller(f.lead) { policy.requestChange(Scope.TEAM, f.team.id, Keys.AGENT_AUTO_ANALYSIS, "true", "Our agent is safe") }
+        assertFailsWith<Forbidden> { asCaller(f.lead) { policy.decide(cr.id, true, "") } }
+        asCaller(f.admin) { policy.decide(cr.id, true, "OK") }
         assertEquals("true", policy.effective(listOf(f.team.id))[Keys.AGENT_AUTO_ANALYSIS])
         assertEquals("false", policy.effective(listOf(f.other.id))[Keys.AGENT_AUTO_ANALYSIS])
     }
 
     @Test
     fun `only admins enforce and members cannot change team settings`() = suspendTest {
-        assertFailsWith<Forbidden> { policy.set(f.lead, Scope.TEAM, f.team.id, Keys.POSTMORTEM_DUE_DAYS, "5", Enforcement.LOCKED) }
-        assertFailsWith<Forbidden> { policy.set(f.member, Scope.TEAM, f.team.id, Keys.POSTMORTEM_DUE_DAYS, "5", Enforcement.NONE) }
-        assertFailsWith<Forbidden> { policy.set(f.lead, Scope.TEAM, f.other.id, Keys.POSTMORTEM_DUE_DAYS, "5", Enforcement.NONE) }
-        assertFailsWith<Invalid> { policy.set(f.admin, Scope.TEAM, f.team.id, Keys.POSTMORTEM_DUE_DAYS, "500", Enforcement.NONE) }
-        assertFailsWith<Invalid> { policy.set(f.admin, Scope.TEAM, f.team.id, Keys.INCIDENT_PREFIX, "X", Enforcement.NONE) }
+        assertFailsWith<Forbidden> { asCaller(f.lead) { policy.set(Scope.TEAM, f.team.id, Keys.POSTMORTEM_DUE_DAYS, "5", Enforcement.LOCKED) } }
+        assertFailsWith<Forbidden> { asCaller(f.member) { policy.set(Scope.TEAM, f.team.id, Keys.POSTMORTEM_DUE_DAYS, "5", Enforcement.NONE) } }
+        assertFailsWith<Forbidden> { asCaller(f.lead) { policy.set(Scope.TEAM, f.other.id, Keys.POSTMORTEM_DUE_DAYS, "5", Enforcement.NONE) } }
+        assertFailsWith<Invalid> { asCaller(f.admin) { policy.set(Scope.TEAM, f.team.id, Keys.POSTMORTEM_DUE_DAYS, "500", Enforcement.NONE) } }
+        assertFailsWith<Invalid> { asCaller(f.admin) { policy.set(Scope.TEAM, f.team.id, Keys.INCIDENT_PREFIX, "X", Enforcement.NONE) } }
     }
 
     @Test
     fun `multi-team values resolve to the strictest`() = suspendTest {
-        policy.set(f.admin, Scope.TEAM, f.team.id, Keys.POSTMORTEM_MIN_SEVERITY, "SEV4", Enforcement.NONE)
-        policy.set(f.admin, Scope.TEAM, f.other.id, Keys.POSTMORTEM_MIN_SEVERITY, "SEV1", Enforcement.NONE)
+        asCaller(f.admin) { policy.set(Scope.TEAM, f.team.id, Keys.POSTMORTEM_MIN_SEVERITY, "SEV4", Enforcement.NONE) }
+        asCaller(f.admin) { policy.set(Scope.TEAM, f.other.id, Keys.POSTMORTEM_MIN_SEVERITY, "SEV1", Enforcement.NONE) }
         assertEquals("SEV4", policy.effective(listOf(f.team.id, f.other.id))[Keys.POSTMORTEM_MIN_SEVERITY])
     }
 
     @Test
     fun `project settings apply to their teams`() = suspendTest {
-        policy.set(f.admin, Scope.PROJECT, f.project.id, Keys.POSTMORTEM_DUE_DAYS, "3", Enforcement.NONE)
+        asCaller(f.admin) { policy.set(Scope.PROJECT, f.project.id, Keys.POSTMORTEM_DUE_DAYS, "3", Enforcement.NONE) }
         assertEquals("3", policy.effective(listOf(f.team.id))[Keys.POSTMORTEM_DUE_DAYS])
         assertEquals("7", policy.effective(listOf(f.other.id))[Keys.POSTMORTEM_DUE_DAYS])
     }

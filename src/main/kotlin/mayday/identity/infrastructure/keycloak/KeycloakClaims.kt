@@ -1,8 +1,8 @@
 package mayday.identity.infrastructure.keycloak
 
 import mayday.MaydayProperties
-import mayday.identity.domain.model.Credential
 import mayday.identity.domain.model.IdentityClaims
+import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.secondary.TokenClaims
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.security.oauth2.client.autoconfigure.OAuth2ClientProperties
@@ -30,11 +30,10 @@ class KeycloakClaims(props: MaydayProperties, clients: ObjectProvider<OAuth2Clie
             emailVerified = email != null && (text("email_verified") == "true" || text("xms_edov") == "true"),
             name = text("name"),
             groups = groups(claims, groupsClaim),
-            scopes = KeycloakScopes.of(text("scope")),
+            scopes = TokenScope.of(text("scope")),
             client = client,
             serviceAccount = "client_id" in claims,
             delegationId = text("jti")?.takeIf { client != null && client == exchangeClient },
-            credential = Credential(token),
         )
     }
 

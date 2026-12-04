@@ -2,8 +2,7 @@ package mayday.reporting.domain.services
 
 import mayday.alerting.domain.model.AlertFilter
 import mayday.directory.domain.primary.Directory
-import mayday.identity.domain.model.Principal
-import mayday.identity.domain.services.Access
+import mayday.identity.domain.services.CanRead
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.PostmortemStatus
 import mayday.reporting.domain.model.DayStats
@@ -30,9 +29,9 @@ class ReportService(
     private val clock: Clock,
     private val directory: Directory,
 ) : Reports {
-    override suspend fun report(by: Principal, q: ReportQuery): Report {
+    @CanRead
+    override suspend fun report(q: ReportQuery): Report {
         val now = clock.instant()
-        Access.requireRead(by)
         if (!q.to.isAfter(q.from)) throw Invalid("The end of the period must be after the start")
         if (Duration.between(q.from, q.to).toDays() > 731) throw Invalid("The period can be at most two years")
         val teamIds = q.teamIds.map { directory.team(it).id }.toSet()

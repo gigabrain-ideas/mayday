@@ -130,7 +130,7 @@ The page may connect only to its own origin (CSP `connect-src 'self'`), so it ca
 - Streams of live events (`EventService/Subscribe`) get no span: they stay open for hours.
 - The page sends batches as OTLP/JSON to `POST /telemetry/v1/traces` every 5 s, at 200 spans, and when the tab is hidden. It keeps at most 512 spans; when the queue is full it drops the oldest.
 - The sign-in page has no session: the relay answers 401, and the page keeps its spans. Before the sign-in redirect it puts them in `sessionStorage`; the first page after sign-in sends them.
-- The relay accepts signed-in users only (session cookie with `X-Requested-With: mayday`, or a bearer token), `application/json` or `application/x-protobuf`, at most 256 KiB. It sends the body unchanged to `<endpoint>/v1/traces` and answers 202. Mayday does not read or change the spans.
+- The relay accepts signed-in users only (a bearer token), `application/json` or `application/x-protobuf`, at most 256 KiB. It sends the body unchanged to `<endpoint>/v1/traces` and answers 202. Mayday does not read or change the spans.
 - The relay is not in the audit stream: it changes no data, and a record for each batch of each user would fill the stream.
 - When browser tracing is off, the relay answers 404 and the page stops recording until the next page load.
 
@@ -222,7 +222,6 @@ A client credentials token with only the scope `mayday.alerts` is an integration
 - It is a machine identity with the name of its OAuth client. Mayday creates no account for it, and audit records show the actor type `integration`.
 - It sends alerts for any team. It cannot read or change other data.
 - The identity provider decides which clients are integrations: only clients that have the scope `mayday.alerts` get it. Disable the client in Keycloak to stop the integration.
-- A personal API token with only `alerts_ingest` still sends alerts only for the teams of its owner.
 - A service account with more scopes (for example SCIM) is no integration and keeps its account.
 
 In production, make one confidential client for each integration in your identity provider: client credentials grant only, the scope `mayday.alerts` only, audience `mayday`, short token lifetime. Use `private_key_jwt` instead of a client secret where the integration supports it.

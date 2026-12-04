@@ -11,7 +11,10 @@ import mayday.connections.domain.primary.McpServers
 import mayday.connections.domain.secondary.McpServerRepository
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.services.Access
+import mayday.identity.domain.services.CanRead
+import mayday.identity.domain.services.IsAdmin
 import mayday.identity.domain.services.audit
+import mayday.identity.domain.services.caller
 import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
@@ -30,13 +33,14 @@ class McpServerService(
     private val clock: Clock,
     private val audit: AuditTrail,
 ) : McpServers {
-    override suspend fun mcpServers(by: Principal): List<McpServerView> {
-        Access.requireRead(by)
+    @CanRead
+    override suspend fun mcpServers(): List<McpServerView> {
         return servers.list().sortedBy { it.name.lowercase() }.map(::view)
     }
 
-    override suspend fun saveMcpServer(by: Principal, id: String?, input: McpServerInput): McpServerView {
-        Access.requireAdmin(by)
+    @IsAdmin
+    override suspend fun saveMcpServer(id: String?, input: McpServerInput): McpServerView {
+        val by = caller()
         if (!isHttpUrl(input.url.trim(), needsHost = false)) throw Invalid("The MCP server URL must use http or https")
         if (input.name.isBlank()) throw Invalid("Name is required")
         val cur = id?.let { servers.get(it) ?: throw NotFound("MCP server") }
@@ -65,8 +69,9 @@ class McpServerService(
         return view(s)
     }
 
-    override suspend fun deleteMcpServer(by: Principal, id: String) {
-        Access.requireAdmin(by)
+    @IsAdmin
+    override suspend fun deleteMcpServer(id: String) {
+        val by = caller()
         servers.delete(id)
         audit.record(AuditCategory.CONFIGURATION, "mcp_server.deleted", by.audit(), AuditTarget("mcp_server", id))
         events.publish(DomainEvent("mcp_server.changed", id, clock.instant()))

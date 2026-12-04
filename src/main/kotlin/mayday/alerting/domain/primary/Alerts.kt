@@ -10,18 +10,18 @@ import mayday.shared.domain.model.Page
 
 /** Alerts: intake from monitoring sources, acknowledge, resolve and the link to incidents. */
 interface Alerts {
-    suspend fun get(by: Principal, id: String): Alert
+    suspend fun get(id: String): Alert
 
-    suspend fun list(by: Principal, filter: AlertFilter, cursor: String?, limit: Int): Page<Alert>
+    suspend fun list(filter: AlertFilter, cursor: String?, limit: Int): Page<Alert>
 
-    suspend fun count(by: Principal, filter: AlertFilter): Long
+    suspend fun count(filter: AlertFilter): Long
 
-    suspend fun ingest(by: Principal, signal: AlertSignal): IngestResult
+    suspend fun ingest(signal: AlertSignal): IngestResult
 
-    suspend fun acknowledge(by: Principal, id: String): Alert
+    suspend fun acknowledge(id: String): Alert
 
     /** A person who resolves an alert that an automated agent resolved confirms that resolve. */
-    suspend fun resolve(by: Principal, id: String, note: String = ""): Alert
+    suspend fun resolve(id: String, note: String = ""): Alert
 
     /**
      * An agent that follows a runbook raises the alert to a person: it failed, or the case is not in the runbook.
@@ -29,7 +29,7 @@ interface Alerts {
      */
     suspend fun raiseToHuman(id: String, agent: Actor, reason: String): Alert?
 
-    suspend fun addUpdate(by: Principal, id: String, text: String): Alert
+    suspend fun addUpdate(id: String, text: String): Alert
 
-    suspend fun linkIncident(by: Principal, id: String, incidentRef: String): Alert
+    suspend fun linkIncident(id: String, incidentRef: String): Alert
 }

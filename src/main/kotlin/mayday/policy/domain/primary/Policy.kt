@@ -24,9 +24,9 @@ interface Policy : PolicyReader {
     fun schema(): List<SettingDef>
     suspend fun raw(scope: Scope, scopeId: String): List<SettingValue>
     suspend fun effectiveAt(scope: Scope, scopeId: String): List<EffectiveSetting>
-    suspend fun set(by: Principal, scope: Scope, scopeId: String, key: String, value: String, enforcement: Enforcement): SettingValue
-    suspend fun clear(by: Principal, scope: Scope, scopeId: String, key: String)
-    suspend fun requestChange(by: Principal, scope: Scope, scopeId: String, key: String, proposed: String, reason: String): ChangeRequest
+    suspend fun set(scope: Scope, scopeId: String, key: String, value: String, enforcement: Enforcement): SettingValue
+    suspend fun clear(scope: Scope, scopeId: String, key: String)
+    suspend fun requestChange(scope: Scope, scopeId: String, key: String, proposed: String, reason: String): ChangeRequest
     suspend fun changeRequests(status: ChangeRequestStatus?): List<ChangeRequest>
-    suspend fun decide(by: Principal, id: String, approve: Boolean, note: String): ChangeRequest
+    suspend fun decide(id: String, approve: Boolean, note: String): ChangeRequest
 }

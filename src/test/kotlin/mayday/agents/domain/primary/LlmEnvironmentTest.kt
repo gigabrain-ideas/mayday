@@ -8,6 +8,7 @@ import mayday.agents.domain.primary.Agents
 import mayday.connections.domain.model.AuthStyle
 import mayday.connections.domain.model.LlmInput
 import mayday.connections.domain.primary.LlmSettings
+import mayday.identity.domain.services.asCaller
 import mayday.shared.domain.model.Invalid
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
@@ -38,15 +39,15 @@ class LlmEnvironmentTest {
 
     @Test
     fun `environment settings override stored settings and lock them`() = suspendTest {
-        val v = llmSettings.llm(f.viewer)
+        val v = asCaller(f.viewer) { llmSettings.llm() }
         assertEquals("https://ai-gateway.example.com/openai/v1", v.baseUrl)
         assertEquals(AuthStyle.BEARER, v.authStyle)
         assertTrue(v.ready)
         assertTrue(v.managedFields.containsAll(listOf("provider", "baseUrl", "credential", "headers")))
-        val e = assertFailsWith<Invalid> { llmSettings.updateLlm(f.admin, LlmInput(baseUrl = "https://other.example.com")) }
+        val e = assertFailsWith<Invalid> { asCaller(f.admin) { llmSettings.updateLlm(LlmInput(baseUrl = "https://other.example.com")) } }
         assertTrue(e.message!!.contains("environment"))
-        llmSettings.updateLlm(f.admin, LlmInput(model = "claude-opus-5-5"))
-        assertEquals("claude-opus-5-5", llmSettings.llm(f.viewer).model)
+        asCaller(f.admin) { llmSettings.updateLlm(LlmInput(model = "claude-opus-5-5")) }
+        assertEquals("claude-opus-5-5", asCaller(f.viewer) { llmSettings.llm() }.model)
         assertTrue(agents.internalReady())
         assertEquals(INTERNAL_AGENT_ID, agents.eligible(AgentAction.ANALYZE).first().id)
     }

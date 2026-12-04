@@ -2,6 +2,7 @@ package mayday.identity.domain.model
 
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
+import org.springframework.security.core.GrantedAuthority
 
 /**
  * Who performs a request. [user] is the identity whose RBAC applies. When an agent acts on behalf of a user,
@@ -14,10 +15,11 @@ data class Principal(
     val agentRole: OrgRole?,
     val scopes: Set<TokenScope>,
     val runId: String? = null,
-    /** The token of the request. Identity exchanges it when the person starts an external agent. */
-    val credential: Credential? = null,
 ) {
     val role: OrgRole get() = user?.orgRole ?: agentRole ?: OrgRole.VIEWER
+
+    /** The Spring Security authorities of the principal: its token scopes and its organization role. */
+    val authorities: Set<GrantedAuthority> get() = scopes + role
     val isDelegated: Boolean get() = actor.kind == ActorKind.AGENT && user != null
     val isAgent: Boolean get() = actor.kind == ActorKind.AGENT
 

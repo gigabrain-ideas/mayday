@@ -1,7 +1,6 @@
 package mayday.identity.domain.primary
 
 import mayday.agents.domain.model.Agent
-import mayday.identity.domain.model.Credential
 import mayday.identity.domain.model.IdentityClaims
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.model.TokenScope
@@ -20,16 +19,16 @@ object SignIns {
         emailVerified: Boolean = false,
         scopes: Set<TokenScope> = TokenScope.entries.toSet(),
         client: String? = null,
-    ) = IdentityClaims(externalId, email, emailVerified, name, groups, scopes, client, false, null, Credential("token-of-$externalId"))
+    ) = IdentityClaims(externalId, email, emailVerified, name, groups, scopes, client, false, null)
 
     fun of(user: User, scopes: Set<TokenScope> = TokenScope.entries.toSet(), client: String? = null) =
         person(user.externalId ?: "$ISSUER|${user.id}", user.email, user.name, emailVerified = true, scopes = scopes, client = client)
 
     fun serviceAccount(clientId: String, scopes: Set<TokenScope> = setOf(TokenScope.READ, TokenScope.WRITE)) =
-        IdentityClaims("$ISSUER|service-account-$clientId", null, false, null, null, scopes, clientId, true, null, null)
+        IdentityClaims("$ISSUER|service-account-$clientId", null, false, null, null, scopes, clientId, true, null)
 
     fun delegated(user: User, delegationId: String, scopes: Set<TokenScope> = setOf(TokenScope.READ, TokenScope.WRITE)) =
-        of(user, scopes).copy(delegationId = delegationId, credential = null)
+        of(user, scopes).copy(delegationId = delegationId)
 }
 
 /** The account of a single sign-on, created or updated like at a real sign-in. */

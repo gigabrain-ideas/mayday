@@ -3,6 +3,7 @@ package mayday.identity.domain.primary
 import mayday.ComponentTest
 import mayday.directory.domain.primary.Directory
 import mayday.identity.domain.primary.Identity
+import mayday.identity.domain.services.asCaller
 import mayday.oncall.domain.model.ScheduleInput
 import mayday.oncall.domain.model.ShiftUnit
 import mayday.oncall.domain.primary.OnCallSchedules
@@ -31,8 +32,8 @@ class GroupSyncRotationTest {
         val admin = identity.principalForUser(identity.upsertSso("idp|admin", "admin@example.com", "Admin"))
         val u = identity.upsertSso("idp|u", "u@example.com", "U", setOf("sre"))
         val team = directory.teams().single()
-        val s = onCall.create(admin, ScheduleInput(team.id, "Primary", rotationStart = Instant.now(), shiftUnit = ShiftUnit.DAYS, participants = listOf(u.id)))
+        val s = asCaller(admin) { onCall.create(ScheduleInput(team.id, "Primary", rotationStart = Instant.now(), shiftUnit = ShiftUnit.DAYS, participants = listOf(u.id))) }
         identity.upsertSso("idp|u", "u@example.com", "U", emptySet())
-        assertTrue(onCall.schedule(admin, s.id).participants.isEmpty())
+        assertTrue(asCaller(admin) { onCall.schedule(s.id) }.participants.isEmpty())
     }
 }

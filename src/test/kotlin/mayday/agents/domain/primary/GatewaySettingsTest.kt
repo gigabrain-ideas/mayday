@@ -15,6 +15,7 @@ import mayday.connections.domain.model.McpServerInput
 import mayday.connections.domain.model.OAuthGrant
 import mayday.connections.domain.primary.LlmSettings
 import mayday.connections.domain.primary.McpServers
+import mayday.identity.domain.services.asCaller
 import mayday.incidents.domain.primary.Incidents
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Invalid
@@ -56,45 +57,45 @@ class GatewaySettingsTest {
 
     @Test
     fun `the provider decides the default auth style`() = suspendTest {
-        llmSettings.updateLlm(f.admin, LlmInput(provider = "openai", apiKey = "k", enabled = true, headers = mapOf("x-company-agent-id" to "a-1")))
+        asCaller(f.admin) { llmSettings.updateLlm(LlmInput(provider = "openai", apiKey = "k", enabled = true, headers = mapOf("x-company-agent-id" to "a-1"))) }
         agents.internalReady().let(::assertTrue)
         val auth = gatewayIdentity.gatewayAuth()
         assertEquals(mapOf("x-company-agent-id" to "a-1", "Authorization" to "Bearer k"), auth.headers())
-        llmSettings.updateLlm(f.admin, LlmInput(provider = "anthropic"))
+        asCaller(f.admin) { llmSettings.updateLlm(LlmInput(provider = "anthropic")) }
         assertEquals("k", gatewayIdentity.gatewayAuth().headers()["x-api-key"])
-        llmSettings.updateLlm(f.admin, LlmInput(authStyle = AuthStyle.BEARER))
+        asCaller(f.admin) { llmSettings.updateLlm(LlmInput(authStyle = AuthStyle.BEARER)) }
         assertEquals("Bearer k", gatewayIdentity.gatewayAuth().headers()["Authorization"])
     }
 
     @Test
     fun `invalid settings are rejected`() = suspendTest {
-        assertFailsWith<Invalid> { llmSettings.updateLlm(f.admin, LlmInput(provider = "gemini")) }
-        assertFailsWith<Invalid> { llmSettings.updateLlm(f.admin, LlmInput(baseUrl = "ftp://gateway")) }
-        assertFailsWith<Invalid> { llmSettings.updateLlm(f.admin, LlmInput(headers = mapOf("x:y" to "1"))) }
-        assertFailsWith<Forbidden> { llmSettings.updateLlm(f.member, LlmInput(enabled = true)) }
+        assertFailsWith<Invalid> { asCaller(f.admin) { llmSettings.updateLlm(LlmInput(provider = "gemini")) } }
+        assertFailsWith<Invalid> { asCaller(f.admin) { llmSettings.updateLlm(LlmInput(baseUrl = "ftp://gateway")) } }
+        assertFailsWith<Invalid> { asCaller(f.admin) { llmSettings.updateLlm(LlmInput(headers = mapOf("x:y" to "1"))) } }
+        assertFailsWith<Forbidden> { asCaller(f.member) { llmSettings.updateLlm(LlmInput(enabled = true)) } }
     }
 
     @Test
     fun `readiness follows the credential source`() = suspendTest {
-        llmSettings.updateLlm(f.admin, LlmInput(enabled = true, credential = CredentialMode.OAUTH2))
+        asCaller(f.admin) { llmSettings.updateLlm(LlmInput(enabled = true, credential = CredentialMode.OAUTH2)) }
         assertFalse(agents.internalReady(), "OAuth 2.0 needs a token URL, a client ID and a secret or assertion")
-        llmSettings.updateLlm(f.admin, LlmInput(tokenUrl = "https://idp.example.com/oauth2/token", clientId = "c", assertionFile = "/var/run/token"))
+        asCaller(f.admin) { llmSettings.updateLlm(LlmInput(tokenUrl = "https://idp.example.com/oauth2/token", clientId = "c", assertionFile = "/var/run/token")) }
         assertTrue(agents.internalReady())
-        llmSettings.updateLlm(f.admin, LlmInput(tokenUrl = "", issuer = "https://idp.example.com", clientId = "", grant = OAuthGrant.TOKEN_EXCHANGE))
+        asCaller(f.admin) { llmSettings.updateLlm(LlmInput(tokenUrl = "", issuer = "https://idp.example.com", clientId = "", grant = OAuthGrant.TOKEN_EXCHANGE)) }
         assertTrue(agents.internalReady(), "token exchange with issuer discovery needs only the subject token file")
-        llmSettings.updateLlm(f.admin, LlmInput(grant = OAuthGrant.CLIENT_CREDENTIALS))
+        asCaller(f.admin) { llmSettings.updateLlm(LlmInput(grant = OAuthGrant.CLIENT_CREDENTIALS)) }
         assertFalse(agents.internalReady(), "client credentials need a client ID")
-        llmSettings.updateLlm(f.admin, LlmInput(credential = CredentialMode.FILE))
+        asCaller(f.admin) { llmSettings.updateLlm(LlmInput(credential = CredentialMode.FILE)) }
         assertFalse(agents.internalReady())
-        llmSettings.updateLlm(f.admin, LlmInput(tokenFile = "/var/run/gateway/token"))
+        asCaller(f.admin) { llmSettings.updateLlm(LlmInput(tokenFile = "/var/run/gateway/token")) }
         assertTrue(agents.internalReady())
-        llmSettings.updateLlm(f.admin, LlmInput(credential = CredentialMode.NONE))
+        asCaller(f.admin) { llmSettings.updateLlm(LlmInput(credential = CredentialMode.NONE)) }
         assertTrue(agents.internalReady())
     }
 
     @Test
     fun `secrets never appear in the view`() = suspendTest {
-        val v = llmSettings.updateLlm(f.admin, LlmInput(apiKey = "sk-secret", clientSecret = "cs-secret"))
+        val v = asCaller(f.admin) { llmSettings.updateLlm(LlmInput(apiKey = "sk-secret", clientSecret = "cs-secret")) }
         assertTrue(v.hasApiKey && v.hasClientSecret)
         assertFalse(JSON.encodeToString(v.toJson()).contains("secret\""))
         assertFalse(JSON.encodeToString(v.toJson()).let { it.contains("sk-secret") || it.contains("cs-secret") })
@@ -102,9 +103,9 @@ class GatewaySettingsTest {
 
     @Test
     fun `MCP servers store the identity mode`() = suspendTest {
-        val s = mcpServers.saveMcpServer(f.admin, null, McpServerInput("Tools gateway", "https://tools.example.com/mcp", useAgentIdentity = true))
+        val s = asCaller(f.admin) { mcpServers.saveMcpServer(null, McpServerInput("Tools gateway", "https://tools.example.com/mcp", useAgentIdentity = true)) }
         assertTrue(s.useAgentIdentity)
-        assertTrue(mcpServers.mcpServers(f.viewer).single().useAgentIdentity)
+        assertTrue(asCaller(f.viewer) { mcpServers.mcpServers() }.single().useAgentIdentity)
     }
 
     @Test

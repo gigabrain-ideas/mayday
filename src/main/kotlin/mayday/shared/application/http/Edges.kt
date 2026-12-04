@@ -83,7 +83,7 @@ class IntegrationEndpoints(private val alerts: Alerts, private val mcpServer: Mc
         @RequestBody(required = false) body: String?,
         @AuthenticationPrincipal principal: Principal,
     ): ResponseEntity<String> {
-        val res = alerts.ingest(principal, decode<AlertSignalJson>(body).toDomain())
+        val res = alerts.ingest(decode<AlertSignalJson>(body).toDomain())
         return json(res.toJson(), if (res.created) HttpStatus.CREATED else HttpStatus.OK)
     }
 
@@ -102,7 +102,7 @@ class IntegrationEndpoints(private val alerts: Alerts, private val mcpServer: Mc
         var first: DomainException? = null
         batch.forEachIndexed { i, el ->
             try {
-                val res = alerts.ingest(principal, alertmanagerSignal(el, team))
+                val res = alerts.ingest(alertmanagerSignal(el, team))
                 if (res.created) created++ else updated++
             } catch (e: DomainException) {
                 if (e.code !in REJECTED) throw e

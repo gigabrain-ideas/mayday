@@ -21,66 +21,23 @@ Conventions (`common.proto`):
 
 ## Authentication
 
-gRPC reads the credentials from the metadata (HTTP headers). gRPC-Web calls arrive through the gateway with the same headers:
+Mayday is an OAuth 2.0 resource server. Each call carries an access token of the identity provider (Keycloak by default): gRPC metadata `authorization: Bearer <token>`, or the same HTTP header. gRPC-Web calls arrive through the gateway with the same header. Mayday issues no tokens and keeps no sessions. The web interface signs in at the identity provider with OIDC and PKCE. `AuthService.GetAuthConfig` gives it the issuer, the client id and the scope.
 
-| Method | Metadata | Use |
-|---|---|---|
-| Session | Cookie `mayday_session` | Browser (gRPC-Web). Native gRPC accepts it too. |
-| API token | `authorization: Bearer mdy_...` | Scripts, alert sources, MCP clients |
-| Agent token | `authorization: Bearer mdy_...` (owner = agent) | External agents |
-| Delegated token | `authorization: Bearer <JWT typ=obo>` | Agent on behalf of a person. From token exchange: the user's scopes without ADMIN, unless `agents.exchange_admin` and the user's `allowAgentAdmin` are on. |
-| SSO access token | `authorization: Bearer <IdP JWT>` | Agent with the person's own SSO token. Its groups claim updates team membership like a sign-in. |
-| SCIM token | `Authorization: Bearer mdy_...` with the SCIM scope (administrators only) | `/scim/v2` only. See [provisioning.md](domains/provisioning.md) |
-
-A call without valid credentials gets `UNAUTHENTICATED`. `AuthService.GetAuthConfig` needs no credentials.
-
-## Errors
-
-gRPC calls return a status code. The trailer `mayday-error-code` has the domain code. The status message is text for people.
-
-| Domain code | gRPC status | HTTP (edges) | Meaning |
-|---|---|---|---|
-| `unauthenticated` | `UNAUTHENTICATED` | 401 | No or invalid credentials |
-| `forbidden` | `PERMISSION_DENIED` | 403 | RBAC or scope refuses the action |
-| `locked` | `FAILED_PRECONDITION` | 403 | A policy is enforced at a higher level. Send a change request. |
-| `invalid` | `INVALID_ARGUMENT` | 400 | Bad input |
-| `not_found` | `NOT_FOUND` | 404 | Unknown resource |
-| `conflict` | `ABORTED` | 409 | Stale `version` or duplicate |
-| `unavailable` | `UNAVAILABLE` | 503 | A dependency is not configured (for example no LLM provider), or the agent is paused after HTTP 429 |
-| `resource_exhausted` | `RESOURCE_EXHAUSTED` | 429 | The AI gateway refused a call because the agent budget or rate limit is used up. Do not retry before the pause ends. |
-| (unexpected error) | `INTERNAL` | 500 | The details are in the server log only |
-
-HTTP edges return the body `{"error": "<code>", "message": "<text for people>"}`.
-
-## LLM provider and tool gateway
-
-`AgentService.GetLlm` returns `LlmView`. `AgentService.UpdateLlm` takes `LlmInput` and needs an administrator.
-
-| Field | Meaning |
+| Token | Caller |
 |---|---|
-| `provider` | `anthropic` or `openai` (OpenAI-compatible API at `base_url`) |
-| `model`, `base_url`, `effort`, `enabled` | Model, provider or AI gateway URL (`http` or `https`), effort (`low` to `max`), on or off |
-| `auth_style` | `AUTH_STYLE_API_KEY` (header `x-api-key`) or `AUTH_STYLE_BEARER` (`Authorization: Bearer`). The default follows the provider. |
-| `credential` | `CREDENTIAL_MODE_NONE`, `_STATIC` (`api_key`), `_OAUTH2`, `_FILE` (`token_file`) |
-| `issuer`, `token_url` | OAuth 2.0: issuer for metadata discovery, or the token endpoint (wins) |
-| `grant` | `GRANT_TYPE_CLIENT_CREDENTIALS` (default) or `GRANT_TYPE_TOKEN_EXCHANGE` (RFC 8693) |
-| `client_id`, `client_secret`, `client_auth` | OAuth 2.0 client. `CLIENT_AUTH_BASIC` (default) or `CLIENT_AUTH_POST` for the secret |
-| `assertion_file` | Workload identity token file: client assertion, or subject token for token exchange |
-| `scope`, `token_params` | Scope and extra token request fields (for example `audience`, `resource`) |
-| `headers` | Custom headers for each gateway call, for example an agent registry id |
-| `has_api_key`, `has_client_secret` | `true` when a secret is set. Mayday never returns secrets. |
-| `ready` | The internal agent can call the provider |
-| `managed_fields` | Field names (lowerCamelCase) that the environment sets. `UpdateLlm` refuses them with `INVALID_ARGUMENT`. |
-| `paused_until`, `pause_reason` | Set after the gateway answered HTTP 429. The agent makes no LLM call before this time. A successful `UpdateLlm` ends the pause. |
+| Access token of a person | The person. The first sign-in creates the account, or links an account that has the same verified email and never signed in. The groups claim updates team membership. |
+| Access token of a person, issued to the client of an agent | The agent on behalf of the person. The scopes of the person without `mayday.scim`, and without `mayday.admin` unless `agents.exchange_admin` and the person's `allowAgentAdmin` are on. |
+| Client credentials token of the client of an agent | The agent, with the organization role of the agent |
+| Client credentials token with only `mayday.alerts` | An integration of that client. It can only send alerts. |
+| Run token | The agent on behalf of the person who started the run. Mayday gets it with token exchange (below). `mayday.read` and `mayday.write` only. It stops when the run is finished. |
+| Access token with `mayday.scim` of an administrator | `/scim/v2` only |
 
-`UpdateLlm` rules:
+Scopes: `mayday.read`, `mayday.write`, `mayday.admin`, `mayday.alerts` and `mayday.scim`. Each use case needs a scope and an organization role (ADMIN > MEMBER > VIEWER). Team owners also manage their team, its settings and its schedules.
 
-- An unset field keeps its value. An empty `api_key` or `client_secret` removes the secret.
-- `headers` change only when `replace_headers` is `true`, and `token_params` only when `replace_token_params` is `true`. Then the map replaces all entries. An empty map removes them.
-- An invalid URL, header name, provider or effort, or a reserved token parameter (`grant_type`, `client_id`, `client_secret`, `client_assertion`, `client_assertion_type`, `subject_token`, `scope`) gives `INVALID_ARGUMENT`. Mayday then changes nothing.
-- Fields 15 and 16 of `LlmInput` and 16 and 17 of `LlmView` (agent ID header and value) are removed and reserved. Use `headers`.
-
-`McpServerView` and `SaveMcpServerRequest` have `use_agent_identity`: Mayday sends the identity headers of the LLM settings (token and custom headers) to the MCP server instead of the static credential. Field 9 (`scope`) is removed and reserved.
+Errors:
+- A call without a token continues without a caller. `GetAuthConfig` answers. Other calls answer `UNAUTHENTICATED`.
+- An invalid or expired token answers `UNAUTHENTICATED`. A disabled account answers `PERMISSION_DENIED`.
+- A missing scope or role answers `PERMISSION_DENIED` with the code `forbidden`.
 
 `AgentRun.trace_id` is the OpenTelemetry trace of the run. It is empty when tracing is off. `AgentRun.runbook_id` is the approved runbook that an automatic run follows. `Me.trace_url_template` is the value of `MAYDAY_TRACE_URL_TEMPLATE`. Replace `{traceId}` to get a link to the trace.
 
@@ -96,10 +53,7 @@ HTTP edges return the body `{"error": "<code>", "message": "<text for people>"}`
 
 | Method and path | Purpose |
 |---|---|
-| `GET /auth/login?redirect=`, `GET /auth/callback` | OIDC flow with PKCE. Sets the session cookie. The groups claim updates team membership. |
 | `/scim/v2/Users`, `/scim/v2/Groups`, `/scim/v2/ServiceProviderConfig`, `/scim/v2/ResourceTypes`, `/scim/v2/Schemas` | SCIM 2.0 (RFC 7644) for identity providers. Errors use the SCIM error schema.|
-| `POST /auth/logout` | Clears the session. Response: `{"logoutUrl": "..."}` |
-| `POST /oauth/token` | RFC 8693 token exchange (below) |
 | `POST /mcp` | MCP server. `GET /mcp` answers 405. |
 | `POST /api/v1/alerts` | Alert intake: `{title, team, severity?, source?, fingerprint?, status?, description?, labels?, externalUrl?}`. 201 when new, 200 when deduplicated. |
 | `POST /api/v1/integrations/alertmanager?team=` | Prometheus Alertmanager webhook. Response: `{"created": n, "updated": n, "rejected": n, "errors": [{"index", "error", "message"}]}`. A bad alert is skipped and listed in `errors`; when every alert is bad, the error of the first one. |
@@ -108,18 +62,18 @@ HTTP edges return the body `{"error": "<code>", "message": "<text for people>"}`
 | `GET /healthz` (management port 9091) | Overall health |
 | `GET /metrics` (management port 9091) | Prometheus text format (Micrometer) |
 
-Cookie sessions on mutating HTTP endpoints need the header `X-Requested-With: mayday`. Bearer tokens do not.
-
 ## Token exchange
 
+When a person starts an external agent, Mayday exchanges the person's access token at the identity provider (RFC 8693) with the client registration `keycloak`:
+
 ```http
-POST /oauth/token
+POST <token endpoint of the identity provider>
 Content-Type: application/x-www-form-urlencoded
 
-grant_type=urn:ietf:params:oauth:grant-type:token-exchange&subject_token=<user token>&actor_token=<agent token>
+grant_type=urn:ietf:params:oauth:grant-type:token-exchange&subject_token=<access token of the person>&subject_token_type=urn:ietf:params:oauth:token-type:access_token&scope=mayday.read mayday.write
 ```
 
-Response: `{"access_token": "...", "issued_token_type": "urn:ietf:params:oauth:token-type:access_token", "token_type": "Bearer", "expires_in": 3600}`.
+The token id (`jti`) of the run token binds it to the run. The webhook of the run carries the token.
 
 ## Agent webhook
 

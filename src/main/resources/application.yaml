@@ -8,9 +8,6 @@ spring:
   autoconfigure.exclude:
     - org.springframework.boot.jdbc.autoconfigure.DataSourceAutoConfiguration
     - org.springframework.boot.security.autoconfigure.UserDetailsServiceAutoConfiguration
-    # The gRPC services resolve the caller from the Authorization metadata themselves; GetAuthConfig needs no credentials.
-    - org.springframework.boot.grpc.server.autoconfigure.security.GrpcServerSecurityAutoConfiguration
-    - org.springframework.boot.grpc.server.autoconfigure.security.GrpcServerOAuth2ResourceServerAutoConfiguration
   # Sign-in: Mayday is an OAuth 2.0 resource server of the identity provider (Keycloak). docs/deployment.md lists the variables.
   # Set SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI to turn it on. Token exchange for agent runs uses the client registration "keycloak".
   security.oauth2.resourceserver.jwt.audiences: ${MAYDAY_OIDC_AUDIENCE:mayday}

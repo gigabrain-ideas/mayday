@@ -5,6 +5,7 @@ import mayday.Fixture
 import mayday.alerting.domain.model.AlertFilter
 import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.primary.Alerts
+import mayday.identity.domain.services.asCaller
 import mayday.incidents.domain.model.IncidentPatch
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.primary.Incidents
@@ -28,11 +29,11 @@ class AlertRaceTest {
 
     @Test
     fun `alerts raised by an update that loses a race are withdrawn`() = suspendTest {
-        val inc = incidents.declare(f.member, NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
-        hook.afterAddedTeams = { incidents.update(f.lead, inc.key, IncidentPatch(title = "Concurrent change")) }
-        assertFailsWith<Conflict> { incidents.update(f.member, inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) }
-        val orphan = alerts.list(f.admin, AlertFilter(), null, 100).items.single { it.teamId == f.other.id }
+        val inc = asCaller(f.member) { incidents.declare(NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
+        hook.afterAddedTeams = { asCaller(f.lead) { incidents.update(inc.key, IncidentPatch(title = "Concurrent change")) } }
+        assertFailsWith<Conflict> { asCaller(f.member) { incidents.update(inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) } }
+        val orphan = asCaller(f.admin) { alerts.list(AlertFilter(), null, 100) }.items.single { it.teamId == f.other.id }
         assertEquals(AlertStatus.RESOLVED, orphan.status, "no alert stays firing without a link")
-        assertEquals(inc.alertIds, incidents.get(f.admin, inc.key).alertIds)
+        assertEquals(inc.alertIds, asCaller(f.admin) { incidents.get(inc.key) }.alertIds)
     }
 }

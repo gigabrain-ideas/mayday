@@ -4,6 +4,7 @@ import mayday.ComponentTest
 import mayday.Fixture
 import mayday.identity.domain.model.TeamRole
 import mayday.identity.domain.primary.Identity
+import mayday.identity.domain.services.asCaller
 import mayday.shared.domain.model.Forbidden
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
@@ -19,12 +20,12 @@ class TeamMembersTest {
 
     @Test
     fun `team owners add, promote and remove members of their team only`() = suspendTest {
-        identity.setTeamMember(f.lead, f.team.id, f.viewerUser.id, TeamRole.MEMBER)
-        assertEquals(TeamRole.MEMBER, identity.teamMembers(f.viewer, "checkout").single { it.userId == f.viewerUser.id }.role)
-        identity.setTeamMember(f.lead, f.team.id, f.memberUser.id, TeamRole.ADMIN)
-        assertFailsWith<Forbidden> { identity.setTeamMember(f.lead, f.other.id, f.viewerUser.id, TeamRole.MEMBER) }
-        assertFailsWith<Forbidden> { identity.setTeamMember(f.viewer, f.team.id, f.viewerUser.id, TeamRole.ADMIN) }
-        identity.setTeamMember(f.lead, f.team.id, f.viewerUser.id, null)
-        assertTrue(identity.teamMembers(f.viewer, f.team.id).none { it.userId == f.viewerUser.id })
+        asCaller(f.lead) { identity.setTeamMember(f.team.id, f.viewerUser.id, TeamRole.MEMBER) }
+        assertEquals(TeamRole.MEMBER, asCaller(f.viewer) { identity.teamMembers("checkout") }.single { it.userId == f.viewerUser.id }.role)
+        asCaller(f.lead) { identity.setTeamMember(f.team.id, f.memberUser.id, TeamRole.ADMIN) }
+        assertFailsWith<Forbidden> { asCaller(f.lead) { identity.setTeamMember(f.other.id, f.viewerUser.id, TeamRole.MEMBER) } }
+        assertFailsWith<Forbidden> { asCaller(f.viewer) { identity.setTeamMember(f.team.id, f.viewerUser.id, TeamRole.ADMIN) } }
+        asCaller(f.lead) { identity.setTeamMember(f.team.id, f.viewerUser.id, null) }
+        assertTrue(asCaller(f.viewer) { identity.teamMembers(f.team.id) }.none { it.userId == f.viewerUser.id })
     }
 }

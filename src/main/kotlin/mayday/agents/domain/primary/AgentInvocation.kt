@@ -11,5 +11,5 @@ interface AgentInvocation {
      * Starts the run and returns at once. The agent acts on behalf of [by], so the RBAC of that person applies to every change.
      * Without [agentId], the first agent that can do [action] takes the run.
      */
-    suspend fun invoke(by: Principal, action: AgentAction, subjectKind: SubjectKind, subjectRef: String, agentId: String? = null, prompt: String = ""): AgentRun
+    suspend fun invoke(action: AgentAction, subjectKind: SubjectKind, subjectRef: String, agentId: String? = null, prompt: String = ""): AgentRun
 }

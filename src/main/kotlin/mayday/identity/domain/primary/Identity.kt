@@ -16,7 +16,7 @@ interface Identity {
     suspend fun user(id: String): User
 
     /** Administrators browse the directory. Everyone else finds a person with [query] of at least 2 characters. */
-    suspend fun list(by: Principal, query: String?, cursor: String?, limit: Int): Page<User>
+    suspend fun list(query: String?, cursor: String?, limit: Int): Page<User>
 
     suspend fun byIds(ids: Collection<String>): List<User>
 
@@ -26,10 +26,12 @@ interface Identity {
      */
     suspend fun signIn(claims: IdentityClaims): Principal
 
-    suspend fun createUser(by: Principal, email: String, name: String, role: OrgRole): User
+    /** Refuses the caller when an administrator disabled its account or its agent after it signed in. Long-lived calls check it again. */
+    suspend fun requireActive()
+
+    suspend fun createUser(email: String, name: String, role: OrgRole): User
 
     suspend fun updateUser(
-        by: Principal,
         id: String,
         name: String? = null,
         role: OrgRole? = null,
@@ -38,10 +40,10 @@ interface Identity {
         disabled: Boolean? = null,
     ): User
 
-    suspend fun teamMembers(by: Principal, teamId: String): List<TeamMember>
+    suspend fun teamMembers(teamId: String): List<TeamMember>
 
     /** Team owners add, remove and promote members. [role] null removes the member. Groups of the identity provider win over manual changes. */
-    suspend fun setTeamMember(by: Principal, teamId: String, userId: String, role: TeamRole?): User
+    suspend fun setTeamMember(teamId: String, userId: String, role: TeamRole?): User
 
     fun principalForUser(user: User, scopes: Set<TokenScope> = Principal.ALL): Principal
 
@@ -49,10 +51,10 @@ interface Identity {
      * A token for [agent] to act for the person [by] during [runId], with [scopes] and never more than the person has. Null when the request
      * carries no exchangeable credential.
      */
-    suspend fun delegate(by: Principal, agent: AgentIdentity, runId: String, scopes: Set<TokenScope>): Delegation?
+    suspend fun delegate(agent: AgentIdentity, runId: String, scopes: Set<TokenScope>): Delegation?
 
     suspend fun agentAdminOrgAllowed(): Boolean
 
     /** Only the person, with their own token, changes this. Agents never do, also not on behalf of the person. */
-    suspend fun setAgentAdmin(by: Principal, allow: Boolean): User
+    suspend fun setAgentAdmin(allow: Boolean): User
 }

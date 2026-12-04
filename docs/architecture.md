@@ -29,7 +29,7 @@ The C4 diagrams (system context, containers, components, code) are in [c4.md](c4
 - Ports and services are `suspend` functions. Blocking work (JDBC, LLM and identity-provider calls) runs on the IO dispatcher.
 - The API contract is in `proto/mayday/v1/*.proto`. Scripts and services use it through native gRPC. The web interface uses gRPC-Web through the gateway (Envoy), which turns each call into native gRPC.
 - Each port has a contract test suite.
-- Mayday runs as one replica. Sessions are signed cookies. Live events go through an in-process event bus. Scale-out and fan-out between instances are infrastructure matters.
+- Mayday runs as one replica. Mayday keeps no sessions: each call carries its access token. Live events go through an in-process event bus. Scale-out and fan-out between instances are infrastructure matters.
 
 ## Context map
 
@@ -84,7 +84,7 @@ flowchart LR
 flowchart TB
   subgraph Driving adapters
     GRPC[gRPC services, port 9090<br/>shared/application/grpc/Services]
-    EDGE[HTTP edges: sign-in, token exchange, alert intake<br/>shared/application/http/Edges]
+    EDGE[HTTP edges: MCP, alert intake<br/>shared/application/http/Edges]
     MCPS[MCP server<br/>shared/application/mcp/McpServer]
     OIDC[OIDC login, groups claim<br/>identity/application/security]
     SCIMA[SCIM 2.0<br/>identity/application/scim]
@@ -121,7 +121,7 @@ flowchart TB
 |---|---|---|
 | gRPC services (`shared/application/grpc/Services.kt`) | 9090, h2c (TLS optional) | Scripts, services, pull agents, `grpcurl` |
 | Envoy (`local/envoy/envoy.yaml`, Helm `files/envoy.yaml`) | 8443 mTLS (Helm), 8080 (local); `/mayday.v1.<Service>/<Method>` | The web interface. The gRPC-Web filter turns each call into a native gRPC call to port 9090, so interceptors and authentication are the same. Envoy checks the Keycloak token and applies RBAC first. It passes the HTTP API to port 8080. In Kubernetes it is a sidecar in each Mayday pod. |
-| HTTP edges (`shared/application/http/Edges.kt`) | 8080 | Browser sign-in, RFC 8693 token exchange, alert intake for monitoring tools |
+| HTTP edges (`shared/application/http/Edges.kt`) | 8080 | MCP, alert intake for monitoring tools |
 | MCP server (`/mcp`) | 8080 | External agents |
 | SCIM 2.0 (`identity/application/scim/ScimEndpoints.kt`) | 8080, `/scim/v2` | Identity providers (Entra ID, Okta, any SCIM client) |
 | Operations (Actuator) | 8080 (`/livez`, `/readyz`), 9091 | Probes, Prometheus |
@@ -205,9 +205,9 @@ sequenceDiagram
   participant X as External agent
   participant M as MCP server
   U->>API: AgentRunService.StartRun {subject_ref: INC-42, action: PATCH}
-  API->>AG: AgentInvocation.invoke(principal of person)
-  AG->>ID: delegate(user, agent, run, 1 h)
-  ID-->>AG: signed token (sub=user, act=agent)
+  API->>AG: AgentInvocation.invoke (security context: person)
+  AG->>ID: delegate(agent, run, scopes)
+  ID-->>AG: token exchange (RFC 8693) of the person's access token
   AG->>WH: dispatch(run, delegated token, subject, instructions, task)
   WH->>X: POST signed webhook
   X->>M: tools/call with Bearer delegated token
@@ -231,7 +231,7 @@ sequenceDiagram
   F->>F: AuditContext(source: mcp, IP, user agent)
   F->>Au: principal(Bearer ...)
   Au-->>F: caller = agent, onBehalfOf = Ana, delegated_token
-  F->>T: call(principal, update_incident)
+  F->>T: asCaller(caller) call update_incident
   T->>S: update (RBAC of Ana)
   S-->>T: result or forbidden
   T->>L: emit tool:update_incident (success or denied)
@@ -255,7 +255,7 @@ Design target: 1,000 to 10,000 incidents and alerts each day. **To be confirmed.
 - The hot messages (alerts, incidents, their pages, events) and reports use direct protobuf mappers (`ProtoMappers`), checked by `ProtoMappersContractTest`. Other messages use `ProtoJson`.
 - The first page of the alert and incident lists comes from a shared cache; users and tokens come from a 5-second cache.
 - The gRPC server runs calls on virtual threads (Spring gRPC executor). Native connections have keepalive and age limits (`spring.grpc.server.keepalive.*`). Tomcat closes a keep-alive connection that sends nothing for 75 seconds, and the gateway closes a stream that sends nothing for 75 seconds.
-- Each `EventService.Subscribe` stream has a bounded buffer of 256 events. When it is full, the buffer is emptied and the client gets one `events.resync`: a slow client reloads, and the server keeps no memory for it. Each ping (every 25 seconds, `MAYDAY_LIVE_PING_INTERVAL`) checks the credentials again, so an expired session or a disabled user ends the stream.
+- Each `EventService.Subscribe` stream has a bounded buffer of 256 events. When it is full, the buffer is emptied and the client gets one `events.resync`: a slow client reloads, and the server keeps no memory for it. Each ping (every 25 seconds, `MAYDAY_LIVE_PING_INTERVAL`) checks the credentials again, so an expired token or a disabled user ends the stream.
 - The PostgreSQL adapter uses two Spring Boot Hikari data sources: the main pool (`MAYDAY_DATABASE_POOL`) and a small report pool (`MAYDAY_DATABASE_REPORT_POOL`). `spring.datasource.hikari.*` and `spring.datasource.reports.hikari.*` in `application.yaml` configure them. The adapter code knows only `javax.sql.DataSource`. JDBC calls run on the IO dispatcher. Blocking work never runs on an event loop. No connection is held for long: a borrow runs the statements and copies each row (Ktorm reuses one cursor), and mapping to domain objects happens after the release. A caller that gets no connection in 2 seconds fails with `unavailable`. A report scans many rows, so reports use their own pool and cannot take the connections of list and detail pages. Each connection has `statement_timeout` 3 s (reports 15 s), `idle_in_transaction_session_timeout` 5 s and `lock_timeout` 2 s. Spring's SQL exception translator classifies errors: no free connection, lost connections, timeouts, lock timeouts and server shutdowns are `unavailable` (retry), never `unauthenticated` or `internal`.
 - List queries use keyset pagination (`number` for incidents, `(first_seen_at, id)` for alerts) and indexes.
 - Reports read incidents in keyset batches of 500 on the report pool, with a statement timeout of 15 s. They do not load all rows into memory, and no connection is held between batches. Alert counts per day are one SQL aggregate.
@@ -265,13 +265,15 @@ Design target: 1,000 to 10,000 incidents and alerts each day. **To be confirmed.
 
 ## Security
 
-- Authentication: OIDC with PKCE, JWT validation with JWKS (RS256, ES256), API tokens (stored as SHA-256), delegated tokens (HS256; run tokens have READ and WRITE only and stop when the run is finished).
+- Authentication: the identity provider issues every token. The web interface signs in with OIDC and PKCE. Mayday checks each JWT with the JWKS of the issuer. Run tokens come from token exchange at the identity provider: they have READ and WRITE only and stop when the run is finished.
 - Prompt injection: the built-in agent gets alert and incident data as untrusted JSON in `<subject_data>`, apart from the task text. The instructions come from `prompts/*.md`: the general system prompt, then the guidance of the task. See [agents.md](agents.md).
-- gRPC authentication: metadata `authorization: Bearer <token>`. Browsers send the same header with gRPC-Web, and the gateway passes it on. One interceptor reads the credentials. Each service resolves the principal and applies RBAC.
-- CSRF: gRPC-Web requests need the content type `application/grpc-web+proto`. A cross-site page cannot send it without a CORS preflight, and the gateway and Mayday allow no cross-origin requests. Cookie sessions on the HTTP edges need the `X-Requested-With: mayday` header for changes.
+- Mayday is an OAuth 2.0 resource server on both ports. HTTP uses `oauth2ResourceServer` of Spring Security. gRPC uses Spring gRPC security (`GrpcSecurity`): metadata `authorization: Bearer <token>`. Browsers send the same header with gRPC-Web, and the gateway passes it on. On both ports `SignIn` turns the verified JWT into the caller. A refused token ends the call. A call without a token continues without a caller.
+- Authorization: the caller is in the Spring Security context. Spring gRPC, Micrometer context propagation (HTTP) and `asCaller` (MCP tools, system jobs) carry it into coroutines. Use cases have `@CanRead`, `@CanWrite` or `@IsAdmin` (method security on token scopes and the organization role, with the role hierarchy ADMIN > MEMBER > VIEWER). Team, project and owner rules stay in the domain. A refused call answers `forbidden`, or `unauthenticated` without a caller, and shows as the span `authorization.denied`.
+- Outbound tokens: the Spring OAuth2 client manager gets and keeps the tokens for the LLM gateway, MCP servers and audit sinks. It gets a new token 60 seconds before the old one expires. When that fails, the old token serves until it expires. An agent run that a person starts gets a token from RFC 8693 token exchange of the person's access token, with the Spring token exchange provider.
+- CSRF: gRPC-Web requests need the content type `application/grpc-web+proto`. A cross-site page cannot send it without a CORS preflight, and the gateway and Mayday allow no cross-origin requests.
 - Native gRPC is plaintext h2c by default. In Kubernetes it listens on 127.0.0.1 and Envoy ends mTLS. Elsewhere set `spring.grpc.server.ssl.*`.
 - Secrets at rest (LLM key, webhook secrets, MCP credentials) use AES-256-GCM with a key from `MAYDAY_SECRET_KEY`.
 - Webhooks are signed with HMAC-SHA256 over the timestamp and the body.
 - The built-in agent uses the same tools as external agents. RBAC applies to each call.
-- SCIM accepts only a bearer token with the SCIM scope of an administrator. Session cookies and agents have no access. Groups of a person never leave the server.
+- SCIM accepts only a bearer token with the SCIM scope of an administrator. Agents have no access. Groups of a person never leave the server.
 - Audit: every authorization decision, token event, policy change and agent action goes to the audit stream with the actor and the person an agent acts for. Records are chained with HMAC-SHA256 per instance.

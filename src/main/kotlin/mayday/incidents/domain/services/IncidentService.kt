@@ -4,6 +4,9 @@ import kotlinx.coroutines.CancellationException
 import mayday.directory.domain.primary.Directory
 import mayday.identity.domain.model.Principal
 import mayday.identity.domain.services.Access
+import mayday.identity.domain.services.CanRead
+import mayday.identity.domain.services.CanWrite
+import mayday.identity.domain.services.caller
 import mayday.incidents.domain.model.EntryKind
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentFilter
@@ -51,8 +54,8 @@ class IncidentService(
 
     private val keyPattern = Regex("^([A-Za-z0-9]+)-(\\d+)$")
 
-    override suspend fun get(by: Principal, ref: String): Incident {
-        Access.requireRead(by)
+    @CanRead
+    override suspend fun get(ref: String): Incident {
         return find(ref) ?: throw NotFound("Incident")
     }
 
@@ -62,14 +65,15 @@ class IncidentService(
         return incidents.get(ref)
     }
 
-    override suspend fun list(by: Principal, filter: IncidentFilter, cursor: String?, limit: Int): Page<Incident> =
-        Access.requireRead(by).let { incidents.list(filter, cursor, limit.coerceIn(1, 200)) }
+    @CanRead
+    override suspend fun list(filter: IncidentFilter, cursor: String?, limit: Int): Page<Incident> = incidents.list(filter, cursor, limit.coerceIn(1, 200))
 
-    override suspend fun timeline(by: Principal, ref: String): List<TimelineEntry> = timeline.list(get(by, ref).id)
+    @CanRead
+    override suspend fun timeline(ref: String): List<TimelineEntry> = timeline.list(get(ref).id)
 
-    override suspend fun declare(by: Principal, input: NewIncident): Incident = traced("incident.declare", input, by.actor.kind.name, "manual") {
-        Access.requireWrite(by)
-        create(by.actor, input, raiseAlerts = true)
+    @CanWrite
+    override suspend fun declare(input: NewIncident): Incident = traced("incident.declare", input, caller().actor.kind.name, "manual") {
+        create(caller().actor, input, raiseAlerts = true)
     }
 
     override suspend fun declareFromAlert(input: NewIncident): Incident = traced("incident.declare", input, ActorKind.SYSTEM.name, "alert") { create(Actor.system, input, raiseAlerts = false) }
@@ -114,14 +118,14 @@ class IncidentService(
         return incident
     }
 
-    override suspend fun update(by: Principal, ref: String, patch: IncidentPatch): Incident =
-        telemetry.span("incident.update", mapOf("mayday.actor.kind" to by.actor.kind.name)) { span ->
-            update(by, ref, patch, span)
+    override suspend fun update(ref: String, patch: IncidentPatch): Incident =
+        telemetry.span("incident.update", mapOf("mayday.actor.kind" to caller().actor.kind.name)) { span ->
+            update(caller(), ref, patch, span)
         }
 
     private suspend fun update(by: Principal, ref: String, patch: IncidentPatch, span: SpanScope): Incident {
         Access.requireWrite(by)
-        val cur = get(by, ref)
+        val cur = get(ref)
         span.set("mayday.incident.id", cur.id)
         span.set("mayday.incident.key", cur.key)
         val now = clock.instant()
@@ -204,10 +208,11 @@ class IncidentService(
         return next
     }
 
-    override suspend fun addEntry(by: Principal, ref: String, text: String, kind: EntryKind, at: Instant?, data: Map<String, String>): TimelineEntry {
-        Access.requireWrite(by)
+    @CanWrite
+    override suspend fun addEntry(ref: String, text: String, kind: EntryKind, at: Instant?, data: Map<String, String>): TimelineEntry {
+        val by = caller()
         if (text.isBlank()) throw Invalid("Text is required")
-        val inc = get(by, ref)
+        val inc = get(ref)
         val effectiveKind = if (by.isAgent && kind == EntryKind.NOTE) EntryKind.AGENT else kind
         val e = record(inc, effectiveKind, by.actor, text.trim(), at, data)
         publish("incident.timeline", inc)
@@ -228,9 +233,10 @@ class IncidentService(
         publish("incident.updated", next)
     }
 
-    override suspend fun savePostmortem(by: Principal, ref: String, pm: Postmortem): Incident {
-        Access.requireWrite(by)
-        val cur = get(by, ref)
+    @CanWrite
+    override suspend fun savePostmortem(ref: String, pm: Postmortem): Incident {
+        val by = caller()
+        val cur = get(ref)
         val next = cur.copy(
             postmortem = pm.copy(updatedBy = by.actor, updatedAt = clock.instant()),
             updatedAt = clock.instant(),
@@ -243,9 +249,10 @@ class IncidentService(
         return next
     }
 
-    override suspend fun saveResolution(by: Principal, ref: String, notes: String): Incident {
-        Access.requireWrite(by)
-        val cur = get(by, ref)
+    @CanWrite
+    override suspend fun saveResolution(ref: String, notes: String): Incident {
+        val by = caller()
+        val cur = get(ref)
         val next = cur.copy(resolutionNotes = notes, updatedAt = clock.instant(), version = cur.version + 1)
         incidents.save(next, cur.version)
         if (cur.resolutionNotes.isBlank() && notes.isNotBlank()) {
@@ -255,10 +262,11 @@ class IncidentService(
         return next
     }
 
-    override suspend fun saveRunbook(by: Principal, ref: String, title: String, body: String): Incident {
-        Access.requireWrite(by)
+    @CanWrite
+    override suspend fun saveRunbook(ref: String, title: String, body: String): Incident {
+        val by = caller()
         if (body.isBlank()) throw Invalid("Runbook body is required")
-        val cur = get(by, ref)
+        val cur = get(ref)
         val next = cur.copy(
             runbook = Runbook(title.ifBlank { "Runbook: ${cur.title}" }, body, by.actor, clock.instant()),
             updatedAt = clock.instant(),

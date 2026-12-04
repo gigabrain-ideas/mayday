@@ -9,6 +9,7 @@ import mayday.connections.domain.model.CredentialMode
 import mayday.connections.domain.model.LlmInput
 import mayday.connections.domain.model.OAuthGrant
 import mayday.connections.domain.primary.LlmSettings
+import mayday.identity.domain.services.asCaller
 import mayday.shared.domain.model.DomainException
 import mayday.shared.domain.model.Invalid
 import mayday.suspendTest
@@ -38,7 +39,7 @@ class LlmSettingsContractTest {
 
     @Test
     fun `environment values win and are listed as managed`() = suspendTest {
-        val v = llmSettings.llm(admin)
+        val v = asCaller(admin) { llmSettings.llm() }
         assertEquals("openai", v.provider)
         assertEquals("gateway-model", v.model)
         assertEquals(AuthStyle.BEARER, v.authStyle, "the auth style follows the provider")
@@ -52,7 +53,7 @@ class LlmSettingsContractTest {
     fun `changing a managed field is invalid`() = suspendTest {
         for (input in listOf(LlmInput(model = "other"), LlmInput(apiKey = "x"), LlmInput(provider = "anthropic"), LlmInput(headers = emptyMap()),
             LlmInput(credential = CredentialMode.NONE))) {
-            val e = assertFailsWith<DomainException> { llmSettings.updateLlm(admin, input) }
+            val e = assertFailsWith<DomainException> { asCaller(admin) { llmSettings.updateLlm(input) } }
             assertEquals("invalid", e.code)
             assertTrue(e.message!!.contains("set by the environment"), e.message)
         }
@@ -60,7 +61,7 @@ class LlmSettingsContractTest {
 
     @Test
     fun `fields that the environment does not set stay editable`() = suspendTest {
-        val v = llmSettings.updateLlm(admin, LlmInput(effort = "low", tokenParams = mapOf("audience" to "gw"), enabled = true))
+        val v = asCaller(admin) { llmSettings.updateLlm(LlmInput(effort = "low", tokenParams = mapOf("audience" to "gw"), enabled = true)) }
         assertEquals("low", v.effort)
         assertEquals(mapOf("audience" to "gw"), v.tokenParams)
         assertEquals("gateway-model", v.model)
@@ -94,9 +95,9 @@ class LlmSettingsContractTest {
 
     @Test
     fun `token parameters and issuer are validated and stored`() = suspendTest {
-        assertFailsWith<Invalid> { llmSettings.updateLlm(admin, LlmInput(tokenParams = mapOf("scope" to "x"))) }
-        assertFailsWith<Invalid> { llmSettings.updateLlm(admin, LlmInput(issuer = "not a url")) }
-        val v = llmSettings.updateLlm(admin, LlmInput(tokenParams = mapOf("audience" to "gw"), clientAuth = ClientAuth.POST))
+        assertFailsWith<Invalid> { asCaller(admin) { llmSettings.updateLlm(LlmInput(tokenParams = mapOf("scope" to "x"))) } }
+        assertFailsWith<Invalid> { asCaller(admin) { llmSettings.updateLlm(LlmInput(issuer = "not a url")) } }
+        val v = asCaller(admin) { llmSettings.updateLlm(LlmInput(tokenParams = mapOf("audience" to "gw"), clientAuth = ClientAuth.POST)) }
         assertEquals(mapOf("audience" to "gw"), v.tokenParams)
         assertEquals(ClientAuth.POST, v.clientAuth)
     }

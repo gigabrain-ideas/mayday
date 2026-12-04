@@ -8,6 +8,7 @@ import mayday.agents.domain.model.RunSubject
 import mayday.agents.domain.model.SubjectKind
 import mayday.alerting.domain.primary.Alerts
 import mayday.identity.domain.model.Principal
+import mayday.identity.domain.services.asCaller
 import mayday.incidents.domain.model.EntryKind
 import mayday.incidents.domain.primary.Incidents
 import mayday.policy.domain.model.Keys
@@ -27,9 +28,9 @@ class RunSubjects(
 ) {
     data class Subject(val id: String, val label: String, val teamIds: List<String>)
 
-    suspend fun of(by: Principal, kind: SubjectKind, ref: String): Subject = when (kind) {
-        SubjectKind.INCIDENT -> incidents.get(by, ref).let { Subject(it.id, it.key, it.teamIds) }
-        SubjectKind.ALERT -> alerts.get(by, ref).let { Subject(it.id, it.title.take(80), listOf(it.teamId)) }
+    suspend fun of(kind: SubjectKind, ref: String): Subject = when (kind) {
+        SubjectKind.INCIDENT -> incidents.get(ref).let { Subject(it.id, it.key, it.teamIds) }
+        SubjectKind.ALERT -> alerts.get(ref).let { Subject(it.id, it.title.take(80), listOf(it.teamId)) }
     }
 
     suspend fun approvalRequired(action: AgentAction, teams: List<String>) =
@@ -39,7 +40,7 @@ class RunSubjects(
     suspend fun note(run: AgentRun, text: String, actor: Actor = Actor.system) {
         when (run.subjectKind) {
             SubjectKind.INCIDENT -> incidents.systemEntry(run.subjectId, EntryKind.AGENT, actor, text, mapOf("runId" to run.id))
-            SubjectKind.ALERT -> runCatching { alerts.addUpdate(Principal.system, run.subjectId, text) }
+            SubjectKind.ALERT -> runCatching { asCaller(Principal.system) { alerts.addUpdate(run.subjectId, text) } }
         }
     }
 
@@ -48,17 +49,17 @@ class RunSubjects(
         val runbook = run.runbookId?.let { followed(run) }
         return when (run.subjectKind) {
             SubjectKind.INCIDENT -> {
-                val inc = incidents.get(Principal.system, run.subjectId)
-                IncidentSubject(inc, incidents.timeline(Principal.system, inc.id).takeLast(200), runbook)
+                val inc = asCaller(Principal.system) { incidents.get(run.subjectId) }
+                IncidentSubject(inc, asCaller(Principal.system) { incidents.timeline(inc.id) }.takeLast(200), runbook)
             }
-            SubjectKind.ALERT -> AlertSubject(alerts.get(Principal.system, run.subjectId), runbook)
+            SubjectKind.ALERT -> AlertSubject(asCaller(Principal.system) { alerts.get(run.subjectId) }, runbook)
         }
     }
 
     /** The runbook of the run, when it is still approved, still covers the alert of the run, and the alert team allows autonomous work. */
     suspend fun followed(run: AgentRun): Runbook? {
         val rb = run.runbookId?.let { runbooks.approved(it) } ?: return null
-        val alert = run.alertId?.let { runCatching { alerts.get(Principal.system, it) }.getOrNull() } ?: return null
+        val alert = run.alertId?.let { runCatching { asCaller(Principal.system) { alerts.get(it) } }.getOrNull() } ?: return null
         if (!policy.bool(Keys.AGENT_AUTO_REMEDIATION, listOf(alert.teamId))) return null
         return rb.takeIf { it.covers(alert) }
     }

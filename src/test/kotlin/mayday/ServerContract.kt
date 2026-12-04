@@ -28,7 +28,7 @@ import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.model.User
 import mayday.identity.domain.primary.Identity
 import mayday.identity.domain.secondary.UserRepository
-import mayday.identity.infrastructure.keycloak.KeycloakScopes
+import mayday.identity.domain.services.asCaller
 import mayday.incidents.domain.primary.Incidents
 import mayday.incidents.domain.secondary.IncidentRepository
 import mayday.oncall.domain.primary.OnCallSchedules
@@ -142,8 +142,8 @@ abstract class ServerContract {
     /** One agent at a time may use the Keycloak client [AGENT_CLIENT]. The audit trail keeps earlier agents, so they stop and move to a retired client ID. */
     @BeforeEach
     fun freeAgentClient() = runBlocking {
-        agentService.list(principal("admin")).filter { it.clientId == AGENT_CLIENT }.forEach {
-            agentService.update(principal("admin"), it.id, AgentInput(it.name, it.description, it.kind, it.delivery, it.endpointUrl, it.actions, it.triggers, it.role, enabled = false, it.instructions, clientId = "retired-${it.id}"))
+        asCaller(principal("admin")) { agentService.list() }.filter { it.clientId == AGENT_CLIENT }.forEach {
+            asCaller(principal("admin")) { agentService.update(it.id, AgentInput(it.name, it.description, it.kind, it.delivery, it.endpointUrl, it.actions, it.triggers, it.role, enabled = false, it.instructions, clientId = "retired-${it.id}")) }
         }
     }
 
@@ -168,7 +168,7 @@ abstract class ServerContract {
     protected fun token(name: String): String = Keycloak.token(name)
 
     /** The access token of a realm user with only [scopes]. */
-    protected fun scoped(name: String, vararg scopes: TokenScope): String = Keycloak.token(name, KeycloakScopes.names(scopes.toSet()).sorted())
+    protected fun scoped(name: String, vararg scopes: TokenScope): String = Keycloak.token(name, scopes.map { it.scope }.sorted())
 
     protected fun bearer(secret: String) = Metadata().apply { put(Grpc.AUTHORIZATION, "Bearer $secret") }
     protected fun auth(name: String) = bearer(token(name))

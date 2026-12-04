@@ -15,7 +15,10 @@ import java.nio.file.Files
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
 import java.time.Duration
+import java.time.Clock
 import java.time.Instant
+import java.time.ZoneId
+import java.time.ZoneOffset
 import java.util.Base64
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.AfterTest
@@ -33,9 +36,14 @@ import kotlin.test.assertTrue
 class CredentialsContractTest {
     private val tokens = FakeTokenServer()
     private val dir: Path = Files.createTempDirectory("mayday-credentials")
-    private var now = Instant.parse("2026-01-01T00:00:00Z")
+    private var now = Instant.now()
+    private val clock = object : Clock() {
+        override fun getZone(): ZoneId = ZoneOffset.UTC
+        override fun withZone(zone: ZoneId): Clock = this
+        override fun instant(): Instant = now
+    }
     private val telemetry = RecordingTelemetry()
-    private val credentials = Credentials(telemetry = telemetry, clock = { now })
+    private val credentials = Credentials(telemetry = telemetry, clock = clock)
 
     @AfterTest
     fun close() {
@@ -188,7 +196,7 @@ class CredentialsContractTest {
     fun `the token is refreshed before it expires`() = suspendTest {
         val provider = credentials.create(secretSpec())
         assertEquals("t1", provider.token())
-        now = now.plus(Duration.ofSeconds(3600 - 301))
+        now = now.plus(Duration.ofSeconds(3600 - 61))
         assertEquals("t1", provider.token())
         now = now.plus(Duration.ofSeconds(2))
         assertEquals("t2", provider.token())
@@ -205,7 +213,7 @@ class CredentialsContractTest {
         }
         val provider = credentials.create(secretSpec())
         val first = provider.token()
-        now = now.plusSeconds(600 - 121)
+        now = now.plusSeconds(600 - 61)
         assertEquals(first, provider.token())
         now = now.plusSeconds(2)
         assertTrue(first != provider.token())
@@ -252,7 +260,7 @@ class CredentialsContractTest {
     fun `a missing assertion file and an unreachable endpoint fail clearly`() = suspendTest {
         val missing = assertFailsWith<GatewayError> { credentials.create(assertionSpec(dir.resolve("absent"))).token() }
         assertTrue("does not exist" in missing.message!!, missing.message)
-        val down = Credentials(clock = { now })
+        val down = Credentials(clock = clock)
             .create(CredentialSpec(CredentialMode.OAUTH2, tokenUrl = "http://127.0.0.1:1/token", clientId = "c", clientSecret = "s3cr3t-value"))
         val error = assertFailsWith<GatewayError> { down.token() }
         assertEquals(0, error.status)

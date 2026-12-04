@@ -27,7 +27,10 @@ import mayday.identity.domain.model.Principal
 import mayday.identity.domain.primary.Identity
 import mayday.identity.domain.secondary.AgentIdentityLookup
 import mayday.identity.domain.services.Access
+import mayday.identity.domain.services.CanRead
+import mayday.identity.domain.services.CanWrite
 import mayday.identity.domain.services.audit
+import mayday.identity.domain.services.caller
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.primary.PolicyReader
 import mayday.runbooks.domain.model.Runbook
@@ -68,13 +71,17 @@ class AgentRunService(
         return DelegatedRun(run.id, find(run.agentId) ?: return null, run.onBehalfOf ?: return null)
     }
 
-    override suspend fun runsFor(by: Principal, subjectId: String): List<AgentRun> = Access.requireRead(by).let { runs.bySubject(subjectId).sortedByDescending { it.createdAt } }
+    @CanRead
+    override suspend fun runsFor(subjectId: String): List<AgentRun> = runs.bySubject(subjectId).sortedByDescending { it.createdAt }
 
-    override suspend fun recentRuns(by: Principal, limit: Int) = Access.requireRead(by).let { runs.recent(limit.coerceIn(1, 200)) }
+    @CanRead
+    override suspend fun recentRuns(limit: Int) = runs.recent(limit.coerceIn(1, 200))
 
-    override suspend fun run(by: Principal, id: String): AgentRun = Access.requireRead(by).let { runs.get(id) ?: throw NotFound("Agent run") }
+    @CanRead
+    override suspend fun run(id: String): AgentRun = runs.get(id) ?: throw NotFound("Agent run")
 
-    override suspend fun claim(by: Principal, limit: Int): List<ClaimedRun> {
+    override suspend fun claim(limit: Int): List<ClaimedRun> {
+        val by = caller()
         if (!by.isAgent || by.isDelegated) throw Forbidden("Only an agent identity can claim runs")
         val agent = agents.get(by.actor.id) ?: throw NotFound("Agent")
         return runs.claim(agent.id, limit.coerceIn(1, 50), clock.instant()).map {
@@ -85,27 +92,31 @@ class AgentRunService(
         }
     }
 
-    override suspend fun complete(by: Principal, runId: String, success: Boolean, output: String, error: String): AgentRun {
+    override suspend fun complete(runId: String, success: Boolean, output: String, error: String): AgentRun {
+        val by = caller()
         if (!by.isAgent) throw Forbidden("Only the agent that owns the run can complete it")
         ownActiveRun(by, runId)
         return ledger.finish(runId, if (success) RunStatus.SUCCEEDED else RunStatus.FAILED, output, error, by.audit())
     }
 
-    override suspend fun progress(by: Principal, runId: String, text: String): AgentRun {
+    override suspend fun progress(runId: String, text: String): AgentRun {
+        val by = caller()
         val run = ownActiveRun(by, runId)
         val next = ledger.transition(runId) { it.copy(status = RunStatus.RUNNING, startedAt = it.startedAt ?: clock.instant()) }
         if (text.isNotBlank()) subjects.note(run, text.trim(), Actor(ActorKind.AGENT, run.agentId, run.agentName, run.onBehalfOf))
         return next
     }
 
-    override suspend fun cancel(by: Principal, runId: String): AgentRun {
-        Access.requireWrite(by)
+    @CanWrite
+    override suspend fun cancel(runId: String): AgentRun {
+        val by = caller()
         val run = runs.get(runId) ?: throw NotFound("Agent run")
         if (run.status.terminal) return run
         return ledger.finish(runId, RunStatus.CANCELLED, run.output, "Cancelled by ${by.actor.name}", by.audit())
     }
 
-    override suspend fun approve(by: Principal, runId: String): AgentRun {
+    override suspend fun approve(runId: String): AgentRun {
+        val by = caller()
         val run = awaitingDecision(by, runId)
         val done = ledger.transition(runId) { decided(it).copy(status = RunStatus.SUCCEEDED, approvedBy = by.actor, approvedAt = clock.instant(), finishedAt = clock.instant()) }
         audit.record(AuditCategory.AGENT, "run.approved", by.audit(), done.target(), done.auditDetails())
@@ -113,7 +124,8 @@ class AgentRunService(
         return done
     }
 
-    override suspend fun reject(by: Principal, runId: String, reason: String): AgentRun {
+    override suspend fun reject(runId: String, reason: String): AgentRun {
+        val by = caller()
         val run = awaitingDecision(by, runId)
         val why = reason.trim().take(2000)
         val done = ledger.transition(runId) { decided(it).copy(status = RunStatus.REJECTED, error = "Rejected by ${by.actor.name}: $why".take(4000), finishedAt = clock.instant()) }

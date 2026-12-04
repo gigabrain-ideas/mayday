@@ -55,7 +55,8 @@ class IdentityService(
     private val bootstrapAdmins = app.adminEmails
 
     override suspend fun user(id: String): User = users.get(id) ?: throw NotFound("User")
-    override suspend fun list(by: Principal, query: String?, cursor: String?, limit: Int): Page<User> {
+    override suspend fun list(query: String?, cursor: String?, limit: Int): Page<User> {
+        val by = caller()
         val q = query?.trim()?.ifEmpty { null }
         if (!Access.isAdmin(by) && (q?.length ?: 0) < 2) throw Invalid("Continue typing a name or email")
         return users.list(q, cursor, limit.coerceIn(1, 500))
@@ -72,9 +73,15 @@ class IdentityService(
         claims.integrationClient?.let { return Principal.integration(it) }
         claims.delegationId?.let { return delegated(claims, it) }
         val user = account(claims)
-        val agent = agentOf(claims.client) ?: return principalForUser(user, claims.scopes).copy(credential = claims.credential)
+        val agent = agentOf(claims.client) ?: return principalForUser(user, claims.scopes)
         val scopes = (if (agentAdminAllowed(user)) claims.scopes else claims.scopes - TokenScope.ADMIN) - TokenScope.SCIM
         return Principal(Actor(ActorKind.AGENT, agent.id, agent.name, onBehalfOf = user.id), user, agent.role, scopes)
+    }
+
+    override suspend fun requireActive() {
+        val by = caller()
+        if (by.user?.let { users.get(it.id) }?.disabled == true) throw Forbidden("This account is disabled")
+        if (by.actor.kind == ActorKind.AGENT && agents.find(by.actor.id)?.enabled == false) throw Unauthenticated("Agent is disabled")
     }
 
     private suspend fun agentOf(client: String?): AgentIdentity? {
@@ -113,8 +120,9 @@ class IdentityService(
         return claims.groups?.let { groupSync.signedIn(user, it) } ?: user
     }
 
-    override suspend fun createUser(by: Principal, email: String, name: String, role: OrgRole): User {
-        Access.requireAdmin(by)
+    @IsAdmin
+    override suspend fun createUser(email: String, name: String, role: OrgRole): User {
+        val by = caller()
         val normalized = email.trim().lowercase()
         if (!normalized.contains('@')) throw Invalid("A valid email is required")
         if (users.byEmail(normalized) != null) throw Conflict("A user with this email exists")
@@ -125,8 +133,8 @@ class IdentityService(
             }
     }
 
+    @IsAdmin
     override suspend fun updateUser(
-        by: Principal,
         id: String,
         name: String?,
         role: OrgRole?,
@@ -134,7 +142,7 @@ class IdentityService(
         projectAdmin: Set<String>?,
         disabled: Boolean?,
     ): User {
-        Access.requireAdmin(by)
+        val by = caller()
         val u = user(id)
         if (teamsUpdate != null) {
             for ((teamId, role) in teamsUpdate) {
@@ -162,14 +170,15 @@ class IdentityService(
         }
     }
 
-    override suspend fun teamMembers(by: Principal, teamId: String): List<TeamMember> {
-        Access.requireRead(by)
+    @CanRead
+    override suspend fun teamMembers(teamId: String): List<TeamMember> {
         val t = directory.team(teamId)
         return users.byTeam(t.id).map { TeamMember(it.id, it.name, it.email, it.teams.getValue(t.id), t.membershipManaged || t.ownersManaged, it.disabled) }
             .sortedBy { it.name.lowercase() }
     }
 
-    override suspend fun setTeamMember(by: Principal, teamId: String, userId: String, role: TeamRole?): User {
+    override suspend fun setTeamMember(teamId: String, userId: String, role: TeamRole?): User {
+        val by = caller()
         val t = directory.team(teamId)
         if (!Access.isTeamAdmin(by, t.id, t.projectId)) throw Forbidden("Only team owners change the team members")
         val u = user(userId)
@@ -195,10 +204,11 @@ class IdentityService(
         return Principal(Actor(ActorKind.USER, user.id, user.name), user, null, scopes)
     }
 
-    override suspend fun delegate(by: Principal, agent: AgentIdentity, runId: String, scopes: Set<TokenScope>): Delegation? {
+    override suspend fun delegate(agent: AgentIdentity, runId: String, scopes: Set<TokenScope>): Delegation? {
+        val by = caller()
+        if (by.actor.kind != ActorKind.USER) return null
         val user = by.user ?: return null
-        val credential = by.credential ?: return null
-        return delegation.exchange(credential, scopes intersect by.scopes).also {
+        return delegation.exchange(scopes intersect by.scopes)?.also {
             audit.record(AuditCategory.TOKEN, "token.delegated", AuditActor(AuditParty("agent", agent.id, agent.name), user.auditParty(), runId = runId),
                 AuditTarget("user", user.id, user.name), mapOf("scopes" to (scopes intersect by.scopes).lowercase()) + (it.expiresAt?.let { e -> mapOf("expiresAt" to e.toString()) } ?: emptyMap()))
         }
@@ -219,7 +229,8 @@ class IdentityService(
 
     private suspend fun agentAdminAllowed(user: User) = user.allowAgentAdmin && agentAdminOrgAllowed()
 
-    override suspend fun setAgentAdmin(by: Principal, allow: Boolean): User {
+    override suspend fun setAgentAdmin(allow: Boolean): User {
+        val by = caller()
         val self = by.user ?: throw Forbidden("Only users have this setting")
         if (by.isAgent) throw Forbidden("Agents cannot change this setting")
         val u = user(self.id)

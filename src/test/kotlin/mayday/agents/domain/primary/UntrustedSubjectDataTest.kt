@@ -10,6 +10,7 @@ import mayday.agents.domain.primary.AgentRuns
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.primary.Alerts
 import mayday.identity.domain.primary.Identity
+import mayday.identity.domain.services.asCaller
 import mayday.incidents.domain.primary.Incidents
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
@@ -31,9 +32,9 @@ class UntrustedSubjectDataTest {
     @Test
     fun `alert content is kept apart from the task instructions`() = suspendTest {
         f.enableLlm()
-        val alert = alerts.ingest(f.member, AlertSignal(payload, Severity.SEV4, "checkout", labels = mapOf("log" to payload))).alert
+        val alert = asCaller(f.member) { alerts.ingest(AlertSignal(payload, Severity.SEV4, "checkout", labels = mapOf("log" to payload))) }.alert
         f.llm.answer("done")
-        f.awaitRun(invocation.invoke(f.member, AgentAction.ANALYZE, SubjectKind.ALERT, alert.id, null, "").id)
+        f.awaitRun(asCaller(f.member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.ALERT, alert.id, null, "") }.id)
 
         val request = f.llm.requests.first()
         val texts = request.messages.first().blocks.filterIsInstance<LlmBlock.Text>().map { it.text }

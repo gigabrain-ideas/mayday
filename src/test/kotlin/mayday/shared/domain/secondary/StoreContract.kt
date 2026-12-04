@@ -44,6 +44,7 @@ import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.model.User
 import mayday.identity.domain.secondary.GroupRepository
 import mayday.identity.domain.secondary.UserRepository
+import mayday.identity.domain.services.asCaller
 import mayday.incidents.domain.model.ActionItem
 import mayday.incidents.domain.model.EntryKind
 import mayday.incidents.domain.model.Incident
@@ -248,7 +249,7 @@ abstract class StoreContract {
     fun `concurrent signals with one fingerprint make one alert and one incident`() = suspendTest {
         val team = directory.createTeam("Ops", "ops-${Ids.new().take(6)}", null)
         val signal = AlertSignal("Disk full", Severity.SEV1, team.id, fingerprint = "race")
-        val results = (1..8).map { async(Dispatchers.IO) { runCatching { alertService.ingest(Principal.system, signal) } } }.awaitAll()
+        val results = (1..8).map { async(Dispatchers.IO) { runCatching { asCaller(Principal.system) { alertService.ingest(signal) } } } }.awaitAll()
         results.forEach { it.getOrThrow() }
         assertEquals(1, results.count { it.getOrThrow().created })
         val alerts = alerts.list(AlertFilter(teamIds = setOf(team.id)), null, 50).items

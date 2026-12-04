@@ -14,14 +14,20 @@ import mayday.connections.domain.model.OAuthGrant
 import mayday.connections.domain.model.RESERVED_TOKEN_PARAMS
 import mayday.shared.domain.secondary.SpanKind
 import mayday.shared.domain.secondary.Telemetry
-import mayday.shared.infrastructure.credentials.CredentialProvider
-import mayday.shared.infrastructure.credentials.CredentialProviderFactory
-import mayday.shared.infrastructure.credentials.GatewayError
-import mayday.shared.infrastructure.credentials.StaticCredential
 import mayday.shared.infrastructure.oauth.OAuthTokens
 import mayday.shared.infrastructure.oauth.TokenEndpointError
-import org.springframework.security.oauth2.client.endpoint.OAuth2ClientCredentialsGrantRequest
-import org.springframework.security.oauth2.client.endpoint.TokenExchangeGrantRequest
+import org.springframework.security.oauth2.client.AuthorizedClientServiceOAuth2AuthorizedClientManager
+import org.springframework.security.oauth2.client.ClientCredentialsOAuth2AuthorizedClientProvider
+import org.springframework.security.oauth2.client.DelegatingOAuth2AuthorizedClientProvider
+import org.springframework.security.oauth2.client.InMemoryOAuth2AuthorizedClientService
+import org.springframework.security.oauth2.client.OAuth2AuthorizeRequest
+import org.springframework.security.oauth2.client.OAuth2AuthorizedClient
+import org.springframework.security.oauth2.client.TokenExchangeOAuth2AuthorizedClientProvider
+import org.springframework.security.oauth2.client.endpoint.AbstractOAuth2AuthorizationGrantRequest
+import org.springframework.security.oauth2.client.endpoint.OAuth2AccessTokenResponseClient
+import org.springframework.security.oauth2.client.registration.ClientRegistrationRepository
+import org.springframework.security.oauth2.core.OAuth2AccessToken
+import org.springframework.security.oauth2.core.endpoint.OAuth2AccessTokenResponse
 import org.springframework.security.oauth2.client.registration.ClientRegistration
 import org.springframework.security.oauth2.client.registration.ClientRegistrations
 import org.springframework.security.oauth2.core.AuthorizationGrantType
@@ -35,6 +41,7 @@ import java.nio.file.Files
 import java.nio.file.NoSuchFileException
 import java.nio.file.Path
 import java.nio.file.attribute.FileTime
+import java.time.Clock
 import java.time.Duration
 import java.time.Instant
 import java.util.Base64
@@ -44,7 +51,7 @@ import java.util.concurrent.ConcurrentHashMap
 class Credentials(
     private val tokens: OAuthTokens = OAuthTokens(),
     private val telemetry: Telemetry = Telemetry.noop,
-    private val clock: () -> Instant = Instant::now,
+    private val clock: Clock = Clock.systemUTC(),
 ) : CredentialProviderFactory {
     private val providers = ConcurrentHashMap<CredentialSpec, CredentialProvider>()
 
@@ -59,44 +66,56 @@ class Credentials(
 }
 
 /**
- * Token from any standard OAuth 2.0 authorization server, through the Spring Security OAuth2 client.
+ * Token from any standard OAuth 2.0 authorization server, through the Spring Security OAuth2 client manager.
  * - Endpoint: [CredentialSpec.tokenUrl], or the issuer metadata (`ClientRegistrations.fromIssuerLocation`).
  * - Grant: client credentials (secret, or the assertion file as JWT client assertion, RFC 7523) or token exchange
  *   (RFC 8693, the assertion file is the subject token).
  * - Lifetime: `expires_in`, else the `exp` claim when the token is a JWT, else 5 minutes.
+ * - Refresh: Spring fetches a new token [SKEW] before the old one expires. When that fails, the old token serves until it expires.
  * The assertion file is read again on every fetch because the platform rotates it.
  */
 class OAuth2Credential(
     private val spec: CredentialSpec,
     private val tokens: OAuthTokens,
     private val telemetry: Telemetry,
-    private val clock: () -> Instant,
+    private val clock: Clock,
 ) : CredentialProvider {
-    private class Cached(val token: String, val expiresAt: Instant, val refreshAt: Instant)
-
-    @Volatile private var cached: Cached? = null
     private val mutex = Mutex()
     @Volatile private var registration: ClientRegistration? = null
+    private val registrations = ClientRegistrationRepository { id -> registration?.takeIf { it.registrationId == id } }
+    private val clients = InMemoryOAuth2AuthorizedClientService(registrations)
+    private val manager = AuthorizedClientServiceOAuth2AuthorizedClientManager(registrations, clients).apply {
+        setAuthorizedClientProvider(DelegatingOAuth2AuthorizedClientProvider(
+            ClientCredentialsOAuth2AuthorizedClientProvider().apply {
+                setAccessTokenResponseClient(withLifetime(tokens.clientCredentials(::customize)))
+                setClock(clock)
+                setClockSkew(SKEW)
+            },
+            TokenExchangeOAuth2AuthorizedClientProvider().apply {
+                setAccessTokenResponseClient(withLifetime(tokens.exchange(::customize)))
+                setSubjectTokenResolver { subjectToken() }
+                setClock(clock)
+                setClockSkew(SKEW)
+            },
+        ))
+    }
 
-    override suspend fun token(): String {
-        cached?.let { if (clock().isBefore(it.refreshAt)) return it.token }
-        return mutex.withLock {
-            val current = cached
-            val now = clock()
-            if (current != null && now.isBefore(current.refreshAt)) return@withLock current.token
-            try {
-                fetch().also { cached = it }.token
-            } catch (e: GatewayError) {
-                if (current == null || !now.isBefore(current.expiresAt)) throw e
-                cached = Cached(current.token, current.expiresAt, minOf(current.expiresAt, now.plus(RETRY_AFTER_FAILURE)))
-                current.token
-            }
+    override suspend fun token(): String = mutex.withLock {
+        stored()?.takeIf { it.expiresAt?.minus(SKEW)?.isAfter(clock.instant()) == true }?.let { return@withLock it.tokenValue }
+        val reg = registration()
+        try {
+            fetch(reg)
+        } catch (e: GatewayError) {
+            stored()?.takeIf { it.expiresAt?.isAfter(clock.instant()) == true }?.tokenValue ?: throw e
         }
     }
 
     override fun invalidate() {
-        cached = null
+        registration?.let { clients.removeAuthorizedClient(it.registrationId, PRINCIPAL) }
     }
+
+    private fun stored(): OAuth2AccessToken? =
+        registration?.let { clients.loadAuthorizedClient<OAuth2AuthorizedClient>(it.registrationId, PRINCIPAL) }?.accessToken
 
     private suspend fun registration(): ClientRegistration = registration ?: withContext(Dispatchers.IO) {
         val builder = if (spec.tokenUrl.isNotEmpty()) {
@@ -124,8 +143,7 @@ class OAuth2Credential(
             .also { registration = it }
     }
 
-    private suspend fun fetch(): Cached {
-        val reg = registration()
+    private suspend fun fetch(reg: ClientRegistration): String {
         val uri = URI(reg.providerDetails.tokenUri)
         return telemetry.span(
             "credential.fetch",
@@ -139,40 +157,38 @@ class OAuth2Credential(
             SpanKind.CLIENT,
         ) { span ->
             try {
-                val response = withContext(Dispatchers.IO) {
+                when (spec.grant) {
+                    OAuthGrant.CLIENT_CREDENTIALS -> if (clientAuthentication() == "none") throw GatewayError(0, "The client credentials grant needs a client secret or an assertion file")
+                    OAuthGrant.TOKEN_EXCHANGE -> if (spec.assertionFile.isEmpty()) throw GatewayError(0, "Token exchange needs an assertion file with the subject token")
+                }
+                val token = withContext(Dispatchers.IO) {
                     try {
-                        when (spec.grant) {
-                            OAuthGrant.CLIENT_CREDENTIALS -> {
-                                if (clientAuthentication() == "none") throw GatewayError(0, "The client credentials grant needs a client secret or an assertion file")
-                                tokens.clientCredentials(OAuth2ClientCredentialsGrantRequest(reg), ::customize)
-                            }
-                            OAuthGrant.TOKEN_EXCHANGE -> {
-                                if (spec.assertionFile.isEmpty()) throw GatewayError(0, "Token exchange needs an assertion file with the subject token")
-                                tokens.exchange(TokenExchangeGrantRequest(reg, subjectToken(), null), ::customize)
-                            }
-                        }
-                    } catch (e: TokenEndpointError) {
-                        val reason = listOfNotNull(e.error.errorCode, e.error.description).joinToString(": ")
-                        throw GatewayError(e.status, "The token endpoint ${uri.host} answered HTTP ${e.status}: ${reason.take(500)}")
+                        manager.authorize(OAuth2AuthorizeRequest.withClientRegistrationId(reg.registrationId).principal(PRINCIPAL).build())!!.accessToken
                     } catch (e: OAuth2AuthorizationException) {
-                        throw GatewayError(0, "The token endpoint ${uri.host} is not reachable or answered no valid token (${e.error.errorCode})")
+                        val endpoint = generateSequence<Throwable>(e) { it.cause }.filterIsInstance<TokenEndpointError>().firstOrNull()
+                            ?: throw GatewayError(0, "The token endpoint ${uri.host} is not reachable or answered no valid token (${e.error.errorCode})")
+                        val reason = listOfNotNull(endpoint.error.errorCode, endpoint.error.description).joinToString(": ")
+                        throw GatewayError(endpoint.status, "The token endpoint ${uri.host} answered HTTP ${endpoint.status}: ${reason.take(500)}")
                     }
                 }
                 span.set("http.response.status_code", 200)
-                val token = response.accessToken.tokenValue
-                val issued = response.accessToken.issuedAt ?: Instant.now()
-                val expiry = response.accessToken.expiresAt?.takeIf { Duration.between(issued, it) > Duration.ofSeconds(1) }
-                val now = clock()
-                val expiresAt = expiry?.let { now.plus(Duration.between(issued, it)) } ?: jwtExpiry(token) ?: now.plus(DEFAULT_LIFETIME)
-                val lifetime = Duration.between(now, expiresAt).coerceAtLeast(Duration.ZERO)
-                span.set("mayday.credential.expires_in", lifetime.seconds)
-                Cached(token, expiresAt, expiresAt.minus(refreshMargin(lifetime)))
+                span.set("mayday.credential.expires_in", Duration.between(token.issuedAt, token.expiresAt).seconds)
+                token.tokenValue
             } catch (e: GatewayError) {
                 if (e.status > 0) span.set("http.response.status_code", e.status)
                 span.fail(e.message ?: "token fetch failed")
                 throw e
             }
         }
+    }
+
+    /** A response without `expires_in` lives until the `exp` claim of a JWT access token, else [DEFAULT_LIFETIME]. */
+    private fun <T : AbstractOAuth2AuthorizationGrantRequest> withLifetime(client: OAuth2AccessTokenResponseClient<T>) = OAuth2AccessTokenResponseClient<T> { request ->
+        val response = client.getTokenResponse(request)
+        val token = response.accessToken
+        if (Duration.between(token.issuedAt, token.expiresAt) > Duration.ofSeconds(1)) return@OAuth2AccessTokenResponseClient response
+        val lifetime = jwtExpiry(token.tokenValue)?.let { Duration.between(clock.instant(), it) }?.takeIf { !it.isNegative } ?: DEFAULT_LIFETIME
+        OAuth2AccessTokenResponse.withResponse(response).expiresIn(lifetime.seconds).build()
     }
 
     /** Adds the extra token parameters and the JWT client assertion (RFC 7523) to the form. */
@@ -204,12 +220,9 @@ class OAuth2Credential(
 
     companion object {
         private const val REGISTRATION = "mayday-gateway"
+        private const val PRINCIPAL = "mayday"
         private val DEFAULT_LIFETIME: Duration = Duration.ofMinutes(5)
-        private val RETRY_AFTER_FAILURE: Duration = Duration.ofSeconds(5)
-
-        /** max(30 s, min(5 min, 20 % of the lifetime)), but never more than half of the lifetime. */
-        fun refreshMargin(lifetime: Duration): Duration =
-            maxOf(Duration.ofSeconds(30), minOf(Duration.ofMinutes(5), lifetime.dividedBy(5))).coerceAtMost(lifetime.dividedBy(2))
+        val SKEW: Duration = Duration.ofSeconds(60)
 
         private fun httpUri(s: String): URI? = runCatching { URI(s) }.getOrNull()?.takeIf { it.host != null && it.scheme in setOf("http", "https") }
 

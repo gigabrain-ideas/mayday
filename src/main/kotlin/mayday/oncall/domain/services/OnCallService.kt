@@ -6,6 +6,9 @@ import mayday.identity.domain.model.Principal
 import mayday.identity.domain.primary.Identity
 import mayday.identity.domain.secondary.TeamMembershipListener
 import mayday.identity.domain.services.Access
+import mayday.identity.domain.services.CanRead
+import mayday.identity.domain.services.CanWrite
+import mayday.identity.domain.services.caller
 import mayday.oncall.domain.model.OnCall
 import mayday.oncall.domain.model.OverrideInput
 import mayday.oncall.domain.model.Schedule
@@ -40,18 +43,19 @@ class OnCallService(
     private val events: EventPublisher,
     private val clock: Clock,
 ) : OnCallSchedules, TeamMembershipListener {
-    override suspend fun schedules(by: Principal, teamId: String?): List<Schedule> {
-        Access.requireRead(by)
+    @CanRead
+    override suspend fun schedules(teamId: String?): List<Schedule> {
         val list = if (teamId.isNullOrBlank()) schedules.list() else schedules.byTeam(directory.team(teamId).id)
         return list.sortedWith(compareBy({ it.teamId }, { it.name.lowercase() }))
     }
 
-    override suspend fun schedule(by: Principal, id: String): Schedule {
-        Access.requireRead(by)
+    @CanRead
+    override suspend fun schedule(id: String): Schedule {
         return schedules.get(id) ?: throw NotFound("Schedule")
     }
 
-    override suspend fun create(by: Principal, input: ScheduleInput): Schedule {
+    override suspend fun create(input: ScheduleInput): Schedule {
+        val by = caller()
         val team = directory.team(input.teamId)
         requireOwner(by, team)
         val now = clock.instant()
@@ -62,7 +66,8 @@ class OnCallService(
         return s
     }
 
-    override suspend fun update(by: Principal, id: String, input: ScheduleInput, expectedVersion: Long?): Schedule {
+    override suspend fun update(id: String, input: ScheduleInput, expectedVersion: Long?): Schedule {
+        val by = caller()
         val cur = schedules.get(id) ?: throw NotFound("Schedule")
         requireOwner(by, directory.team(cur.teamId))
         if (expectedVersion != null && expectedVersion != cur.version) throw Conflict("The schedule changed. Reload and try again.")
@@ -73,7 +78,8 @@ class OnCallService(
         return s
     }
 
-    override suspend fun delete(by: Principal, id: String) {
+    override suspend fun delete(id: String) {
+        val by = caller()
         val s = schedules.get(id) ?: throw NotFound("Schedule")
         requireOwner(by, directory.team(s.teamId))
         overrides.deleteBySchedule(s.id)
@@ -81,8 +87,9 @@ class OnCallService(
         changed(s.teamId, s.id)
     }
 
-    override suspend fun createOverride(by: Principal, input: OverrideInput): ScheduleOverride {
-        Access.requireWrite(by)
+    @CanWrite
+    override suspend fun createOverride(input: OverrideInput): ScheduleOverride {
+        val by = caller()
         val s = schedules.get(input.scheduleId) ?: throw NotFound("Schedule")
         val team = directory.team(s.teamId)
         val owner = Access.isTeamAdmin(by, team.id, team.projectId)
@@ -102,8 +109,9 @@ class OnCallService(
         return o
     }
 
-    override suspend fun deleteOverride(by: Principal, id: String) {
-        Access.requireWrite(by)
+    @CanWrite
+    override suspend fun deleteOverride(id: String) {
+        val by = caller()
         val o = overrides.get(id) ?: throw NotFound("Override")
         val team = directory.team(o.teamId)
         if (!Access.isTeamAdmin(by, team.id, team.projectId) && by.user?.id != o.userId) {
@@ -113,21 +121,21 @@ class OnCallService(
         changed(team.id, o.scheduleId)
     }
 
-    override suspend fun overrides(by: Principal, scheduleId: String, from: Instant, to: Instant): List<ScheduleOverride> {
-        Access.requireRead(by)
+    @CanRead
+    override suspend fun overrides(scheduleId: String, from: Instant, to: Instant): List<ScheduleOverride> {
         window(from, to)
         return overrides.overlapping(scheduleId, from, to).sortedBy { it.startsAt }
     }
 
-    override suspend fun shifts(by: Principal, scheduleId: String, from: Instant, to: Instant): List<Shift> {
-        Access.requireRead(by)
+    @CanRead
+    override suspend fun shifts(scheduleId: String, from: Instant, to: Instant): List<Shift> {
         window(from, to)
         val s = schedules.get(scheduleId) ?: throw NotFound("Schedule")
         return compute(s, from, to)
     }
 
-    override suspend fun onCall(by: Principal, teamIds: List<String>, at: Instant?): List<OnCall> {
-        Access.requireRead(by)
+    @CanRead
+    override suspend fun onCall(teamIds: List<String>, at: Instant?): List<OnCall> {
         val t = at ?: clock.instant()
         val list = if (teamIds.isEmpty()) schedules.list() else teamIds.flatMap { schedules.byTeam(directory.team(it).id) }
         return list.sortedWith(compareBy({ it.teamId }, { it.name.lowercase() })).map { s ->
