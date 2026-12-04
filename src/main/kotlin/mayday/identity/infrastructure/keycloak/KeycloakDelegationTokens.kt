@@ -39,7 +39,7 @@ class KeycloakDelegationTokens(
             null,
         )
         val token = try {
-            tokens.exchange(request).accessToken
+            tokens.exchange().getTokenResponse(request).accessToken
         } catch (e: OAuth2AuthorizationException) {
             throw Forbidden("The identity provider refused the delegation: ${e.error.errorCode}")
         }
