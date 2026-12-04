@@ -1,5 +1,10 @@
 package mayday
 
+import mayday.oncall.domain.primary.ScheduleQueries
+import mayday.escalation.domain.primary.EscalationQueries
+import mayday.runbooks.domain.primary.RunbookQueries
+import mayday.agents.domain.primary.RunQueries
+import mayday.incidents.domain.primary.IncidentQueries
 import io.grpc.ManagedChannel
 import io.grpc.ManagedChannelBuilder
 import io.grpc.Metadata
@@ -14,6 +19,7 @@ import mayday.agents.domain.primary.Agents
 import mayday.agents.domain.secondary.RunRepository
 import mayday.agents.domain.secondary.inmemory.RecordingDispatcher
 import mayday.agents.domain.secondary.inmemory.ScriptedLlm
+import mayday.alerting.domain.primary.AlertQueries
 import mayday.alerting.domain.primary.Alerts
 import mayday.audit.domain.secondary.inmemory.RecordingSink
 import mayday.connections.domain.primary.LlmSettings
@@ -89,13 +95,19 @@ abstract class ServerContract {
     @Autowired protected lateinit var agentService: Agents
     @Autowired protected lateinit var identityService: Identity
     @Autowired protected lateinit var agentRuns: AgentRuns
+    @Autowired protected lateinit var runQueries: RunQueries
     @Autowired protected lateinit var invocation: AgentInvocation
     @Autowired protected lateinit var llmSettings: LlmSettings
     @Autowired protected lateinit var incidentService: Incidents
+    @Autowired protected lateinit var incidentQueries: IncidentQueries
     @Autowired protected lateinit var alertService: Alerts
+    @Autowired protected lateinit var alertQueries: AlertQueries
     @Autowired protected lateinit var onCallService: OnCallSchedules
+    @Autowired protected lateinit var scheduleQueries: ScheduleQueries
     @Autowired protected lateinit var escalationService: Escalations
+    @Autowired protected lateinit var escalationQueries: EscalationQueries
     @Autowired protected lateinit var runbookService: Runbooks
+    @Autowired protected lateinit var runbookQueries: RunbookQueries
     @Autowired protected lateinit var maydayTools: MaydayTools
     @Autowired protected lateinit var userRepository: UserRepository
     @Autowired protected lateinit var runRepository: RunRepository

@@ -14,6 +14,13 @@ import java.time.temporal.ChronoUnit
 
 /** Pure rotation math. No storage, no clock. */
 object Rotation {
+    private val MAX_WINDOW: Duration = Duration.ofDays(93)
+
+    fun window(from: Instant, to: Instant) {
+        if (!from.isBefore(to)) throw Invalid("'to' must be after 'from'")
+        if (Duration.between(from, to) > MAX_WINDOW) throw Invalid("The time window can be at most 93 days")
+    }
+
     fun zone(id: String): ZoneId = try { ZoneId.of(id) } catch (e: DateTimeException) { throw Invalid("Unknown time zone '$id'") }
 
     private fun boundary(s: Schedule, anchor: ZonedDateTime, k: Long): Instant = when (s.shiftUnit) {

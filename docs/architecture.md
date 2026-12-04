@@ -9,12 +9,12 @@ The C4 diagrams (system context, containers, components, code) are in [c4.md](c4
 - Each bounded context (`mayday.<context>`) is a hexagon with the same layout:
   - `application`: the driving adapters of the context (for example `identity/application/scim`, `escalation/application/scheduling`).
   - `infrastructure`: the driven adapters of the context (for example `agents/infrastructure/llm`, `escalation/infrastructure/paging`).
-  - `domain/primary`: the interfaces that drive the context (use cases). Adapters and other contexts call only these.
+  - `domain/primary`: the interfaces that drive the context (use cases). Adapters and other contexts call only these. A read with no domain rule (a list, a lookup, a timeline) is on a query port (`AlertQueries`, `IncidentQueries`, `RunQueries`, `RunbookQueries`, `EscalationQueries`, `ScheduleQueries`). The command port keeps only the use cases that apply rules.
   - `domain/secondary`: the interfaces that the context drives (repositories, providers, callbacks to other contexts).
     - `domain/secondary/inmemory`: in-memory adapters, for example the memory store and the fake LLM.
     - `domain/secondary/postgres`: the PostgreSQL adapter.
   - `domain/model`: entities, value objects, inputs and views. No framework types.
-  - `domain/services`: the services. Each `@Service` implements the primary port of its context. Small `@Component` helpers keep each service short.
+  - `domain/services`: the services. Each `@Service` implements one primary port of its context. A query service reads the repository directly and checks only read access. Small `@Component` helpers keep each service short.
 - An adapter that two or more contexts use is in `mayday.shared` with the same layout: gRPC, HTTP edges, MCP server and Mayday tools, security, demo data and the token proxy in `shared/application`; JSON wire format, credentials, OAuth, cache, scheduling, storage selection and telemetry in `shared/infrastructure`. `DomainException`, `Ids` and `Page` are in `shared/domain/model`, and `EventBus`, `Store` and `Telemetry` are in `shared/domain/secondary`.
 - Tests use the same layout as the code. A use-case test of a context is in `<context>/domain/primary`. A test double of a port is in the `domain/secondary/inmemory` package of the context that owns the port.
 - The domain has no serialization. Each adapter owns its data transfer objects (DTOs) and converts them at the port:

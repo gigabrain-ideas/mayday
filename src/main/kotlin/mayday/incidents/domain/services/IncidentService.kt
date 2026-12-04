@@ -52,24 +52,7 @@ class IncidentService(
     @Lazy private val alerts: IncidentAlerts,
 ) : Incidents {
 
-    private val keyPattern = Regex("^([A-Za-z0-9]+)-(\\d+)$")
-
-    @CanRead
-    override suspend fun get(ref: String): Incident {
-        return find(ref) ?: throw NotFound("Incident")
-    }
-
-    private suspend fun find(ref: String): Incident? {
-        keyPattern.matchEntire(ref)?.let { return incidents.byNumber(it.groupValues[2].toLong()) }
-        ref.toLongOrNull()?.let { return incidents.byNumber(it) }
-        return incidents.get(ref)
-    }
-
-    @CanRead
-    override suspend fun list(filter: IncidentFilter, cursor: String?, limit: Int): Page<Incident> = incidents.list(filter, cursor, limit.coerceIn(1, 200))
-
-    @CanRead
-    override suspend fun timeline(ref: String): List<TimelineEntry> = timeline.list(get(ref).id)
+    private suspend fun get(ref: String): Incident = incidents.byRef(ref)
 
     @CanWrite
     override suspend fun declare(input: NewIncident): Incident = traced("incident.declare", input, caller().actor.kind.name, "manual") {

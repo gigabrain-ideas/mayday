@@ -137,7 +137,7 @@ class HttpEdgesContractTest : ServerContract() {
         try {
             val ok = json(mcp(call, member)).jsonObject["result"]!!.jsonObject
             assertEquals("false", ok["isError"]!!.jsonPrimitive.content, ok.toString())
-            assertTrue(asCaller(principal("viewer")) { incidentService.timeline(i.key) }.any { it.text == "via mcp" })
+            assertTrue(asCaller(principal("viewer")) { incidentQueries.timeline(i.key) }.any { it.text == "via mcp" })
             val viewerCall = json(mcp(call, bearerHeader(token("viewer")))).jsonObject
             assertEquals(-32602, viewerCall["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
         } finally {
@@ -227,7 +227,7 @@ class HttpEdgesContractTest : ServerContract() {
         val r = send("POST", "/api/v1/integrations/alertmanager?team=sre", firing, h)
         assertEquals(200, r.statusCode(), r.body())
         assertEquals(mapOf("created" to 2, "updated" to 0, "rejected" to 0), json(r).jsonObject.filterKeys { it != "errors" }.mapValues { it.value.jsonPrimitive.int })
-        val alerts = asCaller(principal("viewer")) { alertService.list(AlertFilter(), null, 200) }.items
+        val alerts = asCaller(principal("viewer")) { alertQueries.list(AlertFilter(), null, 200) }.items
         val high = alerts.single { it.fingerprint == fp }
         assertEquals(Severity.SEV1, high.severity)
         assertEquals("5xx above 5%", high.title)
@@ -241,7 +241,7 @@ class HttpEdgesContractTest : ServerContract() {
 
         val resolved = send("POST", "/api/v1/integrations/alertmanager?team=sre", firing.replace("\"firing\"", "\"resolved\"").substringBefore(",\n") + "]}", h)
         assertEquals(mapOf("created" to 0, "updated" to 1, "rejected" to 0), json(resolved).jsonObject.filterKeys { it != "errors" }.mapValues { it.value.jsonPrimitive.int })
-        assertEquals(AlertStatus.RESOLVED, asCaller(principal("viewer")) { alertService.get(high.id) }.status)
+        assertEquals(AlertStatus.RESOLVED, asCaller(principal("viewer")) { alertQueries.get(high.id) }.status)
 
         assertError(send("POST", "/api/v1/integrations/alertmanager", """{"alerts":[{"labels":{"alertname":"NoTeam"}}]}""", h), 400, "invalid")
         assertError(send("POST", "/api/v1/integrations/alertmanager", "[]", h), 400, "invalid")
@@ -261,7 +261,7 @@ class HttpEdgesContractTest : ServerContract() {
         assertEquals(2, res["rejected"]!!.jsonPrimitive.int)
         assertEquals(listOf(0, 2), res["errors"]!!.jsonArray.map { it.jsonObject["index"]!!.jsonPrimitive.int })
         assertEquals(listOf("invalid", "not_found"), res["errors"]!!.jsonArray.map { it.jsonObject["error"]!!.jsonPrimitive.content })
-        assertEquals(1, asCaller(principal("viewer")) { alertService.list(AlertFilter(), null, 200) }.items.count { it.fingerprint.startsWith(fp) })
+        assertEquals(1, asCaller(principal("viewer")) { alertQueries.list(AlertFilter(), null, 200) }.items.count { it.fingerprint.startsWith(fp) })
     }
 
     @Test
@@ -272,7 +272,7 @@ class HttpEdgesContractTest : ServerContract() {
         assertEquals(200, send("POST", "/api/v1/integrations/alertmanager?team=checkout", body, h).statusCode())
         val r = send("POST", "/api/v1/integrations/alertmanager?team=sre", body, h)
         assertEquals(mapOf("created" to 1, "updated" to 0), json(r).jsonObject.filterKeys { it in setOf("created", "updated") }.mapValues { it.value.jsonPrimitive.int })
-        val alerts = asCaller(principal("viewer")) { alertService.list(AlertFilter(), null, 200) }.items.filter { it.fingerprint == fp }
+        val alerts = asCaller(principal("viewer")) { alertQueries.list(AlertFilter(), null, 200) }.items.filter { it.fingerprint == fp }
         assertEquals(setOf(team.id, other.id), alerts.map { it.teamId }.toSet())
     }
 
@@ -284,7 +284,7 @@ class HttpEdgesContractTest : ServerContract() {
         val id = json(sre).jsonObject["alert"]!!.jsonObject["id"]!!.jsonPrimitive.content
         val ingest = bearerHeader(scoped("member", TokenScope.ALERTS_INGEST))
         send("POST", "/api/v1/alerts", """{"title":"Disk full","team":"checkout","fingerprint":"$fp","status":"RESOLVED"}""", ingest)
-        assertEquals(AlertStatus.FIRING, asCaller(principal("viewer")) { alertService.get(id) }.status)
+        assertEquals(AlertStatus.FIRING, asCaller(principal("viewer")) { alertQueries.get(id) }.status)
     }
 
     // ---- operations ----

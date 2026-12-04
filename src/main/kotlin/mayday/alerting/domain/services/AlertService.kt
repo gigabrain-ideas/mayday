@@ -26,6 +26,7 @@ import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.model.RaisedAlert
+import mayday.incidents.domain.primary.IncidentQueries
 import mayday.incidents.domain.primary.Incidents
 import mayday.incidents.domain.secondary.IncidentAlerts
 import mayday.policy.domain.model.Keys
@@ -53,6 +54,7 @@ import kotlin.random.Random
 class AlertService(
     private val alerts: AlertRepository,
     private val incidents: Incidents,
+    private val incidentQueries: IncidentQueries,
     private val directory: Directory,
     private val policy: PolicyReader,
     private val events: EventPublisher,
@@ -64,14 +66,7 @@ class AlertService(
 ) : Alerts, IncidentAlerts {
     private val repeats = RepeatThrottle(REPEAT_EVENT_INTERVAL)
 
-    @CanRead
-    override suspend fun get(id: String): Alert = alerts.get(id) ?: throw NotFound("Alert")
-
-    @CanRead
-    override suspend fun list(filter: AlertFilter, cursor: String?, limit: Int): Page<Alert> = alerts.list(filter, cursor, limit.coerceIn(1, 200))
-
-    @CanRead
-    override suspend fun count(filter: AlertFilter): Long = alerts.count(filter)
+    private suspend fun load(id: String): Alert = alerts.get(id) ?: throw NotFound("Alert")
 
     override suspend fun ingest(signal: AlertSignal): IngestResult =
         telemetry.span("alert.ingest", mapOf("mayday.alert.source" to signal.source, "mayday.alert.severity" to signal.severity.name, "mayday.alert.status" to signal.status.name)) { span ->
@@ -291,7 +286,7 @@ class AlertService(
     @CanWrite
     override suspend fun acknowledge(id: String): Alert {
         val by = caller()
-        val cur = get(id)
+        val cur = load(id)
         if (!acknowledgeable(cur, by.actor)) return cur
         return acknowledgeInternal(cur, by.actor)
     }
@@ -317,7 +312,7 @@ class AlertService(
     @CanWrite
     override suspend fun resolve(id: String, note: String): Alert {
         val by = caller()
-        val cur = get(id)
+        val cur = load(id)
         if (cur.status == AlertStatus.RESOLVED) {
             return if (cur.waitsForHuman && !by.actor.automated) confirmResolve(cur, by.actor, note.ifBlank { "Resolve confirmed." }) else cur
         }
@@ -386,7 +381,7 @@ class AlertService(
     override suspend fun addUpdate(id: String, text: String): Alert {
         val by = caller()
         if (text.isBlank()) throw Invalid("Text is required")
-        val cur = get(id)
+        val cur = load(id)
         val next = cur.copy(updates = cur.updates + AlertUpdate(clock.instant(), by.actor, text.trim()), version = cur.version + 1)
         alerts.save(next, cur.version)
         next.incidentId?.let { incidentTimeline(it, by.actor, "Alert update (${next.title}): ${text.trim()}") }
@@ -397,8 +392,8 @@ class AlertService(
     @CanWrite
     override suspend fun linkIncident(id: String, incidentRef: String): Alert {
         val by = caller()
-        val cur = get(id)
-        val inc = incidents.get(incidentRef)
+        val cur = load(id)
+        val inc = incidentQueries.get(incidentRef)
         val next = cur.copy(incidentId = inc.id, version = cur.version + 1)
         alerts.save(next, cur.version)
         incidents.linkAlert(inc.id, cur.id)
@@ -408,7 +403,7 @@ class AlertService(
     }
 
     private suspend fun incidentTimeline(incidentId: String, actor: Actor, text: String) {
-        val inc = runCatching { asCaller(Principal.system) { incidents.get(incidentId) } }.getOrNull() ?: return
+        val inc = runCatching { asCaller(Principal.system) { incidentQueries.get(incidentId) } }.getOrNull() ?: return
         if (policy.bool(Keys.TIMELINE_AUTO, inc.teamIds)) incidents.systemEntry(incidentId, EntryKind.ALERT, actor, text)
     }
 

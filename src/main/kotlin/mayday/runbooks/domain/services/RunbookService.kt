@@ -39,14 +39,6 @@ class RunbookService(
     private val clock: Clock,
     private val audit: AuditTrail,
 ) : Runbooks {
-    @CanRead
-    override suspend fun list(teamRef: String): List<Runbook> {
-        return runbooks.byTeam(directory.team(teamRef).id).sortedBy { it.title.lowercase() }
-    }
-
-    @CanRead
-    override suspend fun get(id: String): Runbook = runbooks.get(id) ?: throw NotFound("Runbook")
-
     @CanWrite
     override suspend fun create(input: RunbookInput): Runbook {
         val by = caller()

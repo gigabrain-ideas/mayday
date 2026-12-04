@@ -7,10 +7,6 @@ import mayday.runbooks.domain.model.RunbookInput
 
 /** Runbooks that teams write and approve, and that automated agents follow. */
 interface Runbooks {
-    suspend fun list(teamRef: String): List<Runbook>
-
-    suspend fun get(id: String): Runbook
-
     /** Everyone with write access drafts runbooks, also agents. A new runbook is a DRAFT. */
     suspend fun create(input: RunbookInput): Runbook
 

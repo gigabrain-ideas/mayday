@@ -43,17 +43,6 @@ class OnCallService(
     private val events: EventPublisher,
     private val clock: Clock,
 ) : OnCallSchedules, TeamMembershipListener {
-    @CanRead
-    override suspend fun schedules(teamId: String?): List<Schedule> {
-        val list = if (teamId.isNullOrBlank()) schedules.list() else schedules.byTeam(directory.team(teamId).id)
-        return list.sortedWith(compareBy({ it.teamId }, { it.name.lowercase() }))
-    }
-
-    @CanRead
-    override suspend fun schedule(id: String): Schedule {
-        return schedules.get(id) ?: throw NotFound("Schedule")
-    }
-
     override suspend fun create(input: ScheduleInput): Schedule {
         val by = caller()
         val team = directory.team(input.teamId)
@@ -122,14 +111,8 @@ class OnCallService(
     }
 
     @CanRead
-    override suspend fun overrides(scheduleId: String, from: Instant, to: Instant): List<ScheduleOverride> {
-        window(from, to)
-        return overrides.overlapping(scheduleId, from, to).sortedBy { it.startsAt }
-    }
-
-    @CanRead
     override suspend fun shifts(scheduleId: String, from: Instant, to: Instant): List<Shift> {
-        window(from, to)
+        Rotation.window(from, to)
         val s = schedules.get(scheduleId) ?: throw NotFound("Schedule")
         return compute(s, from, to)
     }
@@ -173,11 +156,6 @@ class OnCallService(
         ShiftUnit.DAYS -> Duration.ofDays(s.shiftLength.toLong())
         ShiftUnit.WEEKS -> Duration.ofDays(7L * s.shiftLength)
     }.multipliedBy(2).coerceAtMost(MAX_WINDOW)
-
-    private fun window(from: Instant, to: Instant) {
-        if (!from.isBefore(to)) throw Invalid("'to' must be after 'from'")
-        if (Duration.between(from, to) > MAX_WINDOW) throw Invalid("The time window can be at most 93 days")
-    }
 
     private fun requireOwner(by: Principal, team: Team) {
         Access.requireWrite(by)

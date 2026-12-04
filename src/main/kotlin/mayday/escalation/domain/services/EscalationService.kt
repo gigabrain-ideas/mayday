@@ -3,7 +3,7 @@ package mayday.escalation.domain.services
 import mayday.AppSettings
 import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertStatus
-import mayday.alerting.domain.primary.Alerts
+import mayday.alerting.domain.primary.AlertQueries
 import mayday.alerting.domain.secondary.AlertLifecycle
 import mayday.directory.domain.model.Team
 import mayday.directory.domain.primary.Directory
@@ -55,7 +55,7 @@ private val log = Logger.getLogger("mayday.escalation")
 class EscalationService(
     private val policies: EscalationPolicyRepository,
     private val escalations: EscalationRepository,
-    private val alerts: Alerts,
+    private val alerts: AlertQueries,
     private val onCall: OnCallSchedules,
     private val identity: Identity,
     private val directory: Directory,
@@ -66,16 +66,6 @@ class EscalationService(
     private val pager: Pager?,
 ) : Escalations, AlertLifecycle {
     private val publicUrl = app.publicUrl
-
-    @CanRead
-    override suspend fun policies(teamId: String): List<EscalationPolicy> {
-        return policies.byTeam(directory.team(teamId).id).sortedWith(compareBy({ !it.teamDefault }, { it.name.lowercase() }))
-    }
-
-    @CanRead
-    override suspend fun policy(id: String): EscalationPolicy {
-        return policies.get(id) ?: throw NotFound("Escalation policy")
-    }
 
     override suspend fun create(input: EscalationPolicyInput): EscalationPolicy {
         val by = caller()
@@ -108,11 +98,6 @@ class EscalationService(
         requireOwner(by, directory.team(p.teamId))
         policies.delete(p.id)
         changed(p.teamId, p.id)
-    }
-
-    @CanRead
-    override suspend fun escalation(alertId: String): Escalation {
-        return escalations.get(alertId) ?: throw NotFound("Escalation")
     }
 
     @CanWrite

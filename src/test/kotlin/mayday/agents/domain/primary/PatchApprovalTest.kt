@@ -1,5 +1,7 @@
 package mayday.agents.domain.primary
 
+import mayday.incidents.domain.primary.IncidentQueries
+import mayday.agents.domain.primary.RunQueries
 import mayday.ComponentTest
 import mayday.Fixture
 import mayday.agents.domain.model.AgentAction
@@ -39,9 +41,11 @@ class PatchApprovalTest {
     @Autowired private lateinit var agents: Agents
     @Autowired private lateinit var f: Fixture
     @Autowired private lateinit var agentRuns: AgentRuns
+    @Autowired private lateinit var agentRunsQ: RunQueries
     @Autowired private lateinit var invocation: AgentInvocation
     @Autowired private lateinit var identity: Identity
     @Autowired private lateinit var incidents: Incidents
+    @Autowired private lateinit var incidentsQ: IncidentQueries
 
     private suspend fun incident() = asCaller(f.member) { incidents.declare(NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
 
@@ -66,7 +70,7 @@ class PatchApprovalTest {
         assertFailsWith<Unauthenticated> { identity.delegatedSignIn(f.memberUser, f.delegations.delegationOf(payload.delegatedToken!!)) }
         assertFailsWith<Conflict> { asCaller(agent) { agentRuns.complete(run.id, true, "merged", "") } }
         assertFailsWith<Conflict> { asCaller(agent) { agentRuns.progress(run.id, "merging") } }
-        assertTrue(asCaller(f.viewer) { incidents.timeline(i.key) }.any { it.text.contains("PR #12 opened") && it.text.contains("approval") })
+        assertTrue(asCaller(f.viewer) { incidentsQ.timeline(i.key) }.any { it.text.contains("PR #12 opened") && it.text.contains("approval") })
     }
 
     @Test
@@ -102,7 +106,7 @@ class PatchApprovalTest {
         assertEquals(RunStatus.REJECTED, rejected.status)
         assertTrue(rejected.status.terminal)
         assertTrue(rejected.error.contains("Changes the wrong service"))
-        assertTrue(asCaller(f.viewer) { incidents.timeline(i.key) }.any { it.text.contains("rejected") && it.text.contains("Changes the wrong service") })
+        assertTrue(asCaller(f.viewer) { incidentsQ.timeline(i.key) }.any { it.text.contains("rejected") && it.text.contains("Changes the wrong service") })
         eventually { f.auditSink.records.any { it.action == "run.rejected" && it.target?.id == run.id } }
     }
 
@@ -113,7 +117,7 @@ class PatchApprovalTest {
         eventually { f.dispatcher.sent.isNotEmpty() }
         asCaller(identity.agentSignIn(creds.agent)) { agentRuns.complete(run.id, true, "PR #12 opened", "") }
         agentRuns.reapStale(java.time.Duration.ZERO)
-        assertEquals(RunStatus.AWAITING_APPROVAL, asCaller(f.viewer) { agentRuns.run(run.id) }.status)
+        assertEquals(RunStatus.AWAITING_APPROVAL, asCaller(f.viewer) { agentRunsQ.run(run.id) }.status)
     }
 
     @Test

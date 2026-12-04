@@ -9,12 +9,6 @@ import java.time.Duration
 
 /** The life of agent runs after their invocation: pull agents claim and report, people approve, cancel and reject. */
 interface AgentRuns {
-    suspend fun runsFor(subjectId: String): List<AgentRun>
-
-    suspend fun recentRuns(limit: Int): List<AgentRun>
-
-    suspend fun run(id: String): AgentRun
-
     /** A pull agent takes up to [limit] queued runs. */
     suspend fun claim(limit: Int): List<ClaimedRun>
 

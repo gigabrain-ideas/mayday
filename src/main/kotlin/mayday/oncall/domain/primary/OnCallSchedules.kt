@@ -12,10 +12,6 @@ import java.time.Instant
 
 /** On-call schedules, overrides, shifts and who is on call. */
 interface OnCallSchedules {
-    suspend fun schedules(teamId: String?): List<Schedule>
-
-    suspend fun schedule(id: String): Schedule
-
     suspend fun create(input: ScheduleInput): Schedule
 
     suspend fun update(id: String, input: ScheduleInput, expectedVersion: Long?): Schedule
@@ -26,8 +22,6 @@ interface OnCallSchedules {
     suspend fun createOverride(input: OverrideInput): ScheduleOverride
 
     suspend fun deleteOverride(id: String)
-
-    suspend fun overrides(scheduleId: String, from: Instant, to: Instant): List<ScheduleOverride>
 
     suspend fun shifts(scheduleId: String, from: Instant, to: Instant): List<Shift>
 

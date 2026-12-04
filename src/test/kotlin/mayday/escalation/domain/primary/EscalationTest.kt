@@ -1,5 +1,7 @@
 package mayday.escalation.domain.primary
 
+import mayday.oncall.domain.primary.ScheduleQueries
+import mayday.alerting.domain.primary.AlertQueries
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
@@ -13,6 +15,7 @@ import mayday.escalation.domain.model.EscalationPolicyInput
 import mayday.escalation.domain.model.EscalationStatus
 import mayday.escalation.domain.model.EscalationTarget
 import mayday.escalation.domain.model.TargetKind
+import mayday.escalation.domain.primary.EscalationQueries
 import mayday.escalation.domain.primary.Escalations
 import mayday.identity.domain.model.OrgRole
 import mayday.identity.domain.model.Principal
@@ -54,9 +57,12 @@ class EscalationTest {
     @Autowired private lateinit var clock: TestClock
     @Autowired private lateinit var f: Fixture
     @Autowired private lateinit var escalation: Escalations
+    @Autowired private lateinit var escalationQ: EscalationQueries
     @Autowired private lateinit var alerts: Alerts
+    @Autowired private lateinit var alertsQ: AlertQueries
     @Autowired private lateinit var incidents: Incidents
     @Autowired private lateinit var onCall: OnCallSchedules
+    @Autowired private lateinit var onCallQ: ScheduleQueries
     private val esc get() = escalation
     private val now get() = clock.instant()
 
@@ -78,13 +84,13 @@ class EscalationTest {
         assertFailsWith<Forbidden> { asCaller(f.member) { esc.create(EscalationPolicyInput(f.team.id, "Mine", levels = levels)) } }
         assertFailsWith<Forbidden> { asCaller(f.lead) { esc.create(EscalationPolicyInput(f.other.id, "Not mine", levels = levels)) } }
         val p = asCaller(f.lead) { esc.create(EscalationPolicyInput(f.team.id, "Default", levels = levels)) }
-        assertEquals(listOf(p.id), asCaller(f.viewer) { esc.policies("checkout") }.map { it.id })
+        assertEquals(listOf(p.id), asCaller(f.viewer) { escalationQ.policies("checkout") }.map { it.id })
         assertFailsWith<Forbidden> { asCaller(f.member) { esc.delete(p.id) } }
         val renamed = asCaller(f.admin) { esc.update(p.id, EscalationPolicyInput(name = "Renamed", levels = levels), p.version) }
         assertEquals(2, renamed.version)
         assertFailsWith<Conflict> { asCaller(f.lead) { esc.update(p.id, EscalationPolicyInput(name = "stale", levels = levels), p.version) } }
         asCaller(f.lead) { esc.delete(p.id) }
-        assertFailsWith<NotFound> { asCaller(f.viewer) { esc.policy(p.id) } }
+        assertFailsWith<NotFound> { asCaller(f.viewer) { escalationQ.policy(p.id) } }
     }
 
     @Test
@@ -118,9 +124,9 @@ class EscalationTest {
         val levels = listOf(EscalationLevel(5, listOf(user(f.memberUser.id))))
         val a = asCaller(f.lead) { esc.create(EscalationPolicyInput(f.team.id, "A", levels = levels, teamDefault = true)) }
         val b = asCaller(f.lead) { esc.create(EscalationPolicyInput(f.team.id, "B", levels = levels, teamDefault = true)) }
-        assertFalse(asCaller(f.viewer) { esc.policy(a.id) }.teamDefault)
-        assertTrue(asCaller(f.viewer) { esc.policy(b.id) }.teamDefault)
-        assertEquals(b.id, asCaller(f.viewer) { esc.policies(f.team.id) }.first().id)
+        assertFalse(asCaller(f.viewer) { escalationQ.policy(a.id) }.teamDefault)
+        assertTrue(asCaller(f.viewer) { escalationQ.policy(b.id) }.teamDefault)
+        assertEquals(b.id, asCaller(f.viewer) { escalationQ.policies(f.team.id) }.first().id)
     }
 
     private val automaticAgent = Principal(Actor(ActorKind.AGENT, "mayday", "Mayday agent"), null,
@@ -132,13 +138,13 @@ class EscalationTest {
         val alert = fire()
         val acked = asCaller(automaticAgent) { alerts.acknowledge(alert.id) }
         assertEquals(AlertStatus.ACKNOWLEDGED, acked.status)
-        assertEquals(EscalationStatus.ACTIVE, asCaller(f.viewer) { esc.escalation(alert.id) }.status, "a human must still acknowledge")
+        assertEquals(EscalationStatus.ACTIVE, asCaller(f.viewer) { escalationQ.escalation(alert.id) }.status, "a human must still acknowledge")
         clock.advance(Duration.ofMinutes(5))
         esc.tick()
         assertEquals(listOf(f.memberUser.id), f.pager.pages.last().recipients.map { it.id }, "the next level is paged")
         val human = asCaller(f.member) { alerts.acknowledge(alert.id) }
         assertEquals(f.memberUser.id, human.acknowledgedBy?.id)
-        assertEquals(EscalationStatus.ACKNOWLEDGED, asCaller(f.viewer) { esc.escalation(alert.id) }.status)
+        assertEquals(EscalationStatus.ACKNOWLEDGED, asCaller(f.viewer) { escalationQ.escalation(alert.id) }.status)
     }
 
     @Test
@@ -148,7 +154,7 @@ class EscalationTest {
         val forPerson = Principal(Actor(ActorKind.AGENT, "mayday", "Mayday agent", onBehalfOf = f.memberUser.id),
             f.memberUser, OrgRole.MEMBER, Principal.DELEGATED, "run-2")
         asCaller(forPerson) { alerts.acknowledge(alert.id) }
-        assertEquals(EscalationStatus.ACKNOWLEDGED, asCaller(f.viewer) { esc.escalation(alert.id) }.status)
+        assertEquals(EscalationStatus.ACKNOWLEDGED, asCaller(f.viewer) { escalationQ.escalation(alert.id) }.status)
     }
 
     @Test
@@ -158,11 +164,11 @@ class EscalationTest {
         val alertId = inc.alertIds.single()
         val byAgent = asCaller(automaticAgent) { incidents.update(inc.key, IncidentPatch(status = IncidentStatus.IDENTIFIED)) }
         assertNull(byAgent.acknowledgedAt, "only a human acknowledges an incident")
-        assertEquals(EscalationStatus.ACTIVE, asCaller(f.viewer) { esc.escalation(alertId) }.status)
+        assertEquals(EscalationStatus.ACTIVE, asCaller(f.viewer) { escalationQ.escalation(alertId) }.status)
         val byHuman = asCaller(f.member) { incidents.update(inc.key, IncidentPatch(status = IncidentStatus.MONITORING)) }
         assertTrue(byHuman.acknowledgedAt != null)
-        assertEquals(f.memberUser.id, asCaller(f.viewer) { alerts.get(alertId) }.acknowledgedBy?.id)
-        assertEquals(EscalationStatus.ACKNOWLEDGED, asCaller(f.viewer) { esc.escalation(alertId) }.status)
+        assertEquals(f.memberUser.id, asCaller(f.viewer) { alertsQ.get(alertId) }.acknowledgedBy?.id)
+        assertEquals(EscalationStatus.ACKNOWLEDGED, asCaller(f.viewer) { escalationQ.escalation(alertId) }.status)
     }
 
     @Test
@@ -174,7 +180,7 @@ class EscalationTest {
         assertNull(edited.acknowledgedAt, "an edit without a status is no acknowledgement")
         val confirmed = asCaller(f.member) { incidents.update(inc.key, IncidentPatch(status = IncidentStatus.IDENTIFIED)) }
         assertTrue(confirmed.acknowledgedAt != null)
-        assertEquals(EscalationStatus.ACKNOWLEDGED, asCaller(f.viewer) { esc.escalation(inc.alertIds.single()) }.status)
+        assertEquals(EscalationStatus.ACKNOWLEDGED, asCaller(f.viewer) { escalationQ.escalation(inc.alertIds.single()) }.status)
     }
 
     @Test
@@ -194,13 +200,13 @@ class EscalationTest {
         val inc = asCaller(f.member) { incidents.declare(NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
         val alertId = inc.alertIds.single()
         asCaller(f.member) { incidents.update(inc.key, IncidentPatch(status = IncidentStatus.IDENTIFIED)) }
-        assertEquals(AlertStatus.ACKNOWLEDGED, asCaller(f.viewer) { alerts.get(alertId) }.status)
-        assertEquals(EscalationStatus.ACKNOWLEDGED, asCaller(f.viewer) { esc.escalation(alertId) }.status)
+        assertEquals(AlertStatus.ACKNOWLEDGED, asCaller(f.viewer) { alertsQ.get(alertId) }.status)
+        assertEquals(EscalationStatus.ACKNOWLEDGED, asCaller(f.viewer) { escalationQ.escalation(alertId) }.status)
         clock.advance(Duration.ofHours(1))
         esc.tick()
         assertEquals(1, f.pager.pages.size)
         asCaller(f.member) { incidents.update(inc.key, IncidentPatch(status = IncidentStatus.RESOLVED)) }
-        assertEquals(AlertStatus.RESOLVED, asCaller(f.viewer) { alerts.get(alertId) }.status)
+        assertEquals(AlertStatus.RESOLVED, asCaller(f.viewer) { alertsQ.get(alertId) }.status)
     }
 
     @Test
@@ -209,7 +215,7 @@ class EscalationTest {
         val inc = asCaller(f.member) { incidents.declare(NewIncident("Payments slow", severity = Severity.SEV2, teamIds = listOf(f.other.id))) }
         assertTrue(f.pager.pages.isEmpty(), "SRE has no escalation policy")
         val next = asCaller(f.member) { incidents.update(inc.key, IncidentPatch(teamIds = listOf(f.other.id, f.team.id))) }
-        assertEquals(EscalationStatus.ACTIVE, asCaller(f.viewer) { esc.escalation(next.alertIds.last()) }.status)
+        assertEquals(EscalationStatus.ACTIVE, asCaller(f.viewer) { escalationQ.escalation(next.alertIds.last()) }.status)
         assertEquals(listOf(f.teamAdminUser.id), f.pager.pages.single().recipients.map { it.id })
     }
 
@@ -217,7 +223,7 @@ class EscalationTest {
     fun `a declared incident pages the person on call through its raised alert`() = suspendTest {
         twoLevels()
         val inc = asCaller(f.member) { incidents.declare(NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
-        val e = asCaller(f.viewer) { esc.escalation(inc.alertIds.single()) }
+        val e = asCaller(f.viewer) { escalationQ.escalation(inc.alertIds.single()) }
         assertEquals(EscalationStatus.ACTIVE, e.status)
         assertEquals(listOf(f.teamAdminUser.id), f.pager.pages.single().recipients.map { it.id })
     }
@@ -226,7 +232,7 @@ class EscalationTest {
     fun `a new alert pages the person on call and escalates when nobody acknowledges`() = suspendTest {
         val p = twoLevels()
         val alert = fire()
-        val e = asCaller(f.viewer) { esc.escalation(alert.id) }
+        val e = asCaller(f.viewer) { escalationQ.escalation(alert.id) }
         assertEquals(EscalationStatus.ACTIVE, e.status)
         assertEquals(p.id, e.policyId)
         assertEquals(listOf(f.teamAdminUser.id), e.pages.single().userIds)
@@ -243,7 +249,7 @@ class EscalationTest {
         assertEquals(2, f.pager.pages.last().level)
 
         asCaller(f.member) { alerts.acknowledge(alert.id) }
-        assertEquals(EscalationStatus.ACKNOWLEDGED, asCaller(f.viewer) { esc.escalation(alert.id) }.status)
+        assertEquals(EscalationStatus.ACKNOWLEDGED, asCaller(f.viewer) { escalationQ.escalation(alert.id) }.status)
         clock.advance(Duration.ofHours(1))
         esc.tick()
         assertEquals(2, f.pager.pages.size)
@@ -252,7 +258,7 @@ class EscalationTest {
     @Test
     fun `an override on the schedule gets the page`() = suspendTest {
         twoLevels()
-        val s = asCaller(f.viewer) { onCall.schedules(f.team.id) }.single()
+        val s = asCaller(f.viewer) { onCallQ.schedules(f.team.id) }.single()
         asCaller(f.member) { onCall.createOverride(OverrideInput(s.id, f.memberUser.id, now, now.plus(Duration.ofHours(4)), "Lead is sick")) }
         fire()
         assertEquals(listOf(f.memberUser.id), f.pager.pages.single().recipients.map { it.id })
@@ -263,13 +269,13 @@ class EscalationTest {
         twoLevels(repeat = 1)
         val alert = fire()
         repeat(3) { clock.advance(Duration.ofMinutes(10)); esc.tick() }
-        val e = asCaller(f.viewer) { esc.escalation(alert.id) }
+        val e = asCaller(f.viewer) { escalationQ.escalation(alert.id) }
         assertEquals(EscalationStatus.ACTIVE, e.status)
         assertEquals(listOf(1 to 0, 2 to 0, 1 to 1, 2 to 1), e.pages.map { it.level to it.cycle })
         clock.advance(Duration.ofMinutes(10))
         esc.tick()
-        assertEquals(EscalationStatus.EXHAUSTED, asCaller(f.viewer) { esc.escalation(alert.id) }.status)
-        assertNull(asCaller(f.viewer) { esc.escalation(alert.id) }.nextAt)
+        assertEquals(EscalationStatus.EXHAUSTED, asCaller(f.viewer) { escalationQ.escalation(alert.id) }.status)
+        assertNull(asCaller(f.viewer) { escalationQ.escalation(alert.id) }.nextAt)
         assertEquals(4, f.pager.pages.size)
     }
 
@@ -277,9 +283,9 @@ class EscalationTest {
     fun `alerts below the paging severity page nobody`() = suspendTest {
         twoLevels()
         val alert = fire(Severity.SEV5)
-        assertFailsWith<NotFound> { asCaller(f.viewer) { esc.escalation(alert.id) } }
+        assertFailsWith<NotFound> { asCaller(f.viewer) { escalationQ.escalation(alert.id) } }
         asCaller(f.lead) { f.policy.set(Scope.TEAM, f.team.id, Keys.ESCALATION_MIN_SEVERITY, "NONE", Enforcement.NONE) }
-        assertFailsWith<NotFound> { asCaller(f.viewer) { esc.escalation(fire(Severity.SEV1, "Down").id) } }
+        assertFailsWith<NotFound> { asCaller(f.viewer) { escalationQ.escalation(fire(Severity.SEV1, "Down").id) } }
         assertTrue(f.pager.pages.isEmpty())
     }
 
@@ -290,7 +296,7 @@ class EscalationTest {
             levels = listOf(EscalationLevel(30, listOf(schedule(empty.id))), EscalationLevel(30, listOf(user(f.teamAdminUser.id)))))) }
         val alert = fire()
         assertTrue(f.pager.pages.isEmpty())
-        assertEquals(now, asCaller(f.viewer) { esc.escalation(alert.id) }.nextAt)
+        assertEquals(now, asCaller(f.viewer) { escalationQ.escalation(alert.id) }.nextAt)
         esc.tick()
         assertEquals(listOf(f.teamAdminUser.id), f.pager.pages.single().recipients.map { it.id })
     }
@@ -305,7 +311,7 @@ class EscalationTest {
         assertTrue(e.pages.last().manual)
         assertTrue(f.pager.pages.last().manual)
         asCaller(f.member) { alerts.resolve(alert.id) }
-        assertEquals(EscalationStatus.RESOLVED, asCaller(f.viewer) { esc.escalation(alert.id) }.status)
+        assertEquals(EscalationStatus.RESOLVED, asCaller(f.viewer) { escalationQ.escalation(alert.id) }.status)
         assertFailsWith<Invalid> { asCaller(f.member) { esc.escalateNow(alert.id) } }
     }
 
@@ -326,7 +332,7 @@ class EscalationTest {
         asCaller(f.member) { alerts.resolve(alert.id) }
         clock.advance(Duration.ofMinutes(1))
         fire()
-        val e = asCaller(f.viewer) { esc.escalation(alert.id) }
+        val e = asCaller(f.viewer) { escalationQ.escalation(alert.id) }
         assertEquals(EscalationStatus.ACTIVE, e.status)
         assertEquals(0, e.level)
         assertEquals(listOf(1, 2, 1), e.pages.map { it.level })
@@ -337,8 +343,8 @@ class EscalationTest {
         val p = twoLevels()
         val alert = fire()
         assertFailsWith<Conflict> { asCaller(f.lead) { esc.delete(p.id) } }
-        assertEquals(EscalationStatus.ACTIVE, asCaller(f.viewer) { esc.escalation(alert.id) }.status)
-        assertEquals(p.id, asCaller(f.viewer) { esc.escalation(alert.id) }.policyId)
+        assertEquals(EscalationStatus.ACTIVE, asCaller(f.viewer) { escalationQ.escalation(alert.id) }.status)
+        assertEquals(p.id, asCaller(f.viewer) { escalationQ.escalation(alert.id) }.policyId)
     }
 
     @Test
@@ -348,7 +354,7 @@ class EscalationTest {
         clock.advance(Duration.ofMinutes(5))
         List(8) { async(Dispatchers.Default) { esc.tick() } }.awaitAll()
         assertEquals(listOf(1, 2), f.pager.pages.map { it.level })
-        assertEquals(2, asCaller(f.viewer) { esc.escalation(alert.id) }.pages.size)
+        assertEquals(2, asCaller(f.viewer) { escalationQ.escalation(alert.id) }.pages.size)
     }
 
     @Test
@@ -358,11 +364,11 @@ class EscalationTest {
         f.events.subscribe { events += it }
         f.pager.fail = true
         val a = fire()
-        assertEquals(listOf(true), asCaller(f.viewer) { esc.escalation(a.id) }.pages.map { it.failed })
+        assertEquals(listOf(true), asCaller(f.viewer) { escalationQ.escalation(a.id) }.pages.map { it.failed })
         assertTrue(events.any { it.type == "alert.page_failed" && it.subjectId == a.id && it.data["level"] == "1" })
         f.pager.fail = false
         clock.advance(Duration.ofMinutes(6))
         esc.tick()
-        assertEquals(listOf(true, false), asCaller(f.viewer) { esc.escalation(a.id) }.pages.map { it.failed }, "the next level is paged on time")
+        assertEquals(listOf(true, false), asCaller(f.viewer) { escalationQ.escalation(a.id) }.pages.map { it.failed }, "the next level is paged on time")
     }
 }

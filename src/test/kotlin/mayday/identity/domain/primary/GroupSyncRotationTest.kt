@@ -1,5 +1,6 @@
 package mayday.identity.domain.primary
 
+import mayday.oncall.domain.primary.ScheduleQueries
 import mayday.ComponentTest
 import mayday.directory.domain.primary.Directory
 import mayday.identity.domain.primary.Identity
@@ -26,6 +27,7 @@ class GroupSyncRotationTest {
     @Autowired private lateinit var identity: Identity
     @Autowired private lateinit var directory: Directory
     @Autowired private lateinit var onCall: OnCallSchedules
+    @Autowired private lateinit var onCallQ: ScheduleQueries
 
     @Test
     fun `losing the group removes the person from on-call rotations`() = suspendTest {
@@ -34,6 +36,6 @@ class GroupSyncRotationTest {
         val team = directory.teams().single()
         val s = asCaller(admin) { onCall.create(ScheduleInput(team.id, "Primary", rotationStart = Instant.now(), shiftUnit = ShiftUnit.DAYS, participants = listOf(u.id))) }
         identity.upsertSso("idp|u", "u@example.com", "U", emptySet())
-        assertTrue(asCaller(admin) { onCall.schedule(s.id) }.participants.isEmpty())
+        assertTrue(asCaller(admin) { onCallQ.schedule(s.id) }.participants.isEmpty())
     }
 }

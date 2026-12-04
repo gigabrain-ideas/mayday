@@ -8,6 +8,7 @@ import mayday.oncall.domain.model.OverrideInput
 import mayday.oncall.domain.model.ScheduleInput
 import mayday.oncall.domain.model.ShiftUnit
 import mayday.oncall.domain.primary.OnCallSchedules
+import mayday.oncall.domain.primary.ScheduleQueries
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Invalid
@@ -25,6 +26,7 @@ import kotlin.test.assertTrue
 class OnCallTest {
     @Autowired private lateinit var f: Fixture
     @Autowired private lateinit var onCall: OnCallSchedules
+    @Autowired private lateinit var onCallQ: ScheduleQueries
     @Autowired private lateinit var identity: Identity
     private val oncall get() = onCall
     private val now = Instant.now().truncatedTo(ChronoUnit.HOURS)
@@ -68,7 +70,7 @@ class OnCallTest {
         assertFailsWith<Forbidden> { asCaller(f.member) { oncall.createOverride(OverrideInput(s.id, f.teamAdminUser.id, now, now.plus(Duration.ofHours(4)))) } }
         assertFailsWith<Forbidden> { asCaller(f.viewer) { oncall.createOverride(OverrideInput(s.id, f.viewerUser.id, now, now.plus(Duration.ofHours(4)))) } }
         val o = asCaller(f.lead) { oncall.createOverride(OverrideInput(s.id, f.memberUser.id, now, now.plus(Duration.ofHours(4)))) }
-        assertTrue(asCaller(f.viewer) { oncall.overrides(s.id, now, now.plus(Duration.ofDays(1))) }.any { it.id == o.id })
+        assertTrue(asCaller(f.viewer) { onCallQ.overrides(s.id, now, now.plus(Duration.ofDays(1))) }.any { it.id == o.id })
         assertFailsWith<Invalid> { asCaller(f.admin) { oncall.createOverride(OverrideInput(s.id, f.viewerUser.id, now, now.plus(Duration.ofHours(4)))) } }
     }
 
@@ -88,7 +90,7 @@ class OnCallTest {
         val mine = asCaller(f.member) { oncall.createOverride(OverrideInput(s.id, f.memberUser.id, now, now.plus(Duration.ofHours(2)))) }
         asCaller(f.member) { oncall.deleteOverride(mine.id) }
         asCaller(f.lead) { oncall.deleteOverride(byLead.id) }
-        assertTrue(asCaller(f.viewer) { oncall.overrides(s.id, now, now.plus(Duration.ofDays(1))) }.isEmpty())
+        assertTrue(asCaller(f.viewer) { onCallQ.overrides(s.id, now, now.plus(Duration.ofDays(1))) }.isEmpty())
     }
 
     @Test
@@ -96,8 +98,8 @@ class OnCallTest {
         val s = schedule()
         asCaller(f.member) { oncall.createOverride(OverrideInput(s.id, f.memberUser.id, now.plus(Duration.ofDays(1)), now.plus(Duration.ofDays(2)))) }
         asCaller(f.lead) { identity.setTeamMember(f.team.id, f.memberUser.id, null) }
-        assertEquals(listOf(f.teamAdminUser.id), asCaller(f.viewer) { oncall.schedule(s.id) }.participants)
-        assertTrue(asCaller(f.viewer) { oncall.overrides(s.id, now, now.plus(Duration.ofDays(30))) }.isEmpty())
+        assertEquals(listOf(f.teamAdminUser.id), asCaller(f.viewer) { onCallQ.schedule(s.id) }.participants)
+        assertTrue(asCaller(f.viewer) { onCallQ.overrides(s.id, now, now.plus(Duration.ofDays(30))) }.isEmpty())
     }
 
     @Test

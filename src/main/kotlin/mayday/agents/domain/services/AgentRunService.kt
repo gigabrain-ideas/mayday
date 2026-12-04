@@ -71,15 +71,6 @@ class AgentRunService(
         return DelegatedRun(run.id, find(run.agentId) ?: return null, run.onBehalfOf ?: return null)
     }
 
-    @CanRead
-    override suspend fun runsFor(subjectId: String): List<AgentRun> = runs.bySubject(subjectId).sortedByDescending { it.createdAt }
-
-    @CanRead
-    override suspend fun recentRuns(limit: Int) = runs.recent(limit.coerceIn(1, 200))
-
-    @CanRead
-    override suspend fun run(id: String): AgentRun = runs.get(id) ?: throw NotFound("Agent run")
-
     override suspend fun claim(limit: Int): List<ClaimedRun> {
         val by = caller()
         if (!by.isAgent || by.isDelegated) throw Forbidden("Only an agent identity can claim runs")

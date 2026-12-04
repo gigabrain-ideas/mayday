@@ -1,5 +1,9 @@
 package mayday.runbooks.domain.primary
 
+import mayday.escalation.domain.primary.EscalationQueries
+import mayday.alerting.domain.primary.AlertQueries
+import mayday.agents.domain.primary.RunQueries
+import mayday.runbooks.domain.primary.RunbookQueries
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import mayday.ComponentTest
@@ -74,10 +78,14 @@ class RunbookTest {
     @Autowired private lateinit var clock: TestClock
     @Autowired private lateinit var f: Fixture
     @Autowired private lateinit var runbooks: Runbooks
+    @Autowired private lateinit var runbooksQ: RunbookQueries
     @Autowired private lateinit var agentRuns: AgentRuns
+    @Autowired private lateinit var agentRunsQ: RunQueries
     @Autowired private lateinit var runbookCoverage: RunbookCoverage
     @Autowired private lateinit var alerts: Alerts
+    @Autowired private lateinit var alertsQ: AlertQueries
     @Autowired private lateinit var escalation: Escalations
+    @Autowired private lateinit var escalationQ: EscalationQueries
     @Autowired private lateinit var identity: Identity
     @Autowired private lateinit var incidents: Incidents
     @Autowired private lateinit var onCall: OnCallSchedules
@@ -111,8 +119,8 @@ class RunbookTest {
     }
 
     private suspend fun autoRun(): AgentRun {
-        eventually { asCaller(f.viewer) { agentRuns.recentRuns(10) }.any { it.agentId == INTERNAL_AGENT_ID && it.status.terminal } }
-        return asCaller(f.viewer) { agentRuns.recentRuns(10) }.single { it.agentId == INTERNAL_AGENT_ID }
+        eventually { asCaller(f.viewer) { agentRunsQ.recentRuns(10) }.any { it.agentId == INTERNAL_AGENT_ID && it.status.terminal } }
+        return asCaller(f.viewer) { agentRunsQ.recentRuns(10) }.single { it.agentId == INTERNAL_AGENT_ID }
     }
 
     // ---- approval ----
@@ -195,11 +203,11 @@ class RunbookTest {
         val tools = f.llm.requests.first().tools.map { it.name }
         assertTrue("resolve_alert" in tools && "raise_to_human" in tools)
         assertFalse("update_incident" in tools, "tools outside the runbook are not offered")
-        val done = asCaller(f.viewer) { alerts.get(alert.id) }
+        val done = asCaller(f.viewer) { alertsQ.get(alert.id) }
         assertEquals(AlertStatus.RESOLVED, done.status)
         assertEquals(rb.id, done.resolvedUnderRunbook)
         assertFalse(done.waitsForHuman)
-        assertEquals(EscalationStatus.RESOLVED, asCaller(f.viewer) { escalation.escalation(alert.id) }.status)
+        assertEquals(EscalationStatus.RESOLVED, asCaller(f.viewer) { escalationQ.escalation(alert.id) }.status)
         val pages = f.pager.pages.size
         clock.advance(Duration.ofMinutes(30))
         escalation.tick()
@@ -216,11 +224,11 @@ class RunbookTest {
         val alert = fire()
         val run = autoRun()
         assertNull(run.runbookId, "with agents.auto_remediation off the run follows no runbook")
-        val done = asCaller(f.viewer) { alerts.get(alert.id) }
+        val done = asCaller(f.viewer) { alertsQ.get(alert.id) }
         assertNull(done.resolvedUnderRunbook)
         assertTrue(done.waitsForHuman, "a person must confirm")
-        assertEquals(EscalationStatus.ACTIVE, asCaller(f.viewer) { escalation.escalation(alert.id) }.status)
-        assertEquals(RunbookStatus.APPROVED, asCaller(f.viewer) { runbooks.get(rb.id) }.status)
+        assertEquals(EscalationStatus.ACTIVE, asCaller(f.viewer) { escalationQ.escalation(alert.id) }.status)
+        assertEquals(RunbookStatus.APPROVED, asCaller(f.viewer) { runbooksQ.get(rb.id) }.status)
     }
 
     @Test
@@ -233,7 +241,7 @@ class RunbookTest {
         assertEquals(INTERNAL_AGENT_ID, resolved.resolvedBy?.id)
         assertNull(resolved.resolvedUnderRunbook)
         assertTrue(resolved.waitsForHuman)
-        assertEquals(EscalationStatus.ACTIVE, asCaller(f.viewer) { escalation.escalation(alert.id) }.status)
+        assertEquals(EscalationStatus.ACTIVE, asCaller(f.viewer) { escalationQ.escalation(alert.id) }.status)
         assertEquals(resolved, asCaller(automaticAgent) { alerts.acknowledge(alert.id) }, "an automated agent cannot confirm its own resolve")
         clock.advance(Duration.ofMinutes(5))
         escalation.tick()
@@ -241,7 +249,7 @@ class RunbookTest {
         val confirmed = asCaller(f.member) { alerts.acknowledge(alert.id) }
         assertEquals(AlertStatus.RESOLVED, confirmed.status)
         assertFalse(confirmed.waitsForHuman)
-        assertEquals(EscalationStatus.RESOLVED, asCaller(f.viewer) { escalation.escalation(alert.id) }.status)
+        assertEquals(EscalationStatus.RESOLVED, asCaller(f.viewer) { escalationQ.escalation(alert.id) }.status)
     }
 
     @Test
@@ -252,7 +260,7 @@ class RunbookTest {
         asCaller(automaticAgent) { alerts.resolve(alert.id) }
         val byPerson = asCaller(f.member) { alerts.resolve(alert.id, "Checked the dashboards") }
         assertEquals(f.memberUser.id, byPerson.resolvedBy?.id)
-        assertEquals(EscalationStatus.RESOLVED, asCaller(f.viewer) { escalation.escalation(alert.id) }.status)
+        assertEquals(EscalationStatus.RESOLVED, asCaller(f.viewer) { escalationQ.escalation(alert.id) }.status)
     }
 
     @Test
@@ -265,7 +273,7 @@ class RunbookTest {
         assertEquals(alert.id, r.alert.id)
         assertEquals(ActorKind.SYSTEM, r.alert.resolvedBy?.kind)
         assertFalse(r.alert.waitsForHuman)
-        assertEquals(EscalationStatus.RESOLVED, asCaller(f.viewer) { escalation.escalation(alert.id) }.status)
+        assertEquals(EscalationStatus.RESOLVED, asCaller(f.viewer) { escalationQ.escalation(alert.id) }.status)
     }
 
     @Test
@@ -276,7 +284,7 @@ class RunbookTest {
         asCaller(f.member) { alerts.acknowledge(alert.id) }
         val r = asCaller(automaticAgent) { alerts.resolve(alert.id) }
         assertFalse(r.waitsForHuman)
-        assertEquals(EscalationStatus.ACKNOWLEDGED, asCaller(f.viewer) { escalation.escalation(alert.id) }.status)
+        assertEquals(EscalationStatus.ACKNOWLEDGED, asCaller(f.viewer) { escalationQ.escalation(alert.id) }.status)
     }
 
     @Test
@@ -285,10 +293,10 @@ class RunbookTest {
         autonomy()
         val inc = asCaller(f.member) { incidents.declare(NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
         asCaller(automaticAgent) { incidents.update(inc.key, IncidentPatch(status = IncidentStatus.RESOLVED)) }
-        val alert = asCaller(f.viewer) { alerts.get(inc.alertIds.single()) }
+        val alert = asCaller(f.viewer) { alertsQ.get(inc.alertIds.single()) }
         assertEquals(AlertStatus.RESOLVED, alert.status)
         assertTrue(alert.waitsForHuman)
-        assertEquals(EscalationStatus.ACTIVE, asCaller(f.viewer) { escalation.escalation(alert.id) }.status)
+        assertEquals(EscalationStatus.ACTIVE, asCaller(f.viewer) { escalationQ.escalation(alert.id) }.status)
     }
 
     @Test
@@ -339,10 +347,10 @@ class RunbookTest {
         assertTrue(f.pager.pages.isEmpty(), "a SEV2 does not page with page_min_severity SEV1")
         val run = autoRun()
         assertNotNull(run.raisedAt)
-        val after = asCaller(f.viewer) { alerts.get(alert.id) }
+        val after = asCaller(f.viewer) { alertsQ.get(alert.id) }
         assertEquals(AlertStatus.FIRING, after.status, "the refused tool changed nothing")
         assertTrue(after.updates.any { it.text.startsWith("Raised to a person") && "acknowledge_alert" in it.text })
-        assertEquals(EscalationStatus.ACTIVE, asCaller(f.viewer) { escalation.escalation(alert.id) }.status)
+        assertEquals(EscalationStatus.ACTIVE, asCaller(f.viewer) { escalationQ.escalation(alert.id) }.status)
         assertEquals(listOf(f.teamAdminUser.id), f.pager.pages.single().recipients.map { it.id })
         assertTrue(f.auditSink.records.any { it.action == "run.raised_to_human" })
     }
@@ -362,7 +370,7 @@ class RunbookTest {
         val alert = fire()
         val run = autoRun()
         assertNotNull(run.raisedAt)
-        assertTrue(asCaller(f.viewer) { alerts.get(alert.id) }.updates.any { "database files" in it.text })
+        assertTrue(asCaller(f.viewer) { alertsQ.get(alert.id) }.updates.any { "database files" in it.text })
     }
 
     @Test
@@ -375,7 +383,7 @@ class RunbookTest {
         val alert = fire()
         val run = autoRun()
         assertEquals(RunStatus.FAILED, run.status)
-        val raised: suspend () -> Int = { asCaller(f.viewer) { alerts.get(alert.id) }.updates.count { it.text.startsWith("Raised to a person") } }
+        val raised: suspend () -> Int = { asCaller(f.viewer) { alertsQ.get(alert.id) }.updates.count { it.text.startsWith("Raised to a person") } }
         eventually { f.store.runs.get(run.id)!!.raisedAt != null && raised() > 0 }
         assertEquals(1, raised())
     }
@@ -391,9 +399,9 @@ class RunbookTest {
         f.store.runs.save(r, null)
         val resolved = asCaller(automaticAgent) { alerts.resolve(alert.id) }
         assertEquals(rb.id, resolved.resolvedUnderRunbook)
-        assertEquals(EscalationStatus.RESOLVED, asCaller(f.viewer) { escalation.escalation(alert.id) }.status)
+        assertEquals(EscalationStatus.RESOLVED, asCaller(f.viewer) { escalationQ.escalation(alert.id) }.status)
         val raised = alerts.raiseToHuman(alert.id, automaticAgent.actor, "Verification failed after the resolve")!!
         assertTrue(raised.waitsForHuman)
-        assertEquals(EscalationStatus.ACTIVE, asCaller(f.viewer) { escalation.escalation(alert.id) }.status)
+        assertEquals(EscalationStatus.ACTIVE, asCaller(f.viewer) { escalationQ.escalation(alert.id) }.status)
     }
 }

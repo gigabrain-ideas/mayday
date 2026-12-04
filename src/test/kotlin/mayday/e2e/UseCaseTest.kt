@@ -196,7 +196,7 @@ class UseCaseTest : BrowserContract() {
             val agent = Actor(ActorKind.AGENT, "mayday", "Mayday agent")
             val agentPrincipal = Principal(agent, null, OrgRole.MEMBER, setOf(TokenScope.READ, TokenScope.WRITE), "run-e2e")
             val (covered, other) = runBlocking {
-                val rb = asCaller(principal("viewer")) { runbookService.list("checkout") }.single { it.title == title }
+                val rb = asCaller(principal("viewer")) { runbookQueries.list("checkout") }.single { it.title == title }
                 suspend fun fire(t: String, src: String) = asCaller(principal("admin")) { alertService.ingest(AlertSignal(t, Severity.SEV3, "checkout", source = src)) }.alert
                 val covered = fire(unique("Disk 95% on db-1"), source)
                 runRepository.save(AgentRun(Ids.new(), "mayday", "Mayday agent", AgentAction.ANALYZE, SubjectKind.ALERT,
@@ -268,7 +268,7 @@ class UseCaseTest : BrowserContract() {
         declareIncident(title, "Checkout")
         val renamed = unique("Search index is down")
         runBlocking {
-            val inc = asCaller(principal("admin")) { incidentService.list(IncidentFilter(query = title), null, 1) }.items.single()
+            val inc = asCaller(principal("admin")) { incidentQueries.list(IncidentFilter(query = title), null, 1) }.items.single()
             incidentRepository.save(inc.copy(title = renamed, version = inc.version + 1), inc.version)
             eventBus.publish(DomainEvent(EventBus.RESYNC, "", Instant.now()))
         }
@@ -308,7 +308,7 @@ class UseCaseTest : BrowserContract() {
         declareIncident(title, "Checkout")
         page.route("**/mayday.v1.IncidentService/GetIncident") { it.fulfill(com.microsoft.playwright.Route.FulfillOptions().setStatus(503)) }
         runBlocking {
-            val inc = asCaller(principal("admin")) { incidentService.list(IncidentFilter(query = title), null, 1) }.items.single()
+            val inc = asCaller(principal("admin")) { incidentQueries.list(IncidentFilter(query = title), null, 1) }.items.single()
             asCaller(principal("admin")) { incidentService.addEntry(inc.key, "Orders queue grows.") }
         }
 
