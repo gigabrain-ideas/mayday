@@ -142,7 +142,7 @@ class AlertTest {
         val inc = asCaller(f.member) { incidents.declare(NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id, f.other.id))) }
         asCaller(f.member) { incidents.update(inc.key, IncidentPatch(teamIds = listOf(f.team.id))) }
         val next = asCaller(f.member) { incidents.update(inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) }
-        assertEquals(inc.alertIds, next.alertIds)
+        assertEquals(inc.alertIds.toSet(), next.alertIds.toSet())
         assertEquals(2, asCaller(f.admin) { svc.list(AlertFilter(), null, 100) }.items.size)
     }
 

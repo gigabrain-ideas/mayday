@@ -41,7 +41,7 @@ import mayday.identity.domain.model.TeamRole
 import mayday.identity.domain.model.TokenScope
 import mayday.identity.domain.primary.Identity
 import mayday.identity.domain.primary.Provisioning
-import mayday.identity.domain.services.Access
+import mayday.identity.domain.services.CallerToken
 import mayday.identity.domain.services.CanRead
 import mayday.identity.domain.services.IsAdmin
 import mayday.identity.domain.services.caller
@@ -71,6 +71,7 @@ import org.springframework.beans.factory.DisposableBean
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerProperties
 import org.springframework.grpc.server.service.GrpcService
+import org.springframework.security.core.context.SecurityContextHolder
 import java.time.Duration
 import java.time.Instant
 import java.time.temporal.ChronoUnit
@@ -538,6 +539,7 @@ class AuditGrpc(private val auditLog: AuditHealth, registry: MeterRegistry) : Au
 @GrpcService
 class EventGrpc(
     events: EventBus,
+    private val identity: Identity,
     props: GrpcApiProperties,
     registry: MeterRegistry,
 ) : EventServiceGrpcKt.EventServiceCoroutineImplBase(), DisposableBean {
@@ -585,7 +587,7 @@ class EventGrpc(
 
     override fun subscribe(request: SubscribeRequest): Flow<Event> = flow {
         val caller = caller()
-        Access.requireRead(caller)
+        if (TokenScope.READ !in caller.scopes) throw Forbidden()
         val mine = byPrincipal.computeIfAbsent(caller.actor.id) { AtomicInteger() }
         if (mine.incrementAndGet() > perPrincipal) {
             mine.decrementAndGet()
@@ -611,7 +613,8 @@ class EventGrpc(
     private fun heartbeat(): Flow<Event> = flow {
         while (true) {
             delay(pingMillis)
-            Access.requireRead(caller())
+            (SecurityContextHolder.getContext().authentication as? CallerToken)?.requireUnexpired(Instant.now())
+            identity.requireActive()
             emit(ping())
         }
     }

@@ -78,6 +78,12 @@ class IdentityService(
         return Principal(Actor(ActorKind.AGENT, agent.id, agent.name, onBehalfOf = user.id), user, agent.role, scopes)
     }
 
+    override suspend fun requireActive() {
+        val by = caller()
+        if (by.user?.let { users.get(it.id) }?.disabled == true) throw Forbidden("This account is disabled")
+        if (by.actor.kind == ActorKind.AGENT && agents.find(by.actor.id)?.enabled == false) throw Unauthenticated("Agent is disabled")
+    }
+
     private suspend fun agentOf(client: String?): AgentIdentity? {
         val agent = client?.let { agents.byClientId(it) } ?: return null
         if (!agent.enabled) throw Unauthenticated("Agent is disabled")

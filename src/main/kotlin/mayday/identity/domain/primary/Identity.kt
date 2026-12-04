@@ -26,6 +26,9 @@ interface Identity {
      */
     suspend fun signIn(claims: IdentityClaims): Principal
 
+    /** Refuses the caller when an administrator disabled its account or its agent after it signed in. Long-lived calls check it again. */
+    suspend fun requireActive()
+
     suspend fun createUser(email: String, name: String, role: OrgRole): User
 
     suspend fun updateUser(

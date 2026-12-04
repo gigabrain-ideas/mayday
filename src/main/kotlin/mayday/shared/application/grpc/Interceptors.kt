@@ -15,6 +15,7 @@ import mayday.audit.domain.model.AuditActor
 import mayday.identity.application.security.SignIn
 import mayday.identity.domain.services.CallerContext
 import mayday.identity.domain.services.CallerToken
+import mayday.identity.domain.services.FailedSignIn
 import mayday.shared.domain.model.DomainException
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.Unauthenticated
@@ -22,6 +23,7 @@ import org.springframework.beans.factory.ObjectProvider
 import org.springframework.core.Ordered
 import org.springframework.core.annotation.Order
 import org.springframework.grpc.server.GlobalServerInterceptor
+import org.springframework.security.core.AuthenticationException
 import org.springframework.security.oauth2.jwt.JwtDecoder
 import org.springframework.security.oauth2.jwt.JwtException
 import org.springframework.stereotype.Component
@@ -49,7 +51,7 @@ object Grpc {
 
 /**
  * Signs in the caller of each call that carries a bearer token and puts it in the Spring Security context of the call's coroutine,
- * where method security and the domain read it. A call without a valid token runs without a caller: services that need one refuse it.
+ * where method security and the domain read it. A refused token stays in the context, so services that need a caller report why.
  */
 @Component
 @GlobalServerInterceptor
@@ -64,7 +66,7 @@ class CallerInterceptor(private val signIn: SignIn, private val decoder: ObjectP
             audit?.caller = token.audit()
             CallerContext(token)
         } catch (e: DomainException) {
-            EmptyCoroutineContext
+            CallerContext(FailedSignIn(e))
         }
     }
 
@@ -100,6 +102,7 @@ class ErrorInterceptor : ServerInterceptor {
         val domain = when (val cause = status.cause) {
             is DomainException -> cause
             is SerializationException -> Invalid(cause.message ?: "Invalid request")
+            is AuthenticationException -> Unauthenticated()
             else -> null
         }
         if (domain != null) {

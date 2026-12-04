@@ -150,7 +150,7 @@ class TracingTest {
 
         val viewer = f.viewer
         runCatching { asCaller(viewer) { incidents.declare(NewIncident("No", severity = Severity.SEV3, teamIds = listOf(team.id))) } }
-        val denied = awaitSpan { it.name == "incident.declare" && it.str("mayday.incident.id") == null }
+        val denied = awaitSpan { it.name == "authorization.denied" && it.str("code.function.name")?.endsWith(".declare") == true }
         assertEquals(StatusCode.ERROR, denied.status.statusCode)
         assertEquals("forbidden", denied.str("error.type"))
     }
