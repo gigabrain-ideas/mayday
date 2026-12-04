@@ -205,9 +205,9 @@ sequenceDiagram
   participant X as External agent
   participant M as MCP server
   U->>API: AgentRunService.StartRun {subject_ref: INC-42, action: PATCH}
-  API->>AG: AgentInvocation.invoke(principal of person)
-  AG->>ID: delegate(user, agent, run, 1 h)
-  ID-->>AG: signed token (sub=user, act=agent)
+  API->>AG: AgentInvocation.invoke (security context: person)
+  AG->>ID: delegate(agent, run, scopes)
+  ID-->>AG: token exchange (RFC 8693) of the person's access token
   AG->>WH: dispatch(run, delegated token, subject, instructions, task)
   WH->>X: POST signed webhook
   X->>M: tools/call with Bearer delegated token
@@ -231,7 +231,7 @@ sequenceDiagram
   F->>F: AuditContext(source: mcp, IP, user agent)
   F->>Au: principal(Bearer ...)
   Au-->>F: caller = agent, onBehalfOf = Ana, delegated_token
-  F->>T: call(principal, update_incident)
+  F->>T: asCaller(caller) call update_incident
   T->>S: update (RBAC of Ana)
   S-->>T: result or forbidden
   T->>L: emit tool:update_incident (success or denied)
@@ -267,7 +267,9 @@ Design target: 1,000 to 10,000 incidents and alerts each day. **To be confirmed.
 
 - Authentication: OIDC with PKCE, JWT validation with JWKS (RS256, ES256), API tokens (stored as SHA-256), delegated tokens (HS256; run tokens have READ and WRITE only and stop when the run is finished).
 - Prompt injection: the built-in agent gets alert and incident data as untrusted JSON in `<subject_data>`, apart from the task text. The instructions come from `prompts/*.md`: the general system prompt, then the guidance of the task. See [agents.md](agents.md).
-- gRPC authentication: metadata `authorization: Bearer <token>`. Browsers send the same header with gRPC-Web, and the gateway passes it on. One interceptor reads the credentials. Each service resolves the principal and applies RBAC.
+- Mayday is an OAuth 2.0 resource server on both ports. HTTP uses `oauth2ResourceServer` of Spring Security. gRPC uses Spring gRPC security (`GrpcSecurity`): metadata `authorization: Bearer <token>`. Browsers send the same header with gRPC-Web, and the gateway passes it on. On both ports `SignIn` turns the verified JWT into the caller. A refused token ends the call. A call without a token continues without a caller.
+- Authorization: the caller is in the Spring Security context. Spring gRPC, Micrometer context propagation (HTTP) and `asCaller` (MCP tools, system jobs) carry it into coroutines. Use cases have `@CanRead`, `@CanWrite` or `@IsAdmin` (method security on token scopes and the organization role, with the role hierarchy ADMIN > MEMBER > VIEWER). Team, project and owner rules stay in the domain. A refused call answers `forbidden`, or `unauthenticated` without a caller, and shows as the span `authorization.denied`.
+- Outbound tokens: the Spring OAuth2 client manager gets and keeps the tokens for the LLM gateway, MCP servers and audit sinks. It gets a new token 60 seconds before the old one expires. When that fails, the old token serves until it expires. An agent run that a person starts gets a token from RFC 8693 token exchange of the person's access token, with the Spring token exchange provider.
 - CSRF: gRPC-Web requests need the content type `application/grpc-web+proto`. A cross-site page cannot send it without a CORS preflight, and the gateway and Mayday allow no cross-origin requests. Cookie sessions on the HTTP edges need the `X-Requested-With: mayday` header for changes.
 - Native gRPC is plaintext h2c by default. In Kubernetes it listens on 127.0.0.1 and Envoy ends mTLS. Elsewhere set `spring.grpc.server.ssl.*`.
 - Secrets at rest (LLM key, webhook secrets, MCP credentials) use AES-256-GCM with a key from `MAYDAY_SECRET_KEY`.
