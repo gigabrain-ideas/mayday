@@ -1,6 +1,7 @@
 package mayday.shared.domain.secondary.postgres
 
 import mayday.ComponentTest
+import mayday.alerting.domain.secondary.AlertRepository
 import mayday.oncall.domain.model.PeriodUnit
 import mayday.oncall.domain.model.ScheduleRotation
 import mayday.oncall.domain.secondary.ScheduleRepository
@@ -27,12 +28,28 @@ class PostgresStoreContractTest : StoreContract() {
     @Autowired private lateinit var caches: CacheManager
     @Autowired private lateinit var dataSource: DataSource
     @Autowired private lateinit var scheduleRepository: ScheduleRepository
+    @Autowired private lateinit var alertRepository: AlertRepository
 
     @BeforeEach
     fun emptyDatabase() {
         flyway.clean()
         flyway.migrate()
         caches.cacheNames.forEach { caches.getCache(it)?.invalidate() }
+    }
+
+    @Test
+    fun `an open alert saved before many teams is still found by its team and fingerprint`() = suspendTest {
+        flyway.clean()
+        Flyway.configure().configuration(flyway.configuration).target("2").load().migrate()
+        val (team, alert) = List(2) { Ids.new() }
+        dataSource.connection.use { c ->
+            c.createStatement().use { s ->
+                s.execute("insert into teams values ('$team', 'checkout', 'Checkout', null, '', now())")
+                s.execute("insert into alerts (id, fingerprint, source, title, description, severity, status, team_id, first_seen_at, last_seen_at, count, version) values ('$alert', 'disk', 'prometheus', 'Disk full', '', 'SEV3', 'FIRING', '$team', now(), now(), 1, 1)")
+            }
+        }
+        flyway.migrate()
+        assertEquals(alert, alertRepository.latestByFingerprint(listOf(team), "disk")?.id)
     }
 
     @Test

@@ -7,7 +7,7 @@ insert into alert_teams (alert_id, team_id, ordinal) select id, team_id, 0 from 
 
 -- The sorted team ids: the dedup scope of an open alert.
 alter table alerts add column team_key text;
-update alerts set team_key = team_id::text;
+update alerts set team_key = replace(team_id::text, '-', '');
 alter table alerts alter column team_key set not null;
 drop index alerts_open_fp;
 drop index alerts_team_fp;
