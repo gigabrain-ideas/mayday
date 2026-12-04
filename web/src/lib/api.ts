@@ -57,12 +57,12 @@ export interface Team {
 export interface TeamMember { userId: string; name: string; email: string; role: TeamRole; managed: boolean; disabled: boolean }
 export type ShiftUnit = "HOURS" | "DAYS" | "WEEKS";
 export interface Schedule {
-  id: string; teamId: string; name: string; timeZone: string; rotationStart: string; shiftLength: number; shiftUnit: ShiftUnit;
+  id: string; teamIds: string[]; name: string; timeZone: string; rotationStart: string; shiftLength: number; shiftUnit: ShiftUnit;
   participants: string[]; description: string; createdAt: string; updatedAt: string; version: number;
 }
-export interface ScheduleOverride { id: string; scheduleId: string; teamId: string; userId: string; startsAt: string; endsAt: string; reason: string; createdBy: string; createdAt: string }
+export interface ScheduleOverride { id: string; scheduleId: string; teamIds: string[]; userId: string; startsAt: string; endsAt: string; reason: string; createdBy: string; createdAt: string }
 export interface Shift { scheduleId: string; userId?: string; startsAt: string; endsAt: string; overrideId?: string }
-export interface OnCall { scheduleId: string; scheduleName: string; teamId: string; userId?: string; until?: string; overrideId?: string }
+export interface OnCall { scheduleId: string; scheduleName: string; teamIds: string[]; userId?: string; until?: string; overrideId?: string }
 export type TargetKind = "SCHEDULE" | "USER";
 export interface EscalationTarget { kind: TargetKind; id: string }
 export interface EscalationLevel { delayMinutes: number; targets: EscalationTarget[] }
@@ -98,7 +98,7 @@ export interface TimelineEntry { id: string; incidentId: string; at: string; kin
 export interface AlertUpdate { at: string; actor: Actor; text: string }
 export interface Alert {
   id: string; fingerprint: string; source: string; title: string; description: string; severity: Severity; status: AlertStatus;
-  teamId: string; labels: Record<string, string>; externalUrl?: string; incidentId?: string; firstSeenAt: string; lastSeenAt: string;
+  teamIds: string[]; labels: Record<string, string>; externalUrl?: string; incidentId?: string; firstSeenAt: string; lastSeenAt: string;
   count: number; acknowledgedBy?: Actor; resolvedAt?: string; resolvedBy?: Actor; resolvedUnderRunbook?: string; updates: AlertUpdate[]; version: number;
 }
 export interface AgentTrigger { event: "ALERT_CREATED"; minSeverity: Severity; teamIds: string[]; action: AgentAction }
@@ -117,7 +117,7 @@ export interface AgentRun {
 export type RunbookStatus = "DRAFT" | "APPROVED" | "REVOKED";
 export interface AlertMatch { source: string; labels: Record<string, string>; fingerprint: string }
 export interface AgentRunbook {
-  id: string; teamId: string; title: string; body: string; match: AlertMatch; allowedTools: string[]; status: RunbookStatus;
+  id: string; teamIds: string[]; title: string; body: string; match: AlertMatch; allowedTools: string[]; status: RunbookStatus;
   approvedBy?: Actor; approvedAt?: string; revokedBy?: Actor; revokedAt?: string; createdBy: Actor; createdAt: string; updatedAt: string; version: number;
 }
 export type LlmProvider = "anthropic" | "openai";

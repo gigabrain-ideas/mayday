@@ -8,7 +8,8 @@ import java.time.Instant
  */
 data class Schedule(
     val id: String,
-    val teamId: String,
+    /** The teams that service the schedule. At least one. */
+    val teamIds: List<String>,
     val name: String,
     val timeZone: String = "UTC",
     val rotationStart: Instant,

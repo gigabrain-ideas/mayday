@@ -55,7 +55,7 @@ export function AlertsPage() {
                   <Td className="max-w-[32rem]"><span className="line-clamp-1">{a.title}</span>{a.incidentId && <span className="eyebrow">linked to incident</span>}</Td>
                   <Td><SeverityBadge severity={a.severity} /></Td>
                   <Td><AlertStatusBadge status={a.status} /></Td>
-                  <Td className="hidden text-muted-foreground md:table-cell">{teamName(a.teamId)}</Td>
+                  <Td className="hidden text-muted-foreground md:table-cell">{a.teamIds.map(teamName).join(", ")}</Td>
                   <Td className="hidden text-muted-foreground md:table-cell">{a.source}</Td>
                   <Td className="text-muted-foreground">×{a.count}</Td>
                   <Td className="whitespace-nowrap text-muted-foreground">{ago(a.lastSeenAt)}</Td>

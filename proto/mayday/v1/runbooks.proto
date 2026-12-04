@@ -29,7 +29,8 @@ message AlertMatch {
 // A standard operating procedure for agentic use on one type of alert.
 message AgentRunbook {
   string id = 1;
-  string team_id = 2;
+  // The teams that own the runbook. It matches the alerts of each of them.
+  repeated string team_ids = 2;
   string title = 3;
   // Procedure in Markdown.
   string body = 4;
@@ -59,8 +60,8 @@ message ListRunbooksRequest {
 message SaveAgentRunbookRequest {
   // Empty on create.
   string id = 1;
-  // On create only. Team id or slug.
-  string team_id = 2;
+  // Team ids or slugs. Required on create. Empty on update keeps the teams.
+  repeated string team_ids = 2;
   string title = 3;
   string body = 4;
   AlertMatch match = 5;

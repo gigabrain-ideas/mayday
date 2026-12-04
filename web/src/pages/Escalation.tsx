@@ -21,7 +21,7 @@ function useTargetName() {
   const name = (t: EscalationTarget) => {
     if (t.kind === "USER") return userName(t.id);
     const s = schedules.find((x) => x.id === t.id);
-    return s ? `${teamName(s.teamId)} · ${s.name}` : "Deleted schedule";
+    return s ? `${s.teamIds.map(teamName).join(", ")} · ${s.name}` : "Deleted schedule";
   };
   return { name, schedules };
 }
@@ -95,13 +95,13 @@ function PolicyForm({ team, members, schedules, policy, first, onDone }: {
     [l[i], l[i + d]] = [l[i + d], l[i]];
     setF({ ...f, levels: l });
   };
-  const own = schedules.filter((s) => s.teamId === team.id);
-  const others = schedules.filter((s) => s.teamId !== team.id);
+  const own = schedules.filter((s) => s.teamIds.includes(team.id));
+  const others = schedules.filter((s) => !s.teamIds.includes(team.id));
   const memberIds = new Set(members.map((m) => m.userId));
   const people = [...found].sort((a, b) => Number(memberIds.has(b.id)) - Number(memberIds.has(a.id)) || a.name.localeCompare(b.name));
   const label = (t: EscalationTarget) => t.kind === "USER"
     ? userName(t.id)
-    : (() => { const s = schedules.find((x) => x.id === t.id); return s ? `${teamName(s.teamId)} · ${s.name} (on call)` : "Deleted schedule"; })();
+    : (() => { const s = schedules.find((x) => x.id === t.id); return s ? `${s.teamIds.map(teamName).join(", ")} · ${s.name} (on call)` : "Deleted schedule"; })();
   const save = async () => {
     const body = { teamId: team.id, name: f.name, description: f.description, repeat: Number(f.repeat), teamDefault: f.teamDefault,
       levels: f.levels.map((l) => ({ delayMinutes: Number(l.delayMinutes), targets: l.targets })) };
@@ -143,7 +143,7 @@ function PolicyForm({ team, members, schedules, policy, first, onDone }: {
               }}>
                 <option value="">Add who to page…</option>
                 {own.length > 0 && <optgroup label="On call for a schedule of this team">{own.map((s) => <option key={s.id} value={`SCHEDULE:${s.id}`}>{s.name}</option>)}</optgroup>}
-                {others.length > 0 && <optgroup label="On call for a schedule of another team">{others.map((s) => <option key={s.id} value={`SCHEDULE:${s.id}`}>{teamName(s.teamId)} · {s.name}</option>)}</optgroup>}
+                {others.length > 0 && <optgroup label="On call for a schedule of another team">{others.map((s) => <option key={s.id} value={`SCHEDULE:${s.id}`}>{s.teamIds.map(teamName).join(", ")} · {s.name}</option>)}</optgroup>}
                 <optgroup label="A person">{people.map((u) => <option key={u.id} value={`USER:${u.id}`}>{u.name}{memberIds.has(u.id) ? "" : ` · ${u.email}`}</option>)}</optgroup>
               </NativeSelect>
               <Field label="Minutes to acknowledge before the next level">

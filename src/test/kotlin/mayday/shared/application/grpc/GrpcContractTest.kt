@@ -321,17 +321,17 @@ class GrpcContractTest : ServerContract() {
 
     private fun ts(i: java.time.Instant) = com.google.protobuf.Timestamp.newBuilder().setSeconds(i.epochSecond).setNanos(i.nano).build()
 
-    private suspend fun newSchedule(): Schedule = oncall.createSchedule(SaveScheduleRequest.newBuilder().setTeamId("checkout").setName("Primary ${unique()}")
+    private suspend fun newSchedule(): Schedule = oncall.createSchedule(SaveScheduleRequest.newBuilder().addTeamIds("checkout").setName("Primary ${unique()}")
         .setTimeZone("Europe/Berlin").setRotationStart(ts(java.time.Instant.now().minus(Duration.ofDays(1)))).setShiftLength(1)
         .setShiftUnit(ShiftUnit.SHIFT_UNIT_WEEKS).addParticipants(userOf("lead").id).addParticipants(userOf("member").id).build(), auth("lead"))
 
     @Test
     fun `team owners manage schedules and members read who is on call`() = suspendTest {
         assertStatus(Status.Code.PERMISSION_DENIED, "forbidden") {
-            oncall.createSchedule(SaveScheduleRequest.newBuilder().setTeamId("checkout").setName("x").setRotationStart(ts(java.time.Instant.now())).build(), auth("member"))
+            oncall.createSchedule(SaveScheduleRequest.newBuilder().addTeamIds("checkout").setName("x").setRotationStart(ts(java.time.Instant.now())).build(), auth("member"))
         }
         assertStatus(Status.Code.INVALID_ARGUMENT, "invalid") {
-            oncall.createSchedule(SaveScheduleRequest.newBuilder().setTeamId("checkout").setName("x").setTimeZone("Nowhere/Land").setRotationStart(ts(java.time.Instant.now())).build(), auth("lead"))
+            oncall.createSchedule(SaveScheduleRequest.newBuilder().addTeamIds("checkout").setName("x").setTimeZone("Nowhere/Land").setRotationStart(ts(java.time.Instant.now())).build(), auth("lead"))
         }
         val s = newSchedule()
         assertEquals(ShiftUnit.SHIFT_UNIT_WEEKS, s.shiftUnit)
@@ -530,7 +530,7 @@ class GrpcContractTest : ServerContract() {
 
     // ---- runbooks ----
 
-    private fun draft(source: String, vararg tools: String) = SaveAgentRunbookRequest.newBuilder().setTeamId("checkout").setTitle("Disk full on $source")
+    private fun draft(source: String, vararg tools: String) = SaveAgentRunbookRequest.newBuilder().addTeamIds("checkout").setTitle("Disk full on $source")
         .setBody("1. Delete the old log files.\n2. Make sure that disk use is below 80%.").setMatch(AlertMatch.newBuilder().setSource(source))
         .addAllAllowedTools(tools.toList()).build()
 

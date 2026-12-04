@@ -15,7 +15,9 @@ data class AlertDocument(
     val description: String = "",
     val severity: Severity,
     val status: AlertStatus = AlertStatus.FIRING,
-    val teamId: String,
+    /** Journals before many teams per item hold only this. */
+    val teamId: String = "",
+    val teamIds: List<String> = emptyList(),
     val labels: Map<String, String> = emptyMap(),
     val externalUrl: String? = null,
     val incidentId: String? = null,
@@ -32,7 +34,7 @@ data class AlertDocument(
 
 fun Alert.toDocument() = AlertDocument(
     id = id, fingerprint = fingerprint, source = source, title = title, description = description, severity = severity,
-    status = status, teamId = teamId, labels = labels, externalUrl = externalUrl, incidentId = incidentId, firstSeenAt = firstSeenAt,
+    status = status, teamIds = teamIds, labels = labels, externalUrl = externalUrl, incidentId = incidentId, firstSeenAt = firstSeenAt,
     lastSeenAt = lastSeenAt, count = count, acknowledgedBy = acknowledgedBy?.toDocument(), resolvedAt = resolvedAt,
     resolvedBy = resolvedBy?.toDocument(), resolvedUnderRunbook = resolvedUnderRunbook, updates = updates.map { it.toDocument() },
     version = version,
@@ -40,7 +42,7 @@ fun Alert.toDocument() = AlertDocument(
 
 fun AlertDocument.toDomain() = Alert(
     id = id, fingerprint = fingerprint, source = source, title = title, description = description, severity = severity,
-    status = status, teamId = teamId, labels = labels, externalUrl = externalUrl, incidentId = incidentId, firstSeenAt = firstSeenAt,
+    status = status, teamIds = teamIds.ifEmpty { listOf(teamId) }, labels = labels, externalUrl = externalUrl, incidentId = incidentId, firstSeenAt = firstSeenAt,
     lastSeenAt = lastSeenAt, count = count, acknowledgedBy = acknowledgedBy?.toDomain(), resolvedAt = resolvedAt,
     resolvedBy = resolvedBy?.toDomain(), resolvedUnderRunbook = resolvedUnderRunbook, updates = updates.map { it.toDomain() },
     version = version,

@@ -157,7 +157,7 @@ object ChangeRequestsT : Rows("change_requests") {
 }
 
 object RunbooksT : Rows("runbooks") {
-    val id = id("id"); val teamId = id("team_id"); val title = varchar("title"); val body = varchar("body")
+    val id = id("id"); val title = varchar("title"); val body = varchar("body")
     val matchSource = varchar("match_source"); val matchFingerprint = varchar("match_fingerprint"); val status = varchar("status")
     val approvedBy = ActorColumns(this, "approved_by"); val approvedAt = timestamp("approved_at")
     val revokedBy = ActorColumns(this, "revoked_by"); val revokedAt = timestamp("revoked_at")
@@ -217,7 +217,7 @@ object TimelineDataT : Rows("timeline_data") {
 
 object AlertsT : Rows("alerts") {
     val id = id("id"); val fingerprint = varchar("fingerprint"); val source = varchar("source"); val title = varchar("title")
-    val description = varchar("description"); val severity = varchar("severity"); val status = varchar("status"); val teamId = id("team_id")
+    val description = varchar("description"); val severity = varchar("severity"); val status = varchar("status"); val teamKey = varchar("team_key")
     val externalUrl = varchar("external_url"); val incidentId = id("incident_id"); val firstSeenAt = timestamp("first_seen_at")
     val lastSeenAt = timestamp("last_seen_at"); val count = long("count"); val acknowledgedBy = ActorColumns(this, "acknowledged_by")
     val resolvedAt = timestamp("resolved_at"); val resolvedBy = ActorColumns(this, "resolved_by"); val resolvedUnderRunbook = id("resolved_under_runbook")
@@ -266,7 +266,7 @@ object LlmConfigParamsT : Rows("llm_config_params") {
 }
 
 object SchedulesT : Rows("schedules") {
-    val id = id("id"); val teamId = id("team_id"); val name = varchar("name"); val timeZone = varchar("time_zone")
+    val id = id("id"); val name = varchar("name"); val timeZone = varchar("time_zone")
     val rotationStart = timestamp("rotation_start"); val shiftLength = int("shift_length"); val shiftUnit = varchar("shift_unit")
     val description = varchar("description"); val createdAt = timestamp("created_at"); val updatedAt = timestamp("updated_at"); val version = long("version")
 }
@@ -306,3 +306,12 @@ object PagesT : Rows("escalation_pages") {
 object PageUsersT : Rows("escalation_page_users") {
     val alertId = id("alert_id"); val page = int("page"); val position = int("position"); val userId = id("user_id")
 }
+
+/** The ordered teams of an alert, a runbook or a schedule. */
+abstract class TeamLinksT(name: String, owner: String) : Rows(name) {
+    val ownerId = id(owner); val teamId = id("team_id"); val ordinal = int("ordinal")
+}
+
+object AlertTeamsT : TeamLinksT("alert_teams", "alert_id")
+object RunbookTeamsT : TeamLinksT("runbook_teams", "runbook_id")
+object ScheduleTeamsT : TeamLinksT("schedule_teams", "schedule_id")

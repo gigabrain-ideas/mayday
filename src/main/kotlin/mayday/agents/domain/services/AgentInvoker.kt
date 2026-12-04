@@ -108,7 +108,7 @@ class AgentInvoker(
     }
 
     private suspend fun startTriggered(alert: Alert) {
-        val alertTeams = listOf(alert.teamId)
+        val alertTeams = alert.teamIds
         val autonomous = policy.bool(Keys.AGENT_AUTO_REMEDIATION, alertTeams)
         val runbook = if (autonomous) runCatching { runbooks.matchFor(alert) }.getOrNull() else null
         for (agent in agents.list()) {
@@ -123,7 +123,7 @@ class AgentInvoker(
     }
 
     private fun AgentTrigger.fires(alert: Alert) =
-        event == TriggerEvent.ALERT_CREATED && alert.severity.atLeast(minSeverity) && (teamIds.isEmpty() || alert.teamId in teamIds)
+        event == TriggerEvent.ALERT_CREATED && alert.severity.atLeast(minSeverity) && (teamIds.isEmpty() || alert.teamIds.any { it in teamIds })
 
     private suspend fun startAutomatic(agent: Agent, t: AgentTrigger, alert: Alert, runbook: Runbook?) {
         val (kind, ref) = alert.incidentId?.let { SubjectKind.INCIDENT to it } ?: (SubjectKind.ALERT to alert.id)
@@ -145,7 +145,7 @@ class AgentInvoker(
             runbookTitle = runbook?.title.orEmpty(),
         )
         runs.save(run, null)
-        audit.record(AuditCategory.AGENT, "run.started", AuditActor.system, run.target(), run.auditDetails(), listOf(alert.teamId))
+        audit.record(AuditCategory.AGENT, "run.started", AuditActor.system, run.target(), run.auditDetails(), alert.teamIds)
         subjects.note(run, "${agent.name} started automatically: ${t.action.label}." + (runbook?.let { " It follows the approved runbook \"${it.title}\"." } ?: ""))
         executor.start(agent, run)
     }

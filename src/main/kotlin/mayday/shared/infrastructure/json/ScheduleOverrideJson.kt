@@ -7,7 +7,7 @@ import mayday.oncall.domain.model.ScheduleOverride
 data class ScheduleOverrideJson(
     val id: String,
     val scheduleId: String,
-    val teamId: String,
+    val teamIds: List<String> = emptyList(),
     val userId: String,
     val startsAt: Ts,
     val endsAt: Ts,
@@ -17,6 +17,6 @@ data class ScheduleOverrideJson(
 )
 
 fun ScheduleOverride.toJson() = ScheduleOverrideJson(
-    id = id, scheduleId = scheduleId, teamId = teamId, userId = userId, startsAt = startsAt, endsAt = endsAt, reason = reason,
+    id = id, scheduleId = scheduleId, teamIds = teamIds, userId = userId, startsAt = startsAt, endsAt = endsAt, reason = reason,
     createdBy = createdBy, createdAt = createdAt,
 )

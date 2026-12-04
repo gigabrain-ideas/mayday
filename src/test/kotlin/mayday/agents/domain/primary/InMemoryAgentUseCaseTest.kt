@@ -40,7 +40,7 @@ import kotlin.test.assertTrue
  */
 class InMemoryAgentUseCaseTest {
     private val t0 = Instant.parse("2026-11-30T10:00:00Z")
-    private val alert = Alert("al1", "fp", "prometheus", "Disk 95% on db-1", severity = Severity.SEV2, teamId = "t1", firstSeenAt = t0, lastSeenAt = t0)
+    private val alert = Alert("al1", "fp", "prometheus", "Disk 95% on db-1", severity = Severity.SEV2, teamIds = listOf("t1"), firstSeenAt = t0, lastSeenAt = t0)
     private val run = AgentRun("r1", "a1", "Agent", AgentAction.ANALYZE, SubjectKind.ALERT, alert.id, alert.title, trigger = RunTrigger.MANUAL, requestedBy = Actor.system, createdAt = t0)
 
     /** Answers with a tool call when it sees a tool, then with the report. */

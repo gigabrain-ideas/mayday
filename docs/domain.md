@@ -24,3 +24,23 @@ Negative cases:
 - A manual change cannot add or remove a person in a team whose membership the identity provider owns.
 
 **Sign-in.** Spring Security verifies the access token. Mayday builds the principal straight from the `Jwt`: a person (found or created by the `iss|sub` subject), an agent (its OAuth client), an integration (client credentials with only the alert scope) or an agent run (a token that Mayday exchanged).
+
+## Teams of alerts, runbooks and schedules
+
+An alert, a runbook and a schedule belong to one or more teams. An incident already has many teams.
+
+- **Alert.** The signal names a team and, optionally, more teams. The set of teams and the fingerprint identify an open alert: a signal for the same teams in another order counts on the same alert. A signal for one of the teams only is a different alert. Each team sees the alert in its lists and reports. Escalation uses the default policy of the first team that has one.
+- **Runbook.** An approved runbook covers the alerts of each of its teams. A lead of one of its teams changes it.
+- **Schedule.** The members of each team can be participants. A change to the schedule needs a lead of each team or an organization admin. An override needs a lead of one of the teams, or the person who covers.
+
+Positive cases:
+
+- Checkout and SRE own a queue-lag alert together. Both teams see it, and one acknowledgement covers both.
+- One runbook for disk alerts covers the alerts of Checkout and SRE.
+- A shared night rotation serves Checkout and SRE, and people of both teams are in it.
+
+Negative cases:
+
+- A signal with no team is invalid.
+- A lead of only one of the teams cannot change a shared schedule.
+- A runbook of other teams does not cover the alert.

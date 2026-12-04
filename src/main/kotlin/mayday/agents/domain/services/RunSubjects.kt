@@ -34,7 +34,7 @@ class RunSubjects(
 
     suspend fun of(kind: SubjectKind, ref: String): Subject = when (kind) {
         SubjectKind.INCIDENT -> incidentQueries.get(ref).let { Subject(it.id, it.key, it.teamIds) }
-        SubjectKind.ALERT -> alertQueries.get(ref).let { Subject(it.id, it.title.take(80), listOf(it.teamId)) }
+        SubjectKind.ALERT -> alertQueries.get(ref).let { Subject(it.id, it.title.take(80), it.teamIds) }
     }
 
     suspend fun approvalRequired(action: AgentAction, teams: List<String>) =
@@ -64,7 +64,7 @@ class RunSubjects(
     suspend fun followed(run: AgentRun): Runbook? {
         val rb = run.runbookId?.let { runbooks.approved(it) } ?: return null
         val alert = run.alertId?.let { runCatching { asCaller(Principal.system) { alertQueries.get(it) } }.getOrNull() } ?: return null
-        if (!policy.bool(Keys.AGENT_AUTO_REMEDIATION, listOf(alert.teamId))) return null
+        if (!policy.bool(Keys.AGENT_AUTO_REMEDIATION, alert.teamIds)) return null
         return rb.takeIf { it.covers(alert) }
     }
 }

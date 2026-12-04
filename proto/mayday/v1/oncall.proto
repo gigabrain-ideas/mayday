@@ -20,7 +20,8 @@ enum ShiftUnit {
 // A rotation of team members. Shift k starts at rotation_start + k * shift_length shift_unit, counted in time_zone.
 message Schedule {
   string id = 1;
-  string team_id = 2;
+  // The teams the schedule serves. Their members can be participants.
+  repeated string team_ids = 2;
   string name = 3;
   // IANA time zone, for example Europe/Berlin.
   string time_zone = 4;
@@ -47,8 +48,8 @@ message ListSchedulesRequest {
 message SaveScheduleRequest {
   // Empty on create.
   string id = 1;
-  // On create only.
-  string team_id = 2;
+  // Team ids or slugs. Required on create. Empty on update keeps the teams.
+  repeated string team_ids = 2;
   string name = 3;
   string time_zone = 4;
   google.protobuf.Timestamp rotation_start = 5;
@@ -64,7 +65,8 @@ message SaveScheduleRequest {
 message ScheduleOverride {
   string id = 1;
   string schedule_id = 2;
-  string team_id = 3;
+  // The teams of the schedule.
+  repeated string team_ids = 3;
   string user_id = 4;
   google.protobuf.Timestamp starts_at = 5;
   google.protobuf.Timestamp ends_at = 6;
@@ -116,7 +118,7 @@ message GetOnCallRequest {
 message OnCall {
   string schedule_id = 1;
   string schedule_name = 2;
-  string team_id = 3;
+  repeated string team_ids = 3;
   optional string user_id = 4;
   optional google.protobuf.Timestamp until = 5;
   optional string override_id = 6;

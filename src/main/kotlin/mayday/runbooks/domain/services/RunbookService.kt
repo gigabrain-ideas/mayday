@@ -42,9 +42,9 @@ class RunbookService(
     @CanWrite
     override suspend fun create(input: RunbookInput): Runbook {
         val by = caller()
-        val team = directory.team(input.teamId)
+        val teamIds = input.teamIds.ifEmpty { throw Invalid("A team is required") }.map { directory.team(it).id }.distinct()
         val now = clock.instant()
-        val rb = validated(Runbook(Ids.new(), team.id, input.title.trim(), input.body.trim(), input.match.trimmed(), input.allowedTools.map { it.trim() }.distinct(),
+        val rb = validated(Runbook(Ids.new(), teamIds, input.title.trim(), input.body.trim(), input.match.trimmed(), input.allowedTools.map { it.trim() }.distinct(),
             createdBy = by.actor, createdAt = now, updatedAt = now))
         runbooks.save(rb, null)
         changed("runbook.created", by, rb)
@@ -55,7 +55,7 @@ class RunbookService(
     override suspend fun update(id: String, input: RunbookInput, expectedVersion: Long?): Runbook {
         val by = caller()
         val cur = runbooks.get(id) ?: throw NotFound("Runbook")
-        if (cur.approved) requireOwner(by, cur.teamId)
+        if (cur.approved) requireOwner(by, cur.teamIds)
         if (expectedVersion != null && expectedVersion != cur.version) throw Conflict("The runbook changed. Reload and try again.")
         val next = validated(cur.copy(title = input.title.trim(), body = input.body.trim(), match = input.match.trimmed(),
             allowedTools = input.allowedTools.map { it.trim() }.distinct(), status = RunbookStatus.DRAFT, approvedBy = null, approvedAt = null,
@@ -69,7 +69,7 @@ class RunbookService(
     override suspend fun approve(id: String, expectedVersion: Long): Runbook {
         val by = caller()
         val cur = runbooks.get(id) ?: throw NotFound("Runbook")
-        requireOwner(by, cur.teamId)
+        requireOwner(by, cur.teamIds)
         if (by.user == null || by.isAgent) throw Forbidden("Only a person can approve a runbook for agentic use")
         if (expectedVersion != cur.version) throw Conflict("The runbook changed. Read it again before you approve it.")
         if (cur.approved) throw Conflict("The runbook is already approved")
@@ -85,7 +85,7 @@ class RunbookService(
     override suspend fun revoke(id: String): Runbook {
         val by = caller()
         val cur = runbooks.get(id) ?: throw NotFound("Runbook")
-        requireOwner(by, cur.teamId)
+        requireOwner(by, cur.teamIds)
         if (!cur.approved) throw Conflict("The runbook is not approved")
         val now = clock.instant()
         val next = cur.copy(status = RunbookStatus.REVOKED, revokedBy = by.actor, revokedAt = now, updatedAt = now, version = cur.version + 1)
@@ -94,15 +94,15 @@ class RunbookService(
         return next
     }
 
-    override suspend fun matchFor(alert: Alert): Runbook? = runbooks.byTeam(alert.teamId)
+    override suspend fun matchFor(alert: Alert): Runbook? = alert.teamIds.flatMap { runbooks.byTeam(it) }.distinctBy { it.id }
         .filter { it.covers(alert) }
         .maxWithOrNull(compareBy<Runbook>({ it.match.criteria }, { it.approvedAt }))
 
     override suspend fun approved(id: String): Runbook? = runbooks.get(id)?.takeIf { it.approved }
 
-    private suspend fun requireOwner(by: Principal, teamId: String) {
-        val team = directory.teamOrNull(teamId)
-        if (!Access.isTeamAdmin(by, teamId, team?.projectId)) throw Forbidden("Only team owners approve, revoke or change approved runbooks")
+    /** A lead of one of the runbook teams. */
+    private suspend fun requireOwner(by: Principal, teamIds: List<String>) {
+        if (teamIds.none { Access.isTeamAdmin(by, it, directory.teamOrNull(it)?.projectId) }) throw Forbidden("Only a team lead of the runbook approves, revokes or changes an approved runbook")
     }
 
     private fun AlertMatch.trimmed() = AlertMatch(source.trim(), labels.mapKeys { it.key.trim() }.mapValues { it.value.trim() }, fingerprint.trim())
@@ -119,7 +119,7 @@ class RunbookService(
 
     private suspend fun changed(type: String, by: Principal, rb: Runbook) {
         audit.record(AuditCategory.AGENT, type, by.audit(), AuditTarget("runbook", rb.id, rb.title),
-            mapOf("team" to rb.teamId, "status" to rb.status.name, "version" to rb.version.toString(), "tools" to rb.allowedTools.joinToString(",")), listOf(rb.teamId))
-        events.publish(DomainEvent(type, rb.id, clock.instant(), listOf(rb.teamId), mapOf("status" to rb.status.name)))
+            mapOf("teams" to rb.teamIds.joinToString(","), "status" to rb.status.name, "version" to rb.version.toString(), "tools" to rb.allowedTools.joinToString(",")), rb.teamIds)
+        events.publish(DomainEvent(type, rb.id, clock.instant(), rb.teamIds, mapOf("status" to rb.status.name)))
     }
 }

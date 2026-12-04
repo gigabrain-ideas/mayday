@@ -14,6 +14,7 @@ import mayday.alerting.domain.secondary.AlertRepository
 import mayday.alerting.domain.secondary.RunbookCoverage
 import mayday.organization.domain.primary.Organization
 import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.Team
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.services.Access
@@ -72,16 +73,17 @@ class AlertService(
         telemetry.span("alert.ingest", mapOf("mayday.alert.source" to signal.source, "mayday.alert.severity" to signal.severity.name, "mayday.alert.status" to signal.status.name)) { span ->
             ingest(caller(), signal, span).also { r ->
                 span.set("mayday.alert.id", r.alert.id)
-                span.set("mayday.alert.team_id", r.alert.teamId)
+                span.set("mayday.alert.team_ids", r.alert.teamIds)
                 span.set("mayday.alert.count", r.alert.count)
                 span.set("mayday.incident.key", r.incidentKey)
             }
         }
 
     /** A personal token with only ALERTS_INGEST sends alerts for the teams of its owner. Agents, integrations and administrators are not limited. */
-    private fun requireIngestTeam(by: Principal, teamId: String, projectId: String?) {
+    private fun requireIngestTeams(by: Principal, teams: List<Team>) {
         val u = by.user ?: return
-        if (u.orgRole == OrgRole.ADMIN || u.teams.containsKey(teamId) || (projectId != null && projectId in u.projectAdmin)) return
+        if (u.orgRole == OrgRole.ADMIN) return
+        if (teams.all { u.teams.containsKey(it.id) || (it.projectId != null && it.projectId in u.projectAdmin) }) return
         throw Forbidden("This token can send alerts only for the teams of its owner")
     }
 
@@ -92,23 +94,24 @@ class AlertService(
     private suspend fun ingest(by: Principal, signal: AlertSignal, span: SpanScope): IngestResult {
         if (!by.has(TokenScope.ALERTS_INGEST) && !by.has(TokenScope.WRITE)) throw Forbidden("The token cannot send alerts")
         if (signal.title.isBlank()) throw Invalid("Alert title is required")
-        val team = directory.team(signal.team)
-        if (!by.has(TokenScope.WRITE)) requireIngestTeam(by, team.id, team.projectId)
+        val teams = signal.teamRefs.ifEmpty { throw Invalid("A team is required") }.map { directory.team(it) }.distinctBy { it.id }
+        if (!by.has(TokenScope.WRITE)) requireIngestTeams(by, teams)
+        val teamIds = teams.map { it.id }
         for (attempt in 1 until INGEST_ATTEMPTS) {
             try {
-                return attempt(signal, team.id, span)
+                return attempt(signal, teamIds, span)
             } catch (_: Conflict) {
                 delay(Random.nextLong(1, 5L * attempt + 2))
             }
         }
-        return attempt(signal, team.id, span)
+        return attempt(signal, teamIds, span)
     }
 
-    private suspend fun attempt(signal: AlertSignal, teamId: String, span: SpanScope): IngestResult {
+    private suspend fun attempt(signal: AlertSignal, teamIds: List<String>, span: SpanScope): IngestResult {
         val now = clock.instant()
-        val fp = signal.fingerprint?.takeIf { it.isNotBlank() } ?: alertFingerprint(signal.source, signal.title, teamId, signal.labels)
-        val window = Duration.ofMinutes(policy.int(Keys.ALERT_DEDUP_MINUTES, listOf(teamId)).toLong())
-        val latest = alerts.latestByFingerprint(teamId, fp)
+        val fp = signal.fingerprint?.takeIf { it.isNotBlank() } ?: alertFingerprint(signal.source, signal.title, teamIds, signal.labels)
+        val window = Duration.ofMinutes(policy.int(Keys.ALERT_DEDUP_MINUTES, teamIds).toLong())
+        val latest = alerts.latestByFingerprint(teamIds, fp)
         val active = latest?.takeIf { it.status != AlertStatus.RESOLVED }
         val sourceActor = Actor(ActorKind.SYSTEM, signal.source, signal.source)
 
@@ -116,7 +119,7 @@ class AlertService(
             span.set(OUTCOME, "resolved")
             if (active != null) return IngestResult(resolveInternal(active, sourceActor, "Resolved by ${signal.source}."), false)
             if (latest != null && latest.waitsForHuman) return IngestResult(confirmResolve(latest, sourceActor, "${signal.source} confirms the resolve."), false)
-            return IngestResult(latest ?: resolveInternal(createAlert(signal, fp, teamId, now), sourceActor, "Resolved by ${signal.source}."), latest == null)
+            return IngestResult(latest ?: resolveInternal(createAlert(signal, fp, teamIds, now), sourceActor, "Resolved by ${signal.source}."), latest == null)
         }
 
         val flapping = latest?.takeIf { it.status == AlertStatus.RESOLVED && it.resolvedAt?.plus(window)?.isAfter(now) == true }
@@ -143,18 +146,18 @@ class AlertService(
             return IngestResult(next, false)
         }
 
-        val created = createAlert(signal, fp, teamId, now)
+        val created = createAlert(signal, fp, teamIds, now)
         span.set(OUTCOME, "created")
         var result = created
         var incidentKey: String? = null
-        val threshold = policy.severity(Keys.ALERT_AUTO_INCIDENT_SEVERITY, listOf(teamId))
+        val threshold = policy.severity(Keys.ALERT_AUTO_INCIDENT_SEVERITY, teamIds)
         if (threshold != null && created.severity.atLeast(threshold)) {
             val inc = incidents.declareFromAlert(
                 NewIncident(
                     title = created.title,
                     description = created.description,
                     severity = created.severity,
-                    teamIds = listOf(teamId),
+                    teamIds = teamIds,
                     discoveredAt = created.firstSeenAt,
                     impactStartedAt = created.firstSeenAt,
                     labels = created.labels,
@@ -209,7 +212,7 @@ class AlertService(
             if (somebodyOnIt || !incident.status.open) {
                 emptyList()
             } else {
-                val covered = linked.map { it.teamId }.toSet()
+                val covered = linked.flatMap { it.teamIds }.toSet()
                 teamIds.filterNot { it in covered }.mapNotNull { teamId ->
                     runCatching { raiseOne(incident, teamId, actor) }.onFailure { span.fail("No alert for team $teamId", it) }.getOrNull()
                 }
@@ -226,7 +229,7 @@ class AlertService(
             title = "${incident.key}: ${incident.title}",
             description = incident.description,
             severity = incident.severity,
-            teamId = teamId,
+            teamIds = listOf(teamId),
             labels = mapOf("incident" to incident.key),
             incidentId = incident.id,
             firstSeenAt = now,
@@ -265,7 +268,7 @@ class AlertService(
         }
     }
 
-    private suspend fun createAlert(signal: AlertSignal, fp: String, teamId: String, now: Instant): Alert {
+    private suspend fun createAlert(signal: AlertSignal, fp: String, teamIds: List<String>, now: Instant): Alert {
         val a = Alert(
             id = Ids.new(),
             fingerprint = fp,
@@ -273,7 +276,7 @@ class AlertService(
             title = signal.title.trim(),
             description = signal.description,
             severity = signal.severity,
-            teamId = teamId,
+            teamIds = teamIds,
             labels = signal.labels,
             externalUrl = signal.externalUrl,
             firstSeenAt = now,
@@ -410,8 +413,8 @@ class AlertService(
     /** "firing" is the number of firing alerts after the change: one count here, so open browsers need not each ask for it. */
     private suspend fun publish(type: String, a: Alert) {
         val firing = alerts.count(AlertFilter(statuses = setOf(AlertStatus.FIRING)))
-        events.publish(DomainEvent(type, a.id, clock.instant(), listOf(a.teamId), mapOf("severity" to a.severity.name, "status" to a.status.name, "firing" to firing.toString()),
-            mayday.shared.domain.model.listItem("id" to a.id, "title" to a.title, "severity" to a.severity.name, "status" to a.status.name, "teamId" to a.teamId,
+        events.publish(DomainEvent(type, a.id, clock.instant(), a.teamIds, mapOf("severity" to a.severity.name, "status" to a.status.name, "firing" to firing.toString()),
+            mayday.shared.domain.model.listItem("id" to a.id, "title" to a.title, "severity" to a.severity.name, "status" to a.status.name, "teamIds" to a.teamIds.joinToString(","),
                 "source" to a.source, "count" to a.count.toString(), "firstSeenAt" to a.firstSeenAt.toString(), "lastSeenAt" to a.lastSeenAt.toString(),
                 "incidentId" to a.incidentId)))
     }

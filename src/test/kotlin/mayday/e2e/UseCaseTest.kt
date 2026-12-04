@@ -139,8 +139,8 @@ class UseCaseTest : BrowserContract() {
             val admin = principal("admin")
             asCaller(admin) { identityService.setTeamMember(other.id, sre.id, TeamRole.MEMBER) }
             val start = Instant.now().minus(1, ChronoUnit.HOURS)
-            asCaller(admin) { onCallService.create(ScheduleInput(team.id, unique("Checkout primary"), rotationStart = start, shiftUnit = ShiftUnit.WEEKS, participants = listOf(userOf("lead").id))) }
-            asCaller(admin) { onCallService.create(ScheduleInput(other.id, unique("SRE primary"), rotationStart = start, shiftUnit = ShiftUnit.WEEKS, participants = listOf(sre.id))) }
+            asCaller(admin) { onCallService.create(ScheduleInput(listOf(team.id), unique("Checkout primary"), rotationStart = start, shiftUnit = ShiftUnit.WEEKS, participants = listOf(userOf("lead").id))) }
+            asCaller(admin) { onCallService.create(ScheduleInput(listOf(other.id), unique("SRE primary"), rotationStart = start, shiftUnit = ShiftUnit.WEEKS, participants = listOf(sre.id))) }
         }
         signIn()
         page.navigate("/oncall")

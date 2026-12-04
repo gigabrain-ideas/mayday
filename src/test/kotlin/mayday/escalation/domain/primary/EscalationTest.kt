@@ -66,7 +66,7 @@ class EscalationTest {
     private val esc get() = escalation
     private val now get() = clock.instant()
 
-    private suspend fun primary() = asCaller(f.lead) { onCall.create(ScheduleInput(f.team.id, "Primary", "UTC", now.minus(Duration.ofDays(1)), 1, ShiftUnit.WEEKS,
+    private suspend fun primary() = asCaller(f.lead) { onCall.create(ScheduleInput(listOf(f.team.id), "Primary", "UTC", now.minus(Duration.ofDays(1)), 1, ShiftUnit.WEEKS,
         listOf(f.teamAdminUser.id, f.memberUser.id))) }
 
     private fun schedule(id: String) = EscalationTarget(TargetKind.SCHEDULE, id)
@@ -291,7 +291,7 @@ class EscalationTest {
 
     @Test
     fun `a level that reaches nobody moves to the next level on the next tick`() = suspendTest {
-        val empty = asCaller(f.lead) { onCall.create(ScheduleInput(f.team.id, "Empty", rotationStart = now)) }
+        val empty = asCaller(f.lead) { onCall.create(ScheduleInput(listOf(f.team.id), "Empty", rotationStart = now)) }
         asCaller(f.lead) { esc.create(EscalationPolicyInput(f.team.id, "Default", teamDefault = true,
             levels = listOf(EscalationLevel(30, listOf(schedule(empty.id))), EscalationLevel(30, listOf(user(f.teamAdminUser.id)))))) }
         val alert = fire()

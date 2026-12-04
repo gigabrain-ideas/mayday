@@ -10,7 +10,8 @@ import mayday.shared.domain.model.Actor
  */
 data class Runbook(
     val id: String,
-    val teamId: String,
+    /** The teams that own the runbook. At least one. */
+    val teamIds: List<String>,
     val title: String,
     val body: String,
     val match: AlertMatch,
@@ -29,7 +30,7 @@ data class Runbook(
 
     fun allows(tool: String) = tool in allowedTools || tool in READ_TOOLS
 
-    fun covers(alert: Alert) = approved && alert.teamId == teamId && match.matches(alert)
+    fun covers(alert: Alert) = approved && alert.teamIds.any { it in teamIds } && match.matches(alert)
 
     companion object {
         const val RESOLVE = "resolve_alert"

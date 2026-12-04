@@ -31,13 +31,13 @@ class OnCallTest {
     private val oncall get() = onCall
     private val now = Instant.now().truncatedTo(ChronoUnit.HOURS)
 
-    private suspend fun schedule() = asCaller(f.lead) { oncall.create(ScheduleInput(f.team.id, "Primary", "UTC", now.minus(Duration.ofDays(1)), 1, ShiftUnit.WEEKS,
+    private suspend fun schedule() = asCaller(f.lead) { oncall.create(ScheduleInput(listOf(f.team.id), "Primary", "UTC", now.minus(Duration.ofDays(1)), 1, ShiftUnit.WEEKS,
         listOf(f.teamAdminUser.id, f.memberUser.id))) }
 
     @Test
     fun `only team owners create and change schedules`() = suspendTest {
-        assertFailsWith<Forbidden> { asCaller(f.member) { oncall.create(ScheduleInput(f.team.id, "Mine", rotationStart = now)) } }
-        assertFailsWith<Forbidden> { asCaller(f.lead) { oncall.create(ScheduleInput(f.other.id, "Not mine", rotationStart = now)) } }
+        assertFailsWith<Forbidden> { asCaller(f.member) { oncall.create(ScheduleInput(listOf(f.team.id), "Mine", rotationStart = now)) } }
+        assertFailsWith<Forbidden> { asCaller(f.lead) { oncall.create(ScheduleInput(listOf(f.other.id), "Not mine", rotationStart = now)) } }
         val s = schedule()
         assertEquals(f.teamAdminUser.id, asCaller(f.viewer) { oncall.onCall(listOf("checkout"), null) }.single().userId)
         assertFailsWith<Forbidden> { asCaller(f.member) { oncall.delete(s.id) } }
@@ -46,11 +46,21 @@ class OnCallTest {
     }
 
     @Test
+    fun `a schedule of two teams needs a lead of each team and serves both`() = suspendTest {
+        val input = ScheduleInput(listOf(f.team.id, f.other.id), "Shared", "UTC", now.minus(Duration.ofDays(1)), participants = listOf(f.teamAdminUser.id))
+        assertFailsWith<Forbidden> { asCaller(f.lead) { oncall.create(input) } }
+        val s = asCaller(f.admin) { oncall.create(input) }
+        assertEquals(listOf(f.team.id, f.other.id), s.teamIds)
+        assertEquals(f.teamAdminUser.id, asCaller(f.viewer) { oncall.onCall(listOf("sre"), null) }.single { it.scheduleId == s.id }.userId)
+        assertFailsWith<Forbidden> { asCaller(f.lead) { oncall.update(s.id, ScheduleInput(name = "Mine", rotationStart = s.rotationStart, participants = s.participants), s.version) } }
+    }
+
+    @Test
     fun `schedules reject people outside the team, bad zones and bad lengths`() = suspendTest {
-        assertFailsWith<Invalid> { asCaller(f.lead) { oncall.create(ScheduleInput(f.team.id, "X", rotationStart = now, participants = listOf(f.viewerUser.id))) } }
-        assertFailsWith<Invalid> { asCaller(f.lead) { oncall.create(ScheduleInput(f.team.id, "X", "Mars/Olympus", now)) } }
-        assertFailsWith<Invalid> { asCaller(f.lead) { oncall.create(ScheduleInput(f.team.id, "X", rotationStart = now, shiftLength = 0)) } }
-        assertFailsWith<Invalid> { asCaller(f.lead) { oncall.create(ScheduleInput(f.team.id, "X", rotationStart = now, participants = listOf(f.memberUser.id, f.memberUser.id))) } }
+        assertFailsWith<Invalid> { asCaller(f.lead) { oncall.create(ScheduleInput(listOf(f.team.id), "X", rotationStart = now, participants = listOf(f.viewerUser.id))) } }
+        assertFailsWith<Invalid> { asCaller(f.lead) { oncall.create(ScheduleInput(listOf(f.team.id), "X", "Mars/Olympus", now)) } }
+        assertFailsWith<Invalid> { asCaller(f.lead) { oncall.create(ScheduleInput(listOf(f.team.id), "X", rotationStart = now, shiftLength = 0)) } }
+        assertFailsWith<Invalid> { asCaller(f.lead) { oncall.create(ScheduleInput(listOf(f.team.id), "X", rotationStart = now, participants = listOf(f.memberUser.id, f.memberUser.id))) } }
     }
 
     @Test

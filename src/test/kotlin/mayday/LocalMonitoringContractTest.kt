@@ -116,7 +116,7 @@ class LocalMonitoringContractTest : ServerContract() {
         assertEquals(200, r.statusCode(), r.body())
         assertEquals(1, json(r).jsonObject["created"]!!.jsonPrimitive.int)
         val alert = asCaller(principal("admin")) { alertQueries.list(AlertFilter(), null, 100) }.items.single { it.title == "More than 5% of HTTP requests fail" }
-        assertEquals(team.id, alert.teamId)
+        assertEquals(listOf(team.id), alert.teamIds)
         assertEquals(Severity.SEV2, alert.severity)
         assertEquals("http://localhost:3000/alerting/grafana/abc/view", alert.externalUrl)
     }

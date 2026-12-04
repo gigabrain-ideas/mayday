@@ -130,7 +130,7 @@ abstract class StoreContract {
     private suspend fun savedIncident(team: String): Incident = incident(incidents.nextNumber(), listOf(team)).also { incidents.save(it, null) }
 
     private fun alert(fp: String, team: String, at: Instant = now, sev: Severity = Severity.SEV3) =
-        Alert(Ids.new(), fp, "test", "Alert $fp", severity = sev, teamId = team, firstSeenAt = at, lastSeenAt = at)
+        Alert(Ids.new(), fp, "test", "Alert $fp", severity = sev, teamIds = listOf(team), firstSeenAt = at, lastSeenAt = at)
 
     private fun run(agent: String, subject: Incident, at: Instant, agentName: String = "A") = AgentRun(Ids.new(), agent, agentName, AgentAction.ANALYZE,
         SubjectKind.INCIDENT, subject.id, subject.key, trigger = RunTrigger.MANUAL, requestedBy = Actor.system, createdAt = at)
@@ -238,10 +238,10 @@ abstract class StoreContract {
         val t = team()
         val old = alert("fp", t, now.minusSeconds(3600)).copy(status = AlertStatus.RESOLVED); val new = alert("fp", t, now)
         alerts.save(old, null); alerts.save(new, null)
-        assertEquals(new.id, alerts.latestByFingerprint(t, "fp")!!.id)
-        assertNull(alerts.latestByFingerprint(t, "none"))
+        assertEquals(new.id, alerts.latestByFingerprint(listOf(t), "fp")!!.id)
+        assertNull(alerts.latestByFingerprint(listOf(t), "none"))
         alerts.save(old.copy(count = 2, version = 2), 1)
-        assertEquals(new.id, alerts.latestByFingerprint(t, "fp")!!.id, "an update of an older alert keeps the latest")
+        assertEquals(new.id, alerts.latestByFingerprint(listOf(t), "fp")!!.id, "an update of an older alert keeps the latest")
     }
 
     /** Alertmanager retries and many replicas send one signal several times at once. */
@@ -296,9 +296,9 @@ abstract class StoreContract {
         val ta = team("a"); val tb = team("b")
         val a = alert("fp", ta); val b = alert("fp", tb, now.minusSeconds(60))
         alerts.save(a, null); alerts.save(b, null)
-        assertEquals(a.id, alerts.latestByFingerprint(ta, "fp")!!.id)
-        assertEquals(b.id, alerts.latestByFingerprint(tb, "fp")!!.id)
-        assertNull(alerts.latestByFingerprint(team("c"), "fp"))
+        assertEquals(a.id, alerts.latestByFingerprint(listOf(ta), "fp")!!.id)
+        assertEquals(b.id, alerts.latestByFingerprint(listOf(tb), "fp")!!.id)
+        assertNull(alerts.latestByFingerprint(listOf(team("c")), "fp"))
     }
 
     @Test
@@ -504,7 +504,7 @@ abstract class StoreContract {
 
     // ---- on-call ----
 
-    private fun schedule(team: String, people: List<String>) = Schedule(Ids.new(), team, "Primary", "Europe/Berlin", now, 1, ShiftUnit.WEEKS,
+    private fun schedule(team: String, people: List<String>) = Schedule(Ids.new(), listOf(team), "Primary", "Europe/Berlin", now, 1, ShiftUnit.WEEKS,
         people, createdAt = now, updatedAt = now)
 
     @Test
@@ -530,7 +530,7 @@ abstract class StoreContract {
         val t1 = team("t1"); val u1 = user("U1"); val u2 = user("U2"); val u9 = user("U9")
         val s1 = schedule(t1, listOf(u1)).also { schedules.save(it, null) }.id
         val s2 = schedule(t1, listOf(u1)).also { schedules.save(it, null) }.id
-        fun o(start: Long, end: Long, created: Long, user: String = u1, schedule: String = s1) = ScheduleOverride(Ids.new(), schedule, t1, user,
+        fun o(start: Long, end: Long, created: Long, user: String = u1, schedule: String = s1) = ScheduleOverride(Ids.new(), schedule, listOf(t1), user,
             now.plus(start, ChronoUnit.HOURS), now.plus(end, ChronoUnit.HOURS), "sick", u9, now.plusSeconds(created))
         val late = o(0, 10, 2); val early = o(5, 8, 1); val outside = o(20, 30, 0); val other = o(0, 10, 0, schedule = s2); val bob = o(0, 3, 3, user = u2)
         listOf(late, early, outside, other, bob).forEach { overrides.save(it) }
@@ -618,7 +618,7 @@ abstract class StoreContract {
 
     // ---- runbooks ----
 
-    private fun runbook(team: String, title: String = "Disk full") = Runbook(Ids.new(), team, title, "1. Delete old logs.",
+    private fun runbook(team: String, title: String = "Disk full") = Runbook(Ids.new(), listOf(team), title, "1. Delete old logs.",
         AlertMatch("prometheus", mapOf("service" to "db"), "disk-*"), listOf("resolve_alert"), createdBy = Actor.system, createdAt = now, updatedAt = now)
 
     @Test
@@ -639,13 +639,36 @@ abstract class StoreContract {
     }
 
     @Test
+    fun `alerts, runbooks and schedules keep their teams in order and each team finds them`() = suspendTest {
+        val t1 = team("t1"); val t2 = team("t2"); val t3 = team("t3")
+        val a = alert("fp", t2).copy(teamIds = listOf(t2, t1))
+        alerts.save(a, null)
+        assertEquals(listOf(t2, t1), alerts.get(a.id)!!.teamIds)
+        assertEquals(a.id, alerts.latestByFingerprint(listOf(t1, t2), "fp")!!.id, "the order of the teams is not part of the scope")
+        assertNull(alerts.latestByFingerprint(listOf(t1), "fp"), "one of the teams is another scope")
+        assertEquals(listOf(a.id), alerts.list(AlertFilter(teamIds = setOf(t1)), null, 10).items.map { it.id })
+        assertTrue(alerts.list(AlertFilter(teamIds = setOf(t3)), null, 10).items.isEmpty())
+        val b = runbook(t1).copy(teamIds = listOf(t1, t3))
+        runbooks.save(b, null)
+        assertEquals(listOf(t1, t3), runbooks.get(b.id)!!.teamIds)
+        assertEquals(listOf(b.id), runbooks.byTeam(t3).map { it.id })
+        val s = schedule(t3, emptyList()).copy(teamIds = listOf(t3, t2))
+        schedules.save(s, null)
+        assertEquals(listOf(s), schedules.byTeam(t2))
+        val o = ScheduleOverride(Ids.new(), s.id, s.teamIds, user("U1"), now, now.plusSeconds(3600), createdBy = user("U2"), createdAt = now)
+        overrides.save(o)
+        assertEquals(listOf(t3, t2), overrides.get(o.id)!!.teamIds)
+        assertEquals(listOf(o.id), overrides.endingAfter(t2, o.userId, now).map { it.id })
+    }
+
+    @Test
     fun `alerts and runs keep who resolved and the runbook`() = suspendTest {
         val t1 = team("t1")
         agent("Mayday agent", INTERNAL_AGENT_ID)
         val rb = runbook(t1).also { runbooks.save(it, null) }
         val agent = Actor(ActorKind.AGENT, INTERNAL_AGENT_ID, "Mayday agent")
         val alert = Alert(Ids.new(), "fp-${Ids.new()}", "prometheus", "Disk", severity = Severity.SEV2,
-            status = AlertStatus.RESOLVED, teamId = t1, firstSeenAt = now, lastSeenAt = now, resolvedAt = now, resolvedBy = agent, resolvedUnderRunbook = rb.id)
+            status = AlertStatus.RESOLVED, teamIds = listOf(t1), firstSeenAt = now, lastSeenAt = now, resolvedAt = now, resolvedBy = agent, resolvedUnderRunbook = rb.id)
         alerts.save(alert, null)
         assertEquals(alert, alerts.get(alert.id))
         val run = AgentRun(Ids.new(), INTERNAL_AGENT_ID, "Mayday agent", AgentAction.ANALYZE, SubjectKind.ALERT, alert.id, "Disk",

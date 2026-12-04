@@ -51,7 +51,7 @@ object ProtoMappers {
     fun alert(a: Alert): AlertProto {
         val b = AlertProto.newBuilder()
             .setId(a.id).setFingerprint(a.fingerprint).setSource(a.source).setTitle(a.title).setDescription(a.description)
-            .setSeverity(severities.getValue(a.severity)).setStatus(alertStatuses.getValue(a.status)).setTeamId(a.teamId)
+            .setSeverity(severities.getValue(a.severity)).setStatus(alertStatuses.getValue(a.status)).addAllTeamIds(a.teamIds)
             .putAllLabels(a.labels)
             .setFirstSeenAt(ts(a.firstSeenAt)).setLastSeenAt(ts(a.lastSeenAt)).setCount(a.count).setVersion(a.version)
         a.externalUrl?.let { b.setExternalUrl(it) }

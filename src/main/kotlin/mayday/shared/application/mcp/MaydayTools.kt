@@ -114,7 +114,7 @@ class MaydayTools(
     private inner class Gate(val internal: Boolean) {
         suspend fun write(teamIds: List<String>) = toolPolicy.requireWrite(teamIds, internal)
         suspend fun incident(ref: String) = incidentQueries.get(ref).also { write(it.teamIds) }
-        suspend fun alert(id: String) = alertQueries.get(id).also { write(listOf(it.teamId)) }
+        suspend fun alert(id: String) = alertQueries.get(id).also { write(it.teamIds) }
     }
 
     private val sevs = Severity.entries.map { it.name }
@@ -172,7 +172,7 @@ class MaydayTools(
             S.obj(listOf("schedule_id", "user_id", "starts_at", "ends_at"), "schedule_id" to S.str("Schedule id"), "user_id" to S.str("User id of the person who covers"),
                 "starts_at" to S.str("ISO-8601 start"), "ends_at" to S.str("ISO-8601 end"), "reason" to S.str("Why, for example 'Ana is sick'")), write = true)) { p, a, g ->
             val schedule = scheduleQueries.schedule(a.req("schedule_id"))
-            g.write(listOf(schedule.teamId))
+            g.write(schedule.teamIds)
             JSON.encodeToJsonElement(onCall.createOverride(OverrideInput(schedule.id, a.req("user_id"),
                 a.instant("starts_at") ?: throw Invalid("'starts_at' is required"), a.instant("ends_at") ?: throw Invalid("'ends_at' is required"), a.str("reason").orEmpty())).toJson())
         },
@@ -305,21 +305,21 @@ class MaydayTools(
             val rb = if (id == null) {
                 val team = directory.team(a.req("team"))
                 g.write(listOf(team.id))
-                runbooks.create(RunbookInput(team.id, a.req("title"), a.req("body"), match, a.strList("allowed_tools").orEmpty()))
+                runbooks.create(RunbookInput(listOf(team.id), a.req("title"), a.req("body"), match, a.strList("allowed_tools").orEmpty()))
             } else {
-                g.write(listOf(runbookQueries.get(id).teamId))
+                g.write(runbookQueries.get(id).teamIds)
                 runbooks.update(id, RunbookInput(title = a.req("title"), body = a.req("body"), match = match, allowedTools = a.strList("allowed_tools").orEmpty()), a.int("version")?.toLong())
             }
             JSON.encodeToJsonElement(rb.toJson())
         },
         Tool(ToolSpec("approve_runbook", "Team owners: approve a runbook for agentic use. Only a person can approve. Give the version that you read.",
             S.obj(listOf("id", "version"), "id" to S.str("Runbook id"), "version" to S.int("Version that you read")), write = true)) { p, a, g ->
-            g.write(listOf(runbookQueries.get(a.req("id")).teamId))
+            g.write(runbookQueries.get(a.req("id")).teamIds)
             JSON.encodeToJsonElement(runbooks.approve(a.req("id"), a.int("version")?.toLong() ?: throw Invalid("'version' is required")).toJson())
         },
         Tool(ToolSpec("revoke_runbook", "Team owners: stop the agentic use of a runbook. Agents that follow it then raise their alerts to a person.",
             S.obj(listOf("id"), "id" to S.str("Runbook id")), write = true)) { p, a, g ->
-            g.write(listOf(runbookQueries.get(a.req("id")).teamId))
+            g.write(runbookQueries.get(a.req("id")).teamIds)
             JSON.encodeToJsonElement(runbooks.revoke(a.req("id")).toJson())
         },
         Tool(ToolSpec("claim_agent_runs", "For pull agents: claim queued runs for the calling agent identity.",

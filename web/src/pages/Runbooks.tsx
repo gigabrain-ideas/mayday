@@ -87,7 +87,7 @@ function RunbookForm({ team, runbook, onDone }: { team: Team; runbook?: AgentRun
   const save = async () => {
     const labels = Object.fromEntries(f.labels.split(",").map((s) => s.trim()).filter(Boolean).map((s) => [s.split("=")[0].trim(), s.slice(s.indexOf("=") + 1).trim()]));
     const body = {
-      teamId: team.id, title: f.title, body: f.body, match: { source: f.source, labels, fingerprint: f.fingerprint },
+      teamIds: [team.id], title: f.title, body: f.body, match: { source: f.source, labels, fingerprint: f.fingerprint },
       allowedTools: f.tools.split(",").map((s) => s.trim()).filter(Boolean),
     };
     try {

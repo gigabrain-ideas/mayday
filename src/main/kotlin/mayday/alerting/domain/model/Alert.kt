@@ -12,7 +12,8 @@ data class Alert(
     val description: String = "",
     val severity: Severity,
     val status: AlertStatus = AlertStatus.FIRING,
-    val teamId: String,
+    /** The teams that own the alert, the first team first. At least one. */
+    val teamIds: List<String>,
     val labels: Map<String, String> = emptyMap(),
     val externalUrl: String? = null,
     val incidentId: String? = null,

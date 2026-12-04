@@ -193,16 +193,16 @@ class ProtoJsonContractTest {
 
     @Test
     fun `on-call schedule, override, shift and on-call entry`() {
-        val s = Schedule("s1", "t1", "Primary", "Europe/Berlin", t0, 2, ShiftUnit.DAYS, listOf("u1", "u2"), "d", t0, t1, 3)
+        val s = Schedule("s1", listOf("t1"), "Primary", "Europe/Berlin", t0, 2, ShiftUnit.DAYS, listOf("u1", "u2"), "d", t0, t1, 3)
         assertEquals(s.toJson(), roundTrip(s.toJson(), ScheduleProto.newBuilder()))
-        val o = ScheduleOverride("o1", "s1", "t1", "u2", t0, t1, "sick", "u1", t0)
+        val o = ScheduleOverride("o1", "s1", listOf("t1"), "u2", t0, t1, "sick", "u1", t0)
         assertEquals(o.toJson(), roundTrip(o.toJson(), ScheduleOverrideProto.newBuilder()))
         listOf(Shift("s1", "u1", t0, t1, "o1"), Shift("s1", null, t0, t1)).forEach {
             assertEquals(it.toJson(), roundTrip(it.toJson(), ShiftProto.newBuilder()))
         }
-        val c = OnCall("s1", "Primary", "t1", "u1", t1, "o1")
+        val c = OnCall("s1", "Primary", listOf("t1"), "u1", t1, "o1")
         assertEquals(c.toJson(), roundTrip(c.toJson(), OnCallProto.newBuilder()))
-        val empty = OnCall("s1", "Primary", "t1")
+        val empty = OnCall("s1", "Primary", listOf("t1"))
         assertEquals(empty.toJson(), roundTrip(empty.toJson(), OnCallProto.newBuilder()))
     }
 
@@ -229,7 +229,7 @@ class ProtoJsonContractTest {
 
     @Test
     fun alert() {
-        val minimal = Alert("al1", "fp", "api", "Disk", severity = Severity.SEV4, teamId = "t1", firstSeenAt = t0, lastSeenAt = t0)
+        val minimal = Alert("al1", "fp", "api", "Disk", severity = Severity.SEV4, teamIds = listOf("t1"), firstSeenAt = t0, lastSeenAt = t0)
         val full = minimal.copy(description = "d", status = AlertStatus.ACKNOWLEDGED, labels = mapOf("a" to "b"), externalUrl = "https://x",
             incidentId = "i1", count = 12, acknowledgedBy = user, resolvedAt = t1, updates = listOf(AlertUpdate(t1, user, "looking")), version = 3)
         assertEquals(minimal.toJson(), roundTrip(minimal.toJson(), AlertProto.newBuilder()))
@@ -290,9 +290,9 @@ class ProtoJsonContractTest {
     @Test
     fun `claimed run carries its subject`() {
         val entry = TimelineEntry("e1", "i1", t0, EntryKind.NOTE, user, "Rolled back")
-        val c = ClaimedRun(run, "delegated", IncidentSubject(fullIncident, listOf(entry), RunbookDefinition("rb1", "t1", "Restore", "1. Do it", AlertMatch(), listOf("get_incident"), createdBy = agent, createdAt = t0, updatedAt = t1)))
+        val c = ClaimedRun(run, "delegated", IncidentSubject(fullIncident, listOf(entry), RunbookDefinition("rb1", listOf("t1"), "Restore", "1. Do it", AlertMatch(), listOf("get_incident"), createdBy = agent, createdAt = t0, updatedAt = t1)))
         assertEquals(c.toJson(), roundTrip(c.toJson(), ClaimedRunProto.newBuilder()))
-        val alertRun = ClaimedRun(run, null, AlertSubject(Alert("al1", "fp", "api", "Disk", severity = Severity.SEV4, teamId = "t1", firstSeenAt = t0, lastSeenAt = t0)))
+        val alertRun = ClaimedRun(run, null, AlertSubject(Alert("al1", "fp", "api", "Disk", severity = Severity.SEV4, teamIds = listOf("t1"), firstSeenAt = t0, lastSeenAt = t0)))
         assertEquals(alertRun.toJson(), roundTrip(alertRun.toJson(), ClaimedRunProto.newBuilder()))
     }
 

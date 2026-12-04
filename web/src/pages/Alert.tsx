@@ -101,7 +101,7 @@ export function AlertPage() {
           <Card>
             <CardHeader title="Details" />
             <div className="divide-y px-4 py-2 text-[12.5px]">
-              {[["Team", teamName(a.teamId)], ["Source", a.source], ["First seen", dateTime(a.firstSeenAt)], ["Last seen", dateTime(a.lastSeenAt)],
+              {[["Teams", a.teamIds.map(teamName).join(", ")], ["Source", a.source], ["First seen", dateTime(a.firstSeenAt)], ["Last seen", dateTime(a.lastSeenAt)],
                 ["Resolved", dateTime(a.resolvedAt)], ["Resolved by", a.resolvedBy ? a.resolvedBy.kind === "USER" ? userName(a.resolvedBy.id) : a.resolvedBy.name : "—"], ["Fingerprint", a.fingerprint.slice(0, 16)]].map(([k, v]) => (
                 <div key={k} className="flex justify-between gap-3 py-1.5"><span className="eyebrow">{k}</span><span>{v}</span></div>
               ))}

@@ -8,7 +8,9 @@ import mayday.shared.infrastructure.json.Ts
 @Serializable
 data class ScheduleDocument(
     val id: String,
-    val teamId: String,
+    /** Journals before many teams per item hold only this. */
+    val teamId: String = "",
+    val teamIds: List<String> = emptyList(),
     val name: String,
     val timeZone: String = "UTC",
     val rotationStart: Ts,
@@ -22,13 +24,13 @@ data class ScheduleDocument(
 )
 
 fun Schedule.toDocument() = ScheduleDocument(
-    id = id, teamId = teamId, name = name, timeZone = timeZone, rotationStart = rotationStart, shiftLength = shiftLength,
+    id = id, teamIds = teamIds, name = name, timeZone = timeZone, rotationStart = rotationStart, shiftLength = shiftLength,
     shiftUnit = shiftUnit, participants = participants, description = description, createdAt = createdAt, updatedAt = updatedAt,
     version = version,
 )
 
 fun ScheduleDocument.toDomain() = Schedule(
-    id = id, teamId = teamId, name = name, timeZone = timeZone, rotationStart = rotationStart, shiftLength = shiftLength,
+    id = id, teamIds = teamIds.ifEmpty { listOf(teamId) }, name = name, timeZone = timeZone, rotationStart = rotationStart, shiftLength = shiftLength,
     shiftUnit = shiftUnit, participants = participants, description = description, createdAt = createdAt, updatedAt = updatedAt,
     version = version,
 )

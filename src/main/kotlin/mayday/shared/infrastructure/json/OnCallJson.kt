@@ -7,12 +7,12 @@ import mayday.oncall.domain.model.OnCall
 data class OnCallJson(
     val scheduleId: String,
     val scheduleName: String,
-    val teamId: String,
+    val teamIds: List<String> = emptyList(),
     val userId: String? = null,
     val until: Ts? = null,
     val overrideId: String? = null,
 )
 
 fun OnCall.toJson() = OnCallJson(
-    scheduleId = scheduleId, scheduleName = scheduleName, teamId = teamId, userId = userId, until = until, overrideId = overrideId,
+    scheduleId = scheduleId, scheduleName = scheduleName, teamIds = teamIds, userId = userId, until = until, overrideId = overrideId,
 )

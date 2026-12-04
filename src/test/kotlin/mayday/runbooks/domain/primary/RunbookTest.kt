@@ -93,7 +93,7 @@ class RunbookTest {
     private val automaticAgent = Principal(Actor(ActorKind.AGENT, INTERNAL_AGENT_ID, "Mayday agent"), null, OrgRole.MEMBER, setOf(TokenScope.READ, TokenScope.WRITE), "run-x")
 
     private fun input(source: String = "prometheus", tools: List<String> = listOf(Runbook.RESOLVE), labels: Map<String, String> = emptyMap(), team: String = f.team.id) =
-        RunbookInput(team, "Disk full", "1. Delete old logs.\n2. Verify that disk use is below 80%.", AlertMatch(source, labels), tools)
+        RunbookInput(listOf(team), "Disk full", "1. Delete old logs.\n2. Verify that disk use is below 80%.", AlertMatch(source, labels), tools)
 
     private suspend fun approved(input: RunbookInput = input(), by: Principal = f.lead) = asCaller(f.member) { runbooks.create(input) }.let { asCaller(by) { runbooks.approve(it.id, it.version) } }
 
@@ -101,7 +101,7 @@ class RunbookTest {
         asCaller(f.admin) { f.policy.set(Scope.ORG, "org", Keys.AGENT_AUTO_REMEDIATION, on.toString(), Enforcement.NONE) }
 
     private suspend fun policy() {
-        val s = asCaller(f.lead) { onCall.create(ScheduleInput(f.team.id, "Primary", "UTC", clock.instant().minus(Duration.ofDays(1)), 1, ShiftUnit.WEEKS, listOf(f.teamAdminUser.id))) }
+        val s = asCaller(f.lead) { onCall.create(ScheduleInput(listOf(f.team.id), "Primary", "UTC", clock.instant().minus(Duration.ofDays(1)), 1, ShiftUnit.WEEKS, listOf(f.teamAdminUser.id))) }
         asCaller(f.lead) { escalation.create(EscalationPolicyInput(f.team.id, "Default", levels = listOf(EscalationLevel(5, listOf(EscalationTarget(TargetKind.SCHEDULE, s.id))),
             EscalationLevel(10, listOf(EscalationTarget(TargetKind.USER, f.memberUser.id)))), teamDefault = true)) }
     }
@@ -178,9 +178,18 @@ class RunbookTest {
         assertNull(runbooks.matchFor(fire(source = "grafana")))
         asCaller(f.lead) { runbooks.revoke(broad.id) }
         assertNull(runbooks.matchFor(fire(labels = mapOf("service" to "web"))), "a revoked runbook covers nothing")
-        val fp = approved(RunbookInput(f.team.id, "By fingerprint", "1. Check.", AlertMatch(fingerprint = "disk-*")))
+        val fp = approved(RunbookInput(listOf(f.team.id), "By fingerprint", "1. Check.", AlertMatch(fingerprint = "disk-*")))
         val a = asCaller(f.admin) { alerts.ingest(AlertSignal("Disk", Severity.SEV3, "checkout", fingerprint = "disk-db-1")) }.alert
         assertEquals(fp.id, runbooks.matchFor(a)?.id)
+    }
+
+    @Test
+    fun `a runbook of two teams covers the alerts of each team`() = suspendTest {
+        val shared = approved(input(source = "prometheus").copy(teamIds = listOf(f.team.id, f.other.id)), f.admin)
+        assertEquals(listOf(f.team.id, f.other.id), shared.teamIds)
+        val sre = asCaller(f.admin) { alerts.ingest(AlertSignal("Disk", Severity.SEV4, "sre", source = "prometheus")) }.alert
+        assertEquals(shared.id, runbooks.matchFor(sre)?.id)
+        assertEquals(shared.id, runbooks.matchFor(fire())?.id)
     }
 
     // ---- resolve with no person ----

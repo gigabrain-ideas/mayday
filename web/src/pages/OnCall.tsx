@@ -43,7 +43,7 @@ export function OnCallPage() {
       <section className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {!now.data ? <div className="col-span-full flex justify-center p-8"><Spinner /></div>
           : now.data.length === 0 ? <Card className="col-span-full"><Empty icon={<CalendarClock />} title="No schedules">{team ? "Team owners create schedules for their team." : "Select a team to create its first schedule."}</Empty></Card>
-          : now.data.map((c) => <NowCard key={c.scheduleId} entry={c} team={teamName(c.teamId)} />)}
+          : now.data.map((c) => <NowCard key={c.scheduleId} entry={c} team={c.teamIds.map(teamName).join(", ")} />)}
       </section>
       {team ? (
         <div className="grid gap-5 xl:grid-cols-[1fr_360px]">
@@ -178,7 +178,7 @@ function ScheduleForm({ team, members, schedule, onDone }: { team: Team; members
     setF({ ...f, participants: p });
   };
   const save = async () => {
-    const body = { teamId: team.id, name: f.name, timeZone: f.timeZone, rotationStart: fromLocalInput(f.rotationStart), shiftLength: Number(f.shiftLength), shiftUnit: f.shiftUnit, participants: f.participants };
+    const body = { teamIds: [team.id], name: f.name, timeZone: f.timeZone, rotationStart: fromLocalInput(f.rotationStart), shiftLength: Number(f.shiftLength), shiftUnit: f.shiftUnit, participants: f.participants };
     try {
       onDone(schedule
         ? await rpc.oncall.updateSchedule<Schedule>({ ...body, id: schedule.id, version: schedule.version })

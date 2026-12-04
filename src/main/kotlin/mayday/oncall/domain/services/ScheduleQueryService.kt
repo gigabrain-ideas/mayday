@@ -20,7 +20,7 @@ class ScheduleQueryService(
     @CanRead
     override suspend fun schedules(teamId: String?): List<Schedule> {
         val list = if (teamId.isNullOrBlank()) schedules.list() else schedules.byTeam(directory.team(teamId).id)
-        return list.sortedWith(compareBy({ it.teamId }, { it.name.lowercase() }))
+        return list.sortedWith(compareBy({ it.teamIds.first() }, { it.name.lowercase() }))
     }
 
     @CanRead

@@ -7,7 +7,7 @@ import mayday.oncall.domain.model.ShiftUnit
 @Serializable
 data class ScheduleJson(
     val id: String,
-    val teamId: String,
+    val teamIds: List<String> = emptyList(),
     val name: String,
     val timeZone: String = "UTC",
     val rotationStart: Ts,
@@ -21,7 +21,7 @@ data class ScheduleJson(
 )
 
 fun Schedule.toJson() = ScheduleJson(
-    id = id, teamId = teamId, name = name, timeZone = timeZone, rotationStart = rotationStart, shiftLength = shiftLength,
+    id = id, teamIds = teamIds, name = name, timeZone = timeZone, rotationStart = rotationStart, shiftLength = shiftLength,
     shiftUnit = shiftUnit, participants = participants, description = description, createdAt = createdAt, updatedAt = updatedAt,
     version = version,
 )

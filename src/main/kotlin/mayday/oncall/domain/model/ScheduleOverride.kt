@@ -6,7 +6,8 @@ import java.time.Instant
 data class ScheduleOverride(
     val id: String,
     val scheduleId: String,
-    val teamId: String,
+    /** The teams of the schedule. */
+    val teamIds: List<String>,
     val userId: String,
     val startsAt: Instant,
     val endsAt: Instant,

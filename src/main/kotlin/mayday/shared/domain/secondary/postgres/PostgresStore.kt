@@ -545,6 +545,18 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
         }
     }
 
+    // ---- team links ----
+
+    private fun Database.teamsOf(t: TeamLinksT, keys: List<String>) = from(t).select().where { t.ownerId inList keys }.orderBy(t.ordinal.asc())
+        .map { it[t.ownerId]!! to it[t.teamId]!! }.groupBy({ it.first }, { it.second })
+
+    private fun Database.linkTeams(t: TeamLinksT, id: String, teamIds: List<String>) {
+        delete(t) { it.ownerId eq id }
+        if (teamIds.isNotEmpty()) batchInsert(t) { teamIds.distinct().forEachIndexed { n, team -> item { set(t.ownerId, id); set(t.teamId, team); set(t.ordinal, n) } } }
+    }
+
+    private fun linkedTo(t: TeamLinksT, teams: Collection<String>) = db.from(t).selectDistinct(t.ownerId).where { t.teamId inList teams }
+
     // ---- alerts ----
 
     private fun Database.alerts(rows: List<Row>): List<Alert> {
@@ -554,13 +566,14 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
             .map { it[AlertLabelsT.alertId]!! to (it[AlertLabelsT.key]!! to it[AlertLabelsT.value]!!) }.groupBy({ it.first }, { it.second })
         val updates = from(AlertUpdatesT).select().where { AlertUpdatesT.alertId inList keys }.orderBy(AlertUpdatesT.ordinal.asc()).rows(AlertUpdatesT.columns)
             .groupBy { it[AlertUpdatesT.alertId]!! }
+        val teams = teamsOf(AlertTeamsT, keys)
         val names = names(rows.flatMap { listOf(AlertsT.acknowledgedBy.read(it), AlertsT.resolvedBy.read(it)) } +
             updates.values.flatten().map { AlertUpdatesT.actor.read(it) })
         return rows.map { r ->
             val id = r[AlertsT.id]!!
             Alert(
                 id = id, fingerprint = r[AlertsT.fingerprint]!!, source = r[AlertsT.source]!!, title = r[AlertsT.title]!!, description = r[AlertsT.description]!!,
-                severity = Severity.valueOf(r[AlertsT.severity]!!), status = AlertStatus.valueOf(r[AlertsT.status]!!), teamId = r[AlertsT.teamId]!!,
+                severity = Severity.valueOf(r[AlertsT.severity]!!), status = AlertStatus.valueOf(r[AlertsT.status]!!), teamIds = teams[id].orEmpty(),
                 labels = labels[id].orEmpty().toMap(), externalUrl = r[AlertsT.externalUrl], incidentId = r[AlertsT.incidentId],
                 firstSeenAt = r[AlertsT.firstSeenAt]!!, lastSeenAt = r[AlertsT.lastSeenAt]!!, count = r[AlertsT.count]!!,
                 acknowledgedBy = AlertsT.acknowledgedBy.read(r)?.actor(names), resolvedAt = r[AlertsT.resolvedAt],
@@ -575,12 +588,14 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
         val c = mutableListOf<ColumnDeclaring<Boolean>>()
         if (f.statuses.isNotEmpty()) c += AlertsT.status inList f.statuses.map { it.name }
         if (f.severities.isNotEmpty()) c += AlertsT.severity inList f.severities.map { it.name }
-        if (f.teamIds.isNotEmpty()) c += AlertsT.teamId inList validIds(f.teamIds).ifEmpty { return null }
+        if (f.teamIds.isNotEmpty()) c += AlertsT.id inList linkedTo(AlertTeamsT, validIds(f.teamIds).ifEmpty { return null })
         f.from?.let { c += AlertsT.firstSeenAt greaterEq it }
         f.to?.let { c += AlertsT.firstSeenAt less it }
         f.query?.trim()?.takeIf { it.isNotEmpty() }?.let { c += AlertsT.title ilike "%${it.replace("%", "")}%" }
         return c
     }
+
+    private fun teamKey(teamIds: List<String>) = teamIds.sorted().joinToString(",")
 
     private val alertRows = Alerts()
     override val alerts: AlertRepository = alertRows
@@ -588,8 +603,8 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
     /** Open, so the Spring cache can proxy it. Updates are history: a save adds the new ones. */
     open inner class Alerts : AlertRepository {
         override suspend fun get(id: String) = if (!Uuids.valid(id)) null else io { alerts(from(AlertsT).select().where { AlertsT.id eq id }.rows(AlertsT.columns)).firstOrNull() }
-        override suspend fun latestByFingerprint(teamId: String, fingerprint: String) = if (!Uuids.valid(teamId)) null else io {
-            alerts(from(AlertsT).select().where { (AlertsT.teamId eq teamId) and (AlertsT.fingerprint eq fingerprint) }
+        override suspend fun latestByFingerprint(teamIds: List<String>, fingerprint: String) = io {
+            alerts(from(AlertsT).select().where { (AlertsT.teamKey eq teamKey(teamIds)) and (AlertsT.fingerprint eq fingerprint) }
                 .orderBy(AlertsT.firstSeenAt.desc()).limit(1).rows(AlertsT.columns)).firstOrNull()
         }
 
@@ -600,11 +615,12 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
                     versioned(AlertsT, AlertsT.id, AlertsT.version, a.id, expectedVersion, "The alert changed. Reload and try again.") {
                         set(AlertsT.id, a.id); set(AlertsT.fingerprint, a.fingerprint); set(AlertsT.source, a.source); set(AlertsT.title, a.title)
                         set(AlertsT.description, a.description); set(AlertsT.severity, a.severity.name); set(AlertsT.status, a.status.name)
-                        set(AlertsT.teamId, a.teamId); set(AlertsT.externalUrl, a.externalUrl); set(AlertsT.incidentId, a.incidentId)
+                        set(AlertsT.teamKey, teamKey(a.teamIds)); set(AlertsT.externalUrl, a.externalUrl); set(AlertsT.incidentId, a.incidentId)
                         set(AlertsT.firstSeenAt, a.firstSeenAt); set(AlertsT.lastSeenAt, a.lastSeenAt); set(AlertsT.count, a.count)
                         set(AlertsT.acknowledgedBy, a.acknowledgedBy); set(AlertsT.resolvedAt, a.resolvedAt); set(AlertsT.resolvedBy, a.resolvedBy)
                         set(AlertsT.resolvedUnderRunbook, a.resolvedUnderRunbook); set(AlertsT.version, a.version)
                     }
+                    linkTeams(AlertTeamsT, a.id, a.teamIds)
                     delete(AlertLabelsT) { it.alertId eq a.id }
                     if (a.labels.isNotEmpty()) batchInsert(AlertLabelsT) {
                         a.labels.forEach { (k, v) -> item { set(AlertLabelsT.alertId, a.id); set(AlertLabelsT.key, k); set(AlertLabelsT.value, v) } }
@@ -642,8 +658,11 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
             return io(reportDb) {
                 useTransaction {
                     useConnection { it.createStatement().use { s -> s.execute("set local time zone 'UTC'") } }
-                    from(AlertsT).select(AlertsT.teamId, day, count(), count(AlertsT.incidentId)).whereWithConditions { it += c }
-                        .groupBy(AlertsT.teamId, day).map { AlertCount(it[AlertsT.teamId]!!, it.getObject(2, LocalDate::class.java)!!, it.getInt(3), it.getInt(4)) }
+                    val teams = validIds(filter.teamIds)
+                    from(AlertsT).innerJoin(AlertTeamsT, on = AlertTeamsT.ownerId eq AlertsT.id)
+                        .select(AlertTeamsT.teamId, day, count(), count(AlertsT.incidentId))
+                        .whereWithConditions { it += c; if (teams.isNotEmpty()) it += AlertTeamsT.teamId inList teams }
+                        .groupBy(AlertTeamsT.teamId, day).map { AlertCount(it[AlertTeamsT.teamId]!!, it.getObject(2, LocalDate::class.java)!!, it.getInt(3), it.getInt(4)) }
                 }
             }
         }
@@ -860,10 +879,11 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
     private fun Database.schedules(where: () -> ColumnDeclaring<Boolean>): List<Schedule> {
         val rows = from(SchedulesT).select().where(where).orderBy(SchedulesT.createdAt.asc(), SchedulesT.id.asc()).rows(SchedulesT.columns)
         if (rows.isEmpty()) return emptyList()
+        val teams = teamsOf(ScheduleTeamsT, rows.map { it[SchedulesT.id]!! })
         val people = from(ParticipantsT).select().where { ParticipantsT.scheduleId inList rows.map { it[SchedulesT.id]!! } }.orderBy(ParticipantsT.ordinal.asc())
             .map { it[ParticipantsT.scheduleId]!! to it[ParticipantsT.userId]!! }.groupBy({ it.first }, { it.second })
         return rows.map { r ->
-            Schedule(r[SchedulesT.id]!!, r[SchedulesT.teamId]!!, r[SchedulesT.name]!!, r[SchedulesT.timeZone]!!, r[SchedulesT.rotationStart]!!,
+            Schedule(r[SchedulesT.id]!!, teams[r[SchedulesT.id]!!].orEmpty(), r[SchedulesT.name]!!, r[SchedulesT.timeZone]!!, r[SchedulesT.rotationStart]!!,
                 r[SchedulesT.shiftLength]!!, ShiftUnit.valueOf(r[SchedulesT.shiftUnit]!!), people[r[SchedulesT.id]!!].orEmpty(), r[SchedulesT.description]!!,
                 r[SchedulesT.createdAt]!!, r[SchedulesT.updatedAt]!!, r[SchedulesT.version]!!)
         }
@@ -871,7 +891,7 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
 
     override val schedules = object : ScheduleRepository {
         override suspend fun get(id: String) = if (!Uuids.valid(id)) null else io { schedules { SchedulesT.id eq id }.firstOrNull() }
-        override suspend fun byTeam(teamId: String) = if (!Uuids.valid(teamId)) emptyList() else io { schedules { SchedulesT.teamId eq teamId } }
+        override suspend fun byTeam(teamId: String) = if (!Uuids.valid(teamId)) emptyList() else io { schedules { SchedulesT.id inList linkedTo(ScheduleTeamsT, listOf(teamId)) } }
         override suspend fun list() = io { schedules { SchedulesT.id.isNotNull() } }
         override suspend fun delete(id: String) { if (Uuids.valid(id)) io(foreign = IN_USE) { delete(SchedulesT) { it.id eq id } } }
         override suspend fun save(schedule: Schedule, expectedVersion: Long?) {
@@ -879,10 +899,11 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
             io(unique = "Schedule exists") {
                 useTransaction {
                     versioned(SchedulesT, SchedulesT.id, SchedulesT.version, s.id, expectedVersion, "The schedule changed. Reload and try again.") {
-                        set(SchedulesT.id, s.id); set(SchedulesT.teamId, s.teamId); set(SchedulesT.name, s.name); set(SchedulesT.timeZone, s.timeZone)
+                        set(SchedulesT.id, s.id); set(SchedulesT.name, s.name); set(SchedulesT.timeZone, s.timeZone)
                         set(SchedulesT.rotationStart, s.rotationStart); set(SchedulesT.shiftLength, s.shiftLength); set(SchedulesT.shiftUnit, s.shiftUnit.name)
                         set(SchedulesT.description, s.description); set(SchedulesT.createdAt, s.createdAt); set(SchedulesT.updatedAt, s.updatedAt); set(SchedulesT.version, s.version)
                     }
+                    linkTeams(ScheduleTeamsT, s.id, s.teamIds)
                     delete(ParticipantsT) { it.scheduleId eq s.id }
                     if (s.participants.isNotEmpty()) batchInsert(ParticipantsT) {
                         s.participants.forEachIndexed { n, u -> item { set(ParticipantsT.scheduleId, s.id); set(ParticipantsT.ordinal, n); set(ParticipantsT.userId, u) } }
@@ -892,13 +913,17 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
         }
     }
 
-    /** The team of an override is the team of its schedule. */
+    /** The teams of an override are the teams of its schedule. */
     override val overrides = object : OverrideRepository {
-        private fun Database.load(where: () -> ColumnDeclaring<Boolean>) = from(OverridesT).innerJoin(SchedulesT, on = OverridesT.scheduleId eq SchedulesT.id)
-            .select(OverridesT.columns + SchedulesT.teamId).where(where).orderBy(OverridesT.createdAt.asc(), OverridesT.id.asc()).map { r ->
-                ScheduleOverride(r[OverridesT.id]!!, r[OverridesT.scheduleId]!!, r[SchedulesT.teamId]!!, r[OverridesT.userId]!!, r[OverridesT.startsAt]!!,
+        private fun Database.load(where: () -> ColumnDeclaring<Boolean>): List<ScheduleOverride> {
+            val rows = from(OverridesT).select().where(where).orderBy(OverridesT.createdAt.asc(), OverridesT.id.asc()).rows(OverridesT.columns)
+            if (rows.isEmpty()) return emptyList()
+            val teams = teamsOf(ScheduleTeamsT, rows.map { it[OverridesT.scheduleId]!! }.distinct())
+            return rows.map { r ->
+                ScheduleOverride(r[OverridesT.id]!!, r[OverridesT.scheduleId]!!, teams[r[OverridesT.scheduleId]!!].orEmpty(), r[OverridesT.userId]!!, r[OverridesT.startsAt]!!,
                     r[OverridesT.endsAt]!!, r[OverridesT.reason]!!, r[OverridesT.createdBy]!!, r[OverridesT.createdAt]!!)
             }
+        }
 
         override suspend fun get(id: String) = if (!Uuids.valid(id)) null else io { load { OverridesT.id eq id }.firstOrNull() }
         override suspend fun save(override: ScheduleOverride) {
@@ -915,7 +940,7 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
             load { (OverridesT.scheduleId eq scheduleId) and (OverridesT.endsAt greater from) and (OverridesT.startsAt less to) }
         }
         override suspend fun endingAfter(teamId: String, userId: String, after: Instant) = if (!Uuids.valid(teamId) || !Uuids.valid(userId)) emptyList() else io {
-            load { (SchedulesT.teamId eq teamId) and (OverridesT.userId eq userId) and (OverridesT.endsAt greater after) }
+            load { (OverridesT.scheduleId inList linkedTo(ScheduleTeamsT, listOf(teamId))) and (OverridesT.userId eq userId) and (OverridesT.endsAt greater after) }
         }
         override suspend fun deleteBySchedule(scheduleId: String) { if (Uuids.valid(scheduleId)) io { delete(OverridesT) { it.scheduleId eq scheduleId } } }
     }
@@ -1046,10 +1071,11 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
             .map { it[RunbookMatchLabelsT.runbookId]!! to (it[RunbookMatchLabelsT.key]!! to it[RunbookMatchLabelsT.value]!!) }.groupBy({ it.first }, { it.second })
         val tools = from(RunbookToolsT).select().where { RunbookToolsT.runbookId inList keys }.orderBy(RunbookToolsT.ordinal.asc())
             .map { it[RunbookToolsT.runbookId]!! to it[RunbookToolsT.tool]!! }.groupBy({ it.first }, { it.second })
+        val teams = teamsOf(RunbookTeamsT, keys)
         val names = names(rows.flatMap { listOf(RunbooksT.approvedBy.read(it), RunbooksT.revokedBy.read(it), RunbooksT.createdBy.read(it)) })
         return rows.map { r ->
             val id = r[RunbooksT.id]!!
-            Runbook(id, r[RunbooksT.teamId]!!, r[RunbooksT.title]!!, r[RunbooksT.body]!!,
+            Runbook(id, teams[id].orEmpty(), r[RunbooksT.title]!!, r[RunbooksT.body]!!,
                 AlertMatch(r[RunbooksT.matchSource]!!, labels[id].orEmpty().toMap(), r[RunbooksT.matchFingerprint]!!), tools[id].orEmpty(),
                 RunbookStatus.valueOf(r[RunbooksT.status]!!), RunbooksT.approvedBy.read(r)?.actor(names), r[RunbooksT.approvedAt],
                 RunbooksT.revokedBy.read(r)?.actor(names), r[RunbooksT.revokedAt], RunbooksT.createdBy.read(r)!!.actor(names), r[RunbooksT.createdAt]!!,
@@ -1059,19 +1085,20 @@ class PostgresStore(dataSource: DataSource, reports: DataSource = dataSource) : 
 
     override val runbooks = object : RunbookRepository {
         override suspend fun get(id: String) = if (!Uuids.valid(id)) null else io { runbooks { RunbooksT.id eq id }.firstOrNull() }
-        override suspend fun byTeam(teamId: String) = if (!Uuids.valid(teamId)) emptyList() else io { runbooks { RunbooksT.teamId eq teamId } }
+        override suspend fun byTeam(teamId: String) = if (!Uuids.valid(teamId)) emptyList() else io { runbooks { RunbooksT.id inList linkedTo(RunbookTeamsT, listOf(teamId)) } }
         override suspend fun delete(id: String) { if (Uuids.valid(id)) io(foreign = IN_USE) { delete(RunbooksT) { it.id eq id } } }
         override suspend fun save(runbook: Runbook, expectedVersion: Long?) {
             val b = runbook
             io(unique = "Runbook exists") {
                 useTransaction {
                     versioned(RunbooksT, RunbooksT.id, RunbooksT.version, b.id, expectedVersion, "The runbook changed. Reload and try again.") {
-                        set(RunbooksT.id, b.id); set(RunbooksT.teamId, b.teamId); set(RunbooksT.title, b.title); set(RunbooksT.body, b.body)
+                        set(RunbooksT.id, b.id); set(RunbooksT.title, b.title); set(RunbooksT.body, b.body)
                         set(RunbooksT.matchSource, b.match.source); set(RunbooksT.matchFingerprint, b.match.fingerprint); set(RunbooksT.status, b.status.name)
                         set(RunbooksT.approvedBy, b.approvedBy); set(RunbooksT.approvedAt, b.approvedAt); set(RunbooksT.revokedBy, b.revokedBy)
                         set(RunbooksT.revokedAt, b.revokedAt); set(RunbooksT.createdBy, b.createdBy); set(RunbooksT.createdAt, b.createdAt)
                         set(RunbooksT.updatedAt, b.updatedAt); set(RunbooksT.version, b.version)
                     }
+                    linkTeams(RunbookTeamsT, b.id, b.teamIds)
                     delete(RunbookMatchLabelsT) { it.runbookId eq b.id }
                     if (b.match.labels.isNotEmpty()) batchInsert(RunbookMatchLabelsT) {
                         b.match.labels.forEach { (k, v) -> item { set(RunbookMatchLabelsT.runbookId, b.id); set(RunbookMatchLabelsT.key, k); set(RunbookMatchLabelsT.value, v) } }

@@ -34,7 +34,7 @@ class GroupSyncRotationTest {
         val admin = identity.principalForUser(identity.upsertSso("idp|admin", "admin@example.com", "Admin"))
         val u = identity.upsertSso("idp|u", "u@example.com", "U", setOf("sre"))
         val team = directory.teams().single()
-        val s = asCaller(admin) { onCall.create(ScheduleInput(team.id, "Primary", rotationStart = Instant.now(), shiftUnit = ShiftUnit.DAYS, participants = listOf(u.id))) }
+        val s = asCaller(admin) { onCall.create(ScheduleInput(listOf(team.id), "Primary", rotationStart = Instant.now(), shiftUnit = ShiftUnit.DAYS, participants = listOf(u.id))) }
         identity.upsertSso("idp|u", "u@example.com", "U", emptySet())
         assertTrue(asCaller(admin) { onCallQ.schedule(s.id) }.participants.isEmpty())
     }

@@ -101,7 +101,7 @@ class Demo(
 
         val monday = now.atZone(java.time.ZoneOffset.UTC).toLocalDate().with(java.time.DayOfWeek.MONDAY).atTime(9, 0).toInstant(java.time.ZoneOffset.UTC)
         fun rotation(team: Team, name: String, unit: ShiftUnit, people: List<User>) = Schedule(
-            Ids.new(), team.id, name, "Europe/Berlin", monday, 1, unit, people.map { it.id }, createdAt = now, updatedAt = now)
+            Ids.new(), listOf(team.id), name, "Europe/Berlin", monday, 1, unit, people.map { it.id }, createdAt = now, updatedAt = now)
         val checkoutPrimary = rotation(checkout, "Primary", ShiftUnit.WEEKS, listOf(ana, sam, lee))
         val checkoutSecondary = rotation(checkout, "Secondary", ShiftUnit.WEEKS, listOf(lee, ana, sam))
         val srePrimary = rotation(sre, "Primary", ShiftUnit.DAYS, listOf(sam, lee, admin))
@@ -115,7 +115,7 @@ class Demo(
         val sreLead = listOf(admin, lee).first { it.id != onCall.onCallFor(srePrimary.id, now) }
         val srePolicy = EscalationPolicy(Ids.new(), sre.id, "Default", "", listOf(level(10, target(srePrimary)), level(15, target(sreLead))), 0, true, now, now)
         listOf(checkoutPolicy, srePolicy).forEach { escalationPolicies.save(it, null) }
-        overrides.save(ScheduleOverride(Ids.new(), checkoutPrimary.id, checkout.id, lee.id, now.plus(Duration.ofDays(2)),
+        overrides.save(ScheduleOverride(Ids.new(), checkoutPrimary.id, listOf(checkout.id), lee.id, now.plus(Duration.ofDays(2)),
             now.plus(Duration.ofDays(4)), "Sam is at a conference", ana.id, now))
 
         val titles = listOf(
@@ -168,9 +168,9 @@ class Demo(
         number = incidents.nextNumber()
         val start = now.minus(Duration.ofMinutes(52))
         val alert = Alert(
-            id = Ids.new(), fingerprint = alertFingerprint("prometheus", "CheckoutHighErrorRate", checkout.id, mapOf("service" to "checkout-api")),
+            id = Ids.new(), fingerprint = alertFingerprint("prometheus", "CheckoutHighErrorRate", listOf(checkout.id), mapOf("service" to "checkout-api")),
             source = "prometheus", title = "CheckoutHighErrorRate: 5xx ratio above 5% for 5m", description = "checkout-api 5xx ratio is 12.4%",
-            severity = Severity.SEV1, status = AlertStatus.ACKNOWLEDGED, teamId = checkout.id,
+            severity = Severity.SEV1, status = AlertStatus.ACKNOWLEDGED, teamIds = listOf(checkout.id),
             labels = mapOf("service" to "checkout-api", "region" to "eu-west-1", "severity" to "critical"),
             firstSeenAt = start.plus(Duration.ofMinutes(3)), lastSeenAt = now.minus(Duration.ofMinutes(2)), count = 17,
             acknowledgedBy = actorAna, updates = listOf(AlertUpdate(start.plus(Duration.ofMinutes(9)), actorAna, "Acknowledged.")),
@@ -211,8 +211,8 @@ class Demo(
             Triple("BillingJobRetries: retries above threshold", billing, Severity.SEV3),
         ).forEachIndexed { i, (title, team, sev) ->
             val at = now.minus(Duration.ofMinutes(15L + i * 23))
-            val open = Alert(Ids.new(), alertFingerprint("prometheus", title, team.id, emptyMap()), "prometheus", title,
-                severity = sev, teamId = team.id, firstSeenAt = at, lastSeenAt = now.minus(Duration.ofMinutes(1)), count = 3L + i)
+            val open = Alert(Ids.new(), alertFingerprint("prometheus", title, listOf(team.id), emptyMap()), "prometheus", title,
+                severity = sev, teamIds = listOf(team.id), firstSeenAt = at, lastSeenAt = now.minus(Duration.ofMinutes(1)), count = 3L + i)
             alerts.save(open, null)
             if (team.id == sre.id) {
                 escalations.save(Escalation(open.id, sre.id, srePolicy.id, EscalationStatus.ACTIVE, 1, 0, at.plus(Duration.ofMinutes(25)),

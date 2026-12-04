@@ -234,7 +234,7 @@ class HttpEdgesContractTest : ServerContract() {
         assertEquals("Checkout errors", high.description)
         assertEquals("alertmanager", high.source)
         assertEquals("http://prom/graph", high.externalUrl)
-        assertEquals(other.id, high.teamId, "?team= wins over the team label")
+        assertEquals(listOf(other.id), high.teamIds, "?team= wins over the team label")
         val slow = alerts.single { it.fingerprint == "$fp-2" }
         assertEquals(Severity.SEV3, slow.severity)
         assertEquals("Slow", slow.title)
@@ -273,7 +273,7 @@ class HttpEdgesContractTest : ServerContract() {
         val r = send("POST", "/api/v1/integrations/alertmanager?team=sre", body, h)
         assertEquals(mapOf("created" to 1, "updated" to 0), json(r).jsonObject.filterKeys { it in setOf("created", "updated") }.mapValues { it.value.jsonPrimitive.int })
         val alerts = asCaller(principal("viewer")) { alertQueries.list(AlertFilter(), null, 200) }.items.filter { it.fingerprint == fp }
-        assertEquals(setOf(team.id, other.id), alerts.map { it.teamId }.toSet())
+        assertEquals(setOf(team.id, other.id), alerts.flatMap { it.teamIds }.toSet())
     }
 
     @Test

@@ -39,7 +39,9 @@ class StartupContractTest {
     fun `a database gets the schema migrations on start`() {
         val (schema, url) = db.newSchema()
         startOn(schema, url)
-        assertEquals("1", flyway(schema, url).info().current().version.version)
+        val info = flyway(schema, url).info()
+        assertEquals(info.all().last().version, info.current().version)
+        assertEquals(0, info.pending().size)
     }
 
     @Test

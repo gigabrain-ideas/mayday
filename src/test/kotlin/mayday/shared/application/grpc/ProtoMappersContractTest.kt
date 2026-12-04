@@ -52,7 +52,7 @@ class ProtoMappersContractTest {
 
     private fun alert(full: Boolean = false) = Alert(
         id = s() + "a", fingerprint = s() + "f", source = s() + "s", title = s() + "t", description = if (full) "d" + s() else s(),
-        severity = Severity.entries.random(r), status = AlertStatus.entries.random(r), teamId = s() + "team",
+        severity = Severity.entries.random(r), status = AlertStatus.entries.random(r), teamIds = listOf(s() + "team"),
         labels = if (full) labels() + ("k" to "v") else labels(), externalUrl = maybe(full) { "https://x/" + s() },
         incidentId = maybe(full) { s() + "i" }, firstSeenAt = t(), lastSeenAt = t(), count = r.nextLong(1, 1_000),
         acknowledgedBy = maybe(full) { actor(full) }, resolvedAt = maybe(full) { t() }, resolvedBy = maybe(full) { actor(full) },
