@@ -1,24 +1,25 @@
 package mayday.shared.infrastructure.storage
 
+import mayday.alerting.domain.secondary.AlertDefinitionRepository
 import mayday.MaydayProperties
 import mayday.agents.domain.secondary.AgentRepository
 import mayday.agents.domain.secondary.RunRepository
 import mayday.alerting.domain.secondary.AlertRepository
-import mayday.connections.domain.secondary.LlmConfigRepository
-import mayday.connections.domain.secondary.McpServerRepository
-import mayday.directory.domain.secondary.ProjectRepository
-import mayday.directory.domain.secondary.TeamRepository
-import mayday.escalation.domain.secondary.EscalationPolicyRepository
-import mayday.escalation.domain.secondary.EscalationRepository
-import mayday.identity.domain.secondary.GroupRepository
-import mayday.identity.domain.secondary.UserRepository
+import mayday.agents.domain.secondary.LlmConfigRepository
+import mayday.agents.domain.secondary.McpServerRepository
+import mayday.organization.domain.secondary.ProjectRepository
+import mayday.organization.domain.secondary.TeamRepository
+import mayday.oncall.domain.secondary.EscalationPolicyRepository
+import mayday.oncall.domain.secondary.EscalationRepository
+import mayday.organization.domain.secondary.GroupRepository
+import mayday.organization.domain.secondary.UserRepository
 import mayday.incidents.domain.secondary.IncidentRepository
-import mayday.incidents.domain.secondary.TimelineRepository
+import mayday.history.domain.secondary.ActivityRepository
 import mayday.oncall.domain.secondary.OverrideRepository
 import mayday.oncall.domain.secondary.ScheduleRepository
 import mayday.policy.domain.secondary.ChangeRequestRepository
 import mayday.policy.domain.secondary.SettingRepository
-import mayday.reporting.domain.secondary.ReportSource
+import mayday.incidents.domain.secondary.ReportSource
 import mayday.runbooks.domain.secondary.RunbookRepository
 import mayday.shared.domain.secondary.AdapterStore
 import mayday.shared.domain.secondary.EventBus
@@ -45,7 +46,7 @@ class StorageConfiguration {
     @Bean fun settingRepository(store: Store): SettingRepository = store.settings
     @Bean fun changeRequestRepository(store: Store): ChangeRequestRepository = store.changeRequests
     @Bean fun incidentRepository(store: Store): IncidentRepository = store.incidents
-    @Bean fun timelineRepository(store: Store): TimelineRepository = store.timeline
+    @Bean fun activityRepository(store: Store): ActivityRepository = store.activity
     @Bean fun alertRepository(store: Store): AlertRepository = store.alerts
     @Bean fun reportSource(store: Store): ReportSource = store.reportSource
     @Bean fun agentRepository(store: Store): AgentRepository = store.agents
@@ -55,6 +56,7 @@ class StorageConfiguration {
     @Bean fun overrideRepository(store: Store): OverrideRepository = store.overrides
     @Bean fun escalationPolicyRepository(store: Store): EscalationPolicyRepository = store.escalationPolicies
     @Bean fun runbookRepository(store: Store): RunbookRepository = store.runbooks
+    @Bean fun alertDefinitionRepository(store: Store): AlertDefinitionRepository = store.alertDefinitions
     @Bean fun escalationRepository(store: Store): EscalationRepository = store.escalations
     @Bean fun groupRepository(store: Store): GroupRepository = store.groups
     @Bean fun configRepository(store: AdapterStore): LlmConfigRepository = store.config

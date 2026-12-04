@@ -1,7 +1,7 @@
 package mayday.shared.domain.secondary.inmemory.documents
 
 import kotlinx.serialization.Serializable
-import mayday.escalation.domain.model.EscalationPolicy
+import mayday.oncall.domain.model.EscalationPolicy
 import mayday.shared.infrastructure.json.Ts
 
 @Serializable

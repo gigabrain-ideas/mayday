@@ -6,15 +6,17 @@ import mayday.shared.application.demo.Demo
 import mayday.alerting.domain.model.AlertFilter
 import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.secondary.AlertRepository
-import mayday.identity.domain.primary.Identity
-import mayday.identity.domain.secondary.UserRepository
-import mayday.identity.domain.services.asCaller
+import mayday.history.domain.model.Subject
+import mayday.history.domain.model.SubjectType
+import mayday.history.domain.secondary.ActivityRepository
+import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.secondary.UserRepository
+import mayday.organization.domain.services.asCaller
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.secondary.IncidentRepository
-import mayday.incidents.domain.secondary.TimelineRepository
-import mayday.reporting.domain.primary.Reports
+import mayday.incidents.domain.primary.Reports
 import mayday.incidents.domain.model.IncidentStatus
-import mayday.reporting.domain.model.ReportQuery
+import mayday.incidents.domain.model.ReportQuery
 import mayday.shared.domain.model.Page
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
@@ -48,7 +50,7 @@ class HistoryContractTest {
     @Autowired private lateinit var caches: CacheManager
     @Autowired private lateinit var incidentStore: IncidentRepository
     @Autowired private lateinit var alertStore: AlertRepository
-    @Autowired private lateinit var timelineStore: TimelineRepository
+    @Autowired private lateinit var activityStore: ActivityRepository
     @Autowired private lateinit var userStore: UserRepository
     @Autowired private lateinit var identity: Identity
     @Autowired private lateinit var reports: Reports
@@ -83,7 +85,7 @@ class HistoryContractTest {
 
     private fun checksum(url: String): String = DriverManager.getConnection(url, db.username, db.password).use { c ->
         c.createStatement().use { st ->
-            st.executeQuery("select md5(" + listOf("incidents", "alerts", "timeline", "alert_labels", "incident_teams").joinToString(" || ") { "coalesce((select string_agg(t::text, '' order by t::text) from $it t), '')" } + ")")
+            st.executeQuery("select md5(" + listOf("incidents", "alerts", "activity", "alert_labels", "alert_teams", "incident_teams").joinToString(" || ") { "coalesce((select string_agg(t::text, '' order by t::text) from $it t), '')" } + ")")
                 .use { rs -> rs.next(); rs.getString(1) }
         }
     }
@@ -111,7 +113,7 @@ class HistoryContractTest {
                 assertEquals(AlertStatus.RESOLVED, a.status)
                 assertTrue(!a.firstSeenAt.isAfter(inc.reportedAt))
             }
-            assertTrue(timelineStore.list(inc.id).size == 3, "${inc.key} has its timeline")
+            assertTrue(activityStore.list(Subject(SubjectType.INCIDENT, inc.id)).size == 3, "${inc.key} has its timeline")
             assertEquals(inc, incidentStore.byNumber(inc.number), "the incident reads the same by id and by number")
         }
         assertEquals(120, alerts.count { it.labels["app"] == "acme-shop" && it.incidentId == null })

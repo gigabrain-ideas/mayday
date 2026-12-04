@@ -8,10 +8,10 @@ import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
-import mayday.connections.domain.model.CredentialMode
-import mayday.connections.domain.model.CredentialSpec
-import mayday.connections.domain.model.OAuthGrant
-import mayday.connections.domain.model.RESERVED_TOKEN_PARAMS
+import mayday.agents.domain.model.CredentialMode
+import mayday.agents.domain.model.CredentialSpec
+import mayday.agents.domain.model.OAuthGrant
+import mayday.agents.domain.model.RESERVED_TOKEN_PARAMS
 import mayday.shared.domain.secondary.SpanKind
 import mayday.shared.domain.secondary.Telemetry
 import mayday.shared.infrastructure.oauth.OAuthTokens

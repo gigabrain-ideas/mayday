@@ -9,7 +9,7 @@ import mayday.agents.domain.model.StopReason
 import mayday.agents.infrastructure.llm.LlmClient
 import mayday.agents.infrastructure.llm.LlmClientFactory
 import mayday.agents.infrastructure.llm.LlmCompletion
-import mayday.connections.domain.model.LlmConfig
+import mayday.agents.domain.model.LlmConfig
 import mayday.shared.domain.model.Ids
 import mayday.shared.infrastructure.credentials.GatewayAuth
 import org.springframework.boot.test.context.TestComponent

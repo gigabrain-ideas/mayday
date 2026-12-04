@@ -1,7 +1,7 @@
 package mayday.shared.domain.secondary.inmemory.documents
 
 import kotlinx.serialization.Serializable
-import mayday.directory.domain.model.Team
+import mayday.organization.domain.model.Team
 import mayday.shared.infrastructure.json.Ts
 
 @Serializable

@@ -31,6 +31,7 @@ enum AgentAction {
   AGENT_ACTION_TIMELINE = 4;
   AGENT_ACTION_POSTMORTEM = 5;
   AGENT_ACTION_RUNBOOK = 6;
+  AGENT_ACTION_ALERT_RULE = 7;
 }
 
 enum TriggerEvent {

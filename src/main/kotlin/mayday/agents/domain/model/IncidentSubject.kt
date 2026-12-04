@@ -1,7 +1,8 @@
 package mayday.agents.domain.model
 
 import mayday.incidents.domain.model.Incident
-import mayday.incidents.domain.model.TimelineEntry
+import mayday.history.domain.model.ActivityEntry
+import mayday.history.domain.model.Subject
 import mayday.runbooks.domain.model.Runbook
 
-data class IncidentSubject(val incident: Incident, val timeline: List<TimelineEntry>, override val runbook: Runbook? = null) : RunSubject
+data class IncidentSubject(val incident: Incident, val timeline: List<ActivityEntry>, override val runbook: Runbook? = null) : RunSubject

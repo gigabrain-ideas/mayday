@@ -1,7 +1,7 @@
 package mayday.shared.domain.secondary.inmemory
 
 import mayday.ComponentTest
-import mayday.directory.domain.model.Team
+import mayday.organization.domain.model.Team
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.secondary.StoreContract
 import mayday.suspendTest

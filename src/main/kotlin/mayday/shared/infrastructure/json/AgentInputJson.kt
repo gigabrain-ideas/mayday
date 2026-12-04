@@ -5,7 +5,7 @@ import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentInput
 import mayday.agents.domain.model.AgentKind
 import mayday.agents.domain.model.Delivery
-import mayday.identity.domain.model.OrgRole
+import mayday.organization.domain.model.OrgRole
 
 @Serializable
 data class AgentInputJson(

@@ -1,21 +1,22 @@
 package mayday.oncall.domain.services
 
-import mayday.directory.domain.model.Team
-import mayday.directory.domain.primary.Directory
-import mayday.identity.domain.model.Principal
-import mayday.identity.domain.primary.Identity
-import mayday.identity.domain.secondary.TeamMembershipListener
-import mayday.identity.domain.services.Access
-import mayday.identity.domain.services.CanRead
-import mayday.identity.domain.services.CanWrite
-import mayday.identity.domain.services.caller
+import mayday.organization.domain.model.Team
+import mayday.organization.domain.primary.Organization
+import mayday.organization.domain.model.Principal
+import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.secondary.TeamMembershipListener
+import mayday.organization.domain.services.Access
+import mayday.organization.domain.services.CanRead
+import mayday.organization.domain.services.CanWrite
+import mayday.organization.domain.services.caller
 import mayday.oncall.domain.model.OnCall
 import mayday.oncall.domain.model.OverrideInput
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleInput
 import mayday.oncall.domain.model.ScheduleOverride
-import mayday.oncall.domain.model.Shift
-import mayday.oncall.domain.model.ShiftUnit
+import mayday.oncall.domain.model.SchedulePeriod
+import mayday.oncall.domain.model.ScheduleRotation
+import mayday.oncall.domain.model.PeriodUnit
 import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.oncall.domain.secondary.OverrideRepository
 import mayday.oncall.domain.secondary.ScheduleRepository
@@ -33,79 +34,71 @@ import java.time.Instant
 
 private val MAX_WINDOW: Duration = Duration.ofDays(93)
 private val MAX_OVERRIDE: Duration = Duration.ofDays(366)
+private const val MAX_ROTATIONS = 10
+private const val MAX_WINDOWS = 12
 
 @Service
 class OnCallService(
     private val schedules: ScheduleRepository,
     private val overrides: OverrideRepository,
     private val identity: Identity,
-    private val directory: Directory,
+    private val directory: Organization,
     private val events: EventPublisher,
     private val clock: Clock,
 ) : OnCallSchedules, TeamMembershipListener {
-    @CanRead
-    override suspend fun schedules(teamId: String?): List<Schedule> {
-        val list = if (teamId.isNullOrBlank()) schedules.list() else schedules.byTeam(directory.team(teamId).id)
-        return list.sortedWith(compareBy({ it.teamId }, { it.name.lowercase() }))
-    }
-
-    @CanRead
-    override suspend fun schedule(id: String): Schedule {
-        return schedules.get(id) ?: throw NotFound("Schedule")
-    }
-
     override suspend fun create(input: ScheduleInput): Schedule {
         val by = caller()
-        val team = directory.team(input.teamId)
-        requireOwner(by, team)
+        val teams = input.teamIds.ifEmpty { throw Invalid("A team is required") }.map { directory.team(it) }.distinctBy { it.id }
+        requireOwner(by, teams)
         val now = clock.instant()
-        val s = validated(Schedule(Ids.new(), team.id, input.name.trim(), input.timeZone, input.rotationStart, input.shiftLength, input.shiftUnit,
-            input.participants, input.description, now, now))
+        val s = validated(Schedule(Ids.new(), teams.map { it.id }, input.name.trim(), input.timeZone, input.rotations.map { it.trimmed() }, input.description, now, now))
         schedules.save(s, null)
-        changed(s.teamId, s.id)
+        changed(s.teamIds, s.id)
         return s
     }
 
     override suspend fun update(id: String, input: ScheduleInput, expectedVersion: Long?): Schedule {
         val by = caller()
         val cur = schedules.get(id) ?: throw NotFound("Schedule")
-        requireOwner(by, directory.team(cur.teamId))
+        requireOwner(by, cur.teamIds.map { directory.team(it) })
+        val teamIds = input.teamIds.map { directory.team(it).id }.distinct().ifEmpty { cur.teamIds }
+        if (teamIds != cur.teamIds) requireOwner(by, teamIds.map { directory.team(it) })
         if (expectedVersion != null && expectedVersion != cur.version) throw Conflict("The schedule changed. Reload and try again.")
-        val s = validated(cur.copy(name = input.name.trim(), timeZone = input.timeZone, rotationStart = input.rotationStart, shiftLength = input.shiftLength,
-            shiftUnit = input.shiftUnit, participants = input.participants, description = input.description, updatedAt = clock.instant(), version = cur.version + 1))
+        val s = validated(cur.copy(teamIds = teamIds, name = input.name.trim(), timeZone = input.timeZone,
+            rotations = input.rotations.map { it.trimmed() }, description = input.description, updatedAt = clock.instant(), version = cur.version + 1))
         schedules.save(s, cur.version)
-        changed(s.teamId, s.id)
+        changed(s.teamIds, s.id)
         return s
     }
 
     override suspend fun delete(id: String) {
         val by = caller()
         val s = schedules.get(id) ?: throw NotFound("Schedule")
-        requireOwner(by, directory.team(s.teamId))
+        requireOwner(by, s.teamIds.map { directory.team(it) })
         overrides.deleteBySchedule(s.id)
         schedules.delete(s.id)
-        changed(s.teamId, s.id)
+        changed(s.teamIds, s.id)
     }
 
     @CanWrite
     override suspend fun createOverride(input: OverrideInput): ScheduleOverride {
         val by = caller()
         val s = schedules.get(input.scheduleId) ?: throw NotFound("Schedule")
-        val team = directory.team(s.teamId)
-        val owner = Access.isTeamAdmin(by, team.id, team.projectId)
-        if (!owner && (by.user?.id != input.userId || by.user.teams[team.id] == null)) {
-            throw Forbidden("Team members can add only themselves as an override. Team owners can add any team member.")
+        val teams = s.teamIds.map { directory.team(it) }
+        val owner = isLead(by, teams)
+        if (!owner && (by.user?.id != input.userId || teams.none { by.user.teams[it.id] != null })) {
+            throw Forbidden("Team members can add only themselves as an override. Team leads can add any team member.")
         }
         val target = identity.user(input.userId)
-        if (target.teams[team.id] == null) throw Invalid("${target.name} is not a member of ${team.name}")
+        if (teams.none { target.teams[it.id] != null }) throw Invalid("${target.name} is not a member of a team of the schedule")
         if (target.disabled) throw Invalid("${target.name} is disabled")
         if (!input.startsAt.isBefore(input.endsAt)) throw Invalid("The override must end after it starts")
         if (!input.endsAt.isAfter(clock.instant())) throw Invalid("The override must end in the future")
         if (Duration.between(input.startsAt, input.endsAt) > MAX_OVERRIDE) throw Invalid("An override can be at most 366 days long")
-        val o = ScheduleOverride(Ids.new(), s.id, team.id, target.id, input.startsAt, input.endsAt, input.reason.trim().take(500),
+        val o = ScheduleOverride(Ids.new(), s.id, s.teamIds, target.id, input.startsAt, input.endsAt, input.reason.trim().take(500),
             by.user?.id ?: by.actor.id, clock.instant())
         overrides.save(o)
-        changed(team.id, s.id)
+        changed(s.teamIds, s.id)
         return o
     }
 
@@ -113,23 +106,16 @@ class OnCallService(
     override suspend fun deleteOverride(id: String) {
         val by = caller()
         val o = overrides.get(id) ?: throw NotFound("Override")
-        val team = directory.team(o.teamId)
-        if (!Access.isTeamAdmin(by, team.id, team.projectId) && by.user?.id != o.userId) {
-            throw Forbidden("Only team owners and the person who covers can remove an override")
+        if (!isLead(by, o.teamIds.map { directory.team(it) }) && by.user?.id != o.userId) {
+            throw Forbidden("Only a team lead and the person who covers can remove an override")
         }
         overrides.delete(o.id)
-        changed(team.id, o.scheduleId)
+        changed(o.teamIds, o.scheduleId)
     }
 
     @CanRead
-    override suspend fun overrides(scheduleId: String, from: Instant, to: Instant): List<ScheduleOverride> {
-        window(from, to)
-        return overrides.overlapping(scheduleId, from, to).sortedBy { it.startsAt }
-    }
-
-    @CanRead
-    override suspend fun shifts(scheduleId: String, from: Instant, to: Instant): List<Shift> {
-        window(from, to)
+    override suspend fun periods(scheduleId: String, from: Instant, to: Instant): List<SchedulePeriod> {
+        SchedulePeriods.window(from, to)
         val s = schedules.get(scheduleId) ?: throw NotFound("Schedule")
         return compute(s, from, to)
     }
@@ -137,10 +123,10 @@ class OnCallService(
     @CanRead
     override suspend fun onCall(teamIds: List<String>, at: Instant?): List<OnCall> {
         val t = at ?: clock.instant()
-        val list = if (teamIds.isEmpty()) schedules.list() else teamIds.flatMap { schedules.byTeam(directory.team(it).id) }
-        return list.sortedWith(compareBy({ it.teamId }, { it.name.lowercase() })).map { s ->
+        val list = if (teamIds.isEmpty()) schedules.list() else teamIds.flatMap { schedules.byTeam(directory.team(it).id) }.distinctBy { it.id }
+        return list.sortedWith(compareBy({ it.teamIds.first() }, { it.name.lowercase() })).map { s ->
             val first = compute(s, t, t.plus(horizon(s))).firstOrNull()
-            OnCall(s.id, s.name, s.teamId, first?.userId, first?.endsAt, first?.overrideId)
+            OnCall(s.id, s.name, s.teamIds, first?.userId, first?.endsAt, first?.overrideId)
         }
     }
 
@@ -151,52 +137,57 @@ class OnCallService(
 
     override suspend fun exists(scheduleId: String): Boolean = schedules.get(scheduleId) != null
 
-    /** A person who leaves a team leaves its rotations, and their future overrides of that team end. */
+    /** A person who leaves a team leaves the rotations that no other team of theirs services, and their future overrides there end. */
     override suspend fun membershipRemoved(teamId: String, userId: String) {
         val now = clock.instant()
+        val stays = identity.byIds(listOf(userId)).firstOrNull()?.teams?.keys.orEmpty() - teamId
         for (s in schedules.byTeam(teamId)) {
-            if (userId !in s.participants) continue
-            val updated = s.copy(participants = s.participants - userId, updatedAt = now, version = s.version + 1)
+            if (userId !in s.participants || s.teamIds.any { it in stays }) continue
+            val updated = s.copy(rotations = s.rotations.map { it.copy(participants = it.participants - userId) }, updatedAt = now, version = s.version + 1)
             runCatching { schedules.save(updated, s.version) }
         }
         for (o in overrides.endingAfter(teamId, userId, now)) {
+            if (o.teamIds.any { it in stays }) continue
             if (o.startsAt >= now) overrides.delete(o.id) else overrides.save(o.copy(endsAt = now))
         }
-        changed(teamId, "")
+        changed(listOf(teamId), "")
     }
 
-    private suspend fun compute(s: Schedule, from: Instant, to: Instant): List<Shift> =
-        Rotation.apply(Rotation.shifts(s, from, to), overrides.overlapping(s.id, from, to))
+    private suspend fun compute(s: Schedule, from: Instant, to: Instant): List<SchedulePeriod> =
+        SchedulePeriods.resolve(s, overrides.overlapping(s.id, from, to), from, to)
 
-    private fun horizon(s: Schedule): Duration = when (s.shiftUnit) {
-        ShiftUnit.HOURS -> Duration.ofHours(s.shiftLength.toLong())
-        ShiftUnit.DAYS -> Duration.ofDays(s.shiftLength.toLong())
-        ShiftUnit.WEEKS -> Duration.ofDays(7L * s.shiftLength)
-    }.multipliedBy(2).coerceAtMost(MAX_WINDOW)
+    private fun horizon(s: Schedule): Duration =
+        (s.rotations.maxOfOrNull { SchedulePeriods.length(it) } ?: Duration.ZERO).multipliedBy(2).coerceAtLeast(Duration.ofDays(2)).coerceAtMost(MAX_WINDOW)
 
-    private fun window(from: Instant, to: Instant) {
-        if (!from.isBefore(to)) throw Invalid("'to' must be after 'from'")
-        if (Duration.between(from, to) > MAX_WINDOW) throw Invalid("The time window can be at most 93 days")
-    }
+    private fun ScheduleRotation.trimmed() = copy(name = name.trim())
 
-    private fun requireOwner(by: Principal, team: Team) {
+    private fun isLead(by: Principal, teams: List<Team>) = teams.any { Access.isTeamAdmin(by, it.id, it.projectId) }
+
+    /** A lead of every team of the schedule. */
+    private fun requireOwner(by: Principal, teams: List<Team>) {
         Access.requireWrite(by)
-        if (!Access.isTeamAdmin(by, team.id, team.projectId)) throw Forbidden("Only team owners change schedules")
+        if (!teams.all { Access.isTeamAdmin(by, it.id, it.projectId) }) throw Forbidden("Only the team leads of the schedule teams change the schedule")
     }
 
     private suspend fun validated(s: Schedule): Schedule {
         if (s.name.isBlank()) throw Invalid("Name is required")
-        Rotation.zone(s.timeZone)
-        val max = when (s.shiftUnit) { ShiftUnit.HOURS -> 24 * 31; ShiftUnit.DAYS -> 365; ShiftUnit.WEEKS -> 52 }
-        if (s.shiftLength !in 1..max) throw Invalid("Shift length must be from 1 to $max ${s.shiftUnit.name.lowercase()}")
-        if (s.participants.size != s.participants.toSet().size) throw Invalid("A person can be in a rotation only once")
+        SchedulePeriods.zone(s.timeZone)
+        if (s.rotations.size > MAX_ROTATIONS) throw Invalid("A schedule has at most $MAX_ROTATIONS rotations")
+        for (r in s.rotations) {
+            val max = when (r.periodUnit) { PeriodUnit.HOURS -> 24 * 31; PeriodUnit.DAYS -> 365; PeriodUnit.WEEKS -> 52 }
+            if (r.periodLength !in 1..max) throw Invalid("A period must be from 1 to $max ${r.periodUnit.name.lowercase()}")
+            if (r.participants.size != r.participants.toSet().size) throw Invalid("A person can be in a rotation only once")
+            if (r.windows.size > MAX_WINDOWS) throw Invalid("A rotation has at most $MAX_WINDOWS windows a day")
+            if (r.windows.any { it.start == it.end }) throw Invalid("A window must end at another time than it starts")
+        }
+        val users = identity.byIds(s.participants.toList()).associateBy { it.id }
         for (id in s.participants) {
-            val u = identity.byIds(listOf(id)).firstOrNull() ?: throw Invalid("Unknown user $id")
-            if (u.teams[s.teamId] == null) throw Invalid("${u.name} is not a member of the team")
+            val u = users[id] ?: throw Invalid("Unknown user $id")
+            if (s.teamIds.none { u.teams[it] != null }) throw Invalid("${u.name} is not a member of a team of the schedule")
         }
         return s
     }
 
-    private suspend fun changed(teamId: String, scheduleId: String) =
-        events.publish(DomainEvent("oncall.changed", scheduleId, clock.instant(), listOf(teamId)))
+    private suspend fun changed(teamIds: List<String>, scheduleId: String) =
+        events.publish(DomainEvent("oncall.changed", scheduleId, clock.instant(), teamIds))
 }

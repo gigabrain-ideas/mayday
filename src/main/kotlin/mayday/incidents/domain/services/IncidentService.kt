@@ -1,25 +1,25 @@
 package mayday.incidents.domain.services
 
 import kotlinx.coroutines.CancellationException
-import mayday.directory.domain.primary.Directory
-import mayday.identity.domain.model.Principal
-import mayday.identity.domain.services.Access
-import mayday.identity.domain.services.CanRead
-import mayday.identity.domain.services.CanWrite
-import mayday.identity.domain.services.caller
-import mayday.incidents.domain.model.EntryKind
+import mayday.organization.domain.primary.Organization
+import mayday.organization.domain.model.Principal
+import mayday.organization.domain.services.Access
+import mayday.organization.domain.services.CanRead
+import mayday.organization.domain.services.CanWrite
+import mayday.organization.domain.services.caller
+import mayday.history.domain.model.ActivityKind
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.IncidentPatch
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.model.Postmortem
-import mayday.incidents.domain.model.Runbook
-import mayday.incidents.domain.model.TimelineEntry
+import mayday.history.domain.model.ActivityEntry
+import mayday.history.domain.model.Subject
 import mayday.incidents.domain.primary.Incidents
 import mayday.incidents.domain.secondary.IncidentAlerts
 import mayday.incidents.domain.secondary.IncidentRepository
-import mayday.incidents.domain.secondary.TimelineRepository
+import mayday.history.domain.primary.ActivityLog
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.primary.PolicyReader
 import mayday.shared.domain.model.Actor
@@ -43,8 +43,8 @@ import java.time.Instant
 @Service
 class IncidentService(
     private val incidents: IncidentRepository,
-    private val timeline: TimelineRepository,
-    private val directory: Directory,
+    private val activity: ActivityLog,
+    private val directory: Organization,
     private val policy: PolicyReader,
     private val events: EventPublisher,
     private val clock: Clock,
@@ -52,24 +52,7 @@ class IncidentService(
     @Lazy private val alerts: IncidentAlerts,
 ) : Incidents {
 
-    private val keyPattern = Regex("^([A-Za-z0-9]+)-(\\d+)$")
-
-    @CanRead
-    override suspend fun get(ref: String): Incident {
-        return find(ref) ?: throw NotFound("Incident")
-    }
-
-    private suspend fun find(ref: String): Incident? {
-        keyPattern.matchEntire(ref)?.let { return incidents.byNumber(it.groupValues[2].toLong()) }
-        ref.toLongOrNull()?.let { return incidents.byNumber(it) }
-        return incidents.get(ref)
-    }
-
-    @CanRead
-    override suspend fun list(filter: IncidentFilter, cursor: String?, limit: Int): Page<Incident> = incidents.list(filter, cursor, limit.coerceIn(1, 200))
-
-    @CanRead
-    override suspend fun timeline(ref: String): List<TimelineEntry> = timeline.list(get(ref).id)
+    private suspend fun get(ref: String): Incident = incidents.byRef(ref)
 
     @CanWrite
     override suspend fun declare(input: NewIncident): Incident = traced("incident.declare", input, caller().actor.kind.name, "manual") {
@@ -111,8 +94,8 @@ class IncidentService(
         val linked = alerts.link(draft, draft.alertIds)
         val raised = if (raiseAlerts) runCatching { alerts.raiseFor(draft) }.getOrDefault(emptyList()) else emptyList()
         val incident = draft.copy(alertIds = linked + raised.map { it.alertId })
-        record(incident, EntryKind.STATUS, actor, "Incident declared as ${incident.severity} with status ${incident.status}.")
-        raised.forEach { record(incident, EntryKind.ALERT, Actor.system, it.note, null, mapOf("alertId" to it.alertId)) }
+        record(incident, ActivityKind.STATUS, actor, "Incident declared as ${incident.severity} with status ${incident.status}.")
+        raised.forEach { record(incident, ActivityKind.ALERT, Actor.system, it.note, null, mapOf("alertId" to it.alertId)) }
         publish("incident.created", incident)
         if (raised.isNotEmpty()) runCatching { alerts.raised(incident, raised.map { it.alertId }) }
         return incident
@@ -188,9 +171,9 @@ class IncidentService(
             if (reopened) span.event("incident.reopened")
         }
         if (next.severity != cur.severity) span.set("mayday.incident.severity", next.severity.name)
-        if (next.status != cur.status) record(next, EntryKind.STATUS, by.actor, "Status changed from ${cur.status} to ${next.status}.")
-        else if (cur.acknowledgedAt == null && next.acknowledgedAt != null) record(next, EntryKind.STATUS, by.actor, "Incident acknowledged with status ${next.status}.")
-        if (next.severity != cur.severity) record(next, EntryKind.SEVERITY, by.actor, "Severity changed from ${cur.severity} to ${next.severity}.")
+        if (next.status != cur.status) record(next, ActivityKind.STATUS, by.actor, "Status changed from ${cur.status} to ${next.status}.")
+        else if (cur.acknowledgedAt == null && next.acknowledgedAt != null) record(next, ActivityKind.STATUS, by.actor, "Incident acknowledged with status ${next.status}.")
+        if (next.severity != cur.severity) record(next, ActivityKind.SEVERITY, by.actor, "Severity changed from ${cur.severity} to ${next.severity}.")
         val fields = buildList {
             if (next.title != cur.title) add("title")
             if (next.description != cur.description) add("description")
@@ -200,8 +183,8 @@ class IncidentService(
             if (next.discoveredAt != cur.discoveredAt) add("discovery time")
             if (next.commanderId != cur.commanderId) add("commander")
         }
-        if (fields.isNotEmpty()) record(next, EntryKind.FIELD, by.actor, "Updated ${fields.joinToString(", ")}.")
-        raised.forEach { record(next, EntryKind.ALERT, Actor.system, it.note, null, mapOf("alertId" to it.alertId)) }
+        if (fields.isNotEmpty()) record(next, ActivityKind.FIELD, by.actor, "Updated ${fields.joinToString(", ")}.")
+        raised.forEach { record(next, ActivityKind.ALERT, Actor.system, it.note, null, mapOf("alertId" to it.alertId)) }
         publish("incident.updated", next)
         if (raised.isNotEmpty()) runCatching { alerts.raised(next, raised.map { it.alertId }) }
         if (next.status != cur.status || (cur.acknowledgedAt == null && next.acknowledgedAt != null)) runCatching { alerts.statusChanged(next, by.actor) }
@@ -209,17 +192,17 @@ class IncidentService(
     }
 
     @CanWrite
-    override suspend fun addEntry(ref: String, text: String, kind: EntryKind, at: Instant?, data: Map<String, String>): TimelineEntry {
+    override suspend fun addEntry(ref: String, text: String, kind: ActivityKind, at: Instant?, data: Map<String, String>): ActivityEntry {
         val by = caller()
         if (text.isBlank()) throw Invalid("Text is required")
         val inc = get(ref)
-        val effectiveKind = if (by.isAgent && kind == EntryKind.NOTE) EntryKind.AGENT else kind
+        val effectiveKind = if (by.isAgent && kind == ActivityKind.NOTE) ActivityKind.AGENT else kind
         val e = record(inc, effectiveKind, by.actor, text.trim(), at, data)
         publish("incident.timeline", inc)
         return e
     }
 
-    override suspend fun systemEntry(incidentId: String, kind: EntryKind, actor: Actor, text: String, data: Map<String, String>) {
+    override suspend fun systemEntry(incidentId: String, kind: ActivityKind, actor: Actor, text: String, data: Map<String, String>) {
         val inc = incidents.get(incidentId) ?: return
         record(inc, kind, actor, text, null, data)
         publish("incident.timeline", inc)
@@ -244,7 +227,7 @@ class IncidentService(
         )
         incidents.save(next, cur.version)
         val verb = if (cur.postmortem == null) "created" else "updated"
-        record(next, EntryKind.POSTMORTEM, by.actor, "Postmortem $verb (${pm.status}).")
+        record(next, ActivityKind.POSTMORTEM, by.actor, "Postmortem $verb (${pm.status}).")
         publish("incident.updated", next)
         return next
     }
@@ -256,24 +239,8 @@ class IncidentService(
         val next = cur.copy(resolutionNotes = notes, updatedAt = clock.instant(), version = cur.version + 1)
         incidents.save(next, cur.version)
         if (cur.resolutionNotes.isBlank() && notes.isNotBlank()) {
-            record(next, EntryKind.RESOLUTION, by.actor, "Resolution notes added.")
+            record(next, ActivityKind.RESOLUTION, by.actor, "Resolution notes added.")
         }
-        publish("incident.updated", next)
-        return next
-    }
-
-    @CanWrite
-    override suspend fun saveRunbook(ref: String, title: String, body: String): Incident {
-        val by = caller()
-        if (body.isBlank()) throw Invalid("Runbook body is required")
-        val cur = get(ref)
-        val next = cur.copy(
-            runbook = Runbook(title.ifBlank { "Runbook: ${cur.title}" }, body, by.actor, clock.instant()),
-            updatedAt = clock.instant(),
-            version = cur.version + 1,
-        )
-        incidents.save(next, cur.version)
-        record(next, EntryKind.RUNBOOK, by.actor, "Runbook generated.")
         publish("incident.updated", next)
         return next
     }
@@ -283,11 +250,8 @@ class IncidentService(
         return severity.atLeast(min)
     }
 
-    private suspend fun record(inc: Incident, kind: EntryKind, actor: Actor, text: String, at: Instant? = null, data: Map<String, String> = emptyMap()): TimelineEntry {
-        val e = TimelineEntry(Ids.new(), inc.id, at ?: clock.instant(), kind, actor, text, data)
-        timeline.append(e)
-        return e
-    }
+    private suspend fun record(inc: Incident, kind: ActivityKind, actor: Actor, text: String, at: Instant? = null, data: Map<String, String> = emptyMap()): ActivityEntry =
+        activity.append(Subject.incident(inc.id), kind, actor, text, data, inc.teamIds, at)
 
     private suspend fun publish(type: String, inc: Incident) =
         events.publish(DomainEvent(type, inc.id, clock.instant(), inc.teamIds, mapOf("key" to inc.key, "severity" to inc.severity.name),

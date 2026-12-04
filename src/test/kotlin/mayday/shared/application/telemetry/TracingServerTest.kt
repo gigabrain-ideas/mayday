@@ -12,14 +12,14 @@ import kotlinx.serialization.json.put
 import mayday.TestServerConfig
 import mayday.api.v1.DeclareIncidentRequest
 import mayday.api.v1.IncidentServiceGrpcKt
-import mayday.directory.domain.primary.Directory
+import mayday.organization.domain.primary.Organization
 import mayday.eventually
-import mayday.identity.domain.model.OrgRole
-import mayday.identity.domain.model.TokenScope
-import mayday.identity.domain.model.User
-import mayday.identity.domain.primary.Identity
-import mayday.identity.domain.secondary.UserRepository
-import mayday.identity.domain.services.asCaller
+import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.TokenScope
+import mayday.organization.domain.model.User
+import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.secondary.UserRepository
+import mayday.organization.domain.services.asCaller
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
@@ -80,7 +80,7 @@ class TracingServerTest {
     @Autowired private lateinit var identity: Identity
     @Autowired private lateinit var users: UserRepository
     @Autowired private lateinit var telemetry: Telemetry
-    @Autowired private lateinit var directory: Directory
+    @Autowired private lateinit var directory: Organization
     @Autowired private lateinit var policy: Policy
     @Autowired private lateinit var exporter: InMemorySpanExporter
     @Autowired private lateinit var tracerProvider: SdkTracerProvider

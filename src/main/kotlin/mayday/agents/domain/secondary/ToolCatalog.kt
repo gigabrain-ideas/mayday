@@ -3,7 +3,7 @@ package mayday.agents.domain.secondary
 import kotlinx.serialization.json.JsonObject
 import mayday.agents.domain.model.ToolOutcome
 import mayday.agents.domain.model.ToolSpec
-import mayday.identity.domain.model.Principal
+import mayday.organization.domain.model.Principal
 
 /** Tools that an agent can call. [internal] is true for the built-in agent, which bypasses the MCP write switch. */
 interface ToolCatalog {

@@ -26,11 +26,11 @@ export function patchAlerts(page: Page<Alert>, item: Record<string, string> | un
   const old = page.items.find((a) => a.id === item.id);
   const row: Alert = {
     ...(old ?? { fingerprint: "", description: "", labels: {}, updates: [], version: 0 }),
-    id: item.id, title: item.title, severity: item.severity as Severity, status: item.status as AlertStatus, teamId: item.teamId,
+    id: item.id, title: item.title, severity: item.severity as Severity, status: item.status as AlertStatus, teamIds: item.teamIds ? item.teamIds.split(",") : [],
     source: item.source, count: Number(item.count), firstSeenAt: iso(item.firstSeenAt)!, lastSeenAt: iso(item.lastSeenAt)!, incidentId: item.incidentId,
   };
   const matches = (!f.status.length || f.status.includes(row.status)) && (!f.severity.length || f.severity.includes(row.severity))
-    && (!f.teamIds.length || f.teamIds.includes(row.teamId));
+    && (!f.teamIds.length || row.teamIds.some((t) => f.teamIds.includes(t)));
   return place(page, matches ? row : null, row.id, (a, b) => a.firstSeenAt > b.firstSeenAt || (a.firstSeenAt === b.firstSeenAt && a.id > b.id));
 }
 

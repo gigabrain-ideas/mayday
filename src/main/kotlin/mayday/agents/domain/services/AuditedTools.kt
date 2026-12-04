@@ -11,8 +11,8 @@ import mayday.audit.domain.model.AuditOutcome
 import mayday.audit.domain.model.AuditSource
 import mayday.audit.domain.model.auditContext
 import mayday.audit.domain.primary.AuditTrail
-import mayday.identity.domain.model.Principal
-import mayday.identity.domain.services.audit
+import mayday.organization.domain.model.Principal
+import mayday.organization.domain.services.audit
 
 /**
  * Records each tool call (MCP and built-in agent) with the actor, the person the agent acts for, the run and the result.

@@ -3,17 +3,15 @@ package mayday.shared.application.grpc
 import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertStatus
 import mayday.api.v1.AlertPage
-import mayday.api.v1.AlertUpdate
 import mayday.api.v1.DayRow
 import mayday.api.v1.Event
 import mayday.api.v1.IncidentPage
 import mayday.api.v1.IncidentRow
 import mayday.api.v1.Postmortem
-import mayday.api.v1.Runbook
 import mayday.api.v1.TeamRow
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentStatus
-import mayday.reporting.domain.model.Report
+import mayday.incidents.domain.model.Report
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.DomainEvent
@@ -51,16 +49,16 @@ object ProtoMappers {
     fun alert(a: Alert): AlertProto {
         val b = AlertProto.newBuilder()
             .setId(a.id).setFingerprint(a.fingerprint).setSource(a.source).setTitle(a.title).setDescription(a.description)
-            .setSeverity(severities.getValue(a.severity)).setStatus(alertStatuses.getValue(a.status)).setTeamId(a.teamId)
+            .setSeverity(severities.getValue(a.severity)).setStatus(alertStatuses.getValue(a.status)).addAllTeamIds(a.teamIds)
             .putAllLabels(a.labels)
             .setFirstSeenAt(ts(a.firstSeenAt)).setLastSeenAt(ts(a.lastSeenAt)).setCount(a.count).setVersion(a.version)
         a.externalUrl?.let { b.setExternalUrl(it) }
+        a.runbookUrl?.let { b.setRunbookUrl(it) }
         a.incidentId?.let { b.setIncidentId(it) }
         a.acknowledgedBy?.let { b.setAcknowledgedBy(actor(it)) }
         a.resolvedAt?.let { b.setResolvedAt(ts(it)) }
         a.resolvedBy?.let { b.setResolvedBy(actor(it)) }
         a.resolvedUnderRunbook?.let { b.setResolvedUnderRunbook(it) }
-        for (u in a.updates) b.addUpdates(AlertUpdate.newBuilder().setAt(ts(u.at)).setActor(actor(u.actor)).setText(u.text))
         return b.build()
     }
 
@@ -82,9 +80,8 @@ object ProtoMappers {
         i.acknowledgedAt?.let { b.setAcknowledgedAt(ts(it)) }
         i.resolvedAt?.let { b.setResolvedAt(ts(it)) }
         i.postmortemDueAt?.let { b.setPostmortemDueAt(ts(it)) }
-        // Postmortems and runbooks are rare and large: the generic converter is good enough for them.
+        // Postmortems are rare and large: the generic converter is good enough for them.
         i.postmortem?.let { b.setPostmortem(it.toJson().into(Postmortem.newBuilder())) }
-        i.runbook?.let { b.setRunbook(it.toJson().into(Runbook.newBuilder())) }
         return b.build()
     }
 

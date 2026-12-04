@@ -20,54 +20,59 @@ import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertFilter
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.model.AlertStatus
-import mayday.alerting.domain.model.AlertUpdate
 import mayday.alerting.domain.primary.Alerts
 import mayday.alerting.domain.secondary.AlertRepository
-import mayday.connections.domain.model.LlmConfig
-import mayday.connections.domain.secondary.LlmConfigRepository
-import mayday.directory.domain.model.Team
-import mayday.directory.domain.primary.Directory
-import mayday.directory.domain.secondary.TeamRepository
-import mayday.escalation.domain.model.Escalation
-import mayday.escalation.domain.model.EscalationLevel
-import mayday.escalation.domain.model.EscalationPage
-import mayday.escalation.domain.model.EscalationPolicy
-import mayday.escalation.domain.model.EscalationStatus
-import mayday.escalation.domain.model.EscalationTarget
-import mayday.escalation.domain.model.TargetKind
-import mayday.escalation.domain.secondary.EscalationPolicyRepository
-import mayday.escalation.domain.secondary.EscalationRepository
-import mayday.identity.domain.model.DirectoryGroup
-import mayday.identity.domain.model.Principal
-import mayday.identity.domain.model.TeamRole
-import mayday.identity.domain.model.TokenScope
-import mayday.identity.domain.model.User
-import mayday.identity.domain.secondary.GroupRepository
-import mayday.identity.domain.secondary.UserRepository
-import mayday.identity.domain.services.asCaller
+import mayday.agents.domain.model.LlmConfig
+import mayday.agents.domain.secondary.LlmConfigRepository
+import mayday.organization.domain.model.Team
+import mayday.organization.domain.primary.Organization
+import mayday.organization.domain.secondary.TeamRepository
+import mayday.oncall.domain.model.Escalation
+import mayday.oncall.domain.model.EscalationLevel
+import mayday.oncall.domain.model.EscalationPage
+import mayday.oncall.domain.model.EscalationPolicy
+import mayday.oncall.domain.model.EscalationStatus
+import mayday.oncall.domain.model.EscalationTarget
+import mayday.oncall.domain.model.TargetKind
+import mayday.oncall.domain.secondary.EscalationPolicyRepository
+import mayday.oncall.domain.secondary.EscalationRepository
+import mayday.organization.domain.model.DirectoryGroup
+import mayday.organization.domain.model.Principal
+import mayday.organization.domain.model.TeamRole
+import mayday.organization.domain.model.TokenScope
+import mayday.organization.domain.model.User
+import mayday.organization.domain.secondary.GroupRepository
+import mayday.organization.domain.secondary.UserRepository
+import mayday.organization.domain.services.asCaller
 import mayday.incidents.domain.model.ActionItem
-import mayday.incidents.domain.model.EntryKind
+import mayday.history.domain.model.ActivityKind
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.Postmortem
-import mayday.incidents.domain.model.TimelineEntry
+import mayday.history.domain.model.ActivityEntry
+import mayday.history.domain.model.Subject
 import mayday.incidents.domain.secondary.IncidentRepository
-import mayday.incidents.domain.secondary.TimelineRepository
+import mayday.history.domain.secondary.ActivityRepository
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleOverride
-import mayday.oncall.domain.model.ShiftUnit
+import mayday.oncall.domain.model.ScheduleRotation
+import mayday.oncall.domain.model.DailyWindow
+import mayday.oncall.domain.model.PeriodUnit
 import mayday.oncall.domain.secondary.OverrideRepository
 import mayday.oncall.domain.secondary.ScheduleRepository
 import mayday.policy.domain.model.ORG_ID
 import mayday.policy.domain.model.Scope
 import mayday.policy.domain.model.SettingValue
 import mayday.policy.domain.secondary.SettingRepository
-import mayday.reporting.domain.model.AlertCount
-import mayday.reporting.domain.secondary.ReportSource
+import mayday.incidents.domain.model.AlertCount
+import mayday.incidents.domain.secondary.ReportSource
 import mayday.runbooks.domain.model.AlertMatch
 import mayday.runbooks.domain.model.Runbook
+import mayday.runbooks.domain.model.RunbookApproval
 import mayday.runbooks.domain.model.RunbookStatus
+import mayday.alerting.domain.model.AlertDefinition
+import mayday.alerting.domain.secondary.AlertDefinitionRepository
 import mayday.runbooks.domain.secondary.RunbookRepository
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
@@ -77,6 +82,7 @@ import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.Instant
+import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -84,7 +90,6 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import mayday.incidents.domain.model.Runbook as IncidentRunbook
 
 /**
  * Contract for every storage adapter. An adapter is correct when it passes this suite.
@@ -96,7 +101,7 @@ abstract class StoreContract {
     @Autowired private lateinit var agentStore: AgentRepository
     @Autowired private lateinit var settings: SettingRepository
     @Autowired private lateinit var incidents: IncidentRepository
-    @Autowired private lateinit var timeline: TimelineRepository
+    @Autowired private lateinit var timeline: ActivityRepository
     @Autowired private lateinit var alerts: AlertRepository
     @Autowired private lateinit var runs: RunRepository
     @Autowired private lateinit var config: LlmConfigRepository
@@ -106,8 +111,9 @@ abstract class StoreContract {
     @Autowired private lateinit var escalations: EscalationRepository
     @Autowired private lateinit var groups: GroupRepository
     @Autowired private lateinit var runbooks: RunbookRepository
+    @Autowired private lateinit var alertDefinitions: AlertDefinitionRepository
     @Autowired private lateinit var reports: ReportSource
-    @Autowired private lateinit var directory: Directory
+    @Autowired private lateinit var directory: Organization
     @Autowired private lateinit var alertService: Alerts
     private val now: Instant = Instant.now().truncatedTo(ChronoUnit.MILLIS)
 
@@ -130,7 +136,7 @@ abstract class StoreContract {
     private suspend fun savedIncident(team: String): Incident = incident(incidents.nextNumber(), listOf(team)).also { incidents.save(it, null) }
 
     private fun alert(fp: String, team: String, at: Instant = now, sev: Severity = Severity.SEV3) =
-        Alert(Ids.new(), fp, "test", "Alert $fp", severity = sev, teamId = team, firstSeenAt = at, lastSeenAt = at)
+        Alert(Ids.new(), fp, "test", "Alert $fp", severity = sev, teamIds = listOf(team), firstSeenAt = at, lastSeenAt = at)
 
     private fun run(agent: String, subject: Incident, at: Instant, agentName: String = "A") = AgentRun(Ids.new(), agent, agentName, AgentAction.ANALYZE,
         SubjectKind.INCIDENT, subject.id, subject.key, trigger = RunTrigger.MANUAL, requestedBy = Actor.system, createdAt = at)
@@ -150,7 +156,6 @@ abstract class StoreContract {
             commanderId = commander, labels = mapOf("service" to "db"), resolutionNotes = "rolled back",
             postmortem = Postmortem(summary = "s", actionItems = listOf(ActionItem("canary", "sre", false), ActionItem("alert", done = true)),
                 updatedBy = Actor(ActorKind.USER, commander, "Cora"), updatedAt = now),
-            runbook = IncidentRunbook("Runbook", "1. Look.", Actor.system, now),
         )
         incidents.save(i, null)
         assertEquals(i, incidents.get(i.id))
@@ -221,14 +226,20 @@ abstract class StoreContract {
     }
 
     @Test
-    fun `timeline is ordered by event time and keeps its actor and data`() = suspendTest {
+    fun `history is kept per alert or incident, ordered by event time, with its actor and data`() = suspendTest {
         val i = savedIncident(team())
         val ana = user("Ana")
-        val late = TimelineEntry(Ids.new(), i.id, now, EntryKind.NOTE, Actor(ActorKind.USER, ana, "Ana"), "late", mapOf("alertId" to "x"))
-        val early = TimelineEntry(Ids.new(), i.id, now.minusSeconds(60), EntryKind.NOTE, Actor(ActorKind.INTEGRATION, "grafana", "grafana"), "early")
+        val late = ActivityEntry(Ids.new(), Subject.incident(i.id), now, ActivityKind.NOTE, Actor(ActorKind.USER, ana, "Ana"), "late", mapOf("alertId" to "x"))
+        val early = ActivityEntry(Ids.new(), Subject.incident(i.id), now.minusSeconds(60), ActivityKind.NOTE, Actor(ActorKind.INTEGRATION, "grafana", "grafana"), "early")
         timeline.append(late); timeline.append(early)
-        assertEquals(listOf(early, late), timeline.list(i.id))
-        assertTrue(timeline.list("other").isEmpty())
+        assertEquals(listOf(early, late), timeline.list(Subject.incident(i.id)))
+        val a = alert("h", team())
+        alerts.save(a, null)
+        val ack = ActivityEntry(Ids.new(), Subject.alert(a.id), now, ActivityKind.ACKNOWLEDGED, Actor(ActorKind.USER, ana, "Ana"), "Acknowledged.")
+        timeline.append(ack)
+        assertEquals(listOf(ack), timeline.list(Subject.alert(a.id)))
+        assertTrue(timeline.list(Subject.alert(i.id)).isEmpty(), "an incident id is not an alert")
+        assertTrue(timeline.list(Subject.incident(Ids.new())).isEmpty())
     }
 
     // ---- alerts ----
@@ -238,10 +249,10 @@ abstract class StoreContract {
         val t = team()
         val old = alert("fp", t, now.minusSeconds(3600)).copy(status = AlertStatus.RESOLVED); val new = alert("fp", t, now)
         alerts.save(old, null); alerts.save(new, null)
-        assertEquals(new.id, alerts.latestByFingerprint(t, "fp")!!.id)
-        assertNull(alerts.latestByFingerprint(t, "none"))
+        assertEquals(new.id, alerts.latestByFingerprint(listOf(t), "fp")!!.id)
+        assertNull(alerts.latestByFingerprint(listOf(t), "none"))
         alerts.save(old.copy(count = 2, version = 2), 1)
-        assertEquals(new.id, alerts.latestByFingerprint(t, "fp")!!.id, "an update of an older alert keeps the latest")
+        assertEquals(new.id, alerts.latestByFingerprint(listOf(t), "fp")!!.id, "an update of an older alert keeps the latest")
     }
 
     /** Alertmanager retries and many replicas send one signal several times at once. */
@@ -257,6 +268,22 @@ abstract class StoreContract {
         assertEquals(8L, alerts.single().count)
         val incident = incidents.list(IncidentFilter(teamIds = setOf(team.id)), null, 50).items.single()
         assertEquals(listOf(alerts.single().id), incident.alertIds)
+    }
+
+    @Test
+    fun `an incident keeps its alert while the alert changes`() = suspendTest {
+        val t = team("a")
+        val inc = savedIncident(t)
+        val first = alert("linked", t).copy(incidentId = inc.id)
+        alerts.save(first, null)
+        val writer = async(Dispatchers.IO) {
+            var a = first
+            repeat(500) { a = a.copy(count = a.count + 1, version = a.version + 1).also { next -> alerts.save(next, a.version) } }
+        }
+        val readers = (1..4).map { async(Dispatchers.IO) { buildList { while (!writer.isCompleted) add(runCatching { incidents.get(inc.id)!!.alertIds })
+        } } }
+        writer.await()
+        readers.awaitAll().flatten().forEach { assertEquals(listOf(first.id), it.getOrThrow()) }
     }
 
     @Test
@@ -296,9 +323,9 @@ abstract class StoreContract {
         val ta = team("a"); val tb = team("b")
         val a = alert("fp", ta); val b = alert("fp", tb, now.minusSeconds(60))
         alerts.save(a, null); alerts.save(b, null)
-        assertEquals(a.id, alerts.latestByFingerprint(ta, "fp")!!.id)
-        assertEquals(b.id, alerts.latestByFingerprint(tb, "fp")!!.id)
-        assertNull(alerts.latestByFingerprint(team("c"), "fp"))
+        assertEquals(a.id, alerts.latestByFingerprint(listOf(ta), "fp")!!.id)
+        assertEquals(b.id, alerts.latestByFingerprint(listOf(tb), "fp")!!.id)
+        assertNull(alerts.latestByFingerprint(listOf(team("c")), "fp"))
     }
 
     @Test
@@ -316,17 +343,6 @@ abstract class StoreContract {
         alerts.save(acked, 1)
         assertFailsWith<Conflict> { alerts.save(acked.copy(version = 3), 1) }
         assertEquals(1, alerts.list(AlertFilter(statuses = setOf(AlertStatus.ACKNOWLEDGED)), null, 10).items.size)
-    }
-
-    @Test
-    fun `alert updates are kept in order and only added`() = suspendTest {
-        val t = team(); val ana = user("Ana")
-        val a = alert("u", t).copy(labels = mapOf("service" to "db"), updates = listOf(AlertUpdate(now, Actor.system, "Raised.")))
-        alerts.save(a, null)
-        val next = a.copy(acknowledgedBy = Actor(ActorKind.USER, ana, "Ana"), status = AlertStatus.ACKNOWLEDGED, version = 2,
-            updates = a.updates + AlertUpdate(now.plusSeconds(1), Actor(ActorKind.USER, ana, "Ana"), "Acknowledged."))
-        alerts.save(next, 1)
-        assertEquals(next, alerts.get(a.id))
     }
 
     @Test
@@ -504,8 +520,7 @@ abstract class StoreContract {
 
     // ---- on-call ----
 
-    private fun schedule(team: String, people: List<String>) = Schedule(Ids.new(), team, "Primary", "Europe/Berlin", now, 1, ShiftUnit.WEEKS,
-        people, createdAt = now, updatedAt = now)
+    private fun schedule(team: String, people: List<String>) = Schedule(Ids.new(), listOf(team), "Primary", "Europe/Berlin", listOf(ScheduleRotation(startsAt = now, participants = people)), createdAt = now, updatedAt = now)
 
     @Test
     fun `schedules round trip by team and enforce optimistic concurrency`() = suspendTest {
@@ -521,6 +536,13 @@ abstract class StoreContract {
         schedules.save(v2, 1)
         assertFailsWith<Conflict> { schedules.save(s.copy(name = "stale", version = 2), 1) }
         assertEquals("Secondary", schedules.get(s.id)!!.name)
+        val nights = ScheduleRotation("Nights", now, 12, PeriodUnit.HOURS, people.reversed(), listOf(DailyWindow(LocalTime.of(20, 0), LocalTime.of(8, 0)), DailyWindow(LocalTime.of(12, 30), LocalTime.of(13, 15))))
+        val v3 = v2.copy(rotations = v2.rotations + nights, version = 3)
+        schedules.save(v3, 2)
+        assertEquals(v3, schedules.get(s.id))
+        val v4 = v3.copy(rotations = listOf(nights), version = 4)
+        schedules.save(v4, 3)
+        assertEquals(v4, schedules.get(s.id))
         schedules.delete(s.id)
         assertNull(schedules.get(s.id))
     }
@@ -530,7 +552,7 @@ abstract class StoreContract {
         val t1 = team("t1"); val u1 = user("U1"); val u2 = user("U2"); val u9 = user("U9")
         val s1 = schedule(t1, listOf(u1)).also { schedules.save(it, null) }.id
         val s2 = schedule(t1, listOf(u1)).also { schedules.save(it, null) }.id
-        fun o(start: Long, end: Long, created: Long, user: String = u1, schedule: String = s1) = ScheduleOverride(Ids.new(), schedule, t1, user,
+        fun o(start: Long, end: Long, created: Long, user: String = u1, schedule: String = s1) = ScheduleOverride(Ids.new(), schedule, listOf(t1), user,
             now.plus(start, ChronoUnit.HOURS), now.plus(end, ChronoUnit.HOURS), "sick", u9, now.plusSeconds(created))
         val late = o(0, 10, 2); val early = o(5, 8, 1); val outside = o(20, 30, 0); val other = o(0, 10, 0, schedule = s2); val bob = o(0, 3, 3, user = u2)
         listOf(late, early, outside, other, bob).forEach { overrides.save(it) }
@@ -618,7 +640,7 @@ abstract class StoreContract {
 
     // ---- runbooks ----
 
-    private fun runbook(team: String, title: String = "Disk full") = Runbook(Ids.new(), team, title, "1. Delete old logs.",
+    private fun runbook(team: String, title: String = "Disk full") = Runbook(Ids.new(), listOf(team), title, "1. Delete old logs.",
         AlertMatch("prometheus", mapOf("service" to "db"), "disk-*"), listOf("resolve_alert"), createdBy = Actor.system, createdAt = now, updatedAt = now)
 
     @Test
@@ -639,13 +661,57 @@ abstract class StoreContract {
     }
 
     @Test
+    fun `alert definitions, runbook approvals and runbook links round trip`() = suspendTest {
+        val t1 = team("t1"); val t2 = team("t2"); val ana = user("Ana")
+        val d = AlertDefinition(Ids.new(), "Disk", listOf(t2, t1), "loki", mapOf("job" to "disk"), listOf("host", "disk"), now, now)
+        alertDefinitions.save(d, null)
+        assertEquals(d, alertDefinitions.get(d.id))
+        assertFailsWith<Conflict> { alertDefinitions.save(d, null) }
+        val changed = d.copy(labels = emptyMap(), groupBy = listOf("host"), version = 2)
+        alertDefinitions.save(changed, 1)
+        assertFailsWith<Conflict> { alertDefinitions.save(changed.copy(version = 3), 1) }
+        assertEquals(listOf(changed), alertDefinitions.list())
+        alertDefinitions.delete(d.id)
+        assertNull(alertDefinitions.get(d.id))
+        val rb = runbook(t1).copy(teamIds = listOf(t1, t2), proposedByTeam = t2, amendedByTeam = t1, proposerApproval = RunbookApproval(ana, now))
+        runbooks.save(rb, null)
+        assertEquals(rb, runbooks.get(rb.id))
+        val a = alert("fp-rb", t1).copy(runbookUrl = "https://wiki.example.com/rb")
+        alerts.save(a, null)
+        assertEquals("https://wiki.example.com/rb", alerts.get(a.id)!!.runbookUrl)
+    }
+
+    @Test
+    fun `alerts, runbooks and schedules keep their teams in order and each team finds them`() = suspendTest {
+        val t1 = team("t1"); val t2 = team("t2"); val t3 = team("t3")
+        val a = alert("fp", t2).copy(teamIds = listOf(t2, t1))
+        alerts.save(a, null)
+        assertEquals(listOf(t2, t1), alerts.get(a.id)!!.teamIds)
+        assertEquals(a.id, alerts.latestByFingerprint(listOf(t1, t2), "fp")!!.id, "the order of the teams is not part of the scope")
+        assertNull(alerts.latestByFingerprint(listOf(t1), "fp"), "one of the teams is another scope")
+        assertEquals(listOf(a.id), alerts.list(AlertFilter(teamIds = setOf(t1)), null, 10).items.map { it.id })
+        assertTrue(alerts.list(AlertFilter(teamIds = setOf(t3)), null, 10).items.isEmpty())
+        val b = runbook(t1).copy(teamIds = listOf(t1, t3))
+        runbooks.save(b, null)
+        assertEquals(listOf(t1, t3), runbooks.get(b.id)!!.teamIds)
+        assertEquals(listOf(b.id), runbooks.byTeam(t3).map { it.id })
+        val s = schedule(t3, emptyList()).copy(teamIds = listOf(t3, t2))
+        schedules.save(s, null)
+        assertEquals(listOf(s), schedules.byTeam(t2))
+        val o = ScheduleOverride(Ids.new(), s.id, s.teamIds, user("U1"), now, now.plusSeconds(3600), createdBy = user("U2"), createdAt = now)
+        overrides.save(o)
+        assertEquals(listOf(t3, t2), overrides.get(o.id)!!.teamIds)
+        assertEquals(listOf(o.id), overrides.endingAfter(t2, o.userId, now).map { it.id })
+    }
+
+    @Test
     fun `alerts and runs keep who resolved and the runbook`() = suspendTest {
         val t1 = team("t1")
         agent("Mayday agent", INTERNAL_AGENT_ID)
         val rb = runbook(t1).also { runbooks.save(it, null) }
         val agent = Actor(ActorKind.AGENT, INTERNAL_AGENT_ID, "Mayday agent")
         val alert = Alert(Ids.new(), "fp-${Ids.new()}", "prometheus", "Disk", severity = Severity.SEV2,
-            status = AlertStatus.RESOLVED, teamId = t1, firstSeenAt = now, lastSeenAt = now, resolvedAt = now, resolvedBy = agent, resolvedUnderRunbook = rb.id)
+            status = AlertStatus.RESOLVED, teamIds = listOf(t1), firstSeenAt = now, lastSeenAt = now, resolvedAt = now, resolvedBy = agent, resolvedUnderRunbook = rb.id)
         alerts.save(alert, null)
         assertEquals(alert, alerts.get(alert.id))
         val run = AgentRun(Ids.new(), INTERNAL_AGENT_ID, "Mayday agent", AgentAction.ANALYZE, SubjectKind.ALERT, alert.id, "Disk",

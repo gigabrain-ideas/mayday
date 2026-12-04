@@ -21,10 +21,10 @@ import mayday.agents.domain.primary.AgentInvocation
 import mayday.agents.domain.primary.AgentRuns
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.primary.Alerts
-import mayday.connections.domain.model.LlmInput
-import mayday.connections.domain.primary.LlmSettings
+import mayday.agents.domain.model.LlmInput
+import mayday.agents.domain.primary.LlmSettings
 import mayday.eventually
-import mayday.identity.domain.services.asCaller
+import mayday.organization.domain.services.asCaller
 import mayday.incidents.domain.model.IncidentPatch
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
@@ -92,7 +92,7 @@ class TracingTest {
         val first = ingests.first()
         assertEquals("prometheus", first.str("mayday.alert.source"))
         assertEquals("SEV1", first.str("mayday.alert.severity"))
-        assertEquals(team.id, first.str("mayday.alert.team_id"))
+        assertEquals(listOf(team.id), first.attributes.get(AttributeKey.stringArrayKey("mayday.alert.team_ids")))
         val declare = children(first).single { it.name == "incident.declare" }
         assertEquals("alert", declare.str("mayday.incident.trigger"))
         assertEquals(first.str("mayday.incident.key"), declare.str("mayday.incident.key"))

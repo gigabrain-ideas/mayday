@@ -16,6 +16,7 @@ import { IncidentPage } from "@/pages/Incident";
 import { AlertsPage } from "@/pages/Alerts";
 import { AlertPage } from "@/pages/Alert";
 import { OnCallPage } from "@/pages/OnCall";
+import { RunbookLinkPage } from "@/pages/Runbooks";
 
 /** Reports and settings load on first use, so the first visit downloads only what responders need. */
 const ReportsPage = lazy(() => import("@/pages/Reports").then((m) => ({ default: m.ReportsPage })));
@@ -65,6 +66,7 @@ function Root() {
           <Route path="/alerts" element={<AlertsPage />} />
           <Route path="/alerts/:id" element={<AlertPage />} />
           <Route path="/oncall" element={<OnCallPage />} />
+          <Route path="/runbooks/:id" element={<RunbookLinkPage />} />
           <Route path="/reports" element={<ReportsPage />} />
           <Route path="/settings/*" element={<SettingsPage />} />
           <Route path="*" element={<Navigate to="/incidents" replace />} />

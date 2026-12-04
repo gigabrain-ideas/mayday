@@ -5,9 +5,9 @@ import mayday.Fixture
 import mayday.agents.domain.secondary.ToolCatalog
 import mayday.alerting.domain.primary.Alerts
 import mayday.audit.domain.primary.AuditTrail
-import mayday.directory.domain.services.DirectoryService
-import mayday.identity.domain.primary.Identity
-import mayday.identity.domain.services.asCaller
+import mayday.organization.domain.services.OrganizationService
+import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.services.asCaller
 import mayday.incidents.domain.primary.Incidents
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
@@ -28,7 +28,7 @@ class PolicyReplicaTest {
     @Autowired private lateinit var incidents: Incidents
     @Autowired private lateinit var maydayTools: MaydayTools
     @Autowired private lateinit var tools: ToolCatalog
-    private val replica by lazy { PolicyService(f.store.settings, f.store.changeRequests, DirectoryService(f.store.projects, f.store.teams, f.clock), f.events, f.clock, AuditTrail.none, emptyList()) }
+    private val replica by lazy { PolicyService(f.store.settings, f.store.changeRequests, OrganizationService(f.store.projects, f.store.teams, f.clock), f.events, f.clock, AuditTrail.none, emptyList()) }
 
     @Test
     fun `another instance sees a direct setting change`() = suspendTest {

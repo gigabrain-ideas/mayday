@@ -19,9 +19,9 @@ import mayday.alerting.domain.model.AlertStatus
 import mayday.api.v1.AuthServiceGrpcKt
 import mayday.api.v1.SetAgentAdminRequest
 import mayday.api.v1.UserServiceGrpcKt
-import mayday.identity.domain.model.OrgRole
-import mayday.identity.domain.model.TokenScope
-import mayday.identity.domain.services.asCaller
+import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.TokenScope
+import mayday.organization.domain.services.asCaller
 import mayday.incidents.domain.model.NewIncident
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
@@ -137,7 +137,7 @@ class HttpEdgesContractTest : ServerContract() {
         try {
             val ok = json(mcp(call, member)).jsonObject["result"]!!.jsonObject
             assertEquals("false", ok["isError"]!!.jsonPrimitive.content, ok.toString())
-            assertTrue(asCaller(principal("viewer")) { incidentService.timeline(i.key) }.any { it.text == "via mcp" })
+            assertTrue(asCaller(principal("viewer")) { incidentQueries.timeline(i.key) }.any { it.text == "via mcp" })
             val viewerCall = json(mcp(call, bearerHeader(token("viewer")))).jsonObject
             assertEquals(-32602, viewerCall["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
         } finally {
@@ -227,24 +227,54 @@ class HttpEdgesContractTest : ServerContract() {
         val r = send("POST", "/api/v1/integrations/alertmanager?team=sre", firing, h)
         assertEquals(200, r.statusCode(), r.body())
         assertEquals(mapOf("created" to 2, "updated" to 0, "rejected" to 0), json(r).jsonObject.filterKeys { it != "errors" }.mapValues { it.value.jsonPrimitive.int })
-        val alerts = asCaller(principal("viewer")) { alertService.list(AlertFilter(), null, 200) }.items
+        val alerts = asCaller(principal("viewer")) { alertQueries.list(AlertFilter(), null, 200) }.items
         val high = alerts.single { it.fingerprint == fp }
         assertEquals(Severity.SEV1, high.severity)
         assertEquals("5xx above 5%", high.title)
         assertEquals("Checkout errors", high.description)
         assertEquals("alertmanager", high.source)
         assertEquals("http://prom/graph", high.externalUrl)
-        assertEquals(other.id, high.teamId, "?team= wins over the team label")
+        assertEquals(listOf(other.id), high.teamIds, "?team= wins over the team label")
         val slow = alerts.single { it.fingerprint == "$fp-2" }
         assertEquals(Severity.SEV3, slow.severity)
         assertEquals("Slow", slow.title)
 
         val resolved = send("POST", "/api/v1/integrations/alertmanager?team=sre", firing.replace("\"firing\"", "\"resolved\"").substringBefore(",\n") + "]}", h)
         assertEquals(mapOf("created" to 0, "updated" to 1, "rejected" to 0), json(resolved).jsonObject.filterKeys { it != "errors" }.mapValues { it.value.jsonPrimitive.int })
-        assertEquals(AlertStatus.RESOLVED, asCaller(principal("viewer")) { alertService.get(high.id) }.status)
+        assertEquals(AlertStatus.RESOLVED, asCaller(principal("viewer")) { alertQueries.get(high.id) }.status)
 
         assertError(send("POST", "/api/v1/integrations/alertmanager", """{"alerts":[{"labels":{"alertname":"NoTeam"}}]}""", h), 400, "invalid")
         assertError(send("POST", "/api/v1/integrations/alertmanager", "[]", h), 400, "invalid")
+    }
+
+    @Test
+    fun `grafana and loki webhooks bring the panel link, the runbook link and the resolve`() = suspendTest {
+        val h = bearerHeader(scoped("admin", TokenScope.ALERTS_INGEST))
+        val name = "G${unique()}"
+        val grafana = """{"receiver":"mayday","status":"firing","orgId":1,"alerts":[{"status":"firing","labels":{"alertname":"$name","severity":"critical","team":"checkout"},
+            "annotations":{"summary":"Errors","runbook_url":"https://wiki.example.com/runbooks/errors"},"fingerprint":"g-$name","dashboardURL":"http://grafana/d/1",
+            "panelURL":"http://grafana/d/1?viewPanel=2","values":{"A":5.2},"valueString":"[ var='A' value=5.2 ]"}]}"""
+        assertEquals(200, send("POST", "/api/v1/integrations/grafana", grafana, h).statusCode())
+        val list = suspend { asCaller(principal("viewer")) { alertQueries.list(AlertFilter(), null, 200) }.items }
+        val g = list().single { it.fingerprint == "g-$name" }
+        assertEquals("grafana", g.source)
+        assertEquals(Severity.SEV1, g.severity)
+        assertEquals("http://grafana/d/1?viewPanel=2", g.externalUrl)
+        assertEquals("https://wiki.example.com/runbooks/errors", g.runbookUrl)
+        assertEquals("[ var='A' value=5.2 ]", g.description)
+
+        val loki = """[{"labels":{"alertname":"L$name","team":"sre"},"annotations":{"summary":"Log errors","runbook_url":"javascript:alert(1)"},
+            "startsAt":"2000-01-01T00:00:00Z","generatorURL":"http://loki"}]"""
+        assertEquals(200, send("POST", "/api/v1/integrations/loki/api/v2/alerts", loki, h).statusCode())
+        val l = list().single { it.labels["alertname"] == "L$name" }
+        assertEquals("loki", l.source)
+        assertEquals(listOf(other.id), l.teamIds)
+        assertEquals(AlertStatus.FIRING, l.status)
+        assertNull(l.runbookUrl, "only web links are kept")
+        val ended = loki.replace("\"startsAt\"", "\"endsAt\":\"2000-01-01T00:05:00Z\",\"startsAt\"")
+        assertEquals(200, send("POST", "/api/v1/integrations/loki/api/v2/alerts", ended, h).statusCode())
+        assertEquals(AlertStatus.RESOLVED, asCaller(principal("viewer")) { alertQueries.get(l.id) }.status)
+        assertError(send("POST", "/api/v1/integrations/loki/api/v2/alerts", "{}", h), 400, "invalid")
     }
 
     @Test
@@ -261,7 +291,7 @@ class HttpEdgesContractTest : ServerContract() {
         assertEquals(2, res["rejected"]!!.jsonPrimitive.int)
         assertEquals(listOf(0, 2), res["errors"]!!.jsonArray.map { it.jsonObject["index"]!!.jsonPrimitive.int })
         assertEquals(listOf("invalid", "not_found"), res["errors"]!!.jsonArray.map { it.jsonObject["error"]!!.jsonPrimitive.content })
-        assertEquals(1, asCaller(principal("viewer")) { alertService.list(AlertFilter(), null, 200) }.items.count { it.fingerprint.startsWith(fp) })
+        assertEquals(1, asCaller(principal("viewer")) { alertQueries.list(AlertFilter(), null, 200) }.items.count { it.fingerprint.startsWith(fp) })
     }
 
     @Test
@@ -272,8 +302,8 @@ class HttpEdgesContractTest : ServerContract() {
         assertEquals(200, send("POST", "/api/v1/integrations/alertmanager?team=checkout", body, h).statusCode())
         val r = send("POST", "/api/v1/integrations/alertmanager?team=sre", body, h)
         assertEquals(mapOf("created" to 1, "updated" to 0), json(r).jsonObject.filterKeys { it in setOf("created", "updated") }.mapValues { it.value.jsonPrimitive.int })
-        val alerts = asCaller(principal("viewer")) { alertService.list(AlertFilter(), null, 200) }.items.filter { it.fingerprint == fp }
-        assertEquals(setOf(team.id, other.id), alerts.map { it.teamId }.toSet())
+        val alerts = asCaller(principal("viewer")) { alertQueries.list(AlertFilter(), null, 200) }.items.filter { it.fingerprint == fp }
+        assertEquals(setOf(team.id, other.id), alerts.flatMap { it.teamIds }.toSet())
     }
 
     @Test
@@ -284,7 +314,7 @@ class HttpEdgesContractTest : ServerContract() {
         val id = json(sre).jsonObject["alert"]!!.jsonObject["id"]!!.jsonPrimitive.content
         val ingest = bearerHeader(scoped("member", TokenScope.ALERTS_INGEST))
         send("POST", "/api/v1/alerts", """{"title":"Disk full","team":"checkout","fingerprint":"$fp","status":"RESOLVED"}""", ingest)
-        assertEquals(AlertStatus.FIRING, asCaller(principal("viewer")) { alertService.get(id) }.status)
+        assertEquals(AlertStatus.FIRING, asCaller(principal("viewer")) { alertQueries.get(id) }.status)
     }
 
     // ---- operations ----

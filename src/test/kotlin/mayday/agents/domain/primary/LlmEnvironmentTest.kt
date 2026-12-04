@@ -5,10 +5,10 @@ import mayday.Fixture
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.INTERNAL_AGENT_ID
 import mayday.agents.domain.primary.Agents
-import mayday.connections.domain.model.AuthStyle
-import mayday.connections.domain.model.LlmInput
-import mayday.connections.domain.primary.LlmSettings
-import mayday.identity.domain.services.asCaller
+import mayday.agents.domain.model.AuthStyle
+import mayday.agents.domain.model.LlmInput
+import mayday.agents.domain.primary.LlmSettings
+import mayday.organization.domain.services.asCaller
 import mayday.shared.domain.model.Invalid
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired

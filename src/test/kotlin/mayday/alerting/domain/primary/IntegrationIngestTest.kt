@@ -5,11 +5,11 @@ import mayday.ComponentTest
 import mayday.Fixture
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.primary.Alerts
-import mayday.identity.domain.model.Principal
-import mayday.identity.domain.model.TokenScope
-import mayday.identity.domain.primary.Identity
-import mayday.identity.domain.primary.SignIns
-import mayday.identity.domain.services.asCaller
+import mayday.organization.domain.model.Principal
+import mayday.organization.domain.model.TokenScope
+import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.primary.SignIns
+import mayday.organization.domain.services.asCaller
 import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Severity
@@ -61,7 +61,7 @@ class IntegrationIngestTest {
 
     @Test
     fun `a service account with more scopes than the alert scope is no integration`() = suspendTest {
-        val p = identity.signIn(SignIns.serviceAccount(CLIENT, Principal.INTEGRATION + TokenScope.READ).copy(email = "ops-bot@example.com"))
+        val p = identity.signIn(SignIns.serviceAccount(CLIENT, Principal.INTEGRATION + TokenScope.READ, "ops-bot@example.com"))
         assertEquals(ActorKind.USER, p.actor.kind)
     }
 

@@ -27,7 +27,6 @@ data class IncidentDocument(
     val postmortemDueAt: Ts? = null,
     val postmortem: PostmortemDocument? = null,
     val resolutionNotes: String = "",
-    val runbook: IncidentRunbookDocument? = null,
     val alertIds: List<String> = emptyList(),
     val labels: Map<String, String> = emptyMap(),
     val createdBy: ActorDocument,
@@ -41,7 +40,7 @@ fun Incident.toDocument() = IncidentDocument(
     teamIds = teamIds, commanderId = commanderId, impactStartedAt = impactStartedAt, impactEndedAt = impactEndedAt,
     discoveredAt = discoveredAt, reportedAt = reportedAt, acknowledgedAt = acknowledgedAt, resolvedAt = resolvedAt,
     postmortemRequired = postmortemRequired, postmortemDueAt = postmortemDueAt, postmortem = postmortem?.toDocument(),
-    resolutionNotes = resolutionNotes, runbook = runbook?.toDocument(), alertIds = alertIds, labels = labels,
+    resolutionNotes = resolutionNotes, alertIds = alertIds, labels = labels,
     createdBy = createdBy.toDocument(), createdAt = createdAt, updatedAt = updatedAt, version = version,
 )
 
@@ -50,6 +49,6 @@ fun IncidentDocument.toDomain() = Incident(
     teamIds = teamIds, commanderId = commanderId, impactStartedAt = impactStartedAt, impactEndedAt = impactEndedAt,
     discoveredAt = discoveredAt, reportedAt = reportedAt, acknowledgedAt = acknowledgedAt, resolvedAt = resolvedAt,
     postmortemRequired = postmortemRequired, postmortemDueAt = postmortemDueAt, postmortem = postmortem?.toDomain(),
-    resolutionNotes = resolutionNotes, runbook = runbook?.toDomain(), alertIds = alertIds, labels = labels,
+    resolutionNotes = resolutionNotes, alertIds = alertIds, labels = labels,
     createdBy = createdBy.toDomain(), createdAt = createdAt, updatedAt = updatedAt, version = version,
 )

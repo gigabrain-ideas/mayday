@@ -35,6 +35,19 @@ enum EntryKind {
   ENTRY_KIND_POSTMORTEM = 7;
   ENTRY_KIND_RUNBOOK = 8;
   ENTRY_KIND_RESOLUTION = 9;
+  ENTRY_KIND_ACKNOWLEDGED = 10;
+  // A person or an agent opened the runbook of the alert.
+  ENTRY_KIND_RUNBOOK_OPENED = 11;
+  // A person or an agent ran a step of the runbook.
+  ENTRY_KIND_RUNBOOK_STEP = 12;
+  // An agent reports a tool call.
+  ENTRY_KIND_TOOL_CALL = 13;
+  // An agent reports code that it ran.
+  ENTRY_KIND_CODE_RUN = 14;
+  // An agent reports its analysis.
+  ENTRY_KIND_ANALYSIS = 15;
+  // A person did something in the web interface.
+  ENTRY_KIND_UI_ACTION = 16;
 }
 
 message ActionItem {
@@ -54,13 +67,6 @@ message Postmortem {
   repeated ActionItem action_items = 8;
   Actor updated_by = 9;
   google.protobuf.Timestamp updated_at = 10;
-}
-
-message Runbook {
-  string title = 1;
-  string body = 2;
-  Actor generated_by = 3;
-  google.protobuf.Timestamp created_at = 4;
 }
 
 message Incident {
@@ -83,7 +89,8 @@ message Incident {
   google.protobuf.Timestamp postmortem_due_at = 17;
   Postmortem postmortem = 18;
   string resolution_notes = 19;
-  Runbook runbook = 20;
+  reserved 20;
+  reserved "runbook";
   repeated string alert_ids = 21;
   map<string, string> labels = 22;
   Actor created_by = 23;
@@ -179,12 +186,6 @@ message SaveResolutionRequest {
   string notes = 2;
 }
 
-message SaveRunbookRequest {
-  string ref = 1;
-  string title = 2;
-  string body = 3;
-}
-
 service IncidentService {
   rpc ListIncidents(ListIncidentsRequest) returns (IncidentPage);
   rpc DeclareIncident(DeclareIncidentRequest) returns (Incident);
@@ -194,5 +195,4 @@ service IncidentService {
   rpc AddTimelineEntry(AddTimelineEntryRequest) returns (TimelineEntry);
   rpc SavePostmortem(SavePostmortemRequest) returns (Incident);
   rpc SaveResolution(SaveResolutionRequest) returns (Incident);
-  rpc SaveRunbook(SaveRunbookRequest) returns (Incident);
 }

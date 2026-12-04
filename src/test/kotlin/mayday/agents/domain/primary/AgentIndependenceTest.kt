@@ -1,5 +1,6 @@
 package mayday.agents.domain.primary
 
+import mayday.incidents.domain.primary.IncidentQueries
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
@@ -14,7 +15,7 @@ import mayday.agents.domain.primary.Agents
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.primary.Alerts
 import mayday.eventually
-import mayday.identity.domain.services.asCaller
+import mayday.organization.domain.services.asCaller
 import mayday.incidents.domain.model.IncidentPatch
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.primary.Incidents
@@ -37,15 +38,16 @@ class AgentIndependenceTest {
     @Autowired private lateinit var agentRuns: AgentRuns
     @Autowired private lateinit var invocation: AgentInvocation
     @Autowired private lateinit var incidents: Incidents
+    @Autowired private lateinit var incidentsQ: IncidentQueries
     @Autowired private lateinit var alerts: Alerts
     @Test
     fun `alerting and incidents work with no agent configured`() = suspendTest {
         assertFalse(agents.internalReady())
         val r = asCaller(f.member) { alerts.ingest(AlertSignal("Checkout errors", Severity.SEV1, "checkout")) }
         assertNotNull(r.incidentKey, "a SEV1 alert opens an incident without an agent")
-        val inc = asCaller(f.viewer) { incidents.get(r.incidentKey!!) }
+        val inc = asCaller(f.viewer) { incidentsQ.get(r.incidentKey!!) }
         asCaller(f.member) { incidents.update(inc.key, IncidentPatch(status = IncidentStatus.RESOLVED)) }
-        assertEquals(IncidentStatus.RESOLVED, asCaller(f.viewer) { incidents.get(inc.key) }.status)
+        assertEquals(IncidentStatus.RESOLVED, asCaller(f.viewer) { incidentsQ.get(inc.key) }.status)
         val e = assertFailsWith<Unavailable> { asCaller(f.member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") } }
         assertTrue(e.message!!.contains("Configure"))
         delay(100)

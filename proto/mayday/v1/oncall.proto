@@ -10,29 +10,46 @@ option java_multiple_files = true;
 option java_package = "mayday.api.v1";
 option java_outer_classname = "OnCallProto";
 
-enum ShiftUnit {
-  SHIFT_UNIT_UNSPECIFIED = 0;
-  SHIFT_UNIT_HOURS = 1;
-  SHIFT_UNIT_DAYS = 2;
-  SHIFT_UNIT_WEEKS = 3;
+enum PeriodUnit {
+  PERIOD_UNIT_UNSPECIFIED = 0;
+  PERIOD_UNIT_HOURS = 1;
+  PERIOD_UNIT_DAYS = 2;
+  PERIOD_UNIT_WEEKS = 3;
 }
 
-// A rotation of team members. Shift k starts at rotation_start + k * shift_length shift_unit, counted in time_zone.
+// From start to end each day, local time as HH:mm. An end at or before the start ends on the next day.
+message DailyWindow {
+  string start = 1;
+  string end = 2;
+}
+
+// Participants take turns: period k starts at starts_at + k * period_length period_unit, counted in the time zone of the schedule.
+message ScheduleRotation {
+  string name = 1;
+  google.protobuf.Timestamp starts_at = 2;
+  int32 period_length = 3;
+  PeriodUnit period_unit = 4;
+  // User ids in rotation order.
+  repeated string participants = 5;
+  // Empty: the whole day.
+  repeated DailyWindow windows = 6;
+}
+
+// Who is on call for the teams. A later rotation wins where windows overlap. Overrides win over rotations.
 message Schedule {
   string id = 1;
-  string team_id = 2;
+  // The teams the schedule serves. Their members can be participants.
+  repeated string team_ids = 2;
   string name = 3;
   // IANA time zone, for example Europe/Berlin.
   string time_zone = 4;
-  google.protobuf.Timestamp rotation_start = 5;
-  int32 shift_length = 6;
-  ShiftUnit shift_unit = 7;
-  // User ids in rotation order.
-  repeated string participants = 8;
+  reserved 5, 6, 7, 8;
+  reserved "rotation_start", "shift_length", "shift_unit", "participants";
   string description = 9;
   google.protobuf.Timestamp created_at = 10;
   google.protobuf.Timestamp updated_at = 11;
   int64 version = 12;
+  repeated ScheduleRotation rotations = 13;
 }
 
 message Schedules {
@@ -47,24 +64,24 @@ message ListSchedulesRequest {
 message SaveScheduleRequest {
   // Empty on create.
   string id = 1;
-  // On create only.
-  string team_id = 2;
+  // Team ids or slugs. Required on create. Empty on update keeps the teams.
+  repeated string team_ids = 2;
   string name = 3;
   string time_zone = 4;
-  google.protobuf.Timestamp rotation_start = 5;
-  int32 shift_length = 6;
-  ShiftUnit shift_unit = 7;
-  repeated string participants = 8;
+  reserved 5, 6, 7, 8;
+  reserved "rotation_start", "shift_length", "shift_unit", "participants";
   string description = 9;
   // On update: the version you read. A different current version is a conflict.
   optional int64 version = 10;
+  repeated ScheduleRotation rotations = 11;
 }
 
 // user_id covers the schedule from starts_at (inclusive) to ends_at (exclusive). A later override wins.
 message ScheduleOverride {
   string id = 1;
   string schedule_id = 2;
-  string team_id = 3;
+  // The teams of the schedule.
+  repeated string team_ids = 3;
   string user_id = 4;
   google.protobuf.Timestamp starts_at = 5;
   google.protobuf.Timestamp ends_at = 6;
@@ -93,17 +110,19 @@ message WindowRequest {
   google.protobuf.Timestamp to = 3;
 }
 
-// One continuous period with one person on call. user_id is unset when nobody is on call.
-message Shift {
+// One continuous period with one person on call, resolved from rotations and overrides. user_id is unset when nobody is on call.
+message SchedulePeriod {
   string schedule_id = 1;
   optional string user_id = 2;
   google.protobuf.Timestamp starts_at = 3;
   google.protobuf.Timestamp ends_at = 4;
   optional string override_id = 5;
+  // The position of the rotation that put user_id on call.
+  optional int32 rotation = 6;
 }
 
-message Shifts {
-  repeated Shift items = 1;
+message SchedulePeriods {
+  repeated SchedulePeriod items = 1;
 }
 
 message GetOnCallRequest {
@@ -116,7 +135,7 @@ message GetOnCallRequest {
 message OnCall {
   string schedule_id = 1;
   string schedule_name = 2;
-  string team_id = 3;
+  repeated string team_ids = 3;
   optional string user_id = 4;
   optional google.protobuf.Timestamp until = 5;
   optional string override_id = 6;
@@ -138,6 +157,6 @@ service OnCallService {
   // Team owners and the person who covers.
   rpc DeleteOverride(IdRequest) returns (google.protobuf.Empty);
   // The final plan: rotation with overrides applied.
-  rpc ListShifts(WindowRequest) returns (Shifts);
+  rpc ListPeriods(WindowRequest) returns (SchedulePeriods);
   rpc GetOnCall(GetOnCallRequest) returns (OnCalls);
 }

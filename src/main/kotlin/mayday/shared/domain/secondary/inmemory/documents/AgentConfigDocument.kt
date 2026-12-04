@@ -5,7 +5,8 @@ import mayday.agents.domain.model.Agent
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentKind
 import mayday.agents.domain.model.Delivery
-import mayday.identity.domain.model.OrgRole
+import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.TeamRole
 import mayday.shared.infrastructure.json.Ts
 
 @Serializable
@@ -23,6 +24,7 @@ data class AgentConfigDocument(
     val enabled: Boolean = true,
     val instructions: String = "",
     val clientId: String? = null,
+    val teams: Map<String, TeamRole> = emptyMap(),
     val createdAt: Ts,
     val updatedAt: Ts,
 )
@@ -30,11 +32,11 @@ data class AgentConfigDocument(
 fun Agent.toDocument() = AgentConfigDocument(
     id = id, name = name, description = description, kind = kind, delivery = delivery, endpointUrl = endpointUrl,
     secretSealed = secretSealed, actions = actions, triggers = triggers.map { it.toDocument() }, role = role, enabled = enabled,
-    instructions = instructions, clientId = clientId, createdAt = createdAt, updatedAt = updatedAt,
+    instructions = instructions, clientId = clientId, teams = teams, createdAt = createdAt, updatedAt = updatedAt,
 )
 
 fun AgentConfigDocument.toDomain() = Agent(
     id = id, name = name, description = description, kind = kind, delivery = delivery, endpointUrl = endpointUrl,
     secretSealed = secretSealed, actions = actions, triggers = triggers.map { it.toDomain() }, role = role, enabled = enabled,
-    instructions = instructions, clientId = clientId, createdAt = createdAt, updatedAt = updatedAt,
+    instructions = instructions, clientId = clientId, teams = teams, createdAt = createdAt, updatedAt = updatedAt,
 )

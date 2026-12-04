@@ -4,12 +4,13 @@ import mayday.ComponentTest
 import mayday.Fixture
 import mayday.agents.domain.secondary.ToolCatalog
 import mayday.alerting.domain.primary.Alerts
-import mayday.identity.domain.primary.Identity
-import mayday.identity.domain.services.asCaller
-import mayday.incidents.domain.model.EntryKind
+import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.services.asCaller
+import mayday.history.domain.model.ActivityKind
 import mayday.incidents.domain.model.IncidentPatch
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
+import mayday.incidents.domain.primary.IncidentQueries
 import mayday.incidents.domain.primary.Incidents
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
@@ -37,6 +38,7 @@ class IncidentTest {
     @Autowired private lateinit var alerts: Alerts
     @Autowired private lateinit var identity: Identity
     @Autowired private lateinit var incidents: Incidents
+    @Autowired private lateinit var incidentsQ: IncidentQueries
     @Autowired private lateinit var maydayTools: MaydayTools
     @Autowired private lateinit var tools: ToolCatalog
     private val svc get() = incidents
@@ -48,8 +50,8 @@ class IncidentTest {
         val b = asCaller(f.member) { svc.declare(NewIncident("B", severity = Severity.SEV3, teamIds = listOf(f.team.id))) }
         assertEquals("INC-1", a.key)
         assertEquals("OPS-2", b.key)
-        assertEquals(b.id, asCaller(f.viewer) { svc.get("OPS-2") }.id)
-        assertEquals(b.id, asCaller(f.viewer) { svc.get("2") }.id)
+        assertEquals(b.id, asCaller(f.viewer) { incidentsQ.get("OPS-2") }.id)
+        assertEquals(b.id, asCaller(f.viewer) { incidentsQ.get("2") }.id)
     }
 
     @Test
@@ -79,8 +81,8 @@ class IncidentTest {
         val i = asCaller(f.member) { svc.declare(NewIncident("X", severity = Severity.SEV3, teamIds = listOf(f.team.id))) }
         asCaller(f.member) { svc.update(i.key, IncidentPatch(severity = Severity.SEV2, status = IncidentStatus.IDENTIFIED, title = "Y")) }
         asCaller(f.member) { svc.addEntry(i.key, "Rolled back") }
-        val kinds = asCaller(f.viewer) { svc.timeline(i.key) }.map { it.kind }
-        assertEquals(listOf(EntryKind.STATUS, EntryKind.ALERT, EntryKind.STATUS, EntryKind.SEVERITY, EntryKind.FIELD, EntryKind.NOTE), kinds)
+        val kinds = asCaller(f.viewer) { incidentsQ.timeline(i.key) }.map { it.kind }
+        assertEquals(listOf(ActivityKind.STATUS, ActivityKind.ALERT, ActivityKind.STATUS, ActivityKind.SEVERITY, ActivityKind.FIELD, ActivityKind.NOTE), kinds)
     }
 
     @Test

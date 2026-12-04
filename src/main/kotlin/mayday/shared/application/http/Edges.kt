@@ -2,22 +2,16 @@ package mayday.shared.application.http
 
 import jakarta.servlet.http.HttpServletRequest
 import kotlinx.serialization.Serializable
-import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonElement
-import kotlinx.serialization.json.JsonObject
-import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
-import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.put
 import kotlinx.serialization.serializer
 import mayday.alerting.domain.model.AlertSignal
-import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.primary.Alerts
-import mayday.identity.domain.model.Principal
+import mayday.organization.domain.model.Principal
 import mayday.shared.application.mcp.McpServer
 import mayday.shared.domain.model.DomainException
 import mayday.shared.domain.model.Invalid
-import mayday.shared.domain.model.Severity
 import mayday.shared.infrastructure.json.AlertSignalJson
 import mayday.shared.infrastructure.json.JSON
 import mayday.shared.infrastructure.json.toDomain
@@ -37,6 +31,7 @@ import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
 import org.springframework.web.bind.annotation.RestControllerAdvice
 import org.springframework.web.server.ResponseStatusException
+import java.time.Instant
 import java.util.logging.Level
 import java.util.logging.Logger
 
@@ -87,22 +82,31 @@ class IntegrationEndpoints(private val alerts: Alerts, private val mcpServer: Mc
         return json(res.toJson(), if (res.created) HttpStatus.CREATED else HttpStatus.OK)
     }
 
-    /** Prometheus Alertmanager webhook. The team comes from ?team= or the "team" label. */
+    /** Prometheus Alertmanager webhook. The team comes from ?team=, the "team" label or an alert definition. */
     @PostMapping("/api/v1/integrations/alertmanager")
-    suspend fun alertmanager(
-        @RequestBody(required = false) body: String?,
-        @RequestParam(required = false) team: String?,
-        @AuthenticationPrincipal principal: Principal,
-    ): ResponseEntity<String> {
-        val root = runCatching { JSON.parseToJsonElement(body.orEmpty()).jsonObject }.getOrElse { throw Invalid("Invalid JSON") }
-        val batch = (root["alerts"] as? JsonArray).orEmpty()
+    suspend fun alertmanager(@RequestBody(required = false) body: String?, @RequestParam(required = false) team: String?, @AuthenticationPrincipal principal: Principal) =
+        batch(decode<AlertmanagerWebhook>(body).alerts) { it.toSignal(team) }
+
+    /** Grafana alerting webhook contact point. The panel or dashboard link becomes the source link. */
+    @PostMapping("/api/v1/integrations/grafana")
+    suspend fun grafana(@RequestBody(required = false) body: String?, @RequestParam(required = false) team: String?, @AuthenticationPrincipal principal: Principal) =
+        batch(decode<GrafanaWebhook>(body).alerts) { it.toSignal(team) }
+
+    /** The Alertmanager API v2 for the Loki ruler: set its alertmanager_url to /api/v1/integrations/loki. */
+    @PostMapping("/api/v1/integrations/loki/api/v2/alerts")
+    suspend fun loki(@RequestBody(required = false) body: String?, @RequestParam(required = false) team: String?, @AuthenticationPrincipal principal: Principal): ResponseEntity<String> {
+        val now = Instant.now()
+        return batch(decode<List<PostableAlert>>(body)) { it.toSignal(team, now) }
+    }
+
+    private suspend fun <T> batch(batch: List<T>, signal: (T) -> AlertSignal): ResponseEntity<String> {
         if (batch.size > MAX_BATCH) throw ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, "At most $MAX_BATCH alerts in one request")
         var created = 0; var updated = 0
         val errors = ArrayList<BatchError>()
         var first: DomainException? = null
         batch.forEachIndexed { i, el ->
             try {
-                val res = alerts.ingest(alertmanagerSignal(el, team))
+                val res = alerts.ingest(signal(el))
                 if (res.created) created++ else updated++
             } catch (e: DomainException) {
                 if (e.code !in REJECTED) throw e
@@ -112,33 +116,6 @@ class IntegrationEndpoints(private val alerts: Alerts, private val mcpServer: Mc
         }
         if (errors.size == batch.size) first?.let { throw it }
         return json(BatchResult(created, updated, errors.size, errors))
-    }
-
-    private fun alertmanagerSignal(el: JsonElement, team: String?): AlertSignal {
-        val a = el as? JsonObject ?: throw Invalid("Each alert must be a JSON object")
-        fun strings(key: String) = (a[key] as? JsonObject)?.mapValues { (it.value as? JsonPrimitive)?.content.orEmpty() } ?: emptyMap()
-        val labels = strings("labels")
-        val ann = strings("annotations")
-        return AlertSignal(
-            title = ann["summary"] ?: labels["alertname"] ?: "Alert",
-            severity = severityOf(labels["severity"]),
-            team = team ?: labels["team"] ?: throw Invalid("Set the 'team' label or the ?team= parameter"),
-            source = "alertmanager",
-            fingerprint = (a["fingerprint"] as? JsonPrimitive)?.content,
-            status = if ((a["status"] as? JsonPrimitive)?.content == "resolved") AlertStatus.RESOLVED else AlertStatus.FIRING,
-            description = ann["description"].orEmpty(),
-            labels = labels,
-            externalUrl = (a["generatorURL"] as? JsonPrimitive)?.content,
-        )
-    }
-
-    private fun severityOf(s: String?): Severity = when (s?.lowercase()) {
-        "critical", "page", "p1", "sev1", "fatal" -> Severity.SEV1
-        "high", "error", "major", "p2", "sev2" -> Severity.SEV2
-        "warning", "warn", "medium", "p3", "sev3" -> Severity.SEV3
-        "low", "minor", "p4", "sev4" -> Severity.SEV4
-        "info", "informational", "p5", "sev5" -> Severity.SEV5
-        else -> Severity.SEV3
     }
 }
 

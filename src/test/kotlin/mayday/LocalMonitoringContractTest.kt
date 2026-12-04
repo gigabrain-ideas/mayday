@@ -6,7 +6,7 @@ import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mayday.alerting.domain.model.AlertFilter
-import mayday.identity.domain.services.asCaller
+import mayday.organization.domain.services.asCaller
 import mayday.shared.application.telemetry.BrowserTraces
 import mayday.shared.domain.model.Severity
 import mayday.shared.infrastructure.telemetry.TelemetryConfiguration
@@ -115,8 +115,8 @@ class LocalMonitoringContractTest : ServerContract() {
         val r = send("POST", "/api/v1/integrations/alertmanager", grafana("HighHttpErrorRate", team.slug, "More than 5% of HTTP requests fail"), alertmanager)
         assertEquals(200, r.statusCode(), r.body())
         assertEquals(1, json(r).jsonObject["created"]!!.jsonPrimitive.int)
-        val alert = asCaller(principal("admin")) { alertService.list(AlertFilter(), null, 100) }.items.single { it.title == "More than 5% of HTTP requests fail" }
-        assertEquals(team.id, alert.teamId)
+        val alert = asCaller(principal("admin")) { alertQueries.list(AlertFilter(), null, 100) }.items.single { it.title == "More than 5% of HTTP requests fail" }
+        assertEquals(listOf(team.id), alert.teamIds)
         assertEquals(Severity.SEV2, alert.severity)
         assertEquals("http://localhost:3000/alerting/grafana/abc/view", alert.externalUrl)
     }

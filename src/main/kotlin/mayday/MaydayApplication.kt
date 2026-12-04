@@ -5,14 +5,14 @@ import mayday.agents.domain.primary.Agents
 import mayday.agents.domain.secondary.inmemory.FakeLlm
 import mayday.audit.domain.model.AuditSettings
 import mayday.audit.infrastructure.AuditSinkConfig
-import mayday.connections.domain.model.AuthStyle
-import mayday.connections.domain.model.ClientAuth
-import mayday.connections.domain.model.CredentialMode
-import mayday.connections.domain.model.LlmApi
-import mayday.connections.domain.model.LlmEnvironment
-import mayday.connections.domain.model.OAuthGrant
-import mayday.connections.domain.model.RESERVED_TOKEN_PARAMS
-import mayday.identity.domain.model.GroupSyncSettings
+import mayday.agents.domain.model.AuthStyle
+import mayday.agents.domain.model.ClientAuth
+import mayday.agents.domain.model.CredentialMode
+import mayday.agents.domain.model.LlmApi
+import mayday.agents.domain.model.LlmEnvironment
+import mayday.agents.domain.model.OAuthGrant
+import mayday.agents.domain.model.RESERVED_TOKEN_PARAMS
+import mayday.organization.domain.model.GroupSyncSettings
 import mayday.shared.application.demo.Demo
 import org.springframework.boot.ApplicationRunner
 import org.springframework.boot.context.properties.ConfigurationProperties
@@ -99,7 +99,7 @@ data class MaydayProperties(
         )
     }
 
-    /** Teams from identity provider groups (sign-in claims and SCIM). See docs/domains/provisioning.md. */
+    /** Teams from identity provider groups (sign-in claims and SCIM). */
     data class Groups(val autoCreate: Boolean = false, val filter: String = "", val ownerSuffix: String = "", /** Dotted path of the groups claim; blank turns group sync off. */ val claim: String = "")
 
     data class Database(
@@ -197,7 +197,7 @@ data class MaydayProperties(
         secretKey = secretKey,
         adminEmails = csv(adminEmails).map { it.lowercase() }.toSet(),
         llm = llm.environment(),
-        groups = GroupSyncSettings(groups.autoCreate, groups.filter, groups.ownerSuffix),
+        groups = GroupSyncSettings(groups.autoCreate, groups.filter, groups.ownerSuffix, groups.claim),
         audit = audit.settings(),
         auditKey = audit.key,
     )

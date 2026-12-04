@@ -8,7 +8,9 @@ import mayday.shared.infrastructure.json.Ts
 data class ScheduleOverrideDocument(
     val id: String,
     val scheduleId: String,
-    val teamId: String,
+    /** Journals before many teams per item hold only this. */
+    val teamId: String = "",
+    val teamIds: List<String> = emptyList(),
     val userId: String,
     val startsAt: Ts,
     val endsAt: Ts,
@@ -18,11 +20,11 @@ data class ScheduleOverrideDocument(
 )
 
 fun ScheduleOverride.toDocument() = ScheduleOverrideDocument(
-    id = id, scheduleId = scheduleId, teamId = teamId, userId = userId, startsAt = startsAt, endsAt = endsAt, reason = reason,
+    id = id, scheduleId = scheduleId, teamIds = teamIds, userId = userId, startsAt = startsAt, endsAt = endsAt, reason = reason,
     createdBy = createdBy, createdAt = createdAt,
 )
 
 fun ScheduleOverrideDocument.toDomain() = ScheduleOverride(
-    id = id, scheduleId = scheduleId, teamId = teamId, userId = userId, startsAt = startsAt, endsAt = endsAt, reason = reason,
+    id = id, scheduleId = scheduleId, teamIds = teamIds.ifEmpty { listOf(teamId) }, userId = userId, startsAt = startsAt, endsAt = endsAt, reason = reason,
     createdBy = createdBy, createdAt = createdAt,
 )

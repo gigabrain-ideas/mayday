@@ -17,7 +17,7 @@ import mayday.agents.domain.model.LlmResponse
 import mayday.agents.domain.model.LlmRole
 import mayday.agents.domain.model.StopReason
 import mayday.agents.infrastructure.llm.LlmUsage
-import mayday.connections.domain.model.LlmConfig
+import mayday.agents.domain.model.LlmConfig
 import mayday.shared.domain.secondary.Telemetry
 import mayday.shared.infrastructure.credentials.GatewayAuth
 import mayday.shared.infrastructure.credentials.GatewayError

@@ -4,7 +4,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import mayday.audit.domain.primary.AuditTrail
-import mayday.directory.domain.services.DirectoryService
+import mayday.organization.domain.services.OrganizationService
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.ORG_ID
 import mayday.policy.domain.model.Scope
@@ -41,7 +41,7 @@ class PolicyCacheTest {
     fun `a change that arrives during a read is not lost`() = suspendTest {
         val repo = SlowFirstRead()
         val bus = InProcessEventBus()
-        val policy = PolicyService(repo, store.changeRequests, DirectoryService(store.projects, store.teams, Clock.systemUTC()), bus, Clock.systemUTC(), AuditTrail.none, emptyList())
+        val policy = PolicyService(repo, store.changeRequests, OrganizationService(store.projects, store.teams, Clock.systemUTC()), bus, Clock.systemUTC(), AuditTrail.none, emptyList())
         val read = async(Dispatchers.IO) { policy.bool(Keys.AGENT_AUTO_REMEDIATION, emptyList()) }
         repo.reading.await()
         store.settings.save(SettingValue(Scope.ORG, ORG_ID, Keys.AGENT_AUTO_REMEDIATION, "true", updatedBy = Actor.system, updatedAt = Instant.now()))
@@ -54,7 +54,7 @@ class PolicyCacheTest {
     @Test
     fun `a change whose event was lost is enforced after the cache time to live`() = suspendTest {
         val clock = TestClock()
-        val policy = PolicyService(store.settings, store.changeRequests, DirectoryService(store.projects, store.teams, clock), InProcessEventBus(), clock, AuditTrail.none, emptyList())
+        val policy = PolicyService(store.settings, store.changeRequests, OrganizationService(store.projects, store.teams, clock), InProcessEventBus(), clock, AuditTrail.none, emptyList())
         assertEquals(false, policy.bool(Keys.AGENT_AUTO_REMEDIATION, emptyList()))
         store.settings.save(SettingValue(Scope.ORG, ORG_ID, Keys.AGENT_AUTO_REMEDIATION, "true", updatedBy = Actor.system, updatedAt = Instant.now()))
         assertEquals(false, policy.bool(Keys.AGENT_AUTO_REMEDIATION, emptyList()), "cached: the setting.changed event did not arrive")

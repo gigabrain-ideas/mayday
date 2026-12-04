@@ -1,21 +1,12 @@
 package mayday.alerting.domain.primary
 
 import mayday.alerting.domain.model.Alert
-import mayday.alerting.domain.model.AlertFilter
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.model.IngestResult
-import mayday.identity.domain.model.Principal
 import mayday.shared.domain.model.Actor
-import mayday.shared.domain.model.Page
 
 /** Alerts: intake from monitoring sources, acknowledge, resolve and the link to incidents. */
 interface Alerts {
-    suspend fun get(id: String): Alert
-
-    suspend fun list(filter: AlertFilter, cursor: String?, limit: Int): Page<Alert>
-
-    suspend fun count(filter: AlertFilter): Long
-
     suspend fun ingest(signal: AlertSignal): IngestResult
 
     suspend fun acknowledge(id: String): Alert

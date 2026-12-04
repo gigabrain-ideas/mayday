@@ -9,8 +9,8 @@ import mayday.agents.domain.primary.AgentInvocation
 import mayday.agents.domain.primary.AgentRuns
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.primary.Alerts
-import mayday.identity.domain.primary.Identity
-import mayday.identity.domain.services.asCaller
+import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.services.asCaller
 import mayday.incidents.domain.primary.Incidents
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest

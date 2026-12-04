@@ -1,11 +1,11 @@
 package mayday.shared.domain.secondary.inmemory.documents
 
 import kotlinx.serialization.Serializable
-import mayday.connections.domain.model.AuthStyle
-import mayday.connections.domain.model.ClientAuth
-import mayday.connections.domain.model.CredentialMode
-import mayday.connections.domain.model.LlmConfig
-import mayday.connections.domain.model.OAuthGrant
+import mayday.agents.domain.model.AuthStyle
+import mayday.agents.domain.model.ClientAuth
+import mayday.agents.domain.model.CredentialMode
+import mayday.agents.domain.model.LlmConfig
+import mayday.agents.domain.model.OAuthGrant
 
 @Serializable
 data class LlmConfigDocument(

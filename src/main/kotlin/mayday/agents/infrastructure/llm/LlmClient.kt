@@ -2,7 +2,7 @@ package mayday.agents.infrastructure.llm
 
 import mayday.agents.domain.model.LlmRequest
 import mayday.agents.domain.model.LlmResponse
-import mayday.connections.domain.model.LlmConfig
+import mayday.agents.domain.model.LlmConfig
 import mayday.shared.infrastructure.credentials.GatewayAuth
 
 data class LlmUsage(val inputTokens: Long = 0, val outputTokens: Long = 0)

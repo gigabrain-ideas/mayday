@@ -1,13 +1,14 @@
 package mayday.agents.domain.services
 
+import mayday.AppSettings
 import mayday.agents.domain.model.Agent
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentRun
 import mayday.agents.domain.model.RunSubject
 import mayday.agents.domain.model.SubjectKind
 import mayday.agents.domain.secondary.ToolCatalog
-import mayday.identity.domain.model.Principal
-import mayday.identity.domain.primary.Identity
+import mayday.organization.domain.model.Principal
+import mayday.organization.domain.primary.Identity
 import mayday.runbooks.domain.model.Runbook
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
@@ -35,7 +36,10 @@ class AgentBuilder(
     @Lazy private val tools: ToolCatalog,
     @Lazy private val identity: Identity,
     private val clock: Clock,
+    app: AppSettings,
 ) {
+    private val runbookLinks = "${app.publicUrl.trimEnd('/')}/runbooks/"
+
     suspend fun build(agent: Agent, run: AgentRun): AgentTask {
         val subject = subjects.snapshot(run)
         val runbook = subject.runbook
@@ -50,6 +54,7 @@ class AgentBuilder(
         append(if (run.subjectKind == SubjectKind.INCIDENT) run.subjectLabel else "the alert in the subject data")
         append('.')
         if (run.action == AgentAction.PATCH && run.requiresApproval) append("\nA person must approve the patch in Mayday before anyone applies it.")
+        if (run.action == AgentAction.ALERT_RULE) append("\nRunbook link: ${runbookLinks}<runbook id>")
         if (run.prompt.isNotBlank()) append("\n\nInstructions from the person who started this run:\n${run.prompt}")
         if (runbook != null) append("\n\nApproved runbook \"${runbook.title}\" for the alert with id ${run.alertId.orEmpty()}:\n${runbook.body}")
     }

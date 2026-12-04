@@ -3,7 +3,7 @@ package mayday.agents.domain.primary
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentRun
 import mayday.agents.domain.model.SubjectKind
-import mayday.identity.domain.model.Principal
+import mayday.organization.domain.model.Principal
 
 /** A person invokes an agent for an action on an incident or an alert. */
 interface AgentInvocation {

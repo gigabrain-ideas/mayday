@@ -10,7 +10,7 @@ import kotlinx.serialization.json.putJsonObject
 import mayday.agents.domain.model.ToolOutcome
 import mayday.agents.domain.model.ToolSpec
 import mayday.agents.domain.secondary.ToolCatalog
-import mayday.identity.domain.model.Principal
+import mayday.organization.domain.model.Principal
 import mayday.runbooks.domain.model.Runbook
 
 /**

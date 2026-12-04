@@ -31,10 +31,10 @@ import mayday.audit.domain.model.AuditRecord
 import mayday.audit.domain.secondary.inmemory.RecordingSink
 import mayday.audit.infrastructure.AuditChain
 import mayday.audit.infrastructure.AuditLog
-import mayday.connections.domain.model.LlmInput
+import mayday.agents.domain.model.LlmInput
 import mayday.eventually
-import mayday.identity.domain.model.TokenScope
-import mayday.identity.domain.services.asCaller
+import mayday.organization.domain.model.TokenScope
+import mayday.organization.domain.services.asCaller
 import mayday.incidents.domain.model.NewIncident
 import mayday.policy.domain.model.Keys
 import mayday.shared.domain.model.Severity

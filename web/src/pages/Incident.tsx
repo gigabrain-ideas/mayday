@@ -1,6 +1,6 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
-import { Bell, Copy, FileText, Pencil, Plus, ScrollText, Send, Trash2 } from "lucide-react";
+import { Bell, BellPlus, FileText, Pencil, Plus, ScrollText, Send, Trash2 } from "lucide-react";
 import {
   items, rpc, INCIDENT_STATUSES, SEVERITIES, type ActionItem, type Alert, type Incident, type IncidentStatus, type Page, type Postmortem, type Severity, type TimelineEntry,
 } from "@/lib/api";
@@ -47,13 +47,11 @@ export function IncidentPage() {
               <TabsTrigger value="timeline">Timeline</TabsTrigger>
               <TabsTrigger value="resolution">Resolution</TabsTrigger>
               <TabsTrigger value="postmortem">Postmortem{inc.postmortemRequired && !inc.postmortem ? " •" : ""}</TabsTrigger>
-              <TabsTrigger value="runbook">Runbook</TabsTrigger>
               <TabsTrigger value="agents">Agent runs</TabsTrigger>
             </TabsList>
             <TabsContent value="timeline"><Timeline inc={inc} entries={timeline.data} onAdded={timeline.reload} /></TabsContent>
-            <TabsContent value="resolution"><Resolution inc={inc} onSaved={setData} onRunbook={() => setTab("runbook")} /></TabsContent>
+            <TabsContent value="resolution"><Resolution inc={inc} onSaved={setData} onAgent={() => setTab("agents")} /></TabsContent>
             <TabsContent value="postmortem"><PostmortemTab inc={inc} onSaved={setData} /></TabsContent>
-            <TabsContent value="runbook"><RunbookTab inc={inc} /></TabsContent>
             <TabsContent value="agents"><AgentRuns subject={{ kind: "INCIDENT", ref: inc.key }} subjectId={inc.id} /></TabsContent>
           </Tabs>
         </Card>
@@ -163,26 +161,27 @@ function Timeline({ inc, entries, onAdded }: { inc: Incident; entries?: Timeline
   );
 }
 
-function Resolution({ inc, onSaved, onRunbook }: { inc: Incident; onSaved: (i: Incident) => void; onRunbook: () => void }) {
+function Resolution({ inc, onSaved, onAgent }: { inc: Incident; onSaved: (i: Incident) => void; onAgent: () => void }) {
   const { canWrite } = useSession();
   const toast = useToast();
   const [notes, setNotes] = useState(inc.resolutionNotes);
   const dirty = notes !== inc.resolutionNotes;
-  const trigger = useAgentTrigger({ kind: "INCIDENT", ref: inc.key }, onRunbook);
+  const trigger = useAgentTrigger({ kind: "INCIDENT", ref: inc.key }, onAgent);
   useEffect(() => { if (!dirty) setNotes(inc.resolutionNotes); }, [inc.resolutionNotes]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = async () => {
     try { onSaved(await rpc.incidents.saveResolution<Incident>({ ref: inc.key, notes })); toast.show("Resolution saved.", "success"); } catch (e) { toast.error(e); }
   };
   return (
     <div className="space-y-3 p-5">
-      <p className="text-muted-foreground">Explain how the issue was solved: the commands, the checks, the decisions. A runbook can be generated from this text.</p>
+      <p className="text-muted-foreground">Explain how the issue was solved: the commands, the checks, the decisions. An agent can draft a team runbook from this text. A team admin approves the draft on the Runbooks page.</p>
       <div className="flex gap-2">
         <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} disabled={!canWrite} className="min-h-56" placeholder="We rolled back the deploy. Then we..." />
         {canWrite && <DictateButton onText={(t) => setNotes((p) => (p ? p + " " : "") + t)} />}
       </div>
       {canWrite && (
         <div className="flex flex-wrap justify-end gap-2">
-          <Button variant="outline" onClick={() => trigger.open("RUNBOOK")} disabled={!inc.resolutionNotes.trim() || dirty}><ScrollText /> Generate runbook</Button>
+          <Button variant="outline" onClick={() => trigger.open("RUNBOOK")} disabled={!inc.resolutionNotes.trim() || dirty}><ScrollText /> Draft runbook</Button>
+          <Button variant="outline" onClick={() => trigger.open("ALERT_RULE")} disabled={!inc.resolutionNotes.trim() || dirty}><BellPlus /> Propose alert rule</Button>
           <Button onClick={save} disabled={!dirty}>Save</Button>
         </div>
       )}
@@ -253,25 +252,6 @@ function PostmortemTab({ inc, onSaved }: { inc: Incident; onSaved: (i: Incident)
         </div>
       )}
       {trigger.dialog}
-    </div>
-  );
-}
-
-function RunbookTab({ inc }: { inc: Incident }) {
-  const toast = useToast();
-  const { userName } = useSession();
-  if (!inc.runbook) {
-    return <Empty icon={<ScrollText />} title="No runbook yet">Write the resolution notes, then press “Generate runbook”. The agent writes it in ASD-STE100 Simplified Technical English.</Empty>;
-  }
-  const rb = inc.runbook;
-  return (
-    <div className="p-5">
-      <div className="mb-3 flex flex-wrap items-center gap-2">
-        <h2 className="text-[15px] font-semibold">{rb.title}</h2>
-        <span className="text-[12px] text-muted-foreground">by {rb.generatedBy.name}{rb.generatedBy.onBehalfOf ? ` for ${userName(rb.generatedBy.onBehalfOf)}` : ""} · {ago(rb.createdAt)}</span>
-        <Button variant="ghost" size="sm" className="ml-auto" onClick={() => navigator.clipboard.writeText(rb.body).then(() => toast.show("Runbook copied as Markdown."))}><Copy /> Copy</Button>
-      </div>
-      <Markdown text={rb.body} />
     </div>
   );
 }

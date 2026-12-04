@@ -19,19 +19,21 @@ import mayday.audit.domain.model.AuditActor
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.primary.AuditTrail
 import mayday.audit.domain.services.record
-import mayday.identity.domain.model.AgentIdentity
-import mayday.identity.domain.model.Principal
-import mayday.identity.domain.primary.Identity
-import mayday.identity.domain.services.Access
-import mayday.identity.domain.services.CanWrite
-import mayday.identity.domain.services.asCaller
-import mayday.identity.domain.services.audit
-import mayday.identity.domain.services.caller
+import mayday.organization.domain.model.AgentIdentity
+import mayday.organization.domain.model.Principal
+import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.services.Access
+import mayday.organization.domain.services.CanWrite
+import mayday.organization.domain.services.asCaller
+import mayday.organization.domain.services.audit
+import mayday.organization.domain.services.caller
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.primary.PolicyReader
 import mayday.runbooks.domain.model.Runbook
 import mayday.runbooks.domain.primary.Runbooks
+import mayday.history.domain.model.ActivityKind
 import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Ids
@@ -91,7 +93,7 @@ class AgentInvoker(
         ).let { delegated(by, agent, it) }
         runs.save(run, null)
         audit.record(AuditCategory.AGENT, "run.started", by.audit(), run.target(), run.auditDetails())
-        subjects.note(run, "${by.actor.name} started ${agent.name}: ${action.label}.")
+        subjects.note(run, "${by.actor.name} started ${agent.name}: ${action.label}.", by.actor)
         executor.start(agent, run)
         return runs.get(run.id) ?: run
     }
@@ -108,7 +110,7 @@ class AgentInvoker(
     }
 
     private suspend fun startTriggered(alert: Alert) {
-        val alertTeams = listOf(alert.teamId)
+        val alertTeams = alert.teamIds
         val autonomous = policy.bool(Keys.AGENT_AUTO_REMEDIATION, alertTeams)
         val runbook = if (autonomous) runCatching { runbooks.matchFor(alert) }.getOrNull() else null
         for (agent in agents.list()) {
@@ -123,7 +125,7 @@ class AgentInvoker(
     }
 
     private fun AgentTrigger.fires(alert: Alert) =
-        event == TriggerEvent.ALERT_CREATED && alert.severity.atLeast(minSeverity) && (teamIds.isEmpty() || alert.teamId in teamIds)
+        event == TriggerEvent.ALERT_CREATED && alert.severity.atLeast(minSeverity) && (teamIds.isEmpty() || alert.teamIds.any { it in teamIds })
 
     private suspend fun startAutomatic(agent: Agent, t: AgentTrigger, alert: Alert, runbook: Runbook?) {
         val (kind, ref) = alert.incidentId?.let { SubjectKind.INCIDENT to it } ?: (SubjectKind.ALERT to alert.id)
@@ -145,8 +147,10 @@ class AgentInvoker(
             runbookTitle = runbook?.title.orEmpty(),
         )
         runs.save(run, null)
-        audit.record(AuditCategory.AGENT, "run.started", AuditActor.system, run.target(), run.auditDetails(), listOf(alert.teamId))
-        subjects.note(run, "${agent.name} started automatically: ${t.action.label}." + (runbook?.let { " It follows the approved runbook \"${it.title}\"." } ?: ""))
+        audit.record(AuditCategory.AGENT, "run.started", AuditActor.system, run.target(), run.auditDetails(), alert.teamIds)
+        val agentActor = Actor(ActorKind.AGENT, agent.id, agent.name)
+        subjects.note(run, "${agent.name} started automatically: ${t.action.label}.", agentActor)
+        if (runbook != null) subjects.note(run, "${agent.name} opened the approved runbook \"${runbook.title}\".", agentActor, ActivityKind.RUNBOOK_OPENED)
         executor.start(agent, run)
     }
 }

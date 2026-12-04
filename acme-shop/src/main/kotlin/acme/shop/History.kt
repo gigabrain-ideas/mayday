@@ -64,7 +64,7 @@ class History(private val connection: () -> Connection, private val rnd: Random 
 
     /** What Mayday has not created yet, or null when the schema and the demo teams are there. */
     private fun missing(c: Connection): String? {
-        for (t in listOf("teams", "users", "incidents", "alerts", "timeline")) {
+        for (t in listOf("teams", "users", "incidents", "alerts", "alert_teams", "activity")) {
             c.prepareStatement("select to_regclass(?)").use { st -> st.setString(1, t); st.executeQuery().use { rs -> rs.next(); if (rs.getString(1) == null) return "table $t" } }
         }
         val have = teams(c).map { it.slug }.toSet()
@@ -98,18 +98,19 @@ class History(private val connection: () -> Connection, private val rnd: Random 
 
         fun alertRow(id: String, slug: String, service: String, rule: String, severity: String, from: Instant, to: Instant, count: Long, incidentId: String?, source: String) {
             val acknowledger = admin.takeIf { incidentId != null }
-            exec(c, """insert into alerts (id, fingerprint, source, title, description, severity, status, team_id, incident_id, first_seen_at, last_seen_at, count,
+            exec(c, """insert into alerts (id, fingerprint, source, title, description, severity, status, team_key, incident_id, first_seen_at, last_seen_at, count,
                     acknowledged_by_kind, acknowledged_by_user_id, resolved_at, resolved_by_kind, resolved_by_ref, resolved_by_name, version)
-                values (?::uuid, ?, ?, ?, ?, ?, 'RESOLVED', ?::uuid, ?::uuid, ?, ?, ?, ?, ?::uuid, ?, 'SYSTEM', 'system', 'Mayday', 1) on conflict (id) do nothing""",
-                id, "acme-history-$rule-$service", source, "$rule on $service", "Rule $rule fired for $service.", severity, team.getValue(slug).id, incidentId,
+                values (?::uuid, ?, ?, ?, ?, ?, 'RESOLVED', ?, ?::uuid, ?, ?, ?, ?, ?::uuid, ?, 'SYSTEM', 'system', 'Mayday', 1) on conflict (id) do nothing""",
+                id, "acme-history-$rule-$service", source, "$rule on $service", "Rule $rule fired for $service.", severity, team.getValue(slug).id.replace("-", ""), incidentId,
                 from, to, count, acknowledger?.let { "USER" }, acknowledger, to)
+            exec(c, "insert into alert_teams (alert_id, team_id, ordinal) values (?::uuid, ?::uuid, 0) on conflict do nothing", id, team.getValue(slug).id)
             labels(c, "alert_labels", "alert_id", id, mapOf("app" to "acme-shop", "service" to service, "alertname" to rule))
             alerts++
         }
 
         fun timelineRow(id: String, incidentId: String, at: Instant, kind: String, text: String) {
-            exec(c, """insert into timeline (id, incident_id, at, kind, actor_kind, actor_ref, actor_name, text)
-                values (?::uuid, ?::uuid, ?, ?, 'SYSTEM', 'system', 'Mayday', ?) on conflict (id) do nothing""", id, incidentId, at, kind, text)
+            exec(c, """insert into activity (id, subject_type, subject_id, at, kind, actor_kind, actor_ref, actor_name, text)
+                values (?::uuid, 'INCIDENT', ?::uuid, ?, ?, 'SYSTEM', 'system', 'Mayday', ?) on conflict (id) do nothing""", id, incidentId, at, kind, text)
             timeline++
         }
 

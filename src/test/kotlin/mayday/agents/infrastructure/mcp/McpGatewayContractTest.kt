@@ -10,11 +10,11 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import mayday.agents.domain.model.ToolOutcome
-import mayday.connections.domain.model.AuthStyle
-import mayday.connections.domain.model.McpServerConfig
-import mayday.connections.domain.secondary.McpServerRepository
-import mayday.identity.domain.model.OrgRole
-import mayday.identity.domain.model.Principal
+import mayday.agents.domain.model.AuthStyle
+import mayday.agents.domain.model.McpServerConfig
+import mayday.agents.domain.secondary.McpServerRepository
+import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.Principal
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.secondary.SpanKind
 import mayday.shared.domain.secondary.SpanScope

@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link } from "react-router";
-import { Bot, FileText, GitPullRequest, ListChecks, ScrollText, Search, Wrench } from "lucide-react";
+import { BellPlus, Bot, FileText, GitPullRequest, ListChecks, ScrollText, Search, Wrench } from "lucide-react";
 import { ACTION_LABEL, ApiError, FINISHED_RUN, items, rpc, type AgentAction, type AgentConfig, type AgentRun, type Page } from "@/lib/api";
 import { useLive, useQuery } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
@@ -13,7 +13,7 @@ import { Markdown } from "@/lib/markdown";
 export interface Subject { kind: "INCIDENT" | "ALERT"; ref: string }
 
 export const ACTION_ICON: Record<AgentAction, typeof Bot> = {
-  ANALYZE: Search, REMEDIATE: Wrench, PATCH: GitPullRequest, TIMELINE: ListChecks, POSTMORTEM: FileText, RUNBOOK: ScrollText,
+  ANALYZE: Search, REMEDIATE: Wrench, PATCH: GitPullRequest, TIMELINE: ListChecks, POSTMORTEM: FileText, RUNBOOK: ScrollText, ALERT_RULE: BellPlus,
 };
 
 /** Starts an agent on behalf of the signed-in person; the agent gets that person's permissions. */

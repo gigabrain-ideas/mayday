@@ -5,6 +5,7 @@ import { Code, ConnectError, createClient } from "@connectrpc/connect";
 import { createGrpcWebTransport } from "@connectrpc/connect-web";
 import { AgentRunService, AgentService } from "@/gen/mayday/v1/agents_pb";
 import { AlertService } from "@/gen/mayday/v1/alerting_pb";
+import { HistoryService } from "@/gen/mayday/v1/history_pb";
 import { AuditService } from "@/gen/mayday/v1/audit_pb";
 import { DirectoryService } from "@/gen/mayday/v1/directory_pb";
 import { EscalationService } from "@/gen/mayday/v1/escalation_pb";
@@ -27,15 +28,16 @@ export type AlertStatus = "FIRING" | "ACKNOWLEDGED" | "RESOLVED";
 export type OrgRole = "VIEWER" | "MEMBER" | "ADMIN";
 export type TeamRole = "MEMBER" | "ADMIN";
 export type TokenScope = "READ" | "WRITE" | "ADMIN" | "ALERTS_INGEST" | "SCIM";
-export type AgentAction = "ANALYZE" | "REMEDIATE" | "PATCH" | "TIMELINE" | "POSTMORTEM" | "RUNBOOK";
-export const AGENT_ACTIONS: AgentAction[] = ["ANALYZE", "REMEDIATE", "PATCH", "TIMELINE", "POSTMORTEM", "RUNBOOK"];
+export type AgentAction = "ANALYZE" | "REMEDIATE" | "PATCH" | "TIMELINE" | "POSTMORTEM" | "RUNBOOK" | "ALERT_RULE";
+export const AGENT_ACTIONS: AgentAction[] = ["ANALYZE", "REMEDIATE", "PATCH", "TIMELINE", "POSTMORTEM", "RUNBOOK", "ALERT_RULE"];
 export const ACTION_LABEL: Record<AgentAction, string> = {
   ANALYZE: "Analyze",
   REMEDIATE: "Remediate",
   PATCH: "Create patch",
   TIMELINE: "Update timeline",
   POSTMORTEM: "Draft postmortem",
-  RUNBOOK: "Generate runbook",
+  RUNBOOK: "Draft runbook",
+  ALERT_RULE: "Propose alert rule",
 };
 export type RunStatus = "QUEUED" | "DISPATCHED" | "RUNNING" | "AWAITING_APPROVAL" | "SUCCEEDED" | "FAILED" | "CANCELLED" | "REJECTED";
 export const FINISHED_RUN: RunStatus[] = ["SUCCEEDED", "FAILED", "CANCELLED", "REJECTED"];
@@ -55,14 +57,15 @@ export interface Team {
   id: string; slug: string; name: string; projectId?: string; description: string; createdAt: string; memberGroups: string[]; ownerGroups: string[];
 }
 export interface TeamMember { userId: string; name: string; email: string; role: TeamRole; managed: boolean; disabled: boolean }
-export type ShiftUnit = "HOURS" | "DAYS" | "WEEKS";
+export type PeriodUnit = "HOURS" | "DAYS" | "WEEKS";
+export interface DailyWindow { start: string; end: string }
+export interface ScheduleRotation { name: string; startsAt: string; periodLength: number; periodUnit: PeriodUnit; participants: string[]; windows: DailyWindow[] }
 export interface Schedule {
-  id: string; teamId: string; name: string; timeZone: string; rotationStart: string; shiftLength: number; shiftUnit: ShiftUnit;
-  participants: string[]; description: string; createdAt: string; updatedAt: string; version: number;
+  id: string; teamIds: string[]; name: string; timeZone: string; rotations: ScheduleRotation[]; description: string; createdAt: string; updatedAt: string; version: number;
 }
-export interface ScheduleOverride { id: string; scheduleId: string; teamId: string; userId: string; startsAt: string; endsAt: string; reason: string; createdBy: string; createdAt: string }
-export interface Shift { scheduleId: string; userId?: string; startsAt: string; endsAt: string; overrideId?: string }
-export interface OnCall { scheduleId: string; scheduleName: string; teamId: string; userId?: string; until?: string; overrideId?: string }
+export interface ScheduleOverride { id: string; scheduleId: string; teamIds: string[]; userId: string; startsAt: string; endsAt: string; reason: string; createdBy: string; createdAt: string }
+export interface SchedulePeriod { scheduleId: string; userId?: string; startsAt: string; endsAt: string; overrideId?: string; rotation?: number }
+export interface OnCall { scheduleId: string; scheduleName: string; teamIds: string[]; userId?: string; until?: string; overrideId?: string }
 export type TargetKind = "SCHEDULE" | "USER";
 export interface EscalationTarget { kind: TargetKind; id: string }
 export interface EscalationLevel { delayMinutes: number; targets: EscalationTarget[] }
@@ -86,20 +89,25 @@ export interface Postmortem {
   status: "DRAFT" | "IN_REVIEW" | "PUBLISHED"; summary: string; impact: string; rootCause: string; detection: string;
   resolution: string; lessons: string; actionItems: ActionItem[]; updatedBy?: Actor; updatedAt?: string;
 }
-export interface Runbook { title: string; body: string; generatedBy: Actor; createdAt: string }
 export interface Incident {
   id: string; number: number; key: string; title: string; description: string; severity: Severity; status: IncidentStatus;
   teamIds: string[]; commanderId?: string; impactStartedAt?: string; impactEndedAt?: string; discoveredAt?: string;
   reportedAt: string; acknowledgedAt?: string; resolvedAt?: string; postmortemRequired: boolean; postmortemDueAt?: string;
-  postmortem?: Postmortem; resolutionNotes: string; runbook?: Runbook; alertIds: string[]; labels: Record<string, string>;
+  postmortem?: Postmortem; resolutionNotes: string; alertIds: string[]; labels: Record<string, string>;
   createdBy: Actor; createdAt: string; updatedAt: string; version: number;
 }
+export interface RunbookApproval { userId: string; at: string }
+export interface AlertDefinition {
+  id: string; name: string; teamIds: string[]; source: string; labels: Record<string, string>; groupBy: string[]; createdAt: string; updatedAt: string; version: number;
+}
 export interface TimelineEntry { id: string; incidentId: string; at: string; kind: string; actor: Actor; text: string; data: Record<string, string> }
-export interface AlertUpdate { at: string; actor: Actor; text: string }
+export type SubjectType = "ALERT" | "INCIDENT";
+/** One action on an alert or an incident, by a person, an agent or Mayday. */
+export interface ActivityEntry { id: string; subject: { type: SubjectType; id: string }; at: string; kind: string; actor: Actor; text: string; data: Record<string, string> }
 export interface Alert {
   id: string; fingerprint: string; source: string; title: string; description: string; severity: Severity; status: AlertStatus;
-  teamId: string; labels: Record<string, string>; externalUrl?: string; incidentId?: string; firstSeenAt: string; lastSeenAt: string;
-  count: number; acknowledgedBy?: Actor; resolvedAt?: string; resolvedBy?: Actor; resolvedUnderRunbook?: string; updates: AlertUpdate[]; version: number;
+  teamIds: string[]; labels: Record<string, string>; externalUrl?: string; runbookUrl?: string; incidentId?: string; firstSeenAt: string; lastSeenAt: string;
+  count: number; acknowledgedBy?: Actor; resolvedAt?: string; resolvedBy?: Actor; resolvedUnderRunbook?: string; version: number;
 }
 export interface AgentTrigger { event: "ALERT_CREATED"; minSeverity: Severity; teamIds: string[]; action: AgentAction }
 export interface AgentConfig {
@@ -117,8 +125,9 @@ export interface AgentRun {
 export type RunbookStatus = "DRAFT" | "APPROVED" | "REVOKED";
 export interface AlertMatch { source: string; labels: Record<string, string>; fingerprint: string }
 export interface AgentRunbook {
-  id: string; teamId: string; title: string; body: string; match: AlertMatch; allowedTools: string[]; status: RunbookStatus;
+  id: string; teamIds: string[]; title: string; body: string; match: AlertMatch; allowedTools: string[]; status: RunbookStatus;
   approvedBy?: Actor; approvedAt?: string; revokedBy?: Actor; revokedAt?: string; createdBy: Actor; createdAt: string; updatedAt: string; version: number;
+  proposedByTeam?: string; amendedByTeam?: string; proposerApproval?: RunbookApproval; amenderApproval?: RunbookApproval;
 }
 export type LlmProvider = "anthropic" | "openai";
 export type AuthStyle = "API_KEY" | "BEARER";
@@ -297,6 +306,7 @@ export const rpc = {
   escalation: service(EscalationService),
   runbooks: service(RunbookService),
   audit: service(AuditService),
+  history: service(HistoryService),
 };
 
 /** Link to the trace of a run in the tracing UI, or undefined when tracing or the link template is not configured. */

@@ -26,7 +26,7 @@ For development and load tests, `make up` starts a full monitoring stack next to
 |---|---|---|---|
 | HTTP `POST /api/v1/alerts` and others | SERVER | `http.*` (Spring) | caller or root |
 | `mayday.v1.<Service>/<Method>` | SERVER | `rpc.*` (Spring gRPC) | caller or root |
-| `alert.ingest` | INTERNAL | `mayday.alert.source`, `.severity`, `.status`, `.outcome` (`created`, `deduplicated`, `reopened`, `resolved`), `.id`, `.team_id`, `.count`, `mayday.incident.key` | request span |
+| `alert.ingest` | INTERNAL | `mayday.alert.source`, `.severity`, `.status`, `.outcome` (`created`, `deduplicated`, `reopened`, `resolved`), `.id`, `.team_ids`, `.count`, `mayday.incident.key` | request span |
 | `incident.declare` | INTERNAL | `mayday.incident.trigger` (`manual`, `alert`), `.severity`, `.id`, `.key`, `mayday.actor.kind` | request, `alert.ingest` or `execute_tool` |
 | `incident.update` | INTERNAL | `mayday.incident.id`, `.key`, `.status.from`, `.status.to`, `.severity`, `mayday.actor.kind`; events `incident.resolved`, `incident.reopened` | request or `execute_tool` |
 | `agent.alert_triggers` | INTERNAL | `mayday.alert.id` | `alert.ingest` (background) |

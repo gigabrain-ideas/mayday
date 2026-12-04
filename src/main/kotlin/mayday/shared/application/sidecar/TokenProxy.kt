@@ -4,11 +4,11 @@ import com.sun.net.httpserver.HttpExchange
 import com.sun.net.httpserver.HttpServer
 import kotlinx.coroutines.runBlocking
 import mayday.MaydayProperties
-import mayday.connections.domain.model.AuthStyle
-import mayday.connections.domain.model.ClientAuth
-import mayday.connections.domain.model.CredentialMode
-import mayday.connections.domain.model.CredentialSpec
-import mayday.connections.domain.model.OAuthGrant
+import mayday.agents.domain.model.AuthStyle
+import mayday.agents.domain.model.ClientAuth
+import mayday.agents.domain.model.CredentialMode
+import mayday.agents.domain.model.CredentialSpec
+import mayday.agents.domain.model.OAuthGrant
 import mayday.shared.infrastructure.credentials.CredentialProviderFactory
 import mayday.shared.infrastructure.credentials.Credentials
 import mayday.shared.infrastructure.credentials.GatewayAuth

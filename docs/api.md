@@ -32,7 +32,7 @@ Mayday is an OAuth 2.0 resource server. Each call carries an access token of the
 | Run token | The agent on behalf of the person who started the run. Mayday gets it with token exchange (below). `mayday.read` and `mayday.write` only. It stops when the run is finished. |
 | Access token with `mayday.scim` of an administrator | `/scim/v2` only |
 
-Scopes: `mayday.read`, `mayday.write`, `mayday.admin`, `mayday.alerts` and `mayday.scim`. Each use case needs a scope and an organization role (ADMIN > MEMBER > VIEWER). Team owners also manage their team, its settings and its schedules.
+Scopes: `mayday.read`, `mayday.write`, `mayday.admin`, `mayday.alerts` and `mayday.scim`. Each use case needs a scope and an organization role (ADMIN > MEMBER > VIEWER). Team leads (team role ADMIN) also manage their team, its settings and its schedules.
 
 Errors:
 - A call without a token continues without a caller. `GetAuthConfig` answers. Other calls answer `UNAUTHENTICATED`.
@@ -55,8 +55,8 @@ Errors:
 |---|---|
 | `/scim/v2/Users`, `/scim/v2/Groups`, `/scim/v2/ServiceProviderConfig`, `/scim/v2/ResourceTypes`, `/scim/v2/Schemas` | SCIM 2.0 (RFC 7644) for identity providers. Errors use the SCIM error schema.|
 | `POST /mcp` | MCP server. `GET /mcp` answers 405. |
-| `POST /api/v1/alerts` | Alert intake: `{title, team, severity?, source?, fingerprint?, status?, description?, labels?, externalUrl?}`. 201 when new, 200 when deduplicated. |
-| `POST /api/v1/integrations/alertmanager?team=` | Prometheus Alertmanager webhook. Response: `{"created": n, "updated": n, "rejected": n, "errors": [{"index", "error", "message"}]}`. A bad alert is skipped and listed in `errors`; when every alert is bad, the error of the first one. |
+| `POST /api/v1/alerts` | Alert intake: `{title, team, severity?, source?, fingerprint?, status?, description?, labels?, externalUrl?, runbookUrl?}`. 201 when new, 200 when deduplicated. |
+| `POST /api/v1/integrations/alertmanager?team=`, `POST /api/v1/integrations/grafana?team=`, `POST /api/v1/integrations/loki/api/v2/alerts` | Prometheus Alertmanager webhook, Grafana alerting webhook, and the Alertmanager API v2 for the Loki ruler. The `runbook_url` annotation is the runbook link. Response: `{"created": n, "updated": n, "rejected": n, "errors": [{"index", "error", "message"}]}`. A bad alert is skipped and listed in `errors`; when every alert is bad, the error of the first one. |
 | `POST /telemetry/v1/traces` | OTLP/HTTP spans of the web interface (`application/json` or `application/x-protobuf`, at most 256 KiB). Signed-in users only. Mayday sends the body unchanged to the collector and answers 202; 404 when `MAYDAY_OTEL_BROWSER` is off, 503 when the collector refuses, 413 when too large. |
 | `GET /livez`, `/readyz` | Liveness and readiness probes (also on the management port) |
 | `GET /healthz` (management port 9091) | Overall health |

@@ -1,0 +1,20 @@
+package mayday.history.domain.primary
+
+import mayday.history.domain.model.ActivityEntry
+import mayday.history.domain.model.ActivityKind
+import mayday.history.domain.model.Subject
+import mayday.shared.domain.model.Actor
+import java.time.Instant
+
+/** The recording port of the domain services. Each entry also goes to the organization audit log. */
+interface ActivityLog {
+    suspend fun append(
+        subject: Subject,
+        kind: ActivityKind,
+        actor: Actor,
+        text: String,
+        data: Map<String, String> = emptyMap(),
+        teams: List<String> = emptyList(),
+        at: Instant? = null,
+    ): ActivityEntry
+}

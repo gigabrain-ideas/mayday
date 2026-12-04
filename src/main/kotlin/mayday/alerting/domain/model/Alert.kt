@@ -12,9 +12,12 @@ data class Alert(
     val description: String = "",
     val severity: Severity,
     val status: AlertStatus = AlertStatus.FIRING,
-    val teamId: String,
+    /** The teams that own the alert, the first team first. At least one. */
+    val teamIds: List<String>,
     val labels: Map<String, String> = emptyMap(),
     val externalUrl: String? = null,
+    /** The runbook of the alert rule. The last signal that brings one sets it. */
+    val runbookUrl: String? = null,
     val incidentId: String? = null,
     val firstSeenAt: Instant,
     val lastSeenAt: Instant,
@@ -24,7 +27,6 @@ data class Alert(
     val resolvedBy: Actor? = null,
     /** The approved runbook that an automated agent followed when it resolved the alert. */
     val resolvedUnderRunbook: String? = null,
-    val updates: List<AlertUpdate> = emptyList(),
     val version: Long = 1,
 ) {
     /**

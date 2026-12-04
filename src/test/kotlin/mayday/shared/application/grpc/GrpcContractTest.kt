@@ -19,7 +19,7 @@ import mayday.agents.infrastructure.llm.BudgetExhausted
 import mayday.api.v1.*
 import mayday.api.v1.Event
 import mayday.eventually
-import mayday.identity.domain.services.asCaller
+import mayday.organization.domain.services.asCaller
 import mayday.policy.domain.model.Keys
 import mayday.shared.application.http.HttpErrors
 import mayday.shared.domain.model.Ids
@@ -34,9 +34,9 @@ import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
-import mayday.identity.domain.model.OrgRole as DomainOrgRole
-import mayday.identity.domain.model.TokenScope as DomainTokenScope
-import mayday.identity.domain.model.User as DomainUser
+import mayday.organization.domain.model.OrgRole as DomainOrgRole
+import mayday.organization.domain.model.TokenScope as DomainTokenScope
+import mayday.organization.domain.model.User as DomainUser
 
 /** Native gRPC contract: status codes, trailers and payloads that clients and agents rely on. */
 @TestPropertySource(properties = [
@@ -49,6 +49,7 @@ class GrpcContractTest : ServerContract() {
     private val authn by lazy { AuthServiceGrpcKt.AuthServiceCoroutineStub(channel) }
     private val users by lazy { UserServiceGrpcKt.UserServiceCoroutineStub(channel) }
     private val directory by lazy { DirectoryServiceGrpcKt.DirectoryServiceCoroutineStub(channel) }
+    private val history by lazy { HistoryServiceGrpcKt.HistoryServiceCoroutineStub(channel) }
     private val incidents by lazy { IncidentServiceGrpcKt.IncidentServiceCoroutineStub(channel) }
     private val alerts by lazy { AlertServiceGrpcKt.AlertServiceCoroutineStub(channel) }
     private val policy by lazy { PolicyServiceGrpcKt.PolicyServiceCoroutineStub(channel) }
@@ -207,12 +208,9 @@ class GrpcContractTest : ServerContract() {
 
         val res = incidents.saveResolution(SaveResolutionRequest.newBuilder().setRef(i.key).setNotes("We rolled back.").build(), auth("member"))
         assertEquals("We rolled back.", res.resolutionNotes)
-        val rb = incidents.saveRunbook(SaveRunbookRequest.newBuilder().setRef(i.key).setTitle("Restore").setBody("1. Restart").build(), auth("member"))
-        assertEquals("Restore", rb.runbook.title)
-        assertEquals(ActorKind.ACTOR_KIND_USER, rb.runbook.generatedBy.kind)
 
         val kinds = incidents.listTimeline(ref(i.key), auth("viewer")).itemsList.map { it.kind }
-        assertTrue(kinds.containsAll(listOf(EntryKind.ENTRY_KIND_NOTE, EntryKind.ENTRY_KIND_POSTMORTEM, EntryKind.ENTRY_KIND_RESOLUTION, EntryKind.ENTRY_KIND_RUNBOOK)), kinds.toString())
+        assertTrue(kinds.containsAll(listOf(EntryKind.ENTRY_KIND_NOTE, EntryKind.ENTRY_KIND_POSTMORTEM, EntryKind.ENTRY_KIND_RESOLUTION)), kinds.toString())
     }
 
     // ---- alerts ----
@@ -240,7 +238,9 @@ class GrpcContractTest : ServerContract() {
         assertTrue(first.alert.id in incidents.getIncident(ref(i.key), auth("viewer")).alertIdsList)
 
         val updated = alerts.addAlertUpdate(AlertTextRequest.newBuilder().setId(first.alert.id).setText("Cleaning up").build(), auth("member"))
-        assertTrue(updated.updatesList.any { it.text == "Cleaning up" })
+        assertEquals(first.alert.id, updated.id)
+        val entries = history.listActivity(SubjectRef.newBuilder().setType(SubjectType.SUBJECT_TYPE_ALERT).setId(first.alert.id).build(), auth("viewer")).itemsList
+        assertTrue(entries.any { it.text == "Cleaning up" && it.kind == EntryKind.ENTRY_KIND_NOTE })
         val resolved = alerts.resolveAlert(AlertTextRequest.newBuilder().setId(first.alert.id).setText("Freed space").build(), auth("member"))
         assertEquals(AlertStatus.ALERT_STATUS_RESOLVED, resolved.status)
         assertTrue(resolved.hasResolvedAt())
@@ -321,29 +321,28 @@ class GrpcContractTest : ServerContract() {
 
     private fun ts(i: java.time.Instant) = com.google.protobuf.Timestamp.newBuilder().setSeconds(i.epochSecond).setNanos(i.nano).build()
 
-    private suspend fun newSchedule(): Schedule = oncall.createSchedule(SaveScheduleRequest.newBuilder().setTeamId("checkout").setName("Primary ${unique()}")
-        .setTimeZone("Europe/Berlin").setRotationStart(ts(java.time.Instant.now().minus(Duration.ofDays(1)))).setShiftLength(1)
-        .setShiftUnit(ShiftUnit.SHIFT_UNIT_WEEKS).addParticipants(userOf("lead").id).addParticipants(userOf("member").id).build(), auth("lead"))
+    private suspend fun newSchedule(): Schedule = oncall.createSchedule(SaveScheduleRequest.newBuilder().addTeamIds("checkout").setName("Primary ${unique()}")
+        .setTimeZone("Europe/Berlin").addRotations(ScheduleRotation.newBuilder().setStartsAt(ts(java.time.Instant.now().minus(Duration.ofDays(1)))).setPeriodLength(1)
+            .setPeriodUnit(PeriodUnit.PERIOD_UNIT_WEEKS).addParticipants(userOf("lead").id).addParticipants(userOf("member").id)).build(), auth("lead"))
 
     @Test
     fun `team owners manage schedules and members read who is on call`() = suspendTest {
         assertStatus(Status.Code.PERMISSION_DENIED, "forbidden") {
-            oncall.createSchedule(SaveScheduleRequest.newBuilder().setTeamId("checkout").setName("x").setRotationStart(ts(java.time.Instant.now())).build(), auth("member"))
+            oncall.createSchedule(SaveScheduleRequest.newBuilder().addTeamIds("checkout").setName("x").build(), auth("member"))
         }
         assertStatus(Status.Code.INVALID_ARGUMENT, "invalid") {
-            oncall.createSchedule(SaveScheduleRequest.newBuilder().setTeamId("checkout").setName("x").setTimeZone("Nowhere/Land").setRotationStart(ts(java.time.Instant.now())).build(), auth("lead"))
+            oncall.createSchedule(SaveScheduleRequest.newBuilder().addTeamIds("checkout").setName("x").setTimeZone("Nowhere/Land").build(), auth("lead"))
         }
         val s = newSchedule()
-        assertEquals(ShiftUnit.SHIFT_UNIT_WEEKS, s.shiftUnit)
+        assertEquals(PeriodUnit.PERIOD_UNIT_WEEKS, s.rotationsList.single().periodUnit)
         assertTrue(oncall.listSchedules(ListSchedulesRequest.newBuilder().setTeamId("checkout").build(), auth("viewer")).itemsList.any { it.id == s.id })
         val now = oncall.getOnCall(GetOnCallRequest.newBuilder().addTeamIds("checkout").build(), auth("viewer")).itemsList.single { it.scheduleId == s.id }
         assertEquals(userOf("lead").id, now.userId)
         assertTrue(now.hasUntil())
-        val updated = oncall.updateSchedule(s.toBuilder().let { SaveScheduleRequest.newBuilder().setId(s.id).setName("Renamed").setTimeZone(s.timeZone)
-            .setRotationStart(s.rotationStart).setShiftLength(s.shiftLength).setShiftUnit(s.shiftUnit).addAllParticipants(s.participantsList).setVersion(s.version).build() }, auth("lead"))
+        val updated = oncall.updateSchedule(s.toBuilder().let { SaveScheduleRequest.newBuilder().setId(s.id).setName("Renamed").setTimeZone(s.timeZone).addAllRotations(s.rotationsList).setVersion(s.version).build() }, auth("lead"))
         assertEquals("Renamed", updated.name)
         assertStatus(Status.Code.ABORTED, "conflict") {
-            oncall.updateSchedule(SaveScheduleRequest.newBuilder().setId(s.id).setName("stale").setRotationStart(s.rotationStart).setVersion(s.version).build(), auth("lead"))
+            oncall.updateSchedule(SaveScheduleRequest.newBuilder().setId(s.id).setName("stale").setVersion(s.version).build(), auth("lead"))
         }
         oncall.deleteSchedule(id(s.id), auth("lead"))
         assertStatus(Status.Code.NOT_FOUND, "not_found") { oncall.getSchedule(id(s.id), auth("viewer")) }
@@ -362,15 +361,15 @@ class GrpcContractTest : ServerContract() {
         assertEquals(userOf("member").id, onCall.userId)
         assertEquals(mine.id, onCall.overrideId)
         val window = WindowRequest.newBuilder().setScheduleId(s.id).setFrom(ts(start)).setTo(ts(start.plus(Duration.ofDays(14)))).build()
-        val shifts = oncall.listShifts(window, auth("viewer")).itemsList
-        assertEquals(mine.id, shifts.first().overrideId)
-        assertTrue(shifts.any { !it.hasOverrideId() })
+        val periods = oncall.listPeriods(window, auth("viewer")).itemsList
+        assertEquals(mine.id, periods.first().overrideId)
+        assertTrue(periods.any { !it.hasOverrideId() })
         assertEquals(listOf(mine.id), oncall.listOverrides(window, auth("viewer")).itemsList.map { it.id })
         val byLead = oncall.createOverride(override("member", 1), auth("lead"))
         assertStatus(Status.Code.PERMISSION_DENIED, "forbidden") { oncall.deleteOverride(id(byLead.id), auth("viewer")) }
         oncall.deleteOverride(id(byLead.id), auth("member"))
         assertStatus(Status.Code.INVALID_ARGUMENT, "invalid") {
-            oncall.listShifts(window.toBuilder().setTo(ts(start.plus(Duration.ofDays(100)))).build(), auth("viewer"))
+            oncall.listPeriods(window.toBuilder().setTo(ts(start.plus(Duration.ofDays(100)))).build(), auth("viewer"))
         }
         oncall.deleteSchedule(id(s.id), auth("lead"))
     }
@@ -530,7 +529,7 @@ class GrpcContractTest : ServerContract() {
 
     // ---- runbooks ----
 
-    private fun draft(source: String, vararg tools: String) = SaveAgentRunbookRequest.newBuilder().setTeamId("checkout").setTitle("Disk full on $source")
+    private fun draft(source: String, vararg tools: String) = SaveAgentRunbookRequest.newBuilder().addTeamIds("checkout").setTitle("Disk full on $source")
         .setBody("1. Delete the old log files.\n2. Make sure that disk use is below 80%.").setMatch(AlertMatch.newBuilder().setSource(source))
         .addAllAllowedTools(tools.toList()).build()
 

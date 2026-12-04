@@ -1,6 +1,6 @@
 package mayday
 
-import mayday.identity.domain.model.GroupSyncSettings
+import mayday.organization.domain.model.GroupSyncSettings
 import mayday.shared.domain.services.SecretBox
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration

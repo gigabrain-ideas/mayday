@@ -3,37 +3,38 @@ package mayday.shared.application.demo
 import mayday.agents.domain.model.INTERNAL_AGENT_ID
 import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertStatus
-import mayday.alerting.domain.model.AlertUpdate
 import mayday.alerting.domain.secondary.AlertRepository
 import mayday.alerting.domain.services.alertFingerprint
-import mayday.directory.domain.model.Team
-import mayday.directory.domain.primary.Directory
-import mayday.escalation.domain.model.Escalation
-import mayday.escalation.domain.model.EscalationLevel
-import mayday.escalation.domain.model.EscalationPage
-import mayday.escalation.domain.model.EscalationPolicy
-import mayday.escalation.domain.model.EscalationStatus
-import mayday.escalation.domain.model.EscalationTarget
-import mayday.escalation.domain.model.TargetKind
-import mayday.escalation.domain.secondary.EscalationPolicyRepository
-import mayday.escalation.domain.secondary.EscalationRepository
-import mayday.identity.domain.model.OrgRole
-import mayday.identity.domain.model.TeamRole
-import mayday.identity.domain.model.User
-import mayday.identity.domain.secondary.UserRepository
+import mayday.organization.domain.model.Team
+import mayday.organization.domain.primary.Organization
+import mayday.oncall.domain.model.Escalation
+import mayday.oncall.domain.model.EscalationLevel
+import mayday.oncall.domain.model.EscalationPage
+import mayday.oncall.domain.model.EscalationPolicy
+import mayday.oncall.domain.model.EscalationStatus
+import mayday.oncall.domain.model.EscalationTarget
+import mayday.oncall.domain.model.TargetKind
+import mayday.oncall.domain.secondary.EscalationPolicyRepository
+import mayday.oncall.domain.secondary.EscalationRepository
+import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.TeamRole
+import mayday.organization.domain.model.User
+import mayday.organization.domain.secondary.UserRepository
 import mayday.incidents.domain.model.ActionItem
-import mayday.incidents.domain.model.EntryKind
+import mayday.history.domain.model.ActivityKind
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.Postmortem
 import mayday.incidents.domain.model.PostmortemStatus
-import mayday.incidents.domain.model.TimelineEntry
+import mayday.history.domain.model.ActivityEntry
+import mayday.history.domain.model.Subject
 import mayday.incidents.domain.secondary.IncidentRepository
-import mayday.incidents.domain.secondary.TimelineRepository
+import mayday.history.domain.secondary.ActivityRepository
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleOverride
-import mayday.oncall.domain.model.ShiftUnit
+import mayday.oncall.domain.model.PeriodUnit
+import mayday.oncall.domain.model.ScheduleRotation
 import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.oncall.domain.secondary.OverrideRepository
 import mayday.oncall.domain.secondary.ScheduleRepository
@@ -57,12 +58,12 @@ import kotlin.random.Random
 /** Sample data for local trials and screenshots. Runs only when the store has no incidents. */
 @Component
 class Demo(
-    private val directory: Directory,
+    private val directory: Organization,
     private val onCall: OnCallSchedules,
     private val users: UserRepository,
     private val settings: SettingRepository,
     private val incidents: IncidentRepository,
-    private val timeline: TimelineRepository,
+    private val timeline: ActivityRepository,
     private val alerts: AlertRepository,
     private val schedules: ScheduleRepository,
     private val overrides: OverrideRepository,
@@ -100,11 +101,11 @@ class Demo(
         events.publish(DomainEvent(PolicyService.SETTING_CHANGED, "demo", now))
 
         val monday = now.atZone(java.time.ZoneOffset.UTC).toLocalDate().with(java.time.DayOfWeek.MONDAY).atTime(9, 0).toInstant(java.time.ZoneOffset.UTC)
-        fun rotation(team: Team, name: String, unit: ShiftUnit, people: List<User>) = Schedule(
-            Ids.new(), team.id, name, "Europe/Berlin", monday, 1, unit, people.map { it.id }, createdAt = now, updatedAt = now)
-        val checkoutPrimary = rotation(checkout, "Primary", ShiftUnit.WEEKS, listOf(ana, sam, lee))
-        val checkoutSecondary = rotation(checkout, "Secondary", ShiftUnit.WEEKS, listOf(lee, ana, sam))
-        val srePrimary = rotation(sre, "Primary", ShiftUnit.DAYS, listOf(sam, lee, admin))
+        fun rotation(team: Team, name: String, unit: PeriodUnit, people: List<User>) = Schedule(
+            Ids.new(), listOf(team.id), name, "Europe/Berlin", listOf(ScheduleRotation(name, monday, 1, unit, people.map { it.id })), createdAt = now, updatedAt = now)
+        val checkoutPrimary = rotation(checkout, "Primary", PeriodUnit.WEEKS, listOf(ana, sam, lee))
+        val checkoutSecondary = rotation(checkout, "Secondary", PeriodUnit.WEEKS, listOf(lee, ana, sam))
+        val srePrimary = rotation(sre, "Primary", PeriodUnit.DAYS, listOf(sam, lee, admin))
         listOf(checkoutPrimary, checkoutSecondary, srePrimary).forEach { schedules.save(it, null) }
 
         fun target(s: Schedule) = EscalationTarget(TargetKind.SCHEDULE, s.id)
@@ -115,7 +116,7 @@ class Demo(
         val sreLead = listOf(admin, lee).first { it.id != onCall.onCallFor(srePrimary.id, now) }
         val srePolicy = EscalationPolicy(Ids.new(), sre.id, "Default", "", listOf(level(10, target(srePrimary)), level(15, target(sreLead))), 0, true, now, now)
         listOf(checkoutPolicy, srePolicy).forEach { escalationPolicies.save(it, null) }
-        overrides.save(ScheduleOverride(Ids.new(), checkoutPrimary.id, checkout.id, lee.id, now.plus(Duration.ofDays(2)),
+        overrides.save(ScheduleOverride(Ids.new(), checkoutPrimary.id, listOf(checkout.id), lee.id, now.plus(Duration.ofDays(2)),
             now.plus(Duration.ofDays(4)), "Sam is at a conference", ana.id, now))
 
         val titles = listOf(
@@ -160,20 +161,20 @@ class Demo(
                 createdBy = actorAna, createdAt = reported, updatedAt = resolved,
             )
             incidents.save(inc, null)
-            timeline.append(TimelineEntry(Ids.new(), inc.id, reported, EntryKind.STATUS, actorAna, "Incident declared as $sev."))
-            timeline.append(TimelineEntry(Ids.new(), inc.id, resolved, EntryKind.STATUS, actorAna, "Status changed from MONITORING to RESOLVED."))
+            timeline.append(ActivityEntry(Ids.new(), Subject.incident(inc.id), reported, ActivityKind.STATUS, actorAna, "Incident declared as $sev."))
+            timeline.append(ActivityEntry(Ids.new(), Subject.incident(inc.id), resolved, ActivityKind.STATUS, actorAna, "Status changed from MONITORING to RESOLVED."))
         }
 
         // Current incident with a rich timeline.
         number = incidents.nextNumber()
         val start = now.minus(Duration.ofMinutes(52))
         val alert = Alert(
-            id = Ids.new(), fingerprint = alertFingerprint("prometheus", "CheckoutHighErrorRate", checkout.id, mapOf("service" to "checkout-api")),
+            id = Ids.new(), fingerprint = alertFingerprint("prometheus", "CheckoutHighErrorRate", listOf(checkout.id), mapOf("service" to "checkout-api")),
             source = "prometheus", title = "CheckoutHighErrorRate: 5xx ratio above 5% for 5m", description = "checkout-api 5xx ratio is 12.4%",
-            severity = Severity.SEV1, status = AlertStatus.ACKNOWLEDGED, teamId = checkout.id,
+            severity = Severity.SEV1, status = AlertStatus.ACKNOWLEDGED, teamIds = listOf(checkout.id),
             labels = mapOf("service" to "checkout-api", "region" to "eu-west-1", "severity" to "critical"),
             firstSeenAt = start.plus(Duration.ofMinutes(3)), lastSeenAt = now.minus(Duration.ofMinutes(2)), count = 17,
-            acknowledgedBy = actorAna, updates = listOf(AlertUpdate(start.plus(Duration.ofMinutes(9)), actorAna, "Acknowledged.")),
+            acknowledgedBy = actorAna,
         )
         val current = Incident(
             id = Ids.new(), number = number, key = "INC-$number", title = "Checkout API returns HTTP 502 for card payments",
@@ -193,16 +194,16 @@ class Demo(
                 EscalationPage(paged.plus(Duration.ofMinutes(5)), 2, 0, listOfNotNull(onCall.onCallFor(checkoutSecondary.id, paged)))),
             paged, start.plus(Duration.ofMinutes(9))), null)
         val tl = listOf(
-            3L to (EntryKind.ALERT to (Actor.system to "Alert from prometheus: CheckoutHighErrorRate: 5xx ratio above 5% for 5m")),
-            6L to (EntryKind.STATUS to (Actor.system to "Incident declared as SEV1 with status INVESTIGATING.")),
-            7L to (EntryKind.AGENT to (Actor(ActorKind.AGENT, INTERNAL_AGENT_ID, "Mayday agent") to "Mayday agent started automatically: Analyze.")),
-            9L to (EntryKind.NOTE to (actorAna to "I am incident commander. Joining the bridge.")),
-            14L to (EntryKind.AGENT to (agent to "Summary: checkout-api returns 502 for card payments only.\nEvidence: errors started 2 minutes after deploy v2024.11.4; upstream 'card-processor' connection pool is exhausted (pool_wait_seconds p99 = 30s).\nProbable cause: the deploy reduced the pool size from 200 to 20.\nNext steps: roll back checkout-api to v2024.11.3.")),
-            19L to (EntryKind.STATUS to (actorAna to "Status changed from INVESTIGATING to IDENTIFIED.")),
-            23L to (EntryKind.NOTE to (actorAna to "Rollback to v2024.11.3 started.")),
-            31L to (EntryKind.NOTE to (Actor(ActorKind.USER, sam.id, sam.name) to "Error rate is at 0.1%. Monitoring.")),
+            3L to (ActivityKind.ALERT to (Actor.system to "Alert from prometheus: CheckoutHighErrorRate: 5xx ratio above 5% for 5m")),
+            6L to (ActivityKind.STATUS to (Actor.system to "Incident declared as SEV1 with status INVESTIGATING.")),
+            7L to (ActivityKind.AGENT to (Actor(ActorKind.AGENT, INTERNAL_AGENT_ID, "Mayday agent") to "Mayday agent started automatically: Analyze.")),
+            9L to (ActivityKind.NOTE to (actorAna to "I am incident commander. Joining the bridge.")),
+            14L to (ActivityKind.AGENT to (agent to "Summary: checkout-api returns 502 for card payments only.\nEvidence: errors started 2 minutes after deploy v2024.11.4; upstream 'card-processor' connection pool is exhausted (pool_wait_seconds p99 = 30s).\nProbable cause: the deploy reduced the pool size from 200 to 20.\nNext steps: roll back checkout-api to v2024.11.3.")),
+            19L to (ActivityKind.STATUS to (actorAna to "Status changed from INVESTIGATING to IDENTIFIED.")),
+            23L to (ActivityKind.NOTE to (actorAna to "Rollback to v2024.11.3 started.")),
+            31L to (ActivityKind.NOTE to (Actor(ActorKind.USER, sam.id, sam.name) to "Error rate is at 0.1%. Monitoring.")),
         )
-        tl.forEach { (m, v) -> timeline.append(TimelineEntry(Ids.new(), current.id, start.plus(Duration.ofMinutes(m)), v.first, v.second.first, v.second.second)) }
+        tl.forEach { (m, v) -> timeline.append(ActivityEntry(Ids.new(), Subject.incident(current.id), start.plus(Duration.ofMinutes(m)), v.first, v.second.first, v.second.second)) }
 
         // Open alerts without incidents.
         listOf(
@@ -211,8 +212,8 @@ class Demo(
             Triple("BillingJobRetries: retries above threshold", billing, Severity.SEV3),
         ).forEachIndexed { i, (title, team, sev) ->
             val at = now.minus(Duration.ofMinutes(15L + i * 23))
-            val open = Alert(Ids.new(), alertFingerprint("prometheus", title, team.id, emptyMap()), "prometheus", title,
-                severity = sev, teamId = team.id, firstSeenAt = at, lastSeenAt = now.minus(Duration.ofMinutes(1)), count = 3L + i)
+            val open = Alert(Ids.new(), alertFingerprint("prometheus", title, listOf(team.id), emptyMap()), "prometheus", title,
+                severity = sev, teamIds = listOf(team.id), firstSeenAt = at, lastSeenAt = now.minus(Duration.ofMinutes(1)), count = 3L + i)
             alerts.save(open, null)
             if (team.id == sre.id) {
                 escalations.save(Escalation(open.id, sre.id, srePolicy.id, EscalationStatus.ACTIVE, 1, 0, at.plus(Duration.ofMinutes(25)),

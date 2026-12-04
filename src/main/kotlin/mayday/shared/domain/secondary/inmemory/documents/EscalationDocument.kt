@@ -1,8 +1,8 @@
 package mayday.shared.domain.secondary.inmemory.documents
 
 import kotlinx.serialization.Serializable
-import mayday.escalation.domain.model.Escalation
-import mayday.escalation.domain.model.EscalationStatus
+import mayday.oncall.domain.model.Escalation
+import mayday.oncall.domain.model.EscalationStatus
 import mayday.shared.infrastructure.json.Ts
 
 @Serializable

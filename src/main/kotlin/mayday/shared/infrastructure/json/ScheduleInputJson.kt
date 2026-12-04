@@ -2,26 +2,16 @@ package mayday.shared.infrastructure.json
 
 import kotlinx.serialization.Serializable
 import mayday.oncall.domain.model.ScheduleInput
-import mayday.oncall.domain.model.ShiftUnit
 
 @Serializable
 data class ScheduleInputJson(
-    val teamId: String = "",
+    val teamIds: List<String> = emptyList(),
     val name: String,
     val timeZone: String = "UTC",
-    val rotationStart: Ts,
-    val shiftLength: Int = 1,
-    val shiftUnit: ShiftUnit = ShiftUnit.WEEKS,
-    val participants: List<String> = emptyList(),
+    val rotations: List<ScheduleRotationJson> = emptyList(),
     val description: String = "",
 )
 
-fun ScheduleInput.toJson() = ScheduleInputJson(
-    teamId = teamId, name = name, timeZone = timeZone, rotationStart = rotationStart, shiftLength = shiftLength,
-    shiftUnit = shiftUnit, participants = participants, description = description,
-)
+fun ScheduleInput.toJson() = ScheduleInputJson(teamIds, name, timeZone, rotations.map { it.toJson() }, description)
 
-fun ScheduleInputJson.toDomain() = ScheduleInput(
-    teamId = teamId, name = name, timeZone = timeZone, rotationStart = rotationStart, shiftLength = shiftLength,
-    shiftUnit = shiftUnit, participants = participants, description = description,
-)
+fun ScheduleInputJson.toDomain() = ScheduleInput(teamIds, name, timeZone, rotations.map { it.toDomain() }, description)

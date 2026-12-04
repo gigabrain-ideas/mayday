@@ -13,21 +13,21 @@ import mayday.agents.domain.model.RunTrigger
 import mayday.agents.domain.model.SubjectKind
 import mayday.alerting.domain.model.AlertSignal
 import mayday.api.v1.ReportRequest
-import mayday.escalation.domain.model.EscalationLevel
-import mayday.escalation.domain.model.EscalationPolicyInput
-import mayday.escalation.domain.model.EscalationTarget
-import mayday.escalation.domain.model.TargetKind
-import mayday.escalation.domain.secondary.inmemory.RecordingPager
-import mayday.identity.domain.model.OrgRole
-import mayday.identity.domain.model.Principal
-import mayday.identity.domain.model.TeamRole
-import mayday.identity.domain.model.TokenScope
-import mayday.identity.domain.model.User
-import mayday.identity.domain.services.asCaller
+import mayday.oncall.domain.model.EscalationLevel
+import mayday.oncall.domain.model.EscalationPolicyInput
+import mayday.oncall.domain.model.EscalationTarget
+import mayday.oncall.domain.model.TargetKind
+import mayday.oncall.domain.secondary.inmemory.RecordingPager
+import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.Principal
+import mayday.organization.domain.model.TeamRole
+import mayday.organization.domain.model.TokenScope
+import mayday.organization.domain.model.User
+import mayday.organization.domain.services.asCaller
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.NewIncident
 import mayday.oncall.domain.model.ScheduleInput
-import mayday.oncall.domain.model.ShiftUnit
+import mayday.oncall.domain.model.ScheduleRotation
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
@@ -139,8 +139,8 @@ class UseCaseTest : BrowserContract() {
             val admin = principal("admin")
             asCaller(admin) { identityService.setTeamMember(other.id, sre.id, TeamRole.MEMBER) }
             val start = Instant.now().minus(1, ChronoUnit.HOURS)
-            asCaller(admin) { onCallService.create(ScheduleInput(team.id, unique("Checkout primary"), rotationStart = start, shiftUnit = ShiftUnit.WEEKS, participants = listOf(userOf("lead").id))) }
-            asCaller(admin) { onCallService.create(ScheduleInput(other.id, unique("SRE primary"), rotationStart = start, shiftUnit = ShiftUnit.WEEKS, participants = listOf(sre.id))) }
+            asCaller(admin) { onCallService.create(ScheduleInput(listOf(team.id), unique("Checkout primary"), rotations = listOf(ScheduleRotation(startsAt = start, participants = listOf(userOf("lead").id))))) }
+            asCaller(admin) { onCallService.create(ScheduleInput(listOf(other.id), unique("SRE primary"), rotations = listOf(ScheduleRotation(startsAt = start, participants = listOf(sre.id))))) }
         }
         signIn()
         page.navigate("/oncall")
@@ -196,7 +196,7 @@ class UseCaseTest : BrowserContract() {
             val agent = Actor(ActorKind.AGENT, "mayday", "Mayday agent")
             val agentPrincipal = Principal(agent, null, OrgRole.MEMBER, setOf(TokenScope.READ, TokenScope.WRITE), "run-e2e")
             val (covered, other) = runBlocking {
-                val rb = asCaller(principal("viewer")) { runbookService.list("checkout") }.single { it.title == title }
+                val rb = asCaller(principal("viewer")) { runbookQueries.list("checkout") }.single { it.title == title }
                 suspend fun fire(t: String, src: String) = asCaller(principal("admin")) { alertService.ingest(AlertSignal(t, Severity.SEV3, "checkout", source = src)) }.alert
                 val covered = fire(unique("Disk 95% on db-1"), source)
                 runRepository.save(AgentRun(Ids.new(), "mayday", "Mayday agent", AgentAction.ANALYZE, SubjectKind.ALERT,
@@ -268,7 +268,7 @@ class UseCaseTest : BrowserContract() {
         declareIncident(title, "Checkout")
         val renamed = unique("Search index is down")
         runBlocking {
-            val inc = asCaller(principal("admin")) { incidentService.list(IncidentFilter(query = title), null, 1) }.items.single()
+            val inc = asCaller(principal("admin")) { incidentQueries.list(IncidentFilter(query = title), null, 1) }.items.single()
             incidentRepository.save(inc.copy(title = renamed, version = inc.version + 1), inc.version)
             eventBus.publish(DomainEvent(EventBus.RESYNC, "", Instant.now()))
         }
@@ -308,7 +308,7 @@ class UseCaseTest : BrowserContract() {
         declareIncident(title, "Checkout")
         page.route("**/mayday.v1.IncidentService/GetIncident") { it.fulfill(com.microsoft.playwright.Route.FulfillOptions().setStatus(503)) }
         runBlocking {
-            val inc = asCaller(principal("admin")) { incidentService.list(IncidentFilter(query = title), null, 1) }.items.single()
+            val inc = asCaller(principal("admin")) { incidentQueries.list(IncidentFilter(query = title), null, 1) }.items.single()
             asCaller(principal("admin")) { incidentService.addEntry(inc.key, "Orders queue grows.") }
         }
 

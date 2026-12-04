@@ -7,14 +7,14 @@ The C4 diagrams (system context, containers, components, code) are in [c4.md](c4
 ## Principles
 
 - Each bounded context (`mayday.<context>`) is a hexagon with the same layout:
-  - `application`: the driving adapters of the context (for example `identity/application/scim`, `escalation/application/scheduling`).
-  - `infrastructure`: the driven adapters of the context (for example `agents/infrastructure/llm`, `escalation/infrastructure/paging`).
-  - `domain/primary`: the interfaces that drive the context (use cases). Adapters and other contexts call only these.
+  - `application`: the driving adapters of the context (for example `organization/application/scim`, `oncall/application/scheduling`).
+  - `infrastructure`: the driven adapters of the context (for example `agents/infrastructure/llm`, `oncall/infrastructure/paging`).
+  - `domain/primary`: the interfaces that drive the context (use cases). Adapters and other contexts call only these. A read with no domain rule (a list, a lookup, a timeline) is on a query port (`AlertQueries`, `IncidentQueries`, `RunQueries`, `RunbookQueries`, `EscalationQueries`, `ScheduleQueries`). The command port keeps only the use cases that apply rules.
   - `domain/secondary`: the interfaces that the context drives (repositories, providers, callbacks to other contexts).
     - `domain/secondary/inmemory`: in-memory adapters, for example the memory store and the fake LLM.
     - `domain/secondary/postgres`: the PostgreSQL adapter.
   - `domain/model`: entities, value objects, inputs and views. No framework types.
-  - `domain/services`: the services. Each `@Service` implements the primary port of its context. Small `@Component` helpers keep each service short.
+  - `domain/services`: the services. Each `@Service` implements one primary port of its context. A query service reads the repository directly and checks only read access. Small `@Component` helpers keep each service short.
 - An adapter that two or more contexts use is in `mayday.shared` with the same layout: gRPC, HTTP edges, MCP server and Mayday tools, security, demo data and the token proxy in `shared/application`; JSON wire format, credentials, OAuth, cache, scheduling, storage selection and telemetry in `shared/infrastructure`. `DomainException`, `Ids` and `Page` are in `shared/domain/model`, and `EventBus`, `Store` and `Telemetry` are in `shared/domain/secondary`.
 - Tests use the same layout as the code. A use-case test of a context is in `<context>/domain/primary`. A test double of a port is in the `domain/secondary/inmemory` package of the context that owns the port.
 - The domain has no serialization. Each adapter owns its data transfer objects (DTOs) and converts them at the port:
@@ -36,22 +36,24 @@ The C4 diagrams (system context, containers, components, code) are in [c4.md](c4
 ```mermaid
 flowchart LR
   subgraph Core
-    INC[Incidents]
+    INC[Incidents: incidents, reports]
     ALR[Alerting]
-    AGT[Agents]
+    AGT[Agents: runs, LLM settings, MCP servers]
   end
   subgraph Supporting
     POL[Policy]
-    IDN[Identity and access]
-    DIR[Directory]
-    ONC[On-call]
-    ESC[Escalation]
-    REP[Reporting]
+    ORG[Organization: teams, projects, members, sign-in]
+    HIS[History: activity of alerts and incidents]
+    ONC[On-call: schedules, escalation, pages]
   end
   TOOLS[Tools: use cases as tools]
   AUD[Audit: stream for the SIEM]
 
   ALR -- opens incidents, adds timeline entries --> INC
+  ALR -- ActivityLog --> HIS
+  INC -- ActivityLog --> HIS
+  AGT -- ActivityLog --> HIS
+  HIS -- AuditTrail --> AUD
   ALR -- AlertAutomation port --> AGT
   AGT -- writes through --> TOOLS
   TOOLS --> INC
@@ -60,19 +62,16 @@ flowchart LR
   INC -- PolicyReader --> POL
   ALR -- PolicyReader --> POL
   AGT -- PolicyReader --> POL
-  IDN -- AgentIdentityLookup --> AGT
-  POL --> DIR
-  INC --> DIR
-  REP -- ReportSource --> INC
-  REP -- ReportSource --> ALR
-  ONC --> DIR
-  IDN -- TeamMembershipListener --> ONC
-  IDN -- team links, team roles --> DIR
+  ORG -- AgentIdentityLookup --> AGT
+  POL --> ORG
+  INC --> ORG
+  INC -- ReportSource reads alerts --> ALR
+  ONC --> ORG
+  ORG -- TeamMembershipListener --> ONC
   TOOLS --> ONC
-  ALR -- AlertLifecycle port --> ESC
-  ESC -- who is on call --> ONC
-  ESC -- PolicyReader --> POL
-  IDN -- AuditTrail --> AUD
+  ALR -- AlertLifecycle port --> ONC
+  ONC -- PolicyReader --> POL
+  ORG -- AuditTrail --> AUD
   POL -- AuditTrail --> AUD
   AGT -- AuditTrail --> AUD
   TOOLS -- AuditedTools --> AUD
@@ -139,8 +138,8 @@ erDiagram
   users ||--o{ user_teams : joins
   incidents ||--o{ incident_teams : involves
   incidents ||--o{ alerts : links
-  incidents ||--o{ timeline : records
-  alerts ||--o{ alert_updates : records
+  incidents ||--o{ activity : records
+  alerts ||--o{ activity : records
   alerts ||--o| escalations : pages
   escalation_policies ||--o{ escalations : drives
   agents ||--o{ agent_runs : runs
@@ -154,9 +153,9 @@ erDiagram
 - An incident has its own ID. Its key (for example `INC-42`) is `key_prefix` plus `number`, and `number` is unique.
 - ID columns are `uuid`. The domain ID is the same 128 bits as 32 hex characters. A lookup with an ID that is not hex finds nothing.
 - An actor is stored as columns: kind, user or agent foreign key, reference, name and `on_behalf_of`. The check `actor_valid` accepts only complete sets.
-- History is never deleted. A team, project, agent, runbook, schedule or escalation policy that incidents, alerts, timeline entries, runs or escalations refer to cannot be deleted: both stores answer `Conflict`. Deleting an unused one works.
+- History is never deleted. A team, project, agent, runbook, schedule or escalation policy that incidents, alerts, activity entries, runs or escalations refer to cannot be deleted: both stores answer `Conflict`. Deleting an unused one works.
 - Search uses `pg_trgm` GIN indexes on user names and e-mails, alert titles and the generated column `incidents.search` (key and title).
-- Alert updates and escalation pages only grow: a save adds the new entries.
+- Activity (the history of alerts and incidents) and escalation pages only grow. `activity.subject_type` and `subject_id` name the alert or the incident.
 - Due runs and escalations are claimed with `FOR UPDATE SKIP LOCKED`, so parallel ticks claim each row once.
 
 ## Key interactions

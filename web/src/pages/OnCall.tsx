@@ -1,7 +1,7 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
-import { ArrowDown, ArrowUp, CalendarClock, Lock, Pencil, Plus, Trash2, UserPlus, Users } from "lucide-react";
-import { items, rpc, type OnCall, type Schedule, type ScheduleOverride, type Shift, type ShiftUnit, type Team, type TeamMember, type TeamRole } from "@/lib/api";
+import { ArrowDown, ArrowUp, CalendarClock, Clock, Lock, Pencil, Plus, Trash2, UserPlus, Users } from "lucide-react";
+import { items, rpc, type OnCall, type Schedule, type ScheduleOverride, type DailyWindow, type PeriodUnit, type SchedulePeriod, type ScheduleRotation, type Team, type TeamMember, type TeamRole } from "@/lib/api";
 import { RELOAD_SPREAD, useLive, useQuery } from "@/lib/hooks";
 import { useSession, useTeamOwner } from "@/lib/session";
 import { EscalationPolicies } from "@/pages/Escalation";
@@ -12,14 +12,21 @@ import { PageHeader, PersonSelect } from "@/components/common";
 import { Badge, Button, Card, CardHeader, Dialog, DialogContent, Empty, Field, Input, NativeSelect, Spinner } from "@/components/ui";
 
 const DAY = 86_400_000;
-const UNITS: ShiftUnit[] = ["HOURS", "DAYS", "WEEKS"];
+const UNITS: PeriodUnit[] = ["HOURS", "DAYS", "WEEKS"];
+const MAX_ROTATIONS = 10;
+const MAX_WINDOWS = 12;
 const ZONES: string[] = (() => {
   try { return (Intl as unknown as { supportedValuesOf(k: string): string[] }).supportedValuesOf("timeZone"); } catch { return ["UTC"]; }
 })();
 
-function every(s: Schedule) {
-  const unit = s.shiftUnit.toLowerCase();
-  return s.shiftLength === 1 ? `Every ${unit.slice(0, -1)}` : `Every ${s.shiftLength} ${unit}`;
+function every(r: ScheduleRotation) {
+  const unit = r.periodUnit.toLowerCase();
+  return r.periodLength === 1 ? `every ${unit.slice(0, -1)}` : `every ${r.periodLength} ${unit}`;
+}
+
+function describe(r: ScheduleRotation, i: number) {
+  const hours = r.windows.length ? r.windows.map((w) => `${w.start}–${w.end}`).join(", ") : "all day";
+  return `${r.name || `Rotation ${i + 1}`}: hands off ${every(r)} from ${dateTime(r.startsAt)}, ${hours}`;
 }
 
 export function OnCallPage() {
@@ -43,7 +50,7 @@ export function OnCallPage() {
       <section className="mb-6 grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
         {!now.data ? <div className="col-span-full flex justify-center p-8"><Spinner /></div>
           : now.data.length === 0 ? <Card className="col-span-full"><Empty icon={<CalendarClock />} title="No schedules">{team ? "Team owners create schedules for their team." : "Select a team to create its first schedule."}</Empty></Card>
-          : now.data.map((c) => <NowCard key={c.scheduleId} entry={c} team={teamName(c.teamId)} />)}
+          : now.data.map((c) => <NowCard key={c.scheduleId} entry={c} team={c.teamIds.map(teamName).join(", ")} />)}
       </section>
       {team ? (
         <div className="grid gap-5 xl:grid-cols-[1fr_360px]">
@@ -117,23 +124,24 @@ function ScheduleView({ schedule, isOwner, onEdit }: { schedule: Schedule; isOwn
   const toast = useToast();
   const [from] = useState(() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; });
   const to = useMemo(() => new Date(from.getTime() + 14 * DAY), [from]);
-  const shifts = useQuery(() => items(rpc.oncall.listShifts<{ items: Shift[] }>({ scheduleId: schedule.id, from, to })), [schedule.id, schedule.version]);
-  useLive({ types: ["oncall.changed"] }, (t) => t === "oncall.changed", shifts.reload, RELOAD_SPREAD);
+  const periods = useQuery(() => items(rpc.oncall.listPeriods<{ items: SchedulePeriod[] }>({ scheduleId: schedule.id, from, to })), [schedule.id, schedule.version]);
+  useLive({ types: ["oncall.changed"] }, (t) => t === "oncall.changed", periods.reload, RELOAD_SPREAD);
   const span = to.getTime() - from.getTime();
-  const people = [...new Set((shifts.data ?? []).map((s) => s.userId ?? ""))];
+  const people = [...new Set((periods.data ?? []).map((s) => s.userId ?? ""))];
   return (
     <div className="space-y-4 p-4">
       <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground">
-        <span>{every(schedule)} · {schedule.timeZone} · first handoff {dateTime(schedule.rotationStart)}</span>
+        <span>{schedule.timeZone}</span>
         <span className="flex-1" />
         {isOwner && <Button size="sm" variant="ghost" onClick={onEdit}><Pencil /> Edit</Button>}
         {isOwner && <Button size="sm" variant="ghost" aria-label="Delete schedule"
           onClick={() => toast.undoable(`Schedule ${schedule.name} and its overrides will be deleted.`, () => rpc.oncall.deleteSchedule({ id: schedule.id }))}><Trash2 /></Button>}
       </div>
-      {!shifts.data ? <div className="flex justify-center p-6"><Spinner /></div> : (
+      <ul className="space-y-0.5 text-[12px] text-muted-foreground">{schedule.rotations.map((r, i) => <li key={i}>{describe(r, i)}</li>)}</ul>
+      {!periods.data ? <div className="flex justify-center p-6"><Spinner /></div> : (
         <>
           <div className="relative h-10 overflow-hidden rounded-xl border" aria-label="Next 14 days">
-            {shifts.data.map((s) => {
+            {periods.data.map((s) => {
               const left = ((new Date(s.startsAt).getTime() - from.getTime()) / span) * 100;
               const width = ((new Date(s.endsAt).getTime() - new Date(s.startsAt).getTime()) / span) * 100;
               const shade = ["bg-foreground/80", "bg-foreground/55", "bg-foreground/35", "bg-foreground/20"][people.indexOf(s.userId ?? "") % 4];
@@ -147,7 +155,7 @@ function ScheduleView({ schedule, isOwner, onEdit }: { schedule: Schedule; isOwn
           </div>
           <div className="flex justify-between text-[11px] text-muted-foreground"><span>{from.toLocaleDateString()}</span><span>{new Date(to.getTime() - 1).toLocaleDateString()}</span></div>
           <div className="divide-y rounded-xl border">
-            {shifts.data.map((s) => (
+            {periods.data.map((s) => (
               <div key={s.startsAt} className="flex flex-wrap items-center gap-3 px-3 py-2">
                 <span className="w-40 truncate">{s.userId ? userName(s.userId) : <Badge tone="critical">Nobody</Badge>}</span>
                 <span className="flex-1 text-[12px] text-muted-foreground">{dateTime(s.startsAt)} – {dateTime(s.endsAt)} · {duration((new Date(s.endsAt).getTime() - new Date(s.startsAt).getTime()) / 60000)}</span>
@@ -161,24 +169,28 @@ function ScheduleView({ schedule, isOwner, onEdit }: { schedule: Schedule; isOwn
   );
 }
 
+type RotationDraft = { name: string; startsAt: string; periodLength: string; periodUnit: PeriodUnit; participants: string[]; windows: DailyWindow[] };
+
+const draft = (r?: ScheduleRotation): RotationDraft => ({
+  name: r?.name ?? "",
+  startsAt: toLocalInput(r?.startsAt ?? new Date().toISOString()),
+  periodLength: String(r?.periodLength ?? 1),
+  periodUnit: r?.periodUnit ?? "WEEKS",
+  participants: r?.participants ?? [],
+  windows: r?.windows ?? [],
+});
+
 function ScheduleForm({ team, members, schedule, onDone }: { team: Team; members: TeamMember[]; schedule?: Schedule; onDone: (s?: Schedule) => void }) {
   const toast = useToast();
   const [f, setF] = useState(() => ({
     name: schedule?.name ?? "Primary",
     timeZone: schedule?.timeZone ?? Intl.DateTimeFormat().resolvedOptions().timeZone ?? "UTC",
-    rotationStart: toLocalInput(schedule?.rotationStart ?? new Date().toISOString()),
-    shiftLength: String(schedule?.shiftLength ?? 1),
-    shiftUnit: schedule?.shiftUnit ?? ("WEEKS" as ShiftUnit),
-    participants: schedule?.participants ?? [],
+    rotations: schedule?.rotations.length ? schedule.rotations.map(draft) : [draft()],
   }));
-  const name = (id: string) => members.find((m) => m.userId === id)?.name ?? id.slice(0, 8);
-  const move = (i: number, d: number) => {
-    const p = [...f.participants];
-    [p[i], p[i + d]] = [p[i + d], p[i]];
-    setF({ ...f, participants: p });
-  };
+  const setRotation = (i: number, r: RotationDraft) => setF({ ...f, rotations: f.rotations.map((x, j) => (j === i ? r : x)) });
   const save = async () => {
-    const body = { teamId: team.id, name: f.name, timeZone: f.timeZone, rotationStart: fromLocalInput(f.rotationStart), shiftLength: Number(f.shiftLength), shiftUnit: f.shiftUnit, participants: f.participants };
+    const rotations = f.rotations.map((r) => ({ ...r, startsAt: fromLocalInput(r.startsAt), periodLength: Number(r.periodLength) }));
+    const body = { teamIds: [team.id], name: f.name, timeZone: f.timeZone, rotations };
     try {
       onDone(schedule
         ? await rpc.oncall.updateSchedule<Schedule>({ ...body, id: schedule.id, version: schedule.version })
@@ -186,42 +198,90 @@ function ScheduleForm({ team, members, schedule, onDone }: { team: Team; members
     } catch (e) { toast.error(e); }
   };
   return (
-    <DialogContent title={schedule ? `Edit ${schedule.name}` : `New schedule for ${team.name}`} description="Shifts hand off at the start time, counted in the time zone of the schedule.">
+    <DialogContent title={schedule ? `Edit ${schedule.name}` : `New schedule for ${team.name}`}
+      description="Each rotation hands off at its start time, counted in the time zone of the schedule. A later rotation takes over where its hours overlap an earlier one.">
       <form className="space-y-4" onSubmit={(e) => { e.preventDefault(); save(); }}>
-        <Field label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></Field>
         <div className="grid grid-cols-2 gap-3">
-          <Field label="First handoff"><Input type="datetime-local" value={f.rotationStart} onChange={(e) => setF({ ...f, rotationStart: e.target.value })} required /></Field>
+          <Field label="Name"><Input value={f.name} onChange={(e) => setF({ ...f, name: e.target.value })} required /></Field>
           <Field label="Time zone">
             <Input list="mayday-zones" value={f.timeZone} onChange={(e) => setF({ ...f, timeZone: e.target.value })} required />
             <datalist id="mayday-zones">{ZONES.map((z) => <option key={z} value={z} />)}</datalist>
           </Field>
-          <Field label="Shift length"><Input type="number" min={1} value={f.shiftLength} onChange={(e) => setF({ ...f, shiftLength: e.target.value })} required /></Field>
-          <Field label="Unit">
-            <NativeSelect value={f.shiftUnit} onChange={(e) => setF({ ...f, shiftUnit: e.target.value as ShiftUnit })}>
-              {UNITS.map((u) => <option key={u} value={u}>{u.toLowerCase()}</option>)}
-            </NativeSelect>
-          </Field>
         </div>
-        <Field label="Rotation order" hint="Only team members can be in the rotation.">
-          <div className="space-y-1">
-            {f.participants.map((id, i) => (
-              <div key={id} className="flex items-center gap-2 rounded-lg border px-2 py-1">
-                <span className="w-5 text-[11px] text-muted-foreground">{i + 1}</span>
-                <span className="flex-1">{name(id)}</span>
-                <Button type="button" size="icon" variant="ghost" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp /></Button>
-                <Button type="button" size="icon" variant="ghost" aria-label="Move down" disabled={i === f.participants.length - 1} onClick={() => move(i, 1)}><ArrowDown /></Button>
-                <Button type="button" size="icon" variant="ghost" aria-label="Remove" onClick={() => setF({ ...f, participants: f.participants.filter((x) => x !== id) })}><Trash2 /></Button>
-              </div>
-            ))}
-            <NativeSelect value="" aria-label="Add to rotation" onChange={(e) => e.target.value && setF({ ...f, participants: [...f.participants, e.target.value] })}>
-              <option value="">Add a team member…</option>
-              {members.filter((m) => !m.disabled && !f.participants.includes(m.userId)).map((m) => <option key={m.userId} value={m.userId}>{m.name}</option>)}
-            </NativeSelect>
-          </div>
-        </Field>
+        {f.rotations.map((r, i) => (
+          <RotationForm key={i} index={i} rotation={r} members={members} onChange={(next) => setRotation(i, next)}
+            onRemove={f.rotations.length > 1 ? () => setF({ ...f, rotations: f.rotations.filter((_, j) => j !== i) }) : undefined} />
+        ))}
+        {f.rotations.length < MAX_ROTATIONS && (
+          <Button type="button" variant="outline" size="sm" onClick={() => setF({ ...f, rotations: [...f.rotations, draft()] })}><Plus /> Add rotation</Button>
+        )}
         <Button type="submit" className="w-full">Save schedule</Button>
       </form>
     </DialogContent>
+  );
+}
+
+function RotationForm({ index, rotation: r, members, onChange, onRemove }: {
+  index: number; rotation: RotationDraft; members: TeamMember[]; onChange: (r: RotationDraft) => void; onRemove?: () => void;
+}) {
+  const name = (id: string) => members.find((m) => m.userId === id)?.name ?? id.slice(0, 8);
+  const move = (i: number, d: number) => {
+    const p = [...r.participants];
+    [p[i], p[i + d]] = [p[i + d], p[i]];
+    onChange({ ...r, participants: p });
+  };
+  const setWindow = (i: number, w: DailyWindow) => onChange({ ...r, windows: r.windows.map((x, j) => (j === i ? w : x)) });
+  return (
+    <fieldset className="space-y-3 rounded-xl border p-3">
+      <div className="flex items-center gap-2">
+        <span className="eyebrow">Rotation {index + 1}</span>
+        <span className="flex-1" />
+        {onRemove && <Button type="button" size="icon" variant="ghost" aria-label={`Remove rotation ${index + 1}`} onClick={onRemove}><Trash2 /></Button>}
+      </div>
+      <div className="grid grid-cols-2 gap-3">
+        <Field label="Rotation name"><Input value={r.name} placeholder="Business hours" onChange={(e) => onChange({ ...r, name: e.target.value })} /></Field>
+        <Field label="First handoff"><Input type="datetime-local" value={r.startsAt} onChange={(e) => onChange({ ...r, startsAt: e.target.value })} required /></Field>
+        <Field label="Period length"><Input type="number" min={1} value={r.periodLength} onChange={(e) => onChange({ ...r, periodLength: e.target.value })} required /></Field>
+        <Field label="Unit">
+          <NativeSelect value={r.periodUnit} onChange={(e) => onChange({ ...r, periodUnit: e.target.value as PeriodUnit })}>
+            {UNITS.map((u) => <option key={u} value={u}>{u.toLowerCase()}</option>)}
+          </NativeSelect>
+        </Field>
+      </div>
+      <Field label="Daily hours" hint="Add hours to put the rotation on call only then. An end at or before the start ends on the next day.">
+        <div className="space-y-1">
+          {r.windows.length === 0 && <p className="text-[12px] text-muted-foreground">On call all day.</p>}
+          {r.windows.map((w, i) => (
+            <div key={i} className="flex items-center gap-2">
+              <Input type="time" value={w.start} aria-label="From" onChange={(e) => setWindow(i, { ...w, start: e.target.value })} required />
+              <span className="text-muted-foreground">–</span>
+              <Input type="time" value={w.end} aria-label="Until" onChange={(e) => setWindow(i, { ...w, end: e.target.value })} required />
+              <Button type="button" size="icon" variant="ghost" aria-label="Remove hours" onClick={() => onChange({ ...r, windows: r.windows.filter((_, j) => j !== i) })}><Trash2 /></Button>
+            </div>
+          ))}
+          {r.windows.length < MAX_WINDOWS && (
+            <Button type="button" size="sm" variant="ghost" onClick={() => onChange({ ...r, windows: [...r.windows, { start: "09:00", end: "17:00" }] })}><Clock /> Add hours</Button>
+          )}
+        </div>
+      </Field>
+      <Field label="Rotation order" hint="Only team members can be in the rotation.">
+        <div className="space-y-1">
+          {r.participants.map((id, i) => (
+            <div key={id} className="flex items-center gap-2 rounded-lg border px-2 py-1">
+              <span className="w-5 text-[11px] text-muted-foreground">{i + 1}</span>
+              <span className="flex-1">{name(id)}</span>
+              <Button type="button" size="icon" variant="ghost" aria-label="Move up" disabled={i === 0} onClick={() => move(i, -1)}><ArrowUp /></Button>
+              <Button type="button" size="icon" variant="ghost" aria-label="Move down" disabled={i === r.participants.length - 1} onClick={() => move(i, 1)}><ArrowDown /></Button>
+              <Button type="button" size="icon" variant="ghost" aria-label="Remove" onClick={() => onChange({ ...r, participants: r.participants.filter((x) => x !== id) })}><Trash2 /></Button>
+            </div>
+          ))}
+          <NativeSelect value="" aria-label="Add to rotation" onChange={(e) => e.target.value && onChange({ ...r, participants: [...r.participants, e.target.value] })}>
+            <option value="">Add a team member…</option>
+            {members.filter((m) => !m.disabled && !r.participants.includes(m.userId)).map((m) => <option key={m.userId} value={m.userId}>{m.name}</option>)}
+          </NativeSelect>
+        </div>
+      </Field>
+    </fieldset>
   );
 }
 

@@ -29,7 +29,8 @@ message AlertMatch {
 // A standard operating procedure for agentic use on one type of alert.
 message AgentRunbook {
   string id = 1;
-  string team_id = 2;
+  // The teams that own the runbook. It matches the alerts of each of them.
+  repeated string team_ids = 2;
   string title = 3;
   // Procedure in Markdown.
   string body = 4;
@@ -45,6 +46,18 @@ message AgentRunbook {
   google.protobuf.Timestamp created_at = 13;
   google.protobuf.Timestamp updated_at = 14;
   int64 version = 15;
+  // The team that proposed the current text. An admin of this team approves it.
+  optional string proposed_by_team = 16;
+  // The team that proposed the last approved text. A member of this team approves the next change.
+  optional string amended_by_team = 17;
+  optional RunbookApproval proposer_approval = 18;
+  optional RunbookApproval amender_approval = 19;
+}
+
+// One person who approved the current text.
+message RunbookApproval {
+  string user_id = 1;
+  google.protobuf.Timestamp at = 2;
 }
 
 message AgentRunbooks {
@@ -59,14 +72,16 @@ message ListRunbooksRequest {
 message SaveAgentRunbookRequest {
   // Empty on create.
   string id = 1;
-  // On create only. Team id or slug.
-  string team_id = 2;
+  // Team ids or slugs. Required on create. Empty on update keeps the teams.
+  repeated string team_ids = 2;
   string title = 3;
   string body = 4;
   AlertMatch match = 5;
   repeated string allowed_tools = 6;
   // On update: the version you read. A different current version is a conflict.
   optional int64 version = 7;
+  // Team id or slug of a runbook team that the caller belongs to. Empty: the first runbook team of the caller.
+  string proposing_team = 8;
 }
 
 message ApproveRunbookRequest {

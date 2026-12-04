@@ -1,6 +1,6 @@
 package mayday.shared.infrastructure.credentials
 
-import mayday.connections.domain.model.AuthStyle
+import mayday.agents.domain.model.AuthStyle
 import mayday.shared.infrastructure.credentials.CredentialProvider
 
 /**
