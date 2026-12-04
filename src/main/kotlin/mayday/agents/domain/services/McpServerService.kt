@@ -1,14 +1,14 @@
 package mayday.agents.domain.services
 
-import mayday.audit.domain.model.AuditCategory
-import mayday.audit.domain.model.AuditTarget
-import mayday.audit.domain.primary.AuditTrail
-import mayday.audit.domain.services.record
 import mayday.agents.domain.model.McpServerConfig
 import mayday.agents.domain.model.McpServerInput
 import mayday.agents.domain.model.McpServerView
 import mayday.agents.domain.primary.McpServers
 import mayday.agents.domain.secondary.McpServerRepository
+import mayday.audit.domain.model.AuditCategory
+import mayday.audit.domain.model.AuditTarget
+import mayday.audit.domain.primary.AuditTrail
+import mayday.audit.domain.services.record
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.services.Access
 import mayday.organization.domain.services.CanRead
@@ -34,37 +34,48 @@ class McpServerService(
     private val audit: AuditTrail,
 ) : McpServers {
     @CanRead
-    override suspend fun mcpServers(): List<McpServerView> {
-        return servers.list().sortedBy { it.name.lowercase() }.map(::view)
-    }
+    override suspend fun mcpServers(): List<McpServerView> = servers.list().sortedBy { it.name.lowercase() }.map(::view)
 
     @IsAdmin
-    override suspend fun saveMcpServer(id: String?, input: McpServerInput): McpServerView {
+    override suspend fun saveMcpServer(
+        id: String?,
+        input: McpServerInput,
+    ): McpServerView {
         val by = caller()
         if (!isHttpUrl(input.url.trim(), needsHost = false)) throw Invalid("The MCP server URL must use http or https")
         if (input.name.isBlank()) throw Invalid("Name is required")
         val cur = id?.let { servers.get(it) ?: throw NotFound("MCP server") }
-        val s = McpServerConfig(
-            id = cur?.id ?: Ids.new(),
-            name = input.name.trim(),
-            url = input.url.trim(),
-            headerName = input.headerName.ifBlank { "Authorization" },
-            credentialSealed = when {
-                input.credential == null -> cur?.credentialSealed.orEmpty()
-                input.credential.isBlank() -> ""
-                else -> box.seal(input.credential)
-            },
-            toolAllowlist = input.toolAllowlist.map { it.trim() }.filter { it.isNotEmpty() },
-            enabled = input.enabled,
-            createdAt = cur?.createdAt ?: clock.instant(),
-            useAgentIdentity = input.useAgentIdentity,
-        )
+        val s =
+            McpServerConfig(
+                id = cur?.id ?: Ids.new(),
+                name = input.name.trim(),
+                url = input.url.trim(),
+                headerName = input.headerName.ifBlank { "Authorization" },
+                credentialSealed =
+                    when {
+                        input.credential == null -> cur?.credentialSealed.orEmpty()
+                        input.credential.isBlank() -> ""
+                        else -> box.seal(input.credential)
+                    },
+                toolAllowlist = input.toolAllowlist.map { it.trim() }.filter { it.isNotEmpty() },
+                enabled = input.enabled,
+                createdAt = cur?.createdAt ?: clock.instant(),
+                useAgentIdentity = input.useAgentIdentity,
+            )
         servers.save(s)
-        audit.record(AuditCategory.CONFIGURATION, if (cur == null) "mcp_server.created" else "mcp_server.updated", by.audit(),
-            AuditTarget("mcp_server", s.id, s.name), mapOf(
-                "url" to s.url, "enabled" to s.enabled.toString(), "useAgentIdentity" to s.useAgentIdentity.toString(),
-                "toolAllowlist" to s.toolAllowlist.joinToString(","), "credentialChanged" to (input.credential != null).toString(),
-            ))
+        audit.record(
+            AuditCategory.CONFIGURATION,
+            if (cur == null) "mcp_server.created" else "mcp_server.updated",
+            by.audit(),
+            AuditTarget("mcp_server", s.id, s.name),
+            mapOf(
+                "url" to s.url,
+                "enabled" to s.enabled.toString(),
+                "useAgentIdentity" to s.useAgentIdentity.toString(),
+                "toolAllowlist" to s.toolAllowlist.joinToString(","),
+                "credentialChanged" to (input.credential != null).toString(),
+            ),
+        )
         events.publish(DomainEvent("mcp_server.changed", s.id, clock.instant()))
         return view(s)
     }

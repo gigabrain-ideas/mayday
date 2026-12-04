@@ -16,12 +16,26 @@ data class TeamDocument(
     val ownerGroups: Set<String> = emptySet(),
 )
 
-fun Team.toDocument() = TeamDocument(
-    id = id, slug = slug, name = name, projectId = projectId, description = description, createdAt = createdAt,
-    memberGroups = memberGroups, ownerGroups = ownerGroups,
-)
+fun Team.toDocument() =
+    TeamDocument(
+        id = id,
+        slug = slug,
+        name = name,
+        projectId = projectId,
+        description = description,
+        createdAt = createdAt,
+        memberGroups = memberGroups,
+        ownerGroups = ownerGroups,
+    )
 
-fun TeamDocument.toDomain() = Team(
-    id = id, slug = slug, name = name, projectId = projectId, description = description, createdAt = createdAt,
-    memberGroups = memberGroups, ownerGroups = ownerGroups,
-)
+fun TeamDocument.toDomain() =
+    Team(
+        id = id,
+        slug = slug,
+        name = name,
+        projectId = projectId,
+        description = description,
+        createdAt = createdAt,
+        memberGroups = memberGroups,
+        ownerGroups = ownerGroups,
+    )

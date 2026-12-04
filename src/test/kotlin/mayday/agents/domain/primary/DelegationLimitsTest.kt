@@ -11,14 +11,14 @@ import mayday.agents.domain.primary.AgentRuns
 import mayday.agents.domain.primary.Agents
 import mayday.alerting.domain.primary.Alerts
 import mayday.eventually
+import mayday.incidents.domain.model.NewIncident
+import mayday.incidents.domain.primary.Incidents
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.primary.agentSignIn
 import mayday.organization.domain.primary.delegatedSignIn
 import mayday.organization.domain.services.asCaller
-import mayday.incidents.domain.model.NewIncident
-import mayday.incidents.domain.primary.Incidents
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
@@ -36,35 +36,68 @@ import kotlin.test.assertTrue
 @ComponentTest
 class DelegationLimitsTest {
     @Autowired private lateinit var agents: Agents
+
     @Autowired private lateinit var f: Fixture
+
     @Autowired private lateinit var agentRuns: AgentRuns
+
     @Autowired private lateinit var invocation: AgentInvocation
+
     @Autowired private lateinit var alerts: Alerts
+
     @Autowired private lateinit var identity: Identity
+
     @Autowired private lateinit var incidents: Incidents
 
     private suspend fun patchRunBy(person: Principal): Triple<String, String, Agent> {
-        val creds = asCaller(f.admin) { agents.create(AgentInput("Fixer", endpointUrl = "https://agent.example.com/hook", actions = setOf(AgentAction.PATCH), clientId = "fixer")) }
-        val i = asCaller(f.member) { incidents.declare(NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
+        val creds =
+            asCaller(f.admin) {
+                agents.create(
+                    AgentInput(
+                        "Fixer",
+                        endpointUrl = "https://agent.example.com/hook",
+                        actions = setOf(AgentAction.PATCH),
+                        clientId = "fixer",
+                    ),
+                )
+            }
+        val i =
+            asCaller(f.member) { incidents.declare(NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
         val run = asCaller(person) { invocation.invoke(AgentAction.PATCH, SubjectKind.INCIDENT, i.key, creds.agent.id, "") }
         eventually { f.dispatcher.sent.isNotEmpty() }
-        return Triple(run.id, f.delegations.delegationOf(f.dispatcher.sent.single().second.delegatedToken!!), creds.agent)
+        return Triple(
+            run.id,
+            f.delegations.delegationOf(
+                f.dispatcher.sent
+                    .single()
+                    .second.delegatedToken!!,
+            ),
+            creds.agent,
+        )
     }
 
     @Test
-    fun `a run started by an administrator does not give the agent the admin scope`() = suspendTest {
-        val (_, delegation, _) = patchRunBy(f.admin)
-        assertEquals(setOf(TokenScope.READ, TokenScope.WRITE), f.delegations.exchanges.single().scopes, "the run asks only for read and write")
-        val p = identity.delegatedSignIn(f.adminUser, delegation, TokenScope.entries.toSet())
-        assertTrue(p.scopes.all { it == TokenScope.READ || it == TokenScope.WRITE }, "delegated scopes: ${p.scopes}")
-        assertFailsWith<Forbidden> { asCaller(p) { f.policy.set(Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE) } }
-    }
+    fun `a run started by an administrator does not give the agent the admin scope`() =
+        suspendTest {
+            val (_, delegation, _) = patchRunBy(f.admin)
+            assertEquals(
+                setOf(TokenScope.READ, TokenScope.WRITE),
+                f.delegations.exchanges
+                    .single()
+                    .scopes,
+                "the run asks only for read and write",
+            )
+            val p = identity.delegatedSignIn(f.adminUser, delegation, TokenScope.entries.toSet())
+            assertTrue(p.scopes.all { it == TokenScope.READ || it == TokenScope.WRITE }, "delegated scopes: ${p.scopes}")
+            assertFailsWith<Forbidden> { asCaller(p) { f.policy.set(Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE) } }
+        }
 
     @Test
-    fun `the delegated token stops working when its run is finished`() = suspendTest {
-        val (runId, delegation, agent) = patchRunBy(f.member)
-        identity.delegatedSignIn(f.memberUser, delegation)
-        asCaller(identity.agentSignIn(agent)) { agentRuns.complete(runId, true, "PR opened", "") }
-        assertFailsWith<Unauthenticated> { identity.delegatedSignIn(f.memberUser, delegation) }
-    }
+    fun `the delegated token stops working when its run is finished`() =
+        suspendTest {
+            val (runId, delegation, agent) = patchRunBy(f.member)
+            identity.delegatedSignIn(f.memberUser, delegation)
+            asCaller(identity.agentSignIn(agent)) { agentRuns.complete(runId, true, "PR opened", "") }
+            assertFailsWith<Unauthenticated> { identity.delegatedSignIn(f.memberUser, delegation) }
+        }
 }

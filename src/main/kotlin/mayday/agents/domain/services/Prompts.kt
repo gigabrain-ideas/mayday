@@ -15,12 +15,17 @@ object Prompts {
 
     fun guidance(action: AgentAction): String = guidance.getValue(action)
 
-    fun system(action: AgentAction, followsRunbook: Boolean, organization: String): String = buildList {
-        add(general)
-        add(guidance(action))
-        if (followsRunbook) add(procedure)
-        if (organization.isNotBlank()) add("Instructions of the organization:\n${organization.trim()}")
-    }.joinToString("\n\n")
+    fun system(
+        action: AgentAction,
+        followsRunbook: Boolean,
+        organization: String,
+    ): String =
+        buildList {
+            add(general)
+            add(guidance(action))
+            if (followsRunbook) add(procedure)
+            if (organization.isNotBlank()) add("Instructions of the organization:\n${organization.trim()}")
+        }.joinToString("\n\n")
 
     private fun load(name: String): String =
         Prompts::class.java.getResourceAsStream("/prompts/$name.md")?.use { it.readBytes().decodeToString().trim() }

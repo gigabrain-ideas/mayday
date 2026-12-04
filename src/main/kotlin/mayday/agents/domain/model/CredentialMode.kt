@@ -1,6 +1,5 @@
 package mayday.agents.domain.model
 
-
 /**
  * Source of the credential.
  * NONE: no auth header (for example mTLS or a network-level gateway).

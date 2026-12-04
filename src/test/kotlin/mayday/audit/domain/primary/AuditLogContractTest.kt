@@ -28,10 +28,16 @@ import kotlin.test.assertTrue
 class AuditLogContractTest {
     private val key = AuditChain.key("log-contract")
 
-    private fun entry(action: String, outcome: AuditOutcome = AuditOutcome.SUCCESS, read: Boolean = false) =
-        AuditEntry(AuditCategory.AUTHORIZATION, action, AuditActor.system, outcome, read = read)
+    private fun entry(
+        action: String,
+        outcome: AuditOutcome = AuditOutcome.SUCCESS,
+        read: Boolean = false,
+    ) = AuditEntry(AuditCategory.AUTHORIZATION, action, AuditActor.system, outcome, read = read)
 
-    private fun log(vararg sinks: AuditSink, settings: AuditSettings = AuditSettings(instance = "i/1")) = AuditLog(sinks.toList(), settings, key)
+    private fun log(
+        vararg sinks: AuditSink,
+        settings: AuditSettings = AuditSettings(instance = "i/1"),
+    ) = AuditLog(sinks.toList(), settings, key)
 
     @Test
     fun `records arrive numbered, chained and verifiable, starting with audit started`() {
@@ -51,16 +57,22 @@ class AuditLogContractTest {
     @Test
     fun `a changed, removed or reordered record is detected`() {
         val sink = RecordingSink()
-        log(sink).apply { repeat(5) { emit(entry("a$it")) }; flush(); close() }
+        log(sink).apply {
+            repeat(5) { emit(entry("a$it")) }
+            flush()
+            close()
+        }
         val lines = sink.lines.toList()
         val changed = lines.toMutableList().also { it[2] = it[2].replace("\"a1\"", "\"a9\"") }
         assertFalse(AuditChain.verify(changed.asSequence(), key).ok)
         val removed = lines.filterIndexed { i, _ -> i != 3 }
         assertTrue(AuditChain.verify(removed.asSequence(), key).problems.any { "missing" in it.problem })
-        val forged = lines.toMutableList().also {
-            val r = JSON.decodeFromString(AuditRecordLine.serializer(), it[2]).toDomain().copy(action = "x")
-            it[2] = JSON.encodeToString(AuditRecordLine.serializer(), r.copy(hash = AuditChain.hash(AuditChain.key("other"), r)).toLine())
-        }
+        val forged =
+            lines.toMutableList().also {
+                val r = JSON.decodeFromString(AuditRecordLine.serializer(), it[2]).toDomain().copy(action = "x")
+                it[2] =
+                    JSON.encodeToString(AuditRecordLine.serializer(), r.copy(hash = AuditChain.hash(AuditChain.key("other"), r)).toLine())
+            }
         assertFalse(AuditChain.verify(forged.asSequence(), key).ok, "a record signed with another key fails")
         assertTrue(AuditChain.verify(lines.reversed().asSequence(), key).ok, "arrival order does not matter")
         assertFalse(AuditChain.verify(lines.asSequence(), AuditChain.key("wrong")).ok)
@@ -126,13 +138,15 @@ class AuditLogContractTest {
         val good = RecordingSink()
         val attempts = AtomicInteger()
         val flaky = RecordingSink()
-        val failing = object : AuditSink {
-            override val name = "flaky"
-            override fun write(batch: AuditBatch) {
-                if (attempts.incrementAndGet() <= 2) throw java.io.IOException("down")
-                flaky.write(batch)
+        val failing =
+            object : AuditSink {
+                override val name = "flaky"
+
+                override fun write(batch: AuditBatch) {
+                    if (attempts.incrementAndGet() <= 2) throw java.io.IOException("down")
+                    flaky.write(batch)
+                }
             }
-        }
         val log = log(failing, good)
         repeat(10) { log.emit(entry("e$it")) }
         assertTrue(log.flush(15_000))
@@ -145,10 +159,12 @@ class AuditLogContractTest {
 
     @Test
     fun `emit never blocks the caller while sinks are down`() {
-        val down = object : AuditSink {
-            override val name = "down"
-            override fun write(batch: AuditBatch) = throw java.io.IOException("down")
-        }
+        val down =
+            object : AuditSink {
+                override val name = "down"
+
+                override fun write(batch: AuditBatch) = throw java.io.IOException("down")
+            }
         val log = log(down, settings = AuditSettings(capacity = 100_000, instance = "i/4"))
         val start = System.nanoTime()
         repeat(50_000) { log.emit(entry("e")) }
@@ -158,8 +174,16 @@ class AuditLogContractTest {
     @Test
     fun `each instance has its own chain`() {
         val sink = RecordingSink()
-        log(sink, settings = AuditSettings(instance = "a/1")).apply { emit(entry("x")); flush(); close() }
-        log(sink, settings = AuditSettings(instance = "b/1")).apply { emit(entry("y")); flush(); close() }
+        log(sink, settings = AuditSettings(instance = "a/1")).apply {
+            emit(entry("x"))
+            flush()
+            close()
+        }
+        log(sink, settings = AuditSettings(instance = "b/1")).apply {
+            emit(entry("y"))
+            flush()
+            close()
+        }
         val report = AuditChain.verify(sink.lines.asSequence(), key)
         assertTrue(report.ok, report.problems.toString())
         assertEquals(setOf("a/1", "b/1"), report.instances.keys)
@@ -168,14 +192,29 @@ class AuditLogContractTest {
     @Test
     fun `the verify command accepts an intact export and refuses a changed one`() {
         val sink = RecordingSink()
-        AuditLog(listOf(sink), AuditSettings(instance = "cli/1"), AuditChain.key("s3cret")).apply { emit(entry("x")); flush(); close() }
-        val file = java.nio.file.Files.createTempFile("audit", ".jsonl")
-        java.nio.file.Files.write(file, sink.lines)
+        AuditLog(listOf(sink), AuditSettings(instance = "cli/1"), AuditChain.key("s3cret")).apply {
+            emit(entry("x"))
+            flush()
+            close()
+        }
+        val file =
+            java.nio.file.Files
+                .createTempFile("audit", ".jsonl")
+        java.nio.file.Files
+            .write(file, sink.lines)
         val out = java.io.ByteArrayOutputStream()
         assertEquals(0, AuditVerify.main(arrayOf(file.toString()), mapOf("MAYDAY_SECRET_KEY" to "s3cret"), java.io.PrintStream(out)))
         assertTrue("OK" in out.toString())
-        java.nio.file.Files.write(file, sink.lines.map { it.replace("\"x\"", "\"y\"") })
-        assertEquals(1, AuditVerify.main(arrayOf(file.toString()), mapOf("MAYDAY_SECRET_KEY" to "s3cret"), java.io.PrintStream(java.io.ByteArrayOutputStream())))
+        java.nio.file.Files
+            .write(file, sink.lines.map { it.replace("\"x\"", "\"y\"") })
+        assertEquals(
+            1,
+            AuditVerify.main(
+                arrayOf(file.toString()),
+                mapOf("MAYDAY_SECRET_KEY" to "s3cret"),
+                java.io.PrintStream(java.io.ByteArrayOutputStream()),
+            ),
+        )
         assertEquals(2, AuditVerify.main(arrayOf(file.toString()), emptyMap(), java.io.PrintStream(java.io.ByteArrayOutputStream())))
     }
 
@@ -183,6 +222,9 @@ class AuditLogContractTest {
     @Test
     fun `hashes are lowercase hex of the digest`() {
         kotlin.test.assertEquals("ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad", Crypto.sha256Hex("abc"))
-        kotlin.test.assertEquals("5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843", Crypto.hmacHex("Jefe", "what do ya want for nothing?"))
+        kotlin.test.assertEquals(
+            "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843",
+            Crypto.hmacHex("Jefe", "what do ya want for nothing?"),
+        )
     }
 }

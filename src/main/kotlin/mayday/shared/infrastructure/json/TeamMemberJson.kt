@@ -15,4 +15,13 @@ data class TeamMemberJson(
     val agent: Boolean = false,
 )
 
-fun Member.toJson() = TeamMemberJson(userId = actor.id, name = actor.name, email = email, role = role, managed = managed, disabled = disabled, agent = isAgent)
+fun Member.toJson() =
+    TeamMemberJson(
+        userId = actor.id,
+        name = actor.name,
+        email = email,
+        role = role,
+        managed = managed,
+        disabled = disabled,
+        agent = isAgent,
+    )

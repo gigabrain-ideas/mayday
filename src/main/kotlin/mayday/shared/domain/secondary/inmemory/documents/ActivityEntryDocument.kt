@@ -21,10 +21,31 @@ data class ActivityEntryDocument(
     val data: Map<String, String> = emptyMap(),
 )
 
-fun ActivityEntry.toDocument() = ActivityEntryDocument(
-    id = id, subjectType = subject.type, subjectId = subject.id, at = at, kind = kind, actor = actor.toDocument(), text = text, data = data,
-)
+fun ActivityEntry.toDocument() =
+    ActivityEntryDocument(
+        id = id,
+        subjectType = subject.type,
+        subjectId = subject.id,
+        at = at,
+        kind = kind,
+        actor = actor.toDocument(),
+        text = text,
+        data = data,
+    )
 
-fun ActivityEntryDocument.toDomain() = ActivityEntry(
-    id = id, subject = Subject(subjectType, subjectId.ifEmpty { incidentId }), at = at, kind = kind, actor = actor.toDomain(), text = text, data = data,
-)
+fun ActivityEntryDocument.toDomain() =
+    ActivityEntry(
+        id = id,
+        subject =
+            Subject(
+                subjectType,
+                subjectId.ifEmpty {
+                    incidentId
+                },
+            ),
+        at = at,
+        kind = kind,
+        actor = actor.toDomain(),
+        text = text,
+        data = data,
+    )

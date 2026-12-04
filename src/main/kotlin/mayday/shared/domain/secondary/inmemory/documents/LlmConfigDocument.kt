@@ -30,16 +30,48 @@ data class LlmConfigDocument(
     val headers: Map<String, String> = emptyMap(),
 )
 
-fun LlmConfig.toDocument() = LlmConfigDocument(
-    provider = provider, model = model, apiKeySealed = apiKeySealed, baseUrl = baseUrl, effort = effort, enabled = enabled,
-    authStyle = authStyle, credential = credential, tokenUrl = tokenUrl, issuer = issuer, grant = grant, clientAuth = clientAuth,
-    clientId = clientId, clientSecretSealed = clientSecretSealed, assertionFile = assertionFile, tokenFile = tokenFile,
-    scope = scope, tokenParams = tokenParams, headers = headers,
-)
+fun LlmConfig.toDocument() =
+    LlmConfigDocument(
+        provider = provider,
+        model = model,
+        apiKeySealed = apiKeySealed,
+        baseUrl = baseUrl,
+        effort = effort,
+        enabled = enabled,
+        authStyle = authStyle,
+        credential = credential,
+        tokenUrl = tokenUrl,
+        issuer = issuer,
+        grant = grant,
+        clientAuth = clientAuth,
+        clientId = clientId,
+        clientSecretSealed = clientSecretSealed,
+        assertionFile = assertionFile,
+        tokenFile = tokenFile,
+        scope = scope,
+        tokenParams = tokenParams,
+        headers = headers,
+    )
 
-fun LlmConfigDocument.toDomain() = LlmConfig(
-    provider = provider, model = model, apiKeySealed = apiKeySealed, baseUrl = baseUrl, effort = effort, enabled = enabled,
-    authStyle = authStyle, credential = credential, tokenUrl = tokenUrl, issuer = issuer, grant = grant, clientAuth = clientAuth,
-    clientId = clientId, clientSecretSealed = clientSecretSealed, assertionFile = assertionFile, tokenFile = tokenFile,
-    scope = scope, tokenParams = tokenParams, headers = headers,
-)
+fun LlmConfigDocument.toDomain() =
+    LlmConfig(
+        provider = provider,
+        model = model,
+        apiKeySealed = apiKeySealed,
+        baseUrl = baseUrl,
+        effort = effort,
+        enabled = enabled,
+        authStyle = authStyle,
+        credential = credential,
+        tokenUrl = tokenUrl,
+        issuer = issuer,
+        grant = grant,
+        clientAuth = clientAuth,
+        clientId = clientId,
+        clientSecretSealed = clientSecretSealed,
+        assertionFile = assertionFile,
+        tokenFile = tokenFile,
+        scope = scope,
+        tokenParams = tokenParams,
+        headers = headers,
+    )

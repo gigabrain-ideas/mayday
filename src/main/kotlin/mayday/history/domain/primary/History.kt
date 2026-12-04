@@ -11,5 +11,11 @@ interface History {
     suspend fun list(subject: Subject): List<ActivityEntry>
 
     /** Records what the caller did: only [ActivityKind.reported] kinds. Needs write access to the subject. */
-    suspend fun report(subject: Subject, kind: ActivityKind, text: String, data: Map<String, String> = emptyMap(), at: Instant? = null): ActivityEntry
+    suspend fun report(
+        subject: Subject,
+        kind: ActivityKind,
+        text: String,
+        data: Map<String, String> = emptyMap(),
+        at: Instant? = null,
+    ): ActivityEntry
 }

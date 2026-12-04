@@ -13,10 +13,20 @@ import kotlin.test.assertTrue
  * A laptop with no database and no single sign-on starts.
  */
 class StartupContractTest {
-    private fun start(vararg props: String) = SpringApplicationBuilder(App::class.java).run(
-        *(listOf("server.port=0", "server.address=127.0.0.1", "spring.grpc.server.port=0", "spring.grpc.server.address=127.0.0.1",
-            "management.server.port=0", "mayday.data-dir=none", "mayday.audit.sinks=none") + props).map { "--$it" }.toTypedArray(),
-    )
+    private fun start(vararg props: String) =
+        SpringApplicationBuilder(App::class.java).run(
+            *(
+                listOf(
+                    "server.port=0",
+                    "server.address=127.0.0.1",
+                    "spring.grpc.server.port=0",
+                    "spring.grpc.server.address=127.0.0.1",
+                    "management.server.port=0",
+                    "mayday.data-dir=none",
+                    "mayday.audit.sinks=none",
+                ) + props
+            ).map { "--$it" }.toTypedArray(),
+        )
 
     private fun assertRefused(vararg props: String) {
         val e = assertFails { start(*props).close() }
@@ -29,11 +39,25 @@ class StartupContractTest {
 
     private val db = Postgres
 
-    private fun flyway(schema: String, url: String) = Flyway.configure().dataSource(url, db.username, db.password).schemas(schema).load()
+    private fun flyway(
+        schema: String,
+        url: String,
+    ) = Flyway
+        .configure()
+        .dataSource(url, db.username, db.password)
+        .schemas(schema)
+        .load()
 
-    private fun startOn(schema: String, url: String) = start("spring.flyway.schemas=$schema",
-        "mayday.database.url=$url", "mayday.database.user=${db.username}", "mayday.database.password=${db.password}",
-        "mayday.secret-key=startup-test-key").close()
+    private fun startOn(
+        schema: String,
+        url: String,
+    ) = start(
+        "spring.flyway.schemas=$schema",
+        "mayday.database.url=$url",
+        "mayday.database.user=${db.username}",
+        "mayday.database.password=${db.password}",
+        "mayday.secret-key=startup-test-key",
+    ).close()
 
     @Test
     fun `a database gets the schema migrations on start`() {
@@ -52,7 +76,12 @@ class StartupContractTest {
     @Test
     fun `without a trace endpoint spans are not recorded but keep valid trace ids`() {
         start().use { ctx ->
-            val span = ctx.getBean(io.opentelemetry.api.OpenTelemetry::class.java).getTracer("test").spanBuilder("probe").startSpan()
+            val span =
+                ctx
+                    .getBean(io.opentelemetry.api.OpenTelemetry::class.java)
+                    .getTracer("test")
+                    .spanBuilder("probe")
+                    .startSpan()
             assertTrue(!span.isRecording, "a span with no exporter is recorded")
             assertTrue(span.spanContext.isValid, "audit records and agent runs need a valid trace id")
             span.end()

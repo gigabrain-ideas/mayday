@@ -4,7 +4,6 @@ import mayday.agents.domain.model.AuthStyle
 import mayday.agents.domain.model.ClientAuth
 import mayday.agents.domain.model.CredentialMode
 import mayday.agents.domain.model.OAuthGrant
-
 import java.time.Instant
 
 data class LlmView(

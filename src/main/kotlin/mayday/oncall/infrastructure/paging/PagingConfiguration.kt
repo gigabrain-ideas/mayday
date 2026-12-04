@@ -10,7 +10,16 @@ import org.springframework.context.annotation.Configuration
 class PagingConfiguration {
     @Bean
     @ConditionalOnExpression("!'\${mayday.paging.webhook-url:}'.isBlank()")
-    fun webhookPager(props: MaydayProperties) = with(props.paging) {
-        WebhookPager(webhookUrl.trim(), webhookSecret, webhookHeaders.takeIf { it.isNotBlank() }?.let { MaydayProperties.parsePairs(it, "MAYDAY_PAGING_WEBHOOK_HEADERS") }.orEmpty())
-    }
+    fun webhookPager(props: MaydayProperties) =
+        with(props.paging) {
+            WebhookPager(
+                webhookUrl.trim(),
+                webhookSecret,
+                webhookHeaders
+                    .takeIf {
+                        it.isNotBlank()
+                    }?.let { MaydayProperties.parsePairs(it, "MAYDAY_PAGING_WEBHOOK_HEADERS") }
+                    .orEmpty(),
+            )
+        }
 }

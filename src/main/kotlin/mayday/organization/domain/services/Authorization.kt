@@ -34,6 +34,8 @@ annotation class IsAdmin
 /** Method security refuses a call with a domain error: `unauthenticated` without a caller, else `forbidden`. */
 @Component
 class Denied : MethodAuthorizationDeniedHandler {
-    override fun handleDeniedInvocation(methodInvocation: MethodInvocation, authorizationResult: AuthorizationResult): Any? =
-        throw if (SecurityContextHolder.getContext().authentication is CallerToken) Forbidden() else Unauthenticated()
+    override fun handleDeniedInvocation(
+        methodInvocation: MethodInvocation,
+        authorizationResult: AuthorizationResult,
+    ): Any? = throw if (SecurityContextHolder.getContext().authentication is CallerToken) Forbidden() else Unauthenticated()
 }

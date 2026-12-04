@@ -1,6 +1,5 @@
 package mayday.agents.domain.model
 
-
 data class McpServerView(
     val id: String,
     val name: String,

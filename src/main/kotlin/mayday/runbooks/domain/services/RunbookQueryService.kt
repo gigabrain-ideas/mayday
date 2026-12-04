@@ -9,9 +9,13 @@ import mayday.shared.domain.model.NotFound
 import org.springframework.stereotype.Service
 
 @Service
-class RunbookQueryService(private val runbooks: RunbookRepository, private val directory: Organization) : RunbookQueries {
+class RunbookQueryService(
+    private val runbooks: RunbookRepository,
+    private val directory: Organization,
+) : RunbookQueries {
     @CanRead
-    override suspend fun list(teamRef: String): List<Runbook> = runbooks.byTeam(directory.team(teamRef).id).sortedBy { it.title.lowercase() }
+    override suspend fun list(teamRef: String): List<Runbook> =
+        runbooks.byTeam(directory.team(teamRef).id).sortedBy { it.title.lowercase() }
 
     @CanRead
     override suspend fun get(id: String): Runbook = runbooks.get(id) ?: throw NotFound("Runbook")

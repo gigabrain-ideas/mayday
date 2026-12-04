@@ -14,12 +14,24 @@ import org.springframework.stereotype.Service
  * The other catalogs are fallback beans, so a single [ToolCatalog] injection gets this one.
  */
 @Service
-class AgentTools(parts: List<ToolCatalog>, audit: AuditTrail) : ToolCatalog by AuditedTools(Combined(parts), audit) {
-    private class Combined(private val parts: List<ToolCatalog>) : ToolCatalog {
-        override suspend fun tools(principal: Principal, internal: Boolean): List<ToolSpec> =
-            parts.flatMap { it.tools(principal, internal) }.distinctBy { it.name }
+class AgentTools(
+    parts: List<ToolCatalog>,
+    audit: AuditTrail,
+) : ToolCatalog by AuditedTools(Combined(parts), audit) {
+    private class Combined(
+        private val parts: List<ToolCatalog>,
+    ) : ToolCatalog {
+        override suspend fun tools(
+            principal: Principal,
+            internal: Boolean,
+        ): List<ToolSpec> = parts.flatMap { it.tools(principal, internal) }.distinctBy { it.name }
 
-        override suspend fun call(principal: Principal, name: String, args: JsonObject, internal: Boolean): ToolOutcome =
+        override suspend fun call(
+            principal: Principal,
+            name: String,
+            args: JsonObject,
+            internal: Boolean,
+        ): ToolOutcome =
             parts.firstOrNull { p -> p.tools(principal, internal).any { it.name == name } }?.call(principal, name, args, internal)
                 ?: ToolOutcome("Unknown tool '$name'", true, "not_found")
     }

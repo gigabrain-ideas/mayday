@@ -1,14 +1,21 @@
 package mayday.agents.infrastructure.llm
 
+import mayday.agents.domain.model.LlmConfig
 import mayday.agents.domain.model.LlmRequest
 import mayday.agents.domain.model.LlmResponse
-import mayday.agents.domain.model.LlmConfig
 import mayday.shared.infrastructure.credentials.GatewayAuth
 
-data class LlmUsage(val inputTokens: Long = 0, val outputTokens: Long = 0)
+data class LlmUsage(
+    val inputTokens: Long = 0,
+    val outputTokens: Long = 0,
+)
 
 /** The answer of the provider with the data for telemetry: [model] is the model that answered, when the provider reports it. */
-data class LlmCompletion(val response: LlmResponse, val usage: LlmUsage = LlmUsage(), val model: String = "") {
+data class LlmCompletion(
+    val response: LlmResponse,
+    val usage: LlmUsage = LlmUsage(),
+    val model: String = "",
+) {
     val message get() = response.message
     val stopReason get() = response.stopReason
 }
@@ -22,5 +29,8 @@ fun interface LlmClient {
 }
 
 fun interface LlmClientFactory {
-    fun create(config: LlmConfig, auth: GatewayAuth): LlmClient
+    fun create(
+        config: LlmConfig,
+        auth: GatewayAuth,
+    ): LlmClient
 }

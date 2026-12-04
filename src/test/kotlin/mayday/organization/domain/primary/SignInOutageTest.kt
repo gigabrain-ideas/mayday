@@ -15,12 +15,14 @@ import kotlin.test.assertFailsWith
 @Import(UserStoreOutage::class)
 class SignInOutageTest {
     @Autowired private lateinit var identity: Identity
+
     @Autowired private lateinit var outage: UserStoreOutage
 
     @Test
-    fun `a sign-in whose user cannot be read because the database is down is unavailable`() = suspendTest {
-        identity.upsertSso("sub-1", "ana@example.com", "Ana", null, true)
-        outage.down = true
-        assertFailsWith<Unavailable> { identity.upsertSso("sub-1", "ana@example.com", "Ana", null, true) }
-    }
+    fun `a sign-in whose user cannot be read because the database is down is unavailable`() =
+        suspendTest {
+            identity.upsertSso("sub-1", "ana@example.com", "Ana", null, true)
+            outage.down = true
+            assertFailsWith<Unavailable> { identity.upsertSso("sub-1", "ana@example.com", "Ana", null, true) }
+        }
 }

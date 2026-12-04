@@ -23,14 +23,36 @@ data class UserDocument(
     val scimExternalId: String? = null,
 )
 
-fun User.toDocument() = UserDocument(
-    id = id, email = email, name = name, orgRole = orgRole, teams = teams, projectAdmin = projectAdmin, externalId = externalId,
-    disabled = disabled, createdAt = createdAt, allowAgentAdmin = allowAgentAdmin, idpGroups = idpGroups, scimGroups = scimGroups,
-    scimExternalId = scimExternalId,
-)
+fun User.toDocument() =
+    UserDocument(
+        id = id,
+        email = email,
+        name = name,
+        orgRole = orgRole,
+        teams = teams,
+        projectAdmin = projectAdmin,
+        externalId = externalId,
+        disabled = disabled,
+        createdAt = createdAt,
+        allowAgentAdmin = allowAgentAdmin,
+        idpGroups = idpGroups,
+        scimGroups = scimGroups,
+        scimExternalId = scimExternalId,
+    )
 
-fun UserDocument.toDomain() = User(
-    id = id, email = email, name = name, orgRole = orgRole, teams = teams, projectAdmin = projectAdmin, externalId = externalId,
-    disabled = disabled, createdAt = createdAt, allowAgentAdmin = allowAgentAdmin, idpGroups = idpGroups, scimGroups = scimGroups,
-    scimExternalId = scimExternalId,
-)
+fun UserDocument.toDomain() =
+    User(
+        id = id,
+        email = email,
+        name = name,
+        orgRole = orgRole,
+        teams = teams,
+        projectAdmin = projectAdmin,
+        externalId = externalId,
+        disabled = disabled,
+        createdAt = createdAt,
+        allowAgentAdmin = allowAgentAdmin,
+        idpGroups = idpGroups,
+        scimGroups = scimGroups,
+        scimExternalId = scimExternalId,
+    )

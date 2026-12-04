@@ -20,12 +20,32 @@ data class AlertSignalJson(
     val runbookUrl: String? = null,
 )
 
-fun AlertSignal.toJson() = AlertSignalJson(
-    title = title, severity = severity, team = team, source = source, fingerprint = fingerprint, status = status,
-    description = description, labels = labels, externalUrl = externalUrl, teams = teams, runbookUrl = runbookUrl,
-)
+fun AlertSignal.toJson() =
+    AlertSignalJson(
+        title = title,
+        severity = severity,
+        team = team,
+        source = source,
+        fingerprint = fingerprint,
+        status = status,
+        description = description,
+        labels = labels,
+        externalUrl = externalUrl,
+        teams = teams,
+        runbookUrl = runbookUrl,
+    )
 
-fun AlertSignalJson.toDomain() = AlertSignal(
-    title = title, severity = severity, team = team, source = source, fingerprint = fingerprint, status = status,
-    description = description, labels = labels, externalUrl = externalUrl, teams = teams, runbookUrl = runbookUrl,
-)
+fun AlertSignalJson.toDomain() =
+    AlertSignal(
+        title = title,
+        severity = severity,
+        team = team,
+        source = source,
+        fingerprint = fingerprint,
+        status = status,
+        description = description,
+        labels = labels,
+        externalUrl = externalUrl,
+        teams = teams,
+        runbookUrl = runbookUrl,
+    )

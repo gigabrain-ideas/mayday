@@ -27,9 +27,13 @@ import java.time.Duration
  * own origin (CSP connect-src 'self'), so it cannot send to the collector itself. Signed-in users only. See docs/observability.md.
  */
 @RestController
-class BrowserTraces(props: MaydayProperties) {
-    private val target: URI? = props.telemetry.takeIf { it.browser && it.endpoint.isNotBlank() }
-        ?.let { URI(otlpSignalUrl(it.endpoint, true, "traces")) }
+class BrowserTraces(
+    props: MaydayProperties,
+) {
+    private val target: URI? =
+        props.telemetry
+            .takeIf { it.browser && it.endpoint.isNotBlank() }
+            ?.let { URI(otlpSignalUrl(it.endpoint, true, "traces")) }
     private val client: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(2)).build()
 
     @PostMapping(PATH)
@@ -40,11 +44,24 @@ class BrowserTraces(props: MaydayProperties) {
     ): ResponseEntity<String> {
         val url = target ?: throw NotFound("Browser tracing")
         val type = contentType?.substringBefore(';')?.trim()?.lowercase()
-        if (type != "application/json" && type != "application/x-protobuf") throw Invalid("Send OTLP as application/json or application/x-protobuf")
+        if (type != "application/json" &&
+            type != "application/x-protobuf"
+        ) {
+            throw Invalid("Send OTLP as application/json or application/x-protobuf")
+        }
         if (body == null || body.isEmpty()) throw Invalid("The request has no spans")
-        if (body.size > MAX_BYTES) throw ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, "Send at most $MAX_BYTES bytes in one request")
-        val req = HttpRequest.newBuilder(url).timeout(Duration.ofSeconds(5)).header(HttpHeaders.CONTENT_TYPE, type)
-            .POST(HttpRequest.BodyPublishers.ofByteArray(body)).build()
+        if (body.size >
+            MAX_BYTES
+        ) {
+            throw ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, "Send at most $MAX_BYTES bytes in one request")
+        }
+        val req =
+            HttpRequest
+                .newBuilder(url)
+                .timeout(Duration.ofSeconds(5))
+                .header(HttpHeaders.CONTENT_TYPE, type)
+                .POST(HttpRequest.BodyPublishers.ofByteArray(body))
+                .build()
         val status = runCatching { client.sendAsync(req, HttpResponse.BodyHandlers.discarding()).await().statusCode() }.getOrDefault(0)
         if (status !in 200..299) throw Unavailable("The trace collector did not accept the spans")
         return ResponseEntity.accepted().build()

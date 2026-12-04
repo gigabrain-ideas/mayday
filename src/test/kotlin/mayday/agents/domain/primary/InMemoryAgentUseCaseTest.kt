@@ -40,20 +40,58 @@ import kotlin.test.assertTrue
  */
 class InMemoryAgentUseCaseTest {
     private val t0 = Instant.parse("2026-11-30T10:00:00Z")
-    private val alert = Alert("al1", "fp", "prometheus", "Disk 95% on db-1", severity = Severity.SEV2, teamIds = listOf("t1"), firstSeenAt = t0, lastSeenAt = t0)
-    private val run = AgentRun("r1", "a1", "Agent", AgentAction.ANALYZE, SubjectKind.ALERT, alert.id, alert.title, trigger = RunTrigger.MANUAL, requestedBy = Actor.system, createdAt = t0)
+    private val alert =
+        Alert(
+            "al1",
+            "fp",
+            "prometheus",
+            "Disk 95% on db-1",
+            severity = Severity.SEV2,
+            teamIds = listOf("t1"),
+            firstSeenAt = t0,
+            lastSeenAt = t0,
+        )
+    private val run =
+        AgentRun(
+            "r1",
+            "a1",
+            "Agent",
+            AgentAction.ANALYZE,
+            SubjectKind.ALERT,
+            alert.id,
+            alert.title,
+            trigger = RunTrigger.MANUAL,
+            requestedBy = Actor.system,
+            createdAt = t0,
+        )
 
     /** Answers with a tool call when it sees a tool, then with the report. */
     private class InMemoryLlm : LlmProvider {
         val requests = mutableListOf<LlmRequest>()
         var budgetDepleted = false
+
         override suspend fun unavailable(): String? = null
+
         override suspend fun complete(request: LlmRequest): LlmResponse {
             if (budgetDepleted) throw BudgetDepletedError(Instant.parse("2026-11-30T10:15:00Z"), "The budget is depleted.")
             requests += request.copy(messages = request.messages.toList())
             val sawResult = request.messages.any { m -> m.blocks.any { it is LlmBlock.ToolResult } }
             return if (!sawResult && request.tools.isNotEmpty()) {
-                LlmResponse(LlmMessage(LlmRole.ASSISTANT, listOf(LlmBlock.ToolUse("c1", request.tools.first().name, buildJsonObject { put("host", "db-1") }))), StopReason.TOOL_USE)
+                LlmResponse(
+                    LlmMessage(
+                        LlmRole.ASSISTANT,
+                        listOf(
+                            LlmBlock.ToolUse(
+                                "c1",
+                                request.tools.first().name,
+                                buildJsonObject {
+                                    put("host", "db-1")
+                                },
+                            ),
+                        ),
+                    ),
+                    StopReason.TOOL_USE,
+                )
             } else {
                 LlmResponse(LlmMessage(LlmRole.ASSISTANT, listOf(LlmBlock.Text("Summary: the disk of db-1 is full."))), StopReason.END)
             }
@@ -62,42 +100,83 @@ class InMemoryAgentUseCaseTest {
 
     private class InMemoryTools : ToolCatalog {
         val calls = mutableListOf<String>()
-        override suspend fun tools(principal: Principal, internal: Boolean) = listOf(ToolSpec("disk_usage", "Disk usage of a host", buildJsonObject { put("type", "object") }))
-        override suspend fun call(principal: Principal, name: String, args: JsonObject, internal: Boolean): ToolOutcome {
+
+        override suspend fun tools(
+            principal: Principal,
+            internal: Boolean,
+        ) = listOf(
+            ToolSpec(
+                "disk_usage",
+                "Disk usage of a host",
+                buildJsonObject {
+                    put("type", "object")
+                },
+            ),
+        )
+
+        override suspend fun call(
+            principal: Principal,
+            name: String,
+            args: JsonObject,
+            internal: Boolean,
+        ): ToolOutcome {
             calls += name
             return ToolOutcome("/var/log uses 80 GB")
         }
     }
 
     private fun task(tools: ToolCatalog) =
-        AgentTask(run, Prompts.system(run.action, false, "Our services run on Kubernetes."), "Task: Analyze the alert in the subject data.", AlertSubject(alert), Principal.system, tools)
+        AgentTask(
+            run,
+            Prompts.system(run.action, false, "Our services run on Kubernetes."),
+            "Task: Analyze the alert in the subject data.",
+            AlertSubject(alert),
+            Principal.system,
+            tools,
+        )
 
     private val renderer = { _: mayday.agents.domain.model.RunSubject -> """{"alert":{"title":"${alert.title}"}}""" }
 
     @Test
-    fun `an agent discovers its tools, uses them and reports`() = runBlocking {
-        val llm = InMemoryLlm()
-        val tools = InMemoryTools()
+    fun `an agent discovers its tools, uses them and reports`() =
+        runBlocking {
+            val llm = InMemoryLlm()
+            val tools = InMemoryTools()
 
-        val report = AgentHarness(llm, Telemetry.noop, renderer).run(task(tools))
+            val report = AgentHarness(llm, Telemetry.noop, renderer).run(task(tools))
 
-        assertEquals("Summary: the disk of db-1 is full.", report)
-        assertEquals(listOf("disk_usage"), tools.calls)
-        val first = llm.requests.first()
-        assertEquals(listOf("disk_usage"), first.tools.map { it.name })
-        assertTrue(first.system.startsWith(Prompts.general), "the general system prompt comes first")
-        assertTrue(first.system.indexOf(Prompts.guidance(AgentAction.ANALYZE)) > Prompts.general.length, "the guidance of the task follows")
-        assertTrue(first.system.endsWith("Our services run on Kubernetes."), "the instructions of the organization come last")
-        val texts = first.messages.first().blocks.filterIsInstance<LlmBlock.Text>().map { it.text }
-        assertTrue(texts.last().startsWith("<${Prompts.DATA_TAG}>"), "the subject data is apart from the task")
-        val result = llm.requests.last().messages.last().blocks.single() as LlmBlock.ToolResult
-        assertEquals("/var/log uses 80 GB", result.content)
-    }
+            assertEquals("Summary: the disk of db-1 is full.", report)
+            assertEquals(listOf("disk_usage"), tools.calls)
+            val first = llm.requests.first()
+            assertEquals(listOf("disk_usage"), first.tools.map { it.name })
+            assertTrue(first.system.startsWith(Prompts.general), "the general system prompt comes first")
+            assertTrue(
+                first.system.indexOf(Prompts.guidance(AgentAction.ANALYZE)) > Prompts.general.length,
+                "the guidance of the task follows",
+            )
+            assertTrue(first.system.endsWith("Our services run on Kubernetes."), "the instructions of the organization come last")
+            val texts =
+                first.messages
+                    .first()
+                    .blocks
+                    .filterIsInstance<LlmBlock.Text>()
+                    .map { it.text }
+            assertTrue(texts.last().startsWith("<${Prompts.DATA_TAG}>"), "the subject data is apart from the task")
+            val result =
+                llm.requests
+                    .last()
+                    .messages
+                    .last()
+                    .blocks
+                    .single() as LlmBlock.ToolResult
+            assertEquals("/var/log uses 80 GB", result.content)
+        }
 
     @Test
     fun `a depleted budget stops the agent with the time to wait`() {
         val llm = InMemoryLlm().apply { budgetDepleted = true }
-        val e = assertFailsWith<BudgetDepletedError> { runBlocking { AgentHarness(llm, Telemetry.noop, renderer).run(task(InMemoryTools())) } }
+        val e =
+            assertFailsWith<BudgetDepletedError> { runBlocking { AgentHarness(llm, Telemetry.noop, renderer).run(task(InMemoryTools())) } }
         assertEquals(Instant.parse("2026-11-30T10:15:00Z"), e.until)
     }
 

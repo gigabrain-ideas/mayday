@@ -15,13 +15,31 @@ data class AuditSettings(
     companion object {
         /** Host (pod) name and a boot id: each process start begins a new hash chain. */
         fun defaultInstance(): String {
-            val host = System.getenv("HOSTNAME")?.takeIf { it.isNotBlank() }
-                ?: runCatching { java.net.InetAddress.getLocalHost().hostName }.getOrDefault("mayday")
+            val host =
+                System.getenv("HOSTNAME")?.takeIf { it.isNotBlank() }
+                    ?: runCatching {
+                        java.net.InetAddress
+                            .getLocalHost()
+                            .hostName
+                    }.getOrDefault("mayday")
             return "$host/${Ids.new().takeLast(8)}"
         }
     }
 }
 
-data class SinkStats(val name: String, val delivered: Long, val failures: Long, val dropped: Long, val pending: Long, val lastError: String?)
-data class AuditStats(val accepted: Long, val dropped: Long, val sinks: List<SinkStats>, val securityDropped: Long = 0, val readsDropped: Long = 0)
+data class SinkStats(
+    val name: String,
+    val delivered: Long,
+    val failures: Long,
+    val dropped: Long,
+    val pending: Long,
+    val lastError: String?,
+)
 
+data class AuditStats(
+    val accepted: Long,
+    val dropped: Long,
+    val sinks: List<SinkStats>,
+    val securityDropped: Long = 0,
+    val readsDropped: Long = 0,
+)

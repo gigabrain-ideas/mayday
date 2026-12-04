@@ -7,8 +7,20 @@ import java.util.concurrent.ConcurrentHashMap
 class CallThreads : io.grpc.ServerInterceptor {
     val virtual = ConcurrentHashMap<String, MutableSet<Boolean>>()
 
-    override fun <Q, R> interceptCall(call: io.grpc.ServerCall<Q, R>, headers: Metadata, next: io.grpc.ServerCallHandler<Q, R>): io.grpc.ServerCall.Listener<Q> {
-        val transport = if (call.attributes.get(io.grpc.Grpc.TRANSPORT_ATTR_REMOTE_ADDR) is java.net.InetSocketAddress) "native" else "in-process"
+    override fun <Q, R> interceptCall(
+        call: io.grpc.ServerCall<Q, R>,
+        headers: Metadata,
+        next: io.grpc.ServerCallHandler<Q, R>,
+    ): io.grpc.ServerCall.Listener<Q> {
+        val transport =
+            if (call.attributes.get(
+                    io.grpc.Grpc.TRANSPORT_ATTR_REMOTE_ADDR,
+                ) is java.net.InetSocketAddress
+            ) {
+                "native"
+            } else {
+                "in-process"
+            }
         virtual.computeIfAbsent(transport) { ConcurrentHashMap.newKeySet() } += Thread.currentThread().isVirtual
         return next.startCall(call, headers)
     }

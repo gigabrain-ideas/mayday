@@ -16,18 +16,31 @@ const val SIGN_INS_CACHE = "sign-ins"
 interface UserRepository {
     @Cacheable(USERS_CACHE, key = "#id", sync = true)
     suspend fun get(id: String): User?
+
     suspend fun byEmail(email: String): User?
+
     @Cacheable(SIGN_INS_CACHE, key = "#externalId", sync = true)
     suspend fun byExternalId(externalId: String): User?
-    suspend fun list(query: String?, cursor: String?, limit: Int): Page<User>
+
+    suspend fun list(
+        query: String?,
+        cursor: String?,
+        limit: Int,
+    ): Page<User>
+
     suspend fun byIds(ids: Collection<String>): List<User>
+
     suspend fun count(): Long
+
     @Caching(evict = [CacheEvict(USERS_CACHE, key = "#user.id"), CacheEvict(SIGN_INS_CACHE, allEntries = true)])
     suspend fun save(user: User)
+
     suspend fun withAgentAdmin(): List<User>
+
     suspend fun byTeam(teamId: String): List<User>
 
     /** Users with at least one of [keys] in [User.idpGroups] or [User.scimGroups]. */
     suspend fun withGroups(keys: Set<String>): List<User>
+
     suspend fun byScimExternalId(externalId: String): User?
 }

@@ -32,20 +32,34 @@ class GatewayContractTest : ServerContract() {
     private lateinit var gateway: Gateway
 
     @BeforeAll
-    fun startGateway() { gateway = Gateway(httpPort, grpcPort.port, Path.of("src/test/resources/frontend")) }
+    fun startGateway() {
+        gateway = Gateway(httpPort, grpcPort.port, Path.of("src/test/resources/frontend"))
+    }
 
     @AfterAll
     fun stopGateway() = gateway.close()
 
-    private class Frame(val flag: Int, val payload: ByteArray) {
+    private class Frame(
+        val flag: Int,
+        val payload: ByteArray,
+    ) {
         val trailers: Map<String, String>
-            get() = payload.toString(Charsets.US_ASCII).split("\r\n").filter { it.isNotBlank() }
-                .associate { it.substringBefore(':').trim().lowercase() to it.substringAfter(':').trim() }
+            get() =
+                payload
+                    .toString(Charsets.US_ASCII)
+                    .split("\r\n")
+                    .filter { it.isNotBlank() }
+                    .associate { it.substringBefore(':').trim().lowercase() to it.substringAfter(':').trim() }
     }
 
     private fun frame(m: Message): ByteArray {
         val bytes = m.toByteArray()
-        return ByteBuffer.allocate(5 + bytes.size).put(0).putInt(bytes.size).put(bytes).array()
+        return ByteBuffer
+            .allocate(5 + bytes.size)
+            .put(0)
+            .putInt(bytes.size)
+            .put(bytes)
+            .array()
     }
 
     private fun readFrame(input: InputStream): Frame? {
@@ -57,24 +71,46 @@ class GatewayContractTest : ServerContract() {
 
     private fun frames(body: ByteArray): List<Frame> = body.inputStream().let { s -> generateSequence { readFrame(s) }.toList() }
 
-    private fun request(path: String, body: ByteArray, bearer: String? = null, contentType: String = "application/grpc-web+proto") =
-        HttpRequest.newBuilder(URI(gateway.url + path)).header("Content-Type", contentType).header("X-Grpc-Web", "1")
-            .apply { bearer?.let { header("Authorization", "Bearer $it") } }
-            .POST(HttpRequest.BodyPublishers.ofByteArray(body)).build()
+    private fun request(
+        path: String,
+        body: ByteArray,
+        bearer: String? = null,
+        contentType: String = "application/grpc-web+proto",
+    ) = HttpRequest
+        .newBuilder(URI(gateway.url + path))
+        .header("Content-Type", contentType)
+        .header("X-Grpc-Web", "1")
+        .apply { bearer?.let { header("Authorization", "Bearer $it") } }
+        .POST(HttpRequest.BodyPublishers.ofByteArray(body))
+        .build()
 
-    private fun call(path: String, m: Message, bearer: String? = null, contentType: String = "application/grpc-web+proto") =
-        http.send(request(path, frame(m), bearer, contentType), HttpResponse.BodyHandlers.ofByteArray())
+    private fun call(
+        path: String,
+        m: Message,
+        bearer: String? = null,
+        contentType: String = "application/grpc-web+proto",
+    ) = http.send(request(path, frame(m), bearer, contentType), HttpResponse.BodyHandlers.ofByteArray())
 
     /** gRPC status and trailers: in the trailer frame, or in the headers of a trailers-only answer. */
     private fun trailers(r: HttpResponse<ByteArray>): Map<String, String> =
         frames(r.body()).lastOrNull { it.flag == 0x80 }?.trailers
-            ?: r.headers().map().filterKeys { it.startsWith("grpc-") || it.startsWith("mayday-") }.mapValues { it.value.first() }
+            ?: r
+                .headers()
+                .map()
+                .filterKeys { it.startsWith("grpc-") || it.startsWith("mayday-") }
+                .mapValues { it.value.first() }
 
     @Test
     fun `a successful call returns a message frame and an OK status`() {
         val r = call("/mayday.v1.AuthService/GetMe", Empty.getDefaultInstance(), token("member"))
         assertEquals(200, r.statusCode())
-        assertTrue(r.headers().firstValue("Content-Type").get().startsWith("application/grpc-web"))
+        assertTrue(
+            r
+                .headers()
+                .firstValue("Content-Type")
+                .get()
+                .startsWith("application/grpc-web"),
+        )
         val message = frames(r.body()).first()
         assertEquals(0, message.flag)
         assertEquals("member@example.com", Me.parseFrom(message.payload).user.email)
@@ -92,7 +128,10 @@ class GatewayContractTest : ServerContract() {
     fun `Envoy refuses gRPC calls without a valid Keycloak token before they reach Mayday`() {
         assertEquals("16", trailers(call("/mayday.v1.AuthService/GetMe", Empty.getDefaultInstance()))["grpc-status"])
         assertEquals("16", trailers(call("/mayday.v1.AuthService/GetMe", Empty.getDefaultInstance(), "not-a-token"))["grpc-status"])
-        assertEquals("16", trailers(call("/mayday.v1.AuthService/GetMe", Empty.getDefaultInstance(), token("member").dropLast(4) + "AAAA"))["grpc-status"])
+        assertEquals(
+            "16",
+            trailers(call("/mayday.v1.AuthService/GetMe", Empty.getDefaultInstance(), token("member").dropLast(4) + "AAAA"))["grpc-status"],
+        )
     }
 
     @Test
@@ -112,7 +151,11 @@ class GatewayContractTest : ServerContract() {
 
     @Test
     fun `server streaming delivers frames before the stream ends`() {
-        val resp = http.send(request("/mayday.v1.EventService/Subscribe", frame(SubscribeRequest.getDefaultInstance()), token("viewer")), HttpResponse.BodyHandlers.ofInputStream())
+        val resp =
+            http.send(
+                request("/mayday.v1.EventService/Subscribe", frame(SubscribeRequest.getDefaultInstance()), token("viewer")),
+                HttpResponse.BodyHandlers.ofInputStream(),
+            )
         assertEquals(200, resp.statusCode())
         resp.body().use { input ->
             val first = CompletableFuture.supplyAsync { readFrame(input) }.get(5, TimeUnit.SECONDS)!!
@@ -126,7 +169,13 @@ class GatewayContractTest : ServerContract() {
         val page = http.send(HttpRequest.newBuilder(URI(gateway.url + "/incidents")).build(), HttpResponse.BodyHandlers.ofString())
         assertEquals(200, page.statusCode())
         assertTrue(page.body().contains("<div id=\"root\">"), page.body())
-        assertTrue(page.headers().firstValue("Content-Security-Policy").get().contains("frame-ancestors 'none'"))
+        assertTrue(
+            page
+                .headers()
+                .firstValue("Content-Security-Policy")
+                .get()
+                .contains("frame-ancestors 'none'"),
+        )
         val config = http.send(HttpRequest.newBuilder(URI(gateway.url + "/config.json")).build(), HttpResponse.BodyHandlers.ofString())
         assertEquals(200, config.statusCode())
         assertTrue(config.body().contains("\"issuer\":\"${Keycloak.issuer}\""), config.body())
@@ -135,8 +184,17 @@ class GatewayContractTest : ServerContract() {
     @Test
     fun `the HTTP API passes with a token, and Mayday's probes and metrics are not reachable`() {
         val body = """{"title":"Through Envoy","team":"checkout"}"""
-        fun alert(bearer: String?) = http.send(HttpRequest.newBuilder(URI(gateway.url + "/api/v1/alerts")).header("Content-Type", "application/json")
-            .apply { bearer?.let { header("Authorization", "Bearer $it") } }.POST(HttpRequest.BodyPublishers.ofString(body)).build(), HttpResponse.BodyHandlers.ofString())
+
+        fun alert(bearer: String?) =
+            http.send(
+                HttpRequest
+                    .newBuilder(URI(gateway.url + "/api/v1/alerts"))
+                    .header("Content-Type", "application/json")
+                    .apply { bearer?.let { header("Authorization", "Bearer $it") } }
+                    .POST(HttpRequest.BodyPublishers.ofString(body))
+                    .build(),
+                HttpResponse.BodyHandlers.ofString(),
+            )
         assertEquals(401, alert(null).statusCode())
         val created = alert(token("member"))
         assertEquals(201, created.statusCode(), created.body())

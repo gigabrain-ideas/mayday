@@ -22,12 +22,32 @@ data class AgentInputJson(
     val clientId: String? = null,
 )
 
-fun AgentInput.toJson() = AgentInputJson(
-    name = name, description = description, kind = kind, delivery = delivery, endpointUrl = endpointUrl, actions = actions,
-    triggers = triggers.map { it.toJson() }, role = role, enabled = enabled, instructions = instructions, clientId = clientId,
-)
+fun AgentInput.toJson() =
+    AgentInputJson(
+        name = name,
+        description = description,
+        kind = kind,
+        delivery = delivery,
+        endpointUrl = endpointUrl,
+        actions = actions,
+        triggers = triggers.map { it.toJson() },
+        role = role,
+        enabled = enabled,
+        instructions = instructions,
+        clientId = clientId,
+    )
 
-fun AgentInputJson.toDomain() = AgentInput(
-    name = name, description = description, kind = kind, delivery = delivery, endpointUrl = endpointUrl, actions = actions,
-    triggers = triggers.map { it.toDomain() }, role = role, enabled = enabled, instructions = instructions, clientId = clientId,
-)
+fun AgentInputJson.toDomain() =
+    AgentInput(
+        name = name,
+        description = description,
+        kind = kind,
+        delivery = delivery,
+        endpointUrl = endpointUrl,
+        actions = actions,
+        triggers = triggers.map { it.toDomain() },
+        role = role,
+        enabled = enabled,
+        instructions = instructions,
+        clientId = clientId,
+    )

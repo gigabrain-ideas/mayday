@@ -35,6 +35,7 @@ data class Principal(
 
         /** Scopes of a delegated run token: the agent can read and write as the user, never administer. */
         val DELEGATED = setOf(TokenScope.READ, TokenScope.WRITE)
+
         /** Scopes of an integration: it only sends alerts. */
         val INTEGRATION = setOf(TokenScope.ALERTS_INGEST)
         val system = Principal(Actor.system, null, OrgRole.ADMIN, ALL)

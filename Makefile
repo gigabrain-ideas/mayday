@@ -9,7 +9,7 @@ HAVE_JAVA := $(shell command -v java 2>/dev/null)
 JAR := build/libs/mayday.jar
 ISSUER := http://localhost:8081/realms/mayday
 
-.PHONY: web build test e2e run demo keycloak gateway stack local image up down clean site-check load
+.PHONY: web build test e2e run demo keycloak gateway stack local image up down clean site-check load lint format
 
 web:
 ifdef HAVE_NODE
@@ -111,4 +111,7 @@ clean:
 	rm -rf build web/dist
 
 lint:
-    ktlint --format src/
+	ktlint 'src/**/*.kt' 'acme-shop/**/*.kt'
+
+format:
+	ktlint --format 'src/**/*.kt' 'acme-shop/**/*.kt'

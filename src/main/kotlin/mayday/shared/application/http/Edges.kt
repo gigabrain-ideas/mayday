@@ -35,20 +35,46 @@ import java.time.Instant
 import java.util.logging.Level
 import java.util.logging.Logger
 
-private inline fun <reified T> json(value: T, status: HttpStatus = HttpStatus.OK): ResponseEntity<String> =
+private inline fun <reified T> json(
+    value: T,
+    status: HttpStatus = HttpStatus.OK,
+): ResponseEntity<String> =
     ResponseEntity.status(status).contentType(MediaType.APPLICATION_JSON).body(JSON.encodeToString(serializer<T>(), value))
 
-fun errorBody(code: String, message: String) = JSON.encodeToString(JsonElement.serializer(), buildJsonObject { put("error", code); put("message", message) })
+fun errorBody(
+    code: String,
+    message: String,
+) = JSON.encodeToString(
+    JsonElement.serializer(),
+    buildJsonObject {
+        put("error", code)
+        put("message", message)
+    },
+)
 
 private inline fun <reified T> decode(body: String?): T {
     if (body.isNullOrBlank()) throw Invalid("A JSON body is required")
-    return try { JSON.decodeFromString(serializer<T>(), body) } catch (e: DomainException) { throw e } catch (e: IllegalArgumentException) {
+    return try {
+        JSON.decodeFromString(serializer<T>(), body)
+    } catch (e: DomainException) {
+        throw e
+    } catch (e: IllegalArgumentException) {
         throw Invalid("Invalid JSON: ${e.message?.lineSequence()?.firstOrNull()?.take(200)}")
     }
 }
 
-@Serializable private data class BatchError(val index: Int, val error: String, val message: String)
-@Serializable private data class BatchResult(val created: Int, val updated: Int, val rejected: Int, val errors: List<BatchError>)
+@Serializable private data class BatchError(
+    val index: Int,
+    val error: String,
+    val message: String,
+)
+
+@Serializable private data class BatchResult(
+    val created: Int,
+    val updated: Int,
+    val rejected: Int,
+    val errors: List<BatchError>,
+)
 
 /** Alerts in one Alertmanager request. A larger batch is refused whole (413), so one request cannot hold the intake. */
 private const val MAX_BATCH = 1000
@@ -58,7 +84,10 @@ private val REJECTED = setOf("invalid", "not_found", "forbidden")
 
 /** MCP server (Streamable HTTP, JSON responses) and alert intake for monitoring systems. */
 @RestController
-class IntegrationEndpoints(private val alerts: Alerts, private val mcpServer: McpServer) {
+class IntegrationEndpoints(
+    private val alerts: Alerts,
+    private val mcpServer: McpServer,
+) {
     @PostMapping("/mcp")
     suspend fun mcp(
         @RequestBody(required = false) body: String?,
@@ -70,8 +99,13 @@ class IntegrationEndpoints(private val alerts: Alerts, private val mcpServer: Mc
     }
 
     @GetMapping("/mcp")
-    fun mcpStream(): ResponseEntity<String> = ResponseEntity.status(HttpStatus.METHOD_NOT_ALLOWED).header(HttpHeaders.ALLOW, "POST")
-        .contentType(MediaType.APPLICATION_JSON).body(errorBody("method_not_allowed", "This server does not open a server-to-client stream"))
+    fun mcpStream(): ResponseEntity<String> =
+        ResponseEntity
+            .status(HttpStatus.METHOD_NOT_ALLOWED)
+            .header(HttpHeaders.ALLOW, "POST")
+            .contentType(
+                MediaType.APPLICATION_JSON,
+            ).body(errorBody("method_not_allowed", "This server does not open a server-to-client stream"))
 
     @PostMapping("/api/v1/alerts")
     suspend fun ingest(
@@ -84,24 +118,38 @@ class IntegrationEndpoints(private val alerts: Alerts, private val mcpServer: Mc
 
     /** Prometheus Alertmanager webhook. The team comes from ?team=, the "team" label or an alert definition. */
     @PostMapping("/api/v1/integrations/alertmanager")
-    suspend fun alertmanager(@RequestBody(required = false) body: String?, @RequestParam(required = false) team: String?, @AuthenticationPrincipal principal: Principal) =
-        batch(decode<AlertmanagerWebhook>(body).alerts) { it.toSignal(team) }
+    suspend fun alertmanager(
+        @RequestBody(required = false) body: String?,
+        @RequestParam(required = false) team: String?,
+        @AuthenticationPrincipal principal: Principal,
+    ) = batch(decode<AlertmanagerWebhook>(body).alerts) { it.toSignal(team) }
 
     /** Grafana alerting webhook contact point. The panel or dashboard link becomes the source link. */
     @PostMapping("/api/v1/integrations/grafana")
-    suspend fun grafana(@RequestBody(required = false) body: String?, @RequestParam(required = false) team: String?, @AuthenticationPrincipal principal: Principal) =
-        batch(decode<GrafanaWebhook>(body).alerts) { it.toSignal(team) }
+    suspend fun grafana(
+        @RequestBody(required = false) body: String?,
+        @RequestParam(required = false) team: String?,
+        @AuthenticationPrincipal principal: Principal,
+    ) = batch(decode<GrafanaWebhook>(body).alerts) { it.toSignal(team) }
 
     /** The Alertmanager API v2 for the Loki ruler: set its alertmanager_url to /api/v1/integrations/loki. */
     @PostMapping("/api/v1/integrations/loki/api/v2/alerts")
-    suspend fun loki(@RequestBody(required = false) body: String?, @RequestParam(required = false) team: String?, @AuthenticationPrincipal principal: Principal): ResponseEntity<String> {
+    suspend fun loki(
+        @RequestBody(required = false) body: String?,
+        @RequestParam(required = false) team: String?,
+        @AuthenticationPrincipal principal: Principal,
+    ): ResponseEntity<String> {
         val now = Instant.now()
         return batch(decode<List<PostableAlert>>(body)) { it.toSignal(team, now) }
     }
 
-    private suspend fun <T> batch(batch: List<T>, signal: (T) -> AlertSignal): ResponseEntity<String> {
+    private suspend fun <T> batch(
+        batch: List<T>,
+        signal: (T) -> AlertSignal,
+    ): ResponseEntity<String> {
         if (batch.size > MAX_BATCH) throw ResponseStatusException(HttpStatus.CONTENT_TOO_LARGE, "At most $MAX_BATCH alerts in one request")
-        var created = 0; var updated = 0
+        var created = 0
+        var updated = 0
         val errors = ArrayList<BatchError>()
         var first: DomainException? = null
         batch.forEachIndexed { i, el ->
@@ -125,7 +173,10 @@ class HttpErrors {
     private val log = Logger.getLogger("mayday.http")
 
     @ExceptionHandler(DomainException::class)
-    fun domain(e: DomainException, request: HttpServletRequest): ResponseEntity<String> {
+    fun domain(
+        e: DomainException,
+        request: HttpServletRequest,
+    ): ResponseEntity<String> {
         request.setAttribute(AuditFilter.REASON, e.code)
         val r = ResponseEntity.status(statusOf(e.code)).contentType(MediaType.APPLICATION_JSON)
         // Overload is temporary: monitoring tools retry the alert instead of dropping it.
@@ -148,32 +199,36 @@ class HttpErrors {
     fun other(e: Exception): ResponseEntity<String> {
         if (e is ErrorResponse) return web(e)
         log.log(Level.SEVERE, "Request failed", e)
-        return ResponseEntity.status(HttpStatus.INTERNAL_SERVER_ERROR).contentType(MediaType.APPLICATION_JSON)
+        return ResponseEntity
+            .status(HttpStatus.INTERNAL_SERVER_ERROR)
+            .contentType(MediaType.APPLICATION_JSON)
             .body(errorBody("internal", "Something went wrong. The error is logged."))
     }
 
     companion object {
         const val RETRY_AFTER_SECONDS = "2"
 
-        fun codeOf(status: Int) = when (status) {
-            404 -> "not_found"
-            405 -> "method_not_allowed"
-            401 -> "unauthenticated"
-            403 -> "forbidden"
-            503 -> "unavailable"
-            429 -> "resource_exhausted"
-            in 400..499 -> "invalid"
-            else -> "internal"
-        }
+        fun codeOf(status: Int) =
+            when (status) {
+                404 -> "not_found"
+                405 -> "method_not_allowed"
+                401 -> "unauthenticated"
+                403 -> "forbidden"
+                503 -> "unavailable"
+                429 -> "resource_exhausted"
+                in 400..499 -> "invalid"
+                else -> "internal"
+            }
 
-        fun statusOf(code: String) = when (code) {
-            "not_found" -> HttpStatus.NOT_FOUND
-            "forbidden", "locked" -> HttpStatus.FORBIDDEN
-            "conflict" -> HttpStatus.CONFLICT
-            "unauthenticated" -> HttpStatus.UNAUTHORIZED
-            "unavailable" -> HttpStatus.SERVICE_UNAVAILABLE
-            "resource_exhausted" -> HttpStatus.TOO_MANY_REQUESTS
-            else -> HttpStatus.BAD_REQUEST
-        }
+        fun statusOf(code: String) =
+            when (code) {
+                "not_found" -> HttpStatus.NOT_FOUND
+                "forbidden", "locked" -> HttpStatus.FORBIDDEN
+                "conflict" -> HttpStatus.CONFLICT
+                "unauthenticated" -> HttpStatus.UNAUTHORIZED
+                "unavailable" -> HttpStatus.SERVICE_UNAVAILABLE
+                "resource_exhausted" -> HttpStatus.TOO_MANY_REQUESTS
+                else -> HttpStatus.BAD_REQUEST
+            }
     }
 }

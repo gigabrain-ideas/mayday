@@ -26,16 +26,18 @@ class WebhookPager(
     override suspend fun page(notice: PageNotice) {
         val body = JSON.encodeToString(PageNoticeMessage.serializer(), notice.toMessage())
         val ts = (System.currentTimeMillis() / 1000).toString()
-        val req = HttpRequest.newBuilder(uri)
-            .timeout(Duration.ofSeconds(10))
-            .header("Content-Type", "application/json")
-            .header("User-Agent", "Mayday-Pager/1")
-            .header("X-Mayday-Event", "alert.paged")
-            .header("X-Mayday-Timestamp", ts)
-            .apply { if (secret.isNotEmpty()) header("X-Mayday-Signature", "sha256=" + Crypto.hmacHex(secret, "$ts.$body")) }
-            .apply { headers.forEach { (k, v) -> header(k, v) } }
-            .POST(HttpRequest.BodyPublishers.ofString(body))
-            .build()
+        val req =
+            HttpRequest
+                .newBuilder(uri)
+                .timeout(Duration.ofSeconds(10))
+                .header("Content-Type", "application/json")
+                .header("User-Agent", "Mayday-Pager/1")
+                .header("X-Mayday-Event", "alert.paged")
+                .header("X-Mayday-Timestamp", ts)
+                .apply { if (secret.isNotEmpty()) header("X-Mayday-Signature", "sha256=" + Crypto.hmacHex(secret, "$ts.$body")) }
+                .apply { headers.forEach { (k, v) -> header(k, v) } }
+                .POST(HttpRequest.BodyPublishers.ofString(body))
+                .build()
         val resp = http.sendAsync(req, HttpResponse.BodyHandlers.discarding()).await()
         if (resp.statusCode() !in 200..299) throw IllegalStateException("Pager endpoint answered HTTP ${resp.statusCode()}")
     }

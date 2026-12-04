@@ -39,17 +39,52 @@ data class ScheduleRotationDocument(
     val windows: List<List<Int>> = emptyList(),
 )
 
-fun Schedule.toDocument() = ScheduleDocument(
-    id = id, teamIds = teamIds, name = name, timeZone = timeZone, description = description, createdAt = createdAt, updatedAt = updatedAt, version = version,
-    rotations = rotations.map { r ->
-        ScheduleRotationDocument(r.name, r.startsAt, r.periodLength, r.periodUnit, r.participants, r.windows.map { listOf(it.start.toSecondOfDay(), it.end.toSecondOfDay()) })
-    },
-)
+fun Schedule.toDocument() =
+    ScheduleDocument(
+        id = id,
+        teamIds = teamIds,
+        name = name,
+        timeZone = timeZone,
+        description = description,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        version = version,
+        rotations =
+            rotations.map { r ->
+                ScheduleRotationDocument(
+                    r.name,
+                    r.startsAt,
+                    r.periodLength,
+                    r.periodUnit,
+                    r.participants,
+                    r.windows.map {
+                        listOf(it.start.toSecondOfDay(), it.end.toSecondOfDay())
+                    },
+                )
+            },
+    )
 
-fun ScheduleDocument.toDomain() = Schedule(
-    id = id, teamIds = teamIds.ifEmpty { listOf(teamId) }, name = name, timeZone = timeZone, description = description, createdAt = createdAt,
-    updatedAt = updatedAt, version = version,
-    rotations = rotations?.map { r ->
-        ScheduleRotation(r.name, r.startsAt, r.periodLength, r.periodUnit, r.participants, r.windows.map { DailyWindow(LocalTime.ofSecondOfDay(it[0].toLong()), LocalTime.ofSecondOfDay(it[1].toLong())) })
-    } ?: listOfNotNull(rotationStart?.let { ScheduleRotation("", it, shiftLength, shiftUnit, participants) }),
-)
+fun ScheduleDocument.toDomain() =
+    Schedule(
+        id = id,
+        teamIds = teamIds.ifEmpty { listOf(teamId) },
+        name = name,
+        timeZone = timeZone,
+        description = description,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        version = version,
+        rotations =
+            rotations?.map { r ->
+                ScheduleRotation(
+                    r.name,
+                    r.startsAt,
+                    r.periodLength,
+                    r.periodUnit,
+                    r.participants,
+                    r.windows.map {
+                        DailyWindow(LocalTime.ofSecondOfDay(it[0].toLong()), LocalTime.ofSecondOfDay(it[1].toLong()))
+                    },
+                )
+            } ?: listOfNotNull(rotationStart?.let { ScheduleRotation("", it, shiftLength, shiftUnit, participants) }),
+    )

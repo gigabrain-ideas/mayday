@@ -1,25 +1,25 @@
 package mayday.incidents.domain.services
 
 import kotlinx.coroutines.CancellationException
-import mayday.organization.domain.primary.Organization
-import mayday.organization.domain.model.Principal
-import mayday.organization.domain.services.Access
-import mayday.organization.domain.services.CanRead
-import mayday.organization.domain.services.CanWrite
-import mayday.organization.domain.services.caller
+import mayday.history.domain.model.ActivityEntry
 import mayday.history.domain.model.ActivityKind
+import mayday.history.domain.model.Subject
+import mayday.history.domain.primary.ActivityLog
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.IncidentPatch
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.model.Postmortem
-import mayday.history.domain.model.ActivityEntry
-import mayday.history.domain.model.Subject
 import mayday.incidents.domain.primary.Incidents
 import mayday.incidents.domain.secondary.IncidentAlerts
 import mayday.incidents.domain.secondary.IncidentRepository
-import mayday.history.domain.primary.ActivityLog
+import mayday.organization.domain.model.Principal
+import mayday.organization.domain.primary.Organization
+import mayday.organization.domain.services.Access
+import mayday.organization.domain.services.CanRead
+import mayday.organization.domain.services.CanWrite
+import mayday.organization.domain.services.caller
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.primary.PolicyReader
 import mayday.shared.domain.model.Actor
@@ -51,45 +51,69 @@ class IncidentService(
     private val telemetry: Telemetry,
     @Lazy private val alerts: IncidentAlerts,
 ) : Incidents {
-
     private suspend fun get(ref: String): Incident = incidents.byRef(ref)
 
     @CanWrite
-    override suspend fun declare(input: NewIncident): Incident = traced("incident.declare", input, caller().actor.kind.name, "manual") {
-        create(caller().actor, input, raiseAlerts = true)
-    }
-
-    override suspend fun declareFromAlert(input: NewIncident): Incident = traced("incident.declare", input, ActorKind.SYSTEM.name, "alert") { create(Actor.system, input, raiseAlerts = false) }
-
-    private suspend fun traced(name: String, input: NewIncident, actor: String, trigger: String, block: suspend () -> Incident): Incident =
-        telemetry.span(name, mapOf("mayday.incident.severity" to input.severity.name, "mayday.actor.kind" to actor, "mayday.incident.trigger" to trigger)) { span ->
-            block().also { span.set("mayday.incident.id", it.id); span.set("mayday.incident.key", it.key) }
+    override suspend fun declare(input: NewIncident): Incident =
+        traced("incident.declare", input, caller().actor.kind.name, "manual") {
+            create(caller().actor, input, raiseAlerts = true)
         }
 
-    private suspend fun create(actor: Actor, input: NewIncident, raiseAlerts: Boolean): Incident {
+    override suspend fun declareFromAlert(input: NewIncident): Incident =
+        traced("incident.declare", input, ActorKind.SYSTEM.name, "alert") {
+            create(Actor.system, input, raiseAlerts = false)
+        }
+
+    private suspend fun traced(
+        name: String,
+        input: NewIncident,
+        actor: String,
+        trigger: String,
+        block: suspend () -> Incident,
+    ): Incident =
+        telemetry.span(
+            name,
+            mapOf(
+                "mayday.incident.severity" to input.severity.name,
+                "mayday.actor.kind" to actor,
+                "mayday.incident.trigger" to trigger,
+            ),
+        ) { span ->
+            block().also {
+                span.set("mayday.incident.id", it.id)
+                span.set("mayday.incident.key", it.key)
+            }
+        }
+
+    private suspend fun create(
+        actor: Actor,
+        input: NewIncident,
+        raiseAlerts: Boolean,
+    ): Incident {
         val teams = input.teamIds.distinct().map { directory.team(it).id }
         val now = clock.instant()
         val number = incidents.nextNumber()
         val prefix = policy.string(Keys.INCIDENT_PREFIX)
-        val draft = Incident(
-            id = Ids.new(),
-            number = number,
-            key = "$prefix-$number",
-            title = input.title.trim(),
-            description = input.description,
-            severity = input.severity,
-            teamIds = teams,
-            commanderId = input.commanderId,
-            impactStartedAt = input.impactStartedAt,
-            discoveredAt = input.discoveredAt ?: now,
-            reportedAt = now,
-            postmortemRequired = postmortemRequired(input.severity, teams),
-            alertIds = input.alertIds,
-            labels = input.labels,
-            createdBy = actor,
-            createdAt = now,
-            updatedAt = now,
-        )
+        val draft =
+            Incident(
+                id = Ids.new(),
+                number = number,
+                key = "$prefix-$number",
+                title = input.title.trim(),
+                description = input.description,
+                severity = input.severity,
+                teamIds = teams,
+                commanderId = input.commanderId,
+                impactStartedAt = input.impactStartedAt,
+                discoveredAt = input.discoveredAt ?: now,
+                reportedAt = now,
+                postmortemRequired = postmortemRequired(input.severity, teams),
+                alertIds = input.alertIds,
+                labels = input.labels,
+                createdBy = actor,
+                createdAt = now,
+                updatedAt = now,
+            )
         incidents.save(draft.copy(alertIds = emptyList()), null)
         val linked = alerts.link(draft, draft.alertIds)
         val raised = if (raiseAlerts) runCatching { alerts.raiseFor(draft) }.getOrDefault(emptyList()) else emptyList()
@@ -101,12 +125,20 @@ class IncidentService(
         return incident
     }
 
-    override suspend fun update(ref: String, patch: IncidentPatch): Incident =
+    override suspend fun update(
+        ref: String,
+        patch: IncidentPatch,
+    ): Incident =
         telemetry.span("incident.update", mapOf("mayday.actor.kind" to caller().actor.kind.name)) { span ->
             update(caller(), ref, patch, span)
         }
 
-    private suspend fun update(by: Principal, ref: String, patch: IncidentPatch, span: SpanScope): Incident {
+    private suspend fun update(
+        by: Principal,
+        ref: String,
+        patch: IncidentPatch,
+        span: SpanScope,
+    ): Incident {
         Access.requireWrite(by)
         val cur = get(ref)
         span.set("mayday.incident.id", cur.id)
@@ -117,51 +149,76 @@ class IncidentService(
         val status = patch.status ?: cur.status
         val resolvedNow = !status.open && cur.status.open
         val reopened = status.open && !cur.status.open
-        val required = when {
-            patch.postmortemRequired != null -> {
-                if (!patch.postmortemRequired && postmortemRequired(severity, teams)) {
-                    throw Invalid("Policy makes a postmortem mandatory for this incident")
+        val required =
+            when {
+                patch.postmortemRequired != null -> {
+                    if (!patch.postmortemRequired && postmortemRequired(severity, teams)) {
+                        throw Invalid("Policy makes a postmortem mandatory for this incident")
+                    }
+                    patch.postmortemRequired
                 }
-                patch.postmortemRequired
+
+                else -> {
+                    cur.postmortemRequired || postmortemRequired(severity, teams)
+                }
             }
-            else -> cur.postmortemRequired || postmortemRequired(severity, teams)
-        }
-        val resolvedAt = when {
-            resolvedNow -> now
-            reopened -> null
-            else -> cur.resolvedAt
-        }
-        val updated = cur.copy(
-            title = patch.title?.trim() ?: cur.title,
-            description = patch.description ?: cur.description,
-            severity = severity,
-            status = status,
-            teamIds = teams,
-            commanderId = patch.commanderId ?: cur.commanderId,
-            impactStartedAt = patch.impactStartedAt ?: cur.impactStartedAt,
-            impactEndedAt = patch.impactEndedAt ?: (if (resolvedNow && cur.impactEndedAt == null) now else cur.impactEndedAt),
-            discoveredAt = patch.discoveredAt ?: cur.discoveredAt,
-            acknowledgedAt = cur.acknowledgedAt ?: if (patch.status != null && status != IncidentStatus.INVESTIGATING && !by.actor.automated) now else null,
-            resolvedAt = resolvedAt,
-            labels = patch.labels ?: cur.labels,
-            postmortemRequired = required,
-            postmortemDueAt = if (required && resolvedAt != null) {
-                cur.postmortemDueAt ?: resolvedAt.plus(Duration.ofDays(policy.int(Keys.POSTMORTEM_DUE_DAYS, teams).toLong()))
-            } else if (resolvedAt == null) null else cur.postmortemDueAt,
-            updatedAt = now,
-            version = cur.version + 1,
-        )
+        val resolvedAt =
+            when {
+                resolvedNow -> now
+                reopened -> null
+                else -> cur.resolvedAt
+            }
+        val updated =
+            cur.copy(
+                title = patch.title?.trim() ?: cur.title,
+                description = patch.description ?: cur.description,
+                severity = severity,
+                status = status,
+                teamIds = teams,
+                commanderId = patch.commanderId ?: cur.commanderId,
+                impactStartedAt = patch.impactStartedAt ?: cur.impactStartedAt,
+                impactEndedAt = patch.impactEndedAt ?: (if (resolvedNow && cur.impactEndedAt == null) now else cur.impactEndedAt),
+                discoveredAt = patch.discoveredAt ?: cur.discoveredAt,
+                acknowledgedAt =
+                    cur.acknowledgedAt
+                        ?: if (patch.status != null && status != IncidentStatus.INVESTIGATING && !by.actor.automated) now else null,
+                resolvedAt = resolvedAt,
+                labels = patch.labels ?: cur.labels,
+                postmortemRequired = required,
+                postmortemDueAt =
+                    if (required && resolvedAt != null) {
+                        cur.postmortemDueAt ?: resolvedAt.plus(Duration.ofDays(policy.int(Keys.POSTMORTEM_DUE_DAYS, teams).toLong()))
+                    } else if (resolvedAt == null) {
+                        null
+                    } else {
+                        cur.postmortemDueAt
+                    },
+                updatedAt = now,
+                version = cur.version + 1,
+            )
         val expected = patch.version ?: cur.version
         val added = updated.teamIds - cur.teamIds.toSet()
         if (added.isNotEmpty() && expected != cur.version) throw Conflict("The incident changed. Reload and try again.")
-        val raised = if (added.isEmpty()) emptyList() else runCatching { alerts.raiseForAddedTeams(updated, added, by.actor) }
-            .onFailure { if (it is CancellationException) throw it; span.fail("No alerts for the added teams", it) }.getOrDefault(emptyList())
+        val raised =
+            if (added.isEmpty()) {
+                emptyList()
+            } else {
+                runCatching { alerts.raiseForAddedTeams(updated, added, by.actor) }
+                    .onFailure {
+                        if (it is CancellationException) throw it
+                        span.fail("No alerts for the added teams", it)
+                    }.getOrDefault(emptyList())
+            }
         val next = updated.copy(alertIds = updated.alertIds + raised.map { it.alertId })
         try {
             incidents.save(next, expected)
         } catch (e: Conflict) {
             // A concurrent update won. The new alerts are not linked and nobody was paged: withdraw them so none stays firing.
-            if (raised.isNotEmpty()) runCatching { alerts.withdraw(raised.map { it.alertId }, by.actor) }.onFailure { span.fail("Raised alerts not withdrawn", it) }
+            if (raised.isNotEmpty()) {
+                runCatching {
+                    alerts.withdraw(raised.map { it.alertId }, by.actor)
+                }.onFailure { span.fail("Raised alerts not withdrawn", it) }
+            }
             throw e
         }
         if (next.status != cur.status) {
@@ -171,28 +228,48 @@ class IncidentService(
             if (reopened) span.event("incident.reopened")
         }
         if (next.severity != cur.severity) span.set("mayday.incident.severity", next.severity.name)
-        if (next.status != cur.status) record(next, ActivityKind.STATUS, by.actor, "Status changed from ${cur.status} to ${next.status}.")
-        else if (cur.acknowledgedAt == null && next.acknowledgedAt != null) record(next, ActivityKind.STATUS, by.actor, "Incident acknowledged with status ${next.status}.")
-        if (next.severity != cur.severity) record(next, ActivityKind.SEVERITY, by.actor, "Severity changed from ${cur.severity} to ${next.severity}.")
-        val fields = buildList {
-            if (next.title != cur.title) add("title")
-            if (next.description != cur.description) add("description")
-            if (next.teamIds != cur.teamIds) add("responder teams")
-            if (next.impactStartedAt != cur.impactStartedAt) add("impact start")
-            if (next.impactEndedAt != cur.impactEndedAt && !resolvedNow) add("impact end")
-            if (next.discoveredAt != cur.discoveredAt) add("discovery time")
-            if (next.commanderId != cur.commanderId) add("commander")
+        if (next.status != cur.status) {
+            record(next, ActivityKind.STATUS, by.actor, "Status changed from ${cur.status} to ${next.status}.")
+        } else if (cur.acknowledgedAt == null &&
+            next.acknowledgedAt != null
+        ) {
+            record(next, ActivityKind.STATUS, by.actor, "Incident acknowledged with status ${next.status}.")
         }
+        if (next.severity !=
+            cur.severity
+        ) {
+            record(next, ActivityKind.SEVERITY, by.actor, "Severity changed from ${cur.severity} to ${next.severity}.")
+        }
+        val fields =
+            buildList {
+                if (next.title != cur.title) add("title")
+                if (next.description != cur.description) add("description")
+                if (next.teamIds != cur.teamIds) add("responder teams")
+                if (next.impactStartedAt != cur.impactStartedAt) add("impact start")
+                if (next.impactEndedAt != cur.impactEndedAt && !resolvedNow) add("impact end")
+                if (next.discoveredAt != cur.discoveredAt) add("discovery time")
+                if (next.commanderId != cur.commanderId) add("commander")
+            }
         if (fields.isNotEmpty()) record(next, ActivityKind.FIELD, by.actor, "Updated ${fields.joinToString(", ")}.")
         raised.forEach { record(next, ActivityKind.ALERT, Actor.system, it.note, null, mapOf("alertId" to it.alertId)) }
         publish("incident.updated", next)
         if (raised.isNotEmpty()) runCatching { alerts.raised(next, raised.map { it.alertId }) }
-        if (next.status != cur.status || (cur.acknowledgedAt == null && next.acknowledgedAt != null)) runCatching { alerts.statusChanged(next, by.actor) }
+        if (next.status != cur.status ||
+            (cur.acknowledgedAt == null && next.acknowledgedAt != null)
+        ) {
+            runCatching { alerts.statusChanged(next, by.actor) }
+        }
         return next
     }
 
     @CanWrite
-    override suspend fun addEntry(ref: String, text: String, kind: ActivityKind, at: Instant?, data: Map<String, String>): ActivityEntry {
+    override suspend fun addEntry(
+        ref: String,
+        text: String,
+        kind: ActivityKind,
+        at: Instant?,
+        data: Map<String, String>,
+    ): ActivityEntry {
         val by = caller()
         if (text.isBlank()) throw Invalid("Text is required")
         val inc = get(ref)
@@ -202,13 +279,22 @@ class IncidentService(
         return e
     }
 
-    override suspend fun systemEntry(incidentId: String, kind: ActivityKind, actor: Actor, text: String, data: Map<String, String>) {
+    override suspend fun systemEntry(
+        incidentId: String,
+        kind: ActivityKind,
+        actor: Actor,
+        text: String,
+        data: Map<String, String>,
+    ) {
         val inc = incidents.get(incidentId) ?: return
         record(inc, kind, actor, text, null, data)
         publish("incident.timeline", inc)
     }
 
-    override suspend fun linkAlert(incidentId: String, alertId: String) {
+    override suspend fun linkAlert(
+        incidentId: String,
+        alertId: String,
+    ) {
         val cur = incidents.get(incidentId) ?: return
         if (alertId in cur.alertIds) return
         val next = cur.copy(alertIds = cur.alertIds + alertId, updatedAt = clock.instant(), version = cur.version + 1)
@@ -217,14 +303,18 @@ class IncidentService(
     }
 
     @CanWrite
-    override suspend fun savePostmortem(ref: String, pm: Postmortem): Incident {
+    override suspend fun savePostmortem(
+        ref: String,
+        pm: Postmortem,
+    ): Incident {
         val by = caller()
         val cur = get(ref)
-        val next = cur.copy(
-            postmortem = pm.copy(updatedBy = by.actor, updatedAt = clock.instant()),
-            updatedAt = clock.instant(),
-            version = cur.version + 1,
-        )
+        val next =
+            cur.copy(
+                postmortem = pm.copy(updatedBy = by.actor, updatedAt = clock.instant()),
+                updatedAt = clock.instant(),
+                version = cur.version + 1,
+            )
         incidents.save(next, cur.version)
         val verb = if (cur.postmortem == null) "created" else "updated"
         record(next, ActivityKind.POSTMORTEM, by.actor, "Postmortem $verb (${pm.status}).")
@@ -233,7 +323,10 @@ class IncidentService(
     }
 
     @CanWrite
-    override suspend fun saveResolution(ref: String, notes: String): Incident {
+    override suspend fun saveResolution(
+        ref: String,
+        notes: String,
+    ): Incident {
         val by = caller()
         val cur = get(ref)
         val next = cur.copy(resolutionNotes = notes, updatedAt = clock.instant(), version = cur.version + 1)
@@ -245,18 +338,52 @@ class IncidentService(
         return next
     }
 
-    private suspend fun postmortemRequired(severity: Severity, teams: List<String>): Boolean {
+    private suspend fun postmortemRequired(
+        severity: Severity,
+        teams: List<String>,
+    ): Boolean {
         val min = policy.severity(Keys.POSTMORTEM_MIN_SEVERITY, teams) ?: return false
         return severity.atLeast(min)
     }
 
-    private suspend fun record(inc: Incident, kind: ActivityKind, actor: Actor, text: String, at: Instant? = null, data: Map<String, String> = emptyMap()): ActivityEntry =
-        activity.append(Subject.incident(inc.id), kind, actor, text, data, inc.teamIds, at)
+    private suspend fun record(
+        inc: Incident,
+        kind: ActivityKind,
+        actor: Actor,
+        text: String,
+        at: Instant? = null,
+        data: Map<String, String> = emptyMap(),
+    ): ActivityEntry = activity.append(Subject.incident(inc.id), kind, actor, text, data, inc.teamIds, at)
 
-    private suspend fun publish(type: String, inc: Incident) =
-        events.publish(DomainEvent(type, inc.id, clock.instant(), inc.teamIds, mapOf("key" to inc.key, "severity" to inc.severity.name),
-            if (type == "incident.timeline") emptyMap() else mayday.shared.domain.model.listItem("id" to inc.id, "key" to inc.key, "number" to inc.number.toString(),
-                "title" to inc.title, "severity" to inc.severity.name, "status" to inc.status.name, "teamIds" to inc.teamIds.joinToString(","),
-                "commanderId" to inc.commanderId, "reportedAt" to inc.reportedAt.toString(), "impactStartedAt" to inc.impactStartedAt?.toString(),
-                "resolvedAt" to inc.resolvedAt?.toString())))
+    private suspend fun publish(
+        type: String,
+        inc: Incident,
+    ) = events.publish(
+        DomainEvent(
+            type,
+            inc.id,
+            clock.instant(),
+            inc.teamIds,
+            mapOf("key" to inc.key, "severity" to inc.severity.name),
+            if (type ==
+                "incident.timeline"
+            ) {
+                emptyMap()
+            } else {
+                mayday.shared.domain.model.listItem(
+                    "id" to inc.id,
+                    "key" to inc.key,
+                    "number" to inc.number.toString(),
+                    "title" to inc.title,
+                    "severity" to inc.severity.name,
+                    "status" to inc.status.name,
+                    "teamIds" to inc.teamIds.joinToString(","),
+                    "commanderId" to inc.commanderId,
+                    "reportedAt" to inc.reportedAt.toString(),
+                    "impactStartedAt" to inc.impactStartedAt?.toString(),
+                    "resolvedAt" to inc.resolvedAt?.toString(),
+                )
+            },
+        ),
+    )
 }

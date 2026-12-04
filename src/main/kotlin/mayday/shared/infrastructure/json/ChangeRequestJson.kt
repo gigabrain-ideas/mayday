@@ -21,8 +21,18 @@ data class ChangeRequestJson(
     val decisionNote: String = "",
 )
 
-fun ChangeRequest.toJson() = ChangeRequestJson(
-    id = id, scope = scope, scopeId = scopeId, key = key, proposedValue = proposedValue, reason = reason, status = status,
-    requestedBy = requestedBy.toJson(), createdAt = createdAt, decidedBy = decidedBy?.toJson(), decidedAt = decidedAt,
-    decisionNote = decisionNote,
-)
+fun ChangeRequest.toJson() =
+    ChangeRequestJson(
+        id = id,
+        scope = scope,
+        scopeId = scopeId,
+        key = key,
+        proposedValue = proposedValue,
+        reason = reason,
+        status = status,
+        requestedBy = requestedBy.toJson(),
+        createdAt = createdAt,
+        decidedBy = decidedBy?.toJson(),
+        decidedAt = decidedAt,
+        decisionNote = decisionNote,
+    )

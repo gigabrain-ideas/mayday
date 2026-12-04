@@ -73,23 +73,24 @@ class AgentService(
         validate(input, null)
         val now = clock.instant()
         val secret = Ids.secret(32)
-        val agent = Agent(
-            id = Ids.new(),
-            name = input.name.trim(),
-            description = input.description,
-            kind = AgentKind.EXTERNAL,
-            delivery = input.delivery,
-            endpointUrl = input.endpointUrl?.trim()?.ifEmpty { null },
-            secretSealed = box.seal(secret),
-            actions = input.actions,
-            triggers = input.triggers,
-            role = input.role,
-            enabled = input.enabled,
-            instructions = input.instructions,
-            clientId = input.clientId?.trim()?.ifEmpty { null },
-            createdAt = now,
-            updatedAt = now,
-        )
+        val agent =
+            Agent(
+                id = Ids.new(),
+                name = input.name.trim(),
+                description = input.description,
+                kind = AgentKind.EXTERNAL,
+                delivery = input.delivery,
+                endpointUrl = input.endpointUrl?.trim()?.ifEmpty { null },
+                secretSealed = box.seal(secret),
+                actions = input.actions,
+                triggers = input.triggers,
+                role = input.role,
+                enabled = input.enabled,
+                instructions = input.instructions,
+                clientId = input.clientId?.trim()?.ifEmpty { null },
+                createdAt = now,
+                updatedAt = now,
+            )
         agents.save(agent)
         audit.record(AuditCategory.AGENT, "agent.created", by.audit(), agent.target(), agent.auditDetails())
         events.publish(DomainEvent("agent.changed", agent.id, now))
@@ -97,29 +98,40 @@ class AgentService(
     }
 
     @IsAdmin
-    override suspend fun update(id: String, input: AgentInput): Agent {
+    override suspend fun update(
+        id: String,
+        input: AgentInput,
+    ): Agent {
         val by = caller()
         val cur = agents.get(id) ?: throw NotFound("Agent")
         val external = cur.kind == AgentKind.EXTERNAL
         if (external) validate(input, id)
-        val next = cur.copy(
-            name = input.name.trim().ifEmpty { cur.name },
-            description = input.description,
-            delivery = if (external) input.delivery else cur.delivery,
-            endpointUrl = if (external) input.endpointUrl?.trim()?.ifEmpty { null } else null,
-            actions = input.actions,
-            triggers = input.triggers,
-            role = input.role,
-            enabled = input.enabled,
-            instructions = input.instructions,
-            clientId = if (external) input.clientId?.trim()?.ifEmpty { null } else null,
-            updatedAt = clock.instant(),
-        )
+        val next =
+            cur.copy(
+                name = input.name.trim().ifEmpty { cur.name },
+                description = input.description,
+                delivery = if (external) input.delivery else cur.delivery,
+                endpointUrl = if (external) input.endpointUrl?.trim()?.ifEmpty { null } else null,
+                actions = input.actions,
+                triggers = input.triggers,
+                role = input.role,
+                enabled = input.enabled,
+                instructions = input.instructions,
+                clientId = if (external) input.clientId?.trim()?.ifEmpty { null } else null,
+                updatedAt = clock.instant(),
+            )
         agents.save(next)
-        audit.record(AuditCategory.AGENT, "agent.updated", by.audit(), next.target(), next.auditDetails() + buildMap {
-            if (cur.role != next.role) put("role.from", cur.role.name)
-            if (cur.enabled != next.enabled) put("enabled.from", cur.enabled.toString())
-        })
+        audit.record(
+            AuditCategory.AGENT,
+            "agent.updated",
+            by.audit(),
+            next.target(),
+            next.auditDetails() +
+                buildMap {
+                    if (cur.role != next.role) put("role.from", cur.role.name)
+                    if (cur.enabled != next.enabled) put("enabled.from", cur.enabled.toString())
+                },
+        )
         events.publish(DomainEvent("agent.changed", id, clock.instant()))
         return redact(next)
     }
@@ -146,22 +158,41 @@ class AgentService(
         events.publish(DomainEvent("agent.changed", id, clock.instant()))
     }
 
-    override suspend fun eligible(action: AgentAction): List<Agent> = agents.list()
-        .filter { it.enabled && action in it.actions && (it.kind == AgentKind.EXTERNAL || internalReady()) }
-        .sortedBy { if (it.kind == AgentKind.INTERNAL) 0 else 1 }
-        .map(::redact)
+    override suspend fun eligible(action: AgentAction): List<Agent> =
+        agents
+            .list()
+            .filter { it.enabled && action in it.actions && (it.kind == AgentKind.EXTERNAL || internalReady()) }
+            .sortedBy { if (it.kind == AgentKind.INTERNAL) 0 else 1 }
+            .map(::redact)
 
     override suspend fun internalReady(): Boolean = llm.unavailable() == null && agents.get(INTERNAL_AGENT_ID)?.enabled == true
 
     private fun redact(a: Agent) = a.copy(secretSealed = if (a.secretSealed.isEmpty()) "" else "set")
 
-    private suspend fun validate(input: AgentInput, id: String?) {
+    private suspend fun validate(
+        input: AgentInput,
+        id: String?,
+    ) {
         if (input.name.isBlank()) throw Invalid("Name is required")
         if (input.actions.isEmpty()) throw Invalid("Select at least one action")
-        if (input.delivery == Delivery.PUSH && !isHttpUrl(input.endpointUrl?.trim().orEmpty())) throw Invalid("A push agent needs an http(s) endpoint URL")
-        input.triggers.forEach { if (it.action !in input.actions) throw Invalid("Trigger action ${it.action} is not enabled for this agent") }
+        if (input.delivery == Delivery.PUSH &&
+            !isHttpUrl(input.endpointUrl?.trim().orEmpty())
+        ) {
+            throw Invalid("A push agent needs an http(s) endpoint URL")
+        }
+        input.triggers.forEach {
+            if (it.action !in
+                input.actions
+            ) {
+                throw Invalid("Trigger action ${it.action} is not enabled for this agent")
+            }
+        }
         val client = input.clientId?.trim()?.ifEmpty { null }
         if (input.delivery == Delivery.PULL && client == null) throw Invalid("A pull agent needs the client ID of its identity")
-        if (client != null && agents.byClientId(client)?.takeIf { it.id != id } != null) throw Conflict("Another agent uses the client $client")
+        if (client != null &&
+            agents.byClientId(client)?.takeIf { it.id != id } != null
+        ) {
+            throw Conflict("Another agent uses the client $client")
+        }
     }
 }

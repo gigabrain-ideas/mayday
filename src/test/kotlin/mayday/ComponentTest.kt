@@ -25,6 +25,15 @@ import org.springframework.test.annotation.DirtiesContext
         "spring.grpc.server.address=127.0.0.1",
     ],
 )
-@Import(ScriptedLlm::class, RecordingDispatcher::class, RecordingPager::class, RecordingSink::class, ExtraTools::class, TestClock::class, RecordingDelegations::class, Fixture::class)
+@Import(
+    ScriptedLlm::class,
+    RecordingDispatcher::class,
+    RecordingPager::class,
+    RecordingSink::class,
+    ExtraTools::class,
+    TestClock::class,
+    RecordingDelegations::class,
+    Fixture::class,
+)
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
 annotation class ComponentTest

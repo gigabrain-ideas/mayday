@@ -1,8 +1,8 @@
 package mayday.agents.domain.model
 
-import java.time.Instant
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.TeamRole
+import java.time.Instant
 
 data class Agent(
     val id: String,

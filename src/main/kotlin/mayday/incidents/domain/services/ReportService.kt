@@ -1,17 +1,17 @@
 package mayday.incidents.domain.services
 
 import mayday.alerting.domain.model.AlertFilter
-import mayday.organization.domain.primary.Organization
-import mayday.organization.domain.services.CanRead
-import mayday.incidents.domain.model.IncidentFilter
-import mayday.incidents.domain.model.PostmortemStatus
 import mayday.incidents.domain.model.DayStats
 import mayday.incidents.domain.model.IncidentDuration
+import mayday.incidents.domain.model.IncidentFilter
+import mayday.incidents.domain.model.PostmortemStatus
 import mayday.incidents.domain.model.Report
 import mayday.incidents.domain.model.ReportQuery
 import mayday.incidents.domain.model.TeamStats
 import mayday.incidents.domain.primary.Reports
 import mayday.incidents.domain.secondary.ReportSource
+import mayday.organization.domain.primary.Organization
+import mayday.organization.domain.services.CanRead
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.Severity
 import org.springframework.stereotype.Service
@@ -38,11 +38,19 @@ class ReportService(
         val teams = directory.teams().associateBy { it.id }
         val sevs = q.severities.toSet()
 
-        var count = 0; var open = 0; var resolved = 0
+        var count = 0
+        var open = 0
+        var resolved = 0
         val bySeverity = Severity.entries.associateWith { 0 }.toMutableMap()
-        val mtta = Mean(); val mttr = Mean(); val mttd = Mean()
-        var pmRequired = 0; var pmPublished = 0; var pmOverdue = 0
-        val teamCount = HashMap<String, Int>(); val teamOpen = HashMap<String, Int>(); val teamMttr = HashMap<String, Mean>()
+        val mtta = Mean()
+        val mttr = Mean()
+        val mttd = Mean()
+        var pmRequired = 0
+        var pmPublished = 0
+        var pmOverdue = 0
+        val teamCount = HashMap<String, Int>()
+        val teamOpen = HashMap<String, Int>()
+        val teamMttr = HashMap<String, Mean>()
         val teamAlerts = HashMap<String, Int>()
         val days = sortedMapOf<LocalDate, MutableMap<Severity, Int>>()
         val dayAlerts = HashMap<LocalDate, Int>()
@@ -65,8 +73,11 @@ class ReportService(
             if (inc.impactStartedAt != null && inc.discoveredAt != null) mttd.add(minutes(inc.impactStartedAt, inc.discoveredAt))
             if (inc.postmortemRequired) {
                 pmRequired++
-                if (inc.postmortem?.status == PostmortemStatus.PUBLISHED) pmPublished++
-                else if (inc.postmortemDueAt?.isBefore(now) == true) pmOverdue++
+                if (inc.postmortem?.status == PostmortemStatus.PUBLISHED) {
+                    pmPublished++
+                } else if (inc.postmortemDueAt?.isBefore(now) == true) {
+                    pmOverdue++
+                }
             }
             for (t in inc.teamIds) {
                 if (teamIds.isNotEmpty() && t !in teamIds) continue
@@ -79,7 +90,8 @@ class ReportService(
             if (longest.size > 10) longest.poll()
         }
 
-        var alertCount = 0; var alertsLinked = 0
+        var alertCount = 0
+        var alertsLinked = 0
         for (c in source.alertCounts(AlertFilter(severities = sevs, teamIds = teamIds, from = q.from, to = q.to))) {
             alertCount += c.alerts
             alertsLinked += c.withIncident
@@ -87,9 +99,12 @@ class ReportService(
             dayAlerts.merge(c.day, c.alerts, Int::plus)
         }
 
-        val teamStats = (teamCount.keys + teamAlerts.keys + teamIds).distinct().map { t ->
-            TeamStats(t, teams[t]?.name ?: t, teamCount[t] ?: 0, teamOpen[t] ?: 0, teamMttr[t]?.value(), teamAlerts[t] ?: 0)
-        }.sortedByDescending { it.incidents }
+        val teamStats =
+            (teamCount.keys + teamAlerts.keys + teamIds)
+                .distinct()
+                .map { t ->
+                    TeamStats(t, teams[t]?.name ?: t, teamCount[t] ?: 0, teamOpen[t] ?: 0, teamMttr[t]?.value(), teamAlerts[t] ?: 0)
+                }.sortedByDescending { it.incidents }
 
         return Report(
             query = q.copy(teamIds = teamIds.toList()),
@@ -111,11 +126,22 @@ class ReportService(
         )
     }
 
-    private fun minutes(a: Instant, b: Instant) = Duration.between(a, b).toSeconds() / 60.0
+    private fun minutes(
+        a: Instant,
+        b: Instant,
+    ) = Duration.between(a, b).toSeconds() / 60.0
 
     private class Mean {
-        private var sum = 0.0; private var n = 0
-        fun add(v: Double) { if (v >= 0) { sum += v; n++ } }
+        private var sum = 0.0
+        private var n = 0
+
+        fun add(v: Double) {
+            if (v >= 0) {
+                sum += v
+                n++
+            }
+        }
+
         fun value(): Double? = if (n == 0) null else Math.round(sum / n * 10) / 10.0
     }
 }

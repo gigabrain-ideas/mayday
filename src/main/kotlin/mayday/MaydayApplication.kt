@@ -1,10 +1,6 @@
 package mayday
 
 import kotlinx.coroutines.runBlocking
-import mayday.agents.domain.primary.Agents
-import mayday.agents.domain.secondary.inmemory.FakeLlm
-import mayday.audit.domain.model.AuditSettings
-import mayday.audit.infrastructure.AuditSinkConfig
 import mayday.agents.domain.model.AuthStyle
 import mayday.agents.domain.model.ClientAuth
 import mayday.agents.domain.model.CredentialMode
@@ -12,6 +8,10 @@ import mayday.agents.domain.model.LlmApi
 import mayday.agents.domain.model.LlmEnvironment
 import mayday.agents.domain.model.OAuthGrant
 import mayday.agents.domain.model.RESERVED_TOKEN_PARAMS
+import mayday.agents.domain.primary.Agents
+import mayday.agents.domain.secondary.inmemory.FakeLlm
+import mayday.audit.domain.model.AuditSettings
+import mayday.audit.infrastructure.AuditSinkConfig
 import mayday.organization.domain.model.GroupSyncSettings
 import mayday.shared.application.demo.Demo
 import org.springframework.boot.ApplicationRunner
@@ -23,7 +23,10 @@ import java.time.Duration
 import java.util.logging.Logger
 
 /** A deployment with a database has no MAYDAY_SECRET_KEY. The development key is in the source code. */
-class MissingSecretKey : IllegalStateException("Set MAYDAY_SECRET_KEY (32+ random characters). A deployment with a database does not start with the development key.")
+class MissingSecretKey :
+    IllegalStateException(
+        "Set MAYDAY_SECRET_KEY (32+ random characters). A deployment with a database does not start with the development key.",
+    )
 
 /**
  * Bound by Spring Boot from application.yaml and the MAYDAY_* environment variables (`MAYDAY_DATABASE_POOL` for `mayday.database.pool`).
@@ -50,13 +53,22 @@ data class MaydayProperties(
     val escalation: Escalation,
 ) {
     /** Agent runs that report nothing for [staleAfter] are marked as failed. The check runs every [reapInterval]. */
-    data class Agents(val reapInterval: Duration, val staleAfter: Duration)
+    data class Agents(
+        val reapInterval: Duration,
+        val staleAfter: Duration,
+    )
 
     /** Escalations that nobody acknowledged in time page their next level. The check runs every [tickInterval]. */
-    data class Escalation(val tickInterval: Duration)
+    data class Escalation(
+        val tickInterval: Duration,
+    )
 
     /** Delivery of escalation pages. See docs/domains/escalation.md. */
-    data class Paging(val webhookUrl: String = "", val webhookSecret: String = "", val webhookHeaders: String = "")
+    data class Paging(
+        val webhookUrl: String = "",
+        val webhookSecret: String = "",
+        val webhookHeaders: String = "",
+    )
 
     /** Audit stream. See docs/domains/audit.md. */
     data class Audit(
@@ -70,8 +82,21 @@ data class MaydayProperties(
         val loki: Loki = Loki(),
         val sentinel: Sentinel,
     ) {
-        data class Http(val url: String = "", val headers: String = "", val format: String)
-        data class Loki(val url: String = "", val tenant: String = "", val user: String = "", val password: String = "", val token: String = "", val labels: String = "")
+        data class Http(
+            val url: String = "",
+            val headers: String = "",
+            val format: String,
+        )
+
+        data class Loki(
+            val url: String = "",
+            val tenant: String = "",
+            val user: String = "",
+            val password: String = "",
+            val token: String = "",
+            val labels: String = "",
+        )
+
         data class Sentinel(
             val endpoint: String = "",
             val dcrId: String = "",
@@ -83,24 +108,53 @@ data class MaydayProperties(
             val authority: String,
         )
 
-        fun settings() = AuditSettings(reads = reads, capacity = capacity.coerceAtLeast(1024),
-            instance = instance.trim().ifEmpty { AuditSettings.defaultInstance() })
+        fun settings() =
+            AuditSettings(
+                reads = reads,
+                capacity = capacity.coerceAtLeast(1024),
+                instance = instance.trim().ifEmpty { AuditSettings.defaultInstance() },
+            )
 
-        fun sinkConfig() = AuditSinkConfig(
-            sinks = csv(sinks),
-            file = file,
-            httpUrl = http.url, httpHeaders = http.headers.takeIf { it.isNotBlank() }?.let { parsePairs(it, "MAYDAY_AUDIT_HTTP_HEADERS") }.orEmpty(),
-            httpFormat = http.format,
-            lokiUrl = loki.url, lokiTenant = loki.tenant, lokiUser = loki.user, lokiPassword = loki.password, lokiToken = loki.token,
-            lokiLabels = loki.labels.takeIf { it.isNotBlank() }?.let { parsePairs(it, "MAYDAY_AUDIT_LOKI_LABELS") }.orEmpty(),
-            sentinelEndpoint = sentinel.endpoint, sentinelDcrId = sentinel.dcrId, sentinelStream = sentinel.stream,
-            sentinelTenantId = sentinel.tenantId, sentinelClientId = sentinel.clientId, sentinelClientSecret = sentinel.clientSecret,
-            sentinelAssertionFile = sentinel.assertionFile, sentinelAuthority = sentinel.authority,
-        )
+        fun sinkConfig() =
+            AuditSinkConfig(
+                sinks = csv(sinks),
+                file = file,
+                httpUrl = http.url,
+                httpHeaders =
+                    http.headers
+                        .takeIf { it.isNotBlank() }
+                        ?.let { parsePairs(it, "MAYDAY_AUDIT_HTTP_HEADERS") }
+                        .orEmpty(),
+                httpFormat = http.format,
+                lokiUrl = loki.url,
+                lokiTenant = loki.tenant,
+                lokiUser = loki.user,
+                lokiPassword = loki.password,
+                lokiToken = loki.token,
+                lokiLabels =
+                    loki.labels
+                        .takeIf { it.isNotBlank() }
+                        ?.let { parsePairs(it, "MAYDAY_AUDIT_LOKI_LABELS") }
+                        .orEmpty(),
+                sentinelEndpoint = sentinel.endpoint,
+                sentinelDcrId = sentinel.dcrId,
+                sentinelStream = sentinel.stream,
+                sentinelTenantId = sentinel.tenantId,
+                sentinelClientId = sentinel.clientId,
+                sentinelClientSecret = sentinel.clientSecret,
+                sentinelAssertionFile = sentinel.assertionFile,
+                sentinelAuthority = sentinel.authority,
+            )
     }
 
     /** Teams from identity provider groups (sign-in claims and SCIM). */
-    data class Groups(val autoCreate: Boolean = false, val filter: String = "", val ownerSuffix: String = "", /** Dotted path of the groups claim; blank turns group sync off. */ val claim: String = "")
+    data class Groups(
+        val autoCreate: Boolean = false,
+        val filter: String = "",
+        val ownerSuffix: String = "",
+        /** Dotted path of the groups claim; blank turns group sync off. */
+        val claim: String = "",
+    )
 
     data class Database(
         val url: String = "",
@@ -140,18 +194,29 @@ data class MaydayProperties(
         val fakeReply: String = "",
         val fakeLatency: Duration = Duration.ZERO,
     ) {
-        fun fakeLlm(): FakeLlm? = FakeLlm.mode(fake)?.let {
-            FakeLlm(it, fakeReply.ifBlank { FakeLlm.DEFAULT_REPLY }, fakeLatency)
-        }
+        fun fakeLlm(): FakeLlm? =
+            FakeLlm.mode(fake)?.let {
+                FakeLlm(it, fakeReply.ifBlank { FakeLlm.DEFAULT_REPLY }, fakeLatency)
+            }
 
         fun environment(): LlmEnvironment {
             fun v(s: String) = s.trim().ifEmpty { null }
-            fun <E : Enum<E>> enum(name: String, value: String, values: Array<E>): E? = v(value)?.let { raw ->
-                values.firstOrNull { it.name.equals(raw.replace('-', '_'), ignoreCase = true) }
-                    ?: throw IllegalArgumentException("$name must be one of ${values.joinToString { it.name.lowercase() }}")
-            }
+
+            fun <E : Enum<E>> enum(
+                name: String,
+                value: String,
+                values: Array<E>,
+            ): E? =
+                v(value)?.let { raw ->
+                    values.firstOrNull { it.name.equals(raw.replace('-', '_'), ignoreCase = true) }
+                        ?: throw IllegalArgumentException("$name must be one of ${values.joinToString { it.name.lowercase() }}")
+                }
             val params = v(tokenParams)?.let { parsePairs(it, "MAYDAY_LLM_TOKEN_PARAMS") }
-            params?.keys?.forEach { require(it.lowercase() !in RESERVED_TOKEN_PARAMS) { "MAYDAY_LLM_TOKEN_PARAMS: '$it' is set by Mayday" } }
+            params?.keys?.forEach {
+                require(
+                    it.lowercase() !in RESERVED_TOKEN_PARAMS,
+                ) { "MAYDAY_LLM_TOKEN_PARAMS: '$it' is set by Mayday" }
+            }
             return LlmEnvironment(
                 provider = v(provider)?.let { LlmApi.of(it).id },
                 model = v(model),
@@ -192,15 +257,16 @@ data class MaydayProperties(
     val baseUrl: String get() = publicUrl.trimEnd('/')
     val journalDir: Path? get() = dataDir.takeIf { it.isNotBlank() && it != "none" }?.let { Path.of(it) }
 
-    fun appSettings() = AppSettings(
-        publicUrl = baseUrl,
-        secretKey = secretKey,
-        adminEmails = csv(adminEmails).map { it.lowercase() }.toSet(),
-        llm = llm.environment(),
-        groups = GroupSyncSettings(groups.autoCreate, groups.filter, groups.ownerSuffix, groups.claim),
-        audit = audit.settings(),
-        auditKey = audit.key,
-    )
+    fun appSettings() =
+        AppSettings(
+            publicUrl = baseUrl,
+            secretKey = secretKey,
+            adminEmails = csv(adminEmails).map { it.lowercase() }.toSet(),
+            llm = llm.environment(),
+            groups = GroupSyncSettings(groups.autoCreate, groups.filter, groups.ownerSuffix, groups.claim),
+            audit = audit.settings(),
+            auditKey = audit.key,
+        )
 
     companion object {
         /** Placeholder credential with MAYDAY_LLM_FAKE: the fake provider reads no credential. */
@@ -209,11 +275,15 @@ data class MaydayProperties(
         fun csv(s: String) = s.split(',').map { it.trim() }.filter { it.isNotEmpty() }
 
         /** "name=value,name2=value2" */
-        fun parsePairs(s: String, variable: String): Map<String, String> = csv(s).associate {
-            val i = it.indexOf('=')
-            require(i > 0) { "$variable: '$it' must be name=value" }
-            it.substring(0, i).trim() to it.substring(i + 1).trim()
-        }
+        fun parsePairs(
+            s: String,
+            variable: String,
+        ): Map<String, String> =
+            csv(s).associate {
+                val i = it.indexOf('=')
+                require(i > 0) { "$variable: '$it' must be name=value" }
+                it.substring(0, i).trim() to it.substring(i + 1).trim()
+            }
     }
 }
 
@@ -227,21 +297,30 @@ class Wiring {
 
     @Bean
     fun appSettings(props: MaydayProperties): AppSettings {
-        if (props.secretKey.isEmpty()) log.warning("MAYDAY_SECRET_KEY is not set. Stored secrets use a development key. Only for a single machine.")
+        if (props.secretKey.isEmpty()) {
+            log.warning(
+                "MAYDAY_SECRET_KEY is not set. Stored secrets use a development key. Only for a single machine.",
+            )
+        }
         return props.appSettings()
     }
 
     @Bean
-    fun startup(props: MaydayProperties, agents: Agents, demo: Demo) = ApplicationRunner {
+    fun startup(
+        props: MaydayProperties,
+        agents: Agents,
+        demo: Demo,
+    ) = ApplicationRunner {
         runBlocking {
             agents.ensureInternalAgent()
             if (props.demo) demo.seed()
         }
-        val storage = when {
-            props.database.jdbcUrl != null -> "PostgreSQL"
-            props.journalDir != null -> "journal in ${props.journalDir}"
-            else -> "memory only"
-        }
+        val storage =
+            when {
+                props.database.jdbcUrl != null -> "PostgreSQL"
+                props.journalDir != null -> "journal in ${props.journalDir}"
+                else -> "memory only"
+            }
         log.info("Mayday $VERSION is ready ($storage). Open ${props.baseUrl}")
     }
 }

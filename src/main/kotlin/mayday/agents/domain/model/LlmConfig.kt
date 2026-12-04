@@ -5,7 +5,6 @@ import mayday.agents.domain.model.ClientAuth
 import mayday.agents.domain.model.CredentialMode
 import mayday.agents.domain.model.OAuthGrant
 
-
 data class LlmConfig(
     val provider: String = "anthropic",
     val model: String = "claude-opus-5-5",

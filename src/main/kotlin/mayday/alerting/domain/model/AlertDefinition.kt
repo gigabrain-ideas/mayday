@@ -29,7 +29,11 @@ data class AlertDefinition(
     /** The fingerprint of [signal] in the dedup scope of this definition, or null when [groupBy] is empty. */
     fun fingerprint(signal: AlertSignal): String? {
         if (groupBy.isEmpty()) return null
-        val canonical = buildString { append(id); groupBy.forEach { append('|').append(it).append('=').append(signal.labels[it].orEmpty()) } }
+        val canonical =
+            buildString {
+                append(id)
+                groupBy.forEach { append('|').append(it).append('=').append(signal.labels[it].orEmpty()) }
+            }
         return Crypto.sha256Hex(canonical).take(32)
     }
 }

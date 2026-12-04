@@ -35,17 +35,18 @@ object Grpc {
     val AUTHORIZATION: Metadata.Key<String> = Metadata.Key.of("authorization", Metadata.ASCII_STRING_MARSHALLER)
     val ERROR_CODE: Metadata.Key<String> = Metadata.Key.of("mayday-error-code", Metadata.ASCII_STRING_MARSHALLER)
 
-    fun status(code: String): Status = when (code) {
-        "not_found" -> Status.NOT_FOUND
-        "forbidden" -> Status.PERMISSION_DENIED
-        "locked" -> Status.FAILED_PRECONDITION
-        "invalid" -> Status.INVALID_ARGUMENT
-        "conflict" -> Status.ABORTED
-        "unauthenticated" -> Status.UNAUTHENTICATED
-        "unavailable" -> Status.UNAVAILABLE
-        "resource_exhausted" -> Status.RESOURCE_EXHAUSTED
-        else -> Status.INVALID_ARGUMENT
-    }
+    fun status(code: String): Status =
+        when (code) {
+            "not_found" -> Status.NOT_FOUND
+            "forbidden" -> Status.PERMISSION_DENIED
+            "locked" -> Status.FAILED_PRECONDITION
+            "invalid" -> Status.INVALID_ARGUMENT
+            "conflict" -> Status.ABORTED
+            "unauthenticated" -> Status.UNAUTHENTICATED
+            "unavailable" -> Status.UNAVAILABLE
+            "resource_exhausted" -> Status.RESOURCE_EXHAUSTED
+            else -> Status.INVALID_ARGUMENT
+        }
 }
 
 /**
@@ -57,7 +58,11 @@ object Grpc {
 class GrpcSecurityConfiguration {
     @Bean
     @GlobalServerInterceptor
-    fun grpcAuthentication(grpc: GrpcSecurity, decoder: ObjectProvider<JwtDecoder>, signIn: SignIn): AuthenticationProcessInterceptor {
+    fun grpcAuthentication(
+        grpc: GrpcSecurity,
+        decoder: ObjectProvider<JwtDecoder>,
+        signIn: SignIn,
+    ): AuthenticationProcessInterceptor {
         grpc.authorizeRequests { it.allRequests().permitAll() }
         if (decoder.ifAvailable != null) grpc.oauth2ResourceServer { it.jwt { jwt -> jwt.jwtAuthenticationConverter(signIn) } }
         return grpc.build()
@@ -69,7 +74,11 @@ class GrpcSecurityConfiguration {
 @GlobalServerInterceptor
 @Order(GrpcSecurity.CONTEXT_FILTER_ORDER)
 class AuditCallerInterceptor : ServerInterceptor {
-    override fun <Q, R> interceptCall(call: ServerCall<Q, R>, headers: Metadata, next: ServerCallHandler<Q, R>): ServerCall.Listener<Q> {
+    override fun <Q, R> interceptCall(
+        call: ServerCall<Q, R>,
+        headers: Metadata,
+        next: ServerCallHandler<Q, R>,
+    ): ServerCall.Listener<Q> {
         (SecurityContextHolder.getContext().authentication as? CallerToken)?.let { AuditHeaders.CONTEXT.get()?.caller = it.audit() }
         return next.startCall(call, headers)
     }
@@ -85,19 +94,24 @@ class DomainErrorHandler : GrpcExceptionHandler {
     private val log = Logger.getLogger("mayday.grpc")
 
     override fun handleException(exception: Throwable): StatusException {
-        val domain = when (exception) {
-            is DomainException -> exception
-            is SerializationException -> Invalid(exception.message ?: "Invalid request")
-            is InvalidBearerTokenException -> Unauthenticated("Invalid token")
-            is AuthenticationException -> Unauthenticated()
-            is AccessDeniedException -> Forbidden()
-            else -> null
-        }
+        val domain =
+            when (exception) {
+                is DomainException -> exception
+                is SerializationException -> Invalid(exception.message ?: "Invalid request")
+                is InvalidBearerTokenException -> Unauthenticated("Invalid token")
+                is AuthenticationException -> Unauthenticated()
+                is AccessDeniedException -> Forbidden()
+                else -> null
+            }
         if (domain == null) {
             log.log(Level.SEVERE, "gRPC call failed", exception)
             return Status.INTERNAL.withDescription("Something went wrong. The error is logged.").asException()
         }
         val trailers = Metadata().apply { put(Grpc.ERROR_CODE, domain.code) }
-        return Grpc.status(domain.code).withDescription(domain.message).withCause(domain).asException(trailers)
+        return Grpc
+            .status(domain.code)
+            .withDescription(domain.message)
+            .withCause(domain)
+            .asException(trailers)
     }
 }

@@ -11,7 +11,9 @@ interface AuditSink {
 }
 
 /** [lines] are the JSON lines of [records], encoded once for all sinks. */
-class AuditBatch(val records: List<AuditRecord>, val lines: List<String>) {
+class AuditBatch(
+    val records: List<AuditRecord>,
+    val lines: List<String>,
+) {
     val size get() = records.size
 }
-

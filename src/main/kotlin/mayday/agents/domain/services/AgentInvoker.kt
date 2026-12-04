@@ -19,6 +19,7 @@ import mayday.audit.domain.model.AuditActor
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.primary.AuditTrail
 import mayday.audit.domain.services.record
+import mayday.history.domain.model.ActivityKind
 import mayday.organization.domain.model.AgentIdentity
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.primary.Identity
@@ -31,7 +32,6 @@ import mayday.policy.domain.model.Keys
 import mayday.policy.domain.primary.PolicyReader
 import mayday.runbooks.domain.model.Runbook
 import mayday.runbooks.domain.primary.Runbooks
-import mayday.history.domain.model.ActivityKind
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.Conflict
@@ -60,37 +60,50 @@ class AgentInvoker(
     private val audit: AuditTrail,
     @Lazy private val identity: Identity,
     private val box: SecretBox,
-) : AgentInvocation, AlertAutomation {
+) : AgentInvocation,
+    AlertAutomation {
     @CanWrite
-    override suspend fun invoke(action: AgentAction, subjectKind: SubjectKind, subjectRef: String, agentId: String?, prompt: String): AgentRun {
+    override suspend fun invoke(
+        action: AgentAction,
+        subjectKind: SubjectKind,
+        subjectRef: String,
+        agentId: String?,
+        prompt: String,
+    ): AgentRun {
         val by = caller()
         val user = by.user ?: throw Forbidden("Only a person can invoke an agent")
         if (by.isDelegated) throw Forbidden("An agent cannot invoke another agent")
-        val agent = if (agentId.isNullOrBlank()) {
-            configs.eligible(action).firstOrNull()?.let { agents.get(it.id) }
-                ?: throw Unavailable("No agent can ${action.label.lowercase()}. ${llm.unavailable()?.let { "$it " }.orEmpty()}Configure the LLM provider or an external agent.")
-        } else {
-            agents.get(agentId) ?: throw NotFound("Agent")
-        }
+        val agent =
+            if (agentId.isNullOrBlank()) {
+                configs.eligible(action).firstOrNull()?.let { agents.get(it.id) }
+                    ?: throw Unavailable(
+                        "No agent can ${action.label.lowercase()}. ${llm.unavailable()?.let {
+                            "$it "
+                        }.orEmpty()}Configure the LLM provider or an external agent.",
+                    )
+            } else {
+                agents.get(agentId) ?: throw NotFound("Agent")
+            }
         if (!agent.enabled) throw Conflict("${agent.name} is disabled")
         if (action !in agent.actions) throw Invalid("${agent.name} does not support '${action.label}'")
         if (agent.kind == AgentKind.INTERNAL) llm.unavailable()?.let { throw Unavailable("${agent.name} cannot start: $it") }
         val subject = subjects.of(subjectKind, subjectRef)
-        val run = AgentRun(
-            id = Ids.new(),
-            agentId = agent.id,
-            agentName = agent.name,
-            action = action,
-            subjectKind = subjectKind,
-            subjectId = subject.id,
-            subjectLabel = subject.label,
-            trigger = RunTrigger.MANUAL,
-            requestedBy = by.actor,
-            onBehalfOf = user.id,
-            prompt = prompt.take(8000),
-            requiresApproval = subjects.approvalRequired(action, subject.teamIds),
-            createdAt = clock.instant(),
-        ).let { delegated(by, agent, it) }
+        val run =
+            AgentRun(
+                id = Ids.new(),
+                agentId = agent.id,
+                agentName = agent.name,
+                action = action,
+                subjectKind = subjectKind,
+                subjectId = subject.id,
+                subjectLabel = subject.label,
+                trigger = RunTrigger.MANUAL,
+                requestedBy = by.actor,
+                onBehalfOf = user.id,
+                prompt = prompt.take(8000),
+                requiresApproval = subjects.approvalRequired(action, subject.teamIds),
+                createdAt = clock.instant(),
+            ).let { delegated(by, agent, it) }
         runs.save(run, null)
         audit.record(AuditCategory.AGENT, "run.started", by.audit(), run.target(), run.auditDetails())
         subjects.note(run, "${by.actor.name} started ${agent.name}: ${action.label}.", by.actor)
@@ -103,9 +116,14 @@ class AgentInvoker(
         executor.background("agent.alert_triggers", mapOf("mayday.alert.id" to alert.id)) { startTriggered(alert) }
 
     /** An external agent acts for the person who invokes it: the identity provider exchanges the token of that person for one with fewer scopes. */
-    private suspend fun delegated(by: Principal, agent: Agent, run: AgentRun): AgentRun {
+    private suspend fun delegated(
+        by: Principal,
+        agent: Agent,
+        run: AgentRun,
+    ): AgentRun {
         if (agent.kind != AgentKind.EXTERNAL) return run
-        val delegation = identity.delegate(AgentIdentity(agent.id, agent.name, agent.role, agent.enabled), run.id, Principal.DELEGATED) ?: return run
+        val delegation =
+            identity.delegate(AgentIdentity(agent.id, agent.name, agent.role, agent.enabled), run.id, Principal.DELEGATED) ?: return run
         return run.copy(delegationId = delegation.id, delegatedTokenSealed = box.seal(delegation.token))
     }
 
@@ -125,32 +143,48 @@ class AgentInvoker(
     }
 
     private fun AgentTrigger.fires(alert: Alert) =
-        event == TriggerEvent.ALERT_CREATED && alert.severity.atLeast(minSeverity) && (teamIds.isEmpty() || alert.teamIds.any { it in teamIds })
+        event == TriggerEvent.ALERT_CREATED && alert.severity.atLeast(minSeverity) &&
+            (teamIds.isEmpty() || alert.teamIds.any { it in teamIds })
 
-    private suspend fun startAutomatic(agent: Agent, t: AgentTrigger, alert: Alert, runbook: Runbook?) {
+    private suspend fun startAutomatic(
+        agent: Agent,
+        t: AgentTrigger,
+        alert: Alert,
+        runbook: Runbook?,
+    ) {
         val (kind, ref) = alert.incidentId?.let { SubjectKind.INCIDENT to it } ?: (SubjectKind.ALERT to alert.id)
         val subject = asCaller(Principal.system) { subjects.of(kind, ref) }
-        val run = AgentRun(
-            id = Ids.new(),
-            agentId = agent.id,
-            agentName = agent.name,
-            action = t.action,
-            subjectKind = kind,
-            subjectId = subject.id,
-            subjectLabel = subject.label,
-            trigger = RunTrigger.AUTO,
-            requestedBy = Actor.system,
-            requiresApproval = subjects.approvalRequired(t.action, subject.teamIds),
-            createdAt = clock.instant(),
-            alertId = alert.id,
-            runbookId = runbook?.id,
-            runbookTitle = runbook?.title.orEmpty(),
-        )
+        val run =
+            AgentRun(
+                id = Ids.new(),
+                agentId = agent.id,
+                agentName = agent.name,
+                action = t.action,
+                subjectKind = kind,
+                subjectId = subject.id,
+                subjectLabel = subject.label,
+                trigger = RunTrigger.AUTO,
+                requestedBy = Actor.system,
+                requiresApproval = subjects.approvalRequired(t.action, subject.teamIds),
+                createdAt = clock.instant(),
+                alertId = alert.id,
+                runbookId = runbook?.id,
+                runbookTitle = runbook?.title.orEmpty(),
+            )
         runs.save(run, null)
         audit.record(AuditCategory.AGENT, "run.started", AuditActor.system, run.target(), run.auditDetails(), alert.teamIds)
         val agentActor = Actor(ActorKind.AGENT, agent.id, agent.name)
         subjects.note(run, "${agent.name} started automatically: ${t.action.label}.", agentActor)
-        if (runbook != null) subjects.note(run, "${agent.name} opened the approved runbook \"${runbook.title}\".", agentActor, ActivityKind.RUNBOOK_OPENED)
+        if (runbook !=
+            null
+        ) {
+            subjects.note(
+                run,
+                "${agent.name} opened the approved runbook \"${runbook.title}\".",
+                agentActor,
+                ActivityKind.RUNBOOK_OPENED,
+            )
+        }
         executor.start(agent, run)
     }
 }

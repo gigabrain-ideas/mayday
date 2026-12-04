@@ -9,11 +9,11 @@ import mayday.alerting.domain.model.AlertStatus
 import mayday.api.v1.AlertPage
 import mayday.api.v1.Event
 import mayday.api.v1.IncidentPage
+import mayday.incidents.domain.model.DayStats
 import mayday.incidents.domain.model.Incident
+import mayday.incidents.domain.model.IncidentDuration
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.Postmortem
-import mayday.incidents.domain.model.DayStats
-import mayday.incidents.domain.model.IncidentDuration
 import mayday.incidents.domain.model.Report
 import mayday.incidents.domain.model.ReportQuery
 import mayday.incidents.domain.model.TeamStats
@@ -43,108 +43,215 @@ class ProtoMappersContractTest {
     private val r = Random(7)
 
     private fun s() = List(r.nextInt(0, 12)) { "abcdé xyz-_/".random(r) }.joinToString("")
-    private fun t() = Instant.ofEpochSecond(r.nextLong(1_600_000_000, 1_900_000_000), r.nextLong(0, 1_000_000_000))
-    private fun <T> maybe(full: Boolean, v: () -> T): T? = if (full || r.nextBoolean()) v() else null
-    private fun labels() = List(r.nextInt(0, 4)) { "k${r.nextInt(100)}" to s() }.toMap()
-    private fun actor(full: Boolean = false) = Actor(ActorKind.entries.random(r), s() + "id", if (full) "n" + s() else s(), maybe(full) { s() + "u" })
 
-    private fun alert(full: Boolean = false) = Alert(
-        id = s() + "a", fingerprint = s() + "f", source = s() + "s", title = s() + "t", description = if (full) "d" + s() else s(),
-        severity = Severity.entries.random(r), status = AlertStatus.entries.random(r), teamIds = listOf(s() + "team"),
-        labels = if (full) labels() + ("k" to "v") else labels(), externalUrl = maybe(full) { "https://x/" + s() }, runbookUrl = maybe(full) { "https://rb/" + s() },
-        incidentId = maybe(full) { s() + "i" }, firstSeenAt = t(), lastSeenAt = t(), count = r.nextLong(1, 1_000),
-        acknowledgedBy = maybe(full) { actor(full) }, resolvedAt = maybe(full) { t() }, resolvedBy = maybe(full) { actor(full) },
-        resolvedUnderRunbook = maybe(full) { s() + "rb" },
-        version = r.nextLong(1, 100),
-    )
+    private fun t() = Instant.ofEpochSecond(r.nextLong(1_600_000_000, 1_900_000_000), r.nextLong(0, 1_000_000_000))
+
+    private fun <T> maybe(
+        full: Boolean,
+        v: () -> T,
+    ): T? = if (full || r.nextBoolean()) v() else null
+
+    private fun labels() = List(r.nextInt(0, 4)) { "k${r.nextInt(100)}" to s() }.toMap()
+
+    private fun actor(full: Boolean = false) =
+        Actor(
+            ActorKind.entries.random(r),
+            s() + "id",
+            if (full) "n" + s() else s(),
+            maybe(full) {
+                s() +
+                    "u"
+            },
+        )
+
+    private fun alert(full: Boolean = false) =
+        Alert(
+            id = s() + "a",
+            fingerprint = s() + "f",
+            source = s() + "s",
+            title = s() + "t",
+            description = if (full) "d" + s() else s(),
+            severity = Severity.entries.random(r),
+            status = AlertStatus.entries.random(r),
+            teamIds = listOf(s() + "team"),
+            labels = if (full) labels() + ("k" to "v") else labels(),
+            externalUrl = maybe(full) { "https://x/" + s() },
+            runbookUrl =
+                maybe(full) {
+                    "https://rb/" +
+                        s()
+                },
+            incidentId = maybe(full) { s() + "i" },
+            firstSeenAt = t(),
+            lastSeenAt = t(),
+            count = r.nextLong(1, 1_000),
+            acknowledgedBy = maybe(full) { actor(full) },
+            resolvedAt = maybe(full) { t() },
+            resolvedBy = maybe(full) { actor(full) },
+            resolvedUnderRunbook = maybe(full) { s() + "rb" },
+            version = r.nextLong(1, 100),
+        )
 
     private fun incident(full: Boolean = false): Incident {
         val impactStart = maybe(full) { t() }
         return incident(full, impactStart, impactStart?.let { start -> maybe(full) { start.plusSeconds(r.nextLong(1, 100_000)) } })
     }
 
-    private fun incident(full: Boolean, impactStart: Instant?, impactEnd: Instant?) = Incident(
-        id = s() + "i", number = r.nextLong(1, 100_000), key = "INC-" + r.nextInt(1, 999), title = "t" + s(),
-        description = if (full) "d" + s() else s(), severity = Severity.entries.random(r), status = IncidentStatus.entries.random(r),
-        teamIds = List(r.nextInt(1, 4)) { s() + "team" }, commanderId = maybe(full) { s() + "c" },
-        impactStartedAt = impactStart, impactEndedAt = impactEnd, discoveredAt = maybe(full) { t() },
-        reportedAt = t(), acknowledgedAt = maybe(full) { t() }, resolvedAt = maybe(full) { t() },
-        postmortemRequired = full || r.nextBoolean(), postmortemDueAt = maybe(full) { t() },
-        postmortem = maybe(full) { Postmortem(summary = s(), rootCause = s()) }, resolutionNotes = if (full) "n" + s() else s(),
+    private fun incident(
+        full: Boolean,
+        impactStart: Instant?,
+        impactEnd: Instant?,
+    ) = Incident(
+        id = s() + "i",
+        number = r.nextLong(1, 100_000),
+        key = "INC-" + r.nextInt(1, 999),
+        title = "t" + s(),
+        description = if (full) "d" + s() else s(),
+        severity = Severity.entries.random(r),
+        status = IncidentStatus.entries.random(r),
+        teamIds = List(r.nextInt(1, 4)) { s() + "team" },
+        commanderId = maybe(full) { s() + "c" },
+        impactStartedAt = impactStart,
+        impactEndedAt = impactEnd,
+        discoveredAt = maybe(full) { t() },
+        reportedAt = t(),
+        acknowledgedAt = maybe(full) { t() },
+        resolvedAt = maybe(full) { t() },
+        postmortemRequired = full || r.nextBoolean(),
+        postmortemDueAt = maybe(full) { t() },
+        postmortem = maybe(full) { Postmortem(summary = s(), rootCause = s()) },
+        resolutionNotes = if (full) "n" + s() else s(),
         alertIds = List(if (full) 2 else r.nextInt(0, 3)) { s() + "a" },
-        labels = if (full) labels() + ("k" to "v") else labels(), createdBy = actor(full), createdAt = t(), updatedAt = t(),
+        labels = if (full) labels() + ("k" to "v") else labels(),
+        createdBy = actor(full),
+        createdAt = t(),
+        updatedAt = t(),
         version = r.nextLong(1, 100),
     )
 
     private fun event(full: Boolean = false) =
-        DomainEvent("t" + s(), s() + "s", t(), List(if (full) 2 else r.nextInt(0, 3)) { s() + "team" }, if (full) labels() + ("k" to "v") else labels(),
-            if (full) labels() + ("id" to "x") else labels(), if (full) "00-" + "a".repeat(32) + "-" + "b".repeat(16) + "-01" else "")
+        DomainEvent(
+            "t" + s(),
+            s() + "s",
+            t(),
+            List(if (full) 2 else r.nextInt(0, 3)) { s() + "team" },
+            if (full) labels() + ("k" to "v") else labels(),
+            if (full) labels() + ("id" to "x") else labels(),
+            if (full) "00-" + "a".repeat(32) + "-" + "b".repeat(16) + "-01" else "",
+        )
 
     @Test
-    fun `alerts map like the generic converter`() = repeat(2_000) {
-        val a = alert()
-        assertEquals(a.toJson().into(AlertProto.newBuilder()).build(), ProtoMappers.alert(a), a.toString())
-    }
-
-    @Test
-    fun `alert pages map like the generic converter`() = repeat(200) {
-        val p = Page(List(r.nextInt(0, 5)) { alert() }, if (r.nextBoolean()) s() + "c" else null)
-        val expected = AlertPage.newBuilder().addAllItems(p.items.map { it.toJson().into(AlertProto.newBuilder()).build() })
-        p.nextCursor?.let { expected.setNextCursor(it) }
-        assertEquals(expected.build(), ProtoMappers.alertPage(p))
-    }
-
-    @Test
-    fun `incidents map like the generic converter`() = repeat(2_000) {
-        val i = incident()
-        assertEquals(i.toJson().into(IncidentProto.newBuilder()).build(), ProtoMappers.incident(i), i.toString())
-    }
-
-    @Test
-    fun `incident pages map like the generic converter`() = repeat(200) {
-        val p = Page(List(r.nextInt(0, 5)) { incident() }, if (r.nextBoolean()) s() + "c" else null)
-        val expected = IncidentPage.newBuilder().addAllItems(p.items.map { it.toJson().into(IncidentProto.newBuilder()).build() })
-        p.nextCursor?.let { expected.setNextCursor(it) }
-        assertEquals(expected.build(), ProtoMappers.incidentPage(p))
-    }
-
-    @Test
-    fun `events map like the generic converter`() = repeat(2_000) {
-        val e = event()
-        val json = buildJsonObject {
-            put("type", e.type); put("subjectId", e.subjectId); put("at", JSON.encodeToJsonElement(InstantSerializer, e.at))
-            put("teamIds", JSON.encodeToJsonElement(e.teamIds)); put("data", JSON.encodeToJsonElement(e.data))
-            put("item", JSON.encodeToJsonElement(e.item)); put("traceparent", e.traceparent)
+    fun `alerts map like the generic converter`() =
+        repeat(2_000) {
+            val a = alert()
+            assertEquals(a.toJson().into(AlertProto.newBuilder()).build(), ProtoMappers.alert(a), a.toString())
         }
-        assertEquals(ProtoJson.merge(json, Event.newBuilder()).build(), ProtoMappers.event(e))
-    }
 
-    private fun report() = Report(
-        ReportQuery(listOf("t1"), Instant.EPOCH, Instant.EPOCH.plusSeconds(86_400), listOf(Severity.SEV1)), 5, 2, 3, 10, 4,
-        mapOf(Severity.SEV1 to 2, Severity.SEV3 to 3), 1.5, 30.0, 2.0, 2, 1, 1,
-        listOf(TeamStats("t1", "Checkout", 5, 2, 12.25, 10)),
-        listOf(DayStats(LocalDate.of(2026, 1, 2), mapOf(Severity.SEV1 to 1), 3)),
-        listOf(IncidentDuration("INC-1", "Down", Severity.SEV1, IncidentStatus.RESOLVED, 90.0, listOf("t1"))),
-    )
+    @Test
+    fun `alert pages map like the generic converter`() =
+        repeat(200) {
+            val p = Page(List(r.nextInt(0, 5)) { alert() }, if (r.nextBoolean()) s() + "c" else null)
+            val expected = AlertPage.newBuilder().addAllItems(p.items.map { it.toJson().into(AlertProto.newBuilder()).build() })
+            p.nextCursor?.let { expected.setNextCursor(it) }
+            assertEquals(expected.build(), ProtoMappers.alertPage(p))
+        }
+
+    @Test
+    fun `incidents map like the generic converter`() =
+        repeat(2_000) {
+            val i = incident()
+            assertEquals(i.toJson().into(IncidentProto.newBuilder()).build(), ProtoMappers.incident(i), i.toString())
+        }
+
+    @Test
+    fun `incident pages map like the generic converter`() =
+        repeat(200) {
+            val p = Page(List(r.nextInt(0, 5)) { incident() }, if (r.nextBoolean()) s() + "c" else null)
+            val expected = IncidentPage.newBuilder().addAllItems(p.items.map { it.toJson().into(IncidentProto.newBuilder()).build() })
+            p.nextCursor?.let { expected.setNextCursor(it) }
+            assertEquals(expected.build(), ProtoMappers.incidentPage(p))
+        }
+
+    @Test
+    fun `events map like the generic converter`() =
+        repeat(2_000) {
+            val e = event()
+            val json =
+                buildJsonObject {
+                    put("type", e.type)
+                    put("subjectId", e.subjectId)
+                    put("at", JSON.encodeToJsonElement(InstantSerializer, e.at))
+                    put("teamIds", JSON.encodeToJsonElement(e.teamIds))
+                    put("data", JSON.encodeToJsonElement(e.data))
+                    put("item", JSON.encodeToJsonElement(e.item))
+                    put("traceparent", e.traceparent)
+                }
+            assertEquals(ProtoJson.merge(json, Event.newBuilder()).build(), ProtoMappers.event(e))
+        }
+
+    private fun report() =
+        Report(
+            ReportQuery(listOf("t1"), Instant.EPOCH, Instant.EPOCH.plusSeconds(86_400), listOf(Severity.SEV1)),
+            5,
+            2,
+            3,
+            10,
+            4,
+            mapOf(Severity.SEV1 to 2, Severity.SEV3 to 3),
+            1.5,
+            30.0,
+            2.0,
+            2,
+            1,
+            1,
+            listOf(TeamStats("t1", "Checkout", 5, 2, 12.25, 10)),
+            listOf(DayStats(LocalDate.of(2026, 1, 2), mapOf(Severity.SEV1 to 1), 3)),
+            listOf(IncidentDuration("INC-1", "Down", Severity.SEV1, IncidentStatus.RESOLVED, 90.0, listOf("t1"))),
+        )
 
     @Test
     fun `a report maps every figure`() {
         val p = ProtoMappers.report(report())
         assertEquals(mapOf("SEV1" to 2, "SEV3" to 3), p.bySeverityMap)
-        assertEquals(listOf(5, 2, 3, 10, 4, 2, 1, 1), listOf(p.incidents, p.open, p.resolved, p.alerts, p.alertsWithIncident, p.postmortemsRequired, p.postmortemsPublished, p.postmortemsOverdue))
+        assertEquals(
+            listOf(5, 2, 3, 10, 4, 2, 1, 1),
+            listOf(
+                p.incidents,
+                p.open,
+                p.resolved,
+                p.alerts,
+                p.alertsWithIncident,
+                p.postmortemsRequired,
+                p.postmortemsPublished,
+                p.postmortemsOverdue,
+            ),
+        )
         assertEquals(listOf(1.5, 30.0, 2.0), listOf(p.mttaMinutes, p.mttrMinutes, p.mttdMinutes))
-        with(p.byTeamList.single()) { assertEquals(listOf("t1", "Checkout", 5, 2, 12.25, 10), listOf(teamId, teamName, incidents, open, mttrMinutes, alerts)) }
+        with(p.byTeamList.single()) {
+            assertEquals(listOf("t1", "Checkout", 5, 2, 12.25, 10), listOf(teamId, teamName, incidents, open, mttrMinutes, alerts))
+        }
         with(p.byDayList.single()) { assertEquals(listOf("2026-01-02", mapOf("SEV1" to 1), 3), listOf(day, bySeverityMap, alerts)) }
         with(p.longestList.single()) {
-            assertEquals(listOf("INC-1", "Down", SeverityProto.SEVERITY_SEV1, "RESOLVED", 90.0, listOf("t1")), listOf(key, title, severity, status, durationMinutes, teamIdsList))
+            assertEquals(
+                listOf("INC-1", "Down", SeverityProto.SEVERITY_SEV1, "RESOLVED", 90.0, listOf("t1")),
+                listOf(key, title, severity, status, durationMinutes, teamIdsList),
+            )
         }
     }
 
     @Test
     fun `a report leaves unknown means unset`() {
         val r = report()
-        val p = ProtoMappers.report(r.copy(mttaMinutes = null, mttrMinutes = null, mttdMinutes = null,
-            byTeam = r.byTeam.map { it.copy(mttrMinutes = null) }, longest = r.longest.map { it.copy(durationMinutes = null) }))
+        val p =
+            ProtoMappers.report(
+                r.copy(
+                    mttaMinutes = null,
+                    mttrMinutes = null,
+                    mttdMinutes = null,
+                    byTeam = r.byTeam.map { it.copy(mttrMinutes = null) },
+                    longest = r.longest.map { it.copy(durationMinutes = null) },
+                ),
+            )
         assertEquals(listOf(false, false, false), listOf(p.hasMttaMinutes(), p.hasMttrMinutes(), p.hasMttdMinutes()))
         assertEquals(false, p.byTeamList.single().hasMttrMinutes())
         assertEquals(false, p.longestList.single().hasDurationMinutes())

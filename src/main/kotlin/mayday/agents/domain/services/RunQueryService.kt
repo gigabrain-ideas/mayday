@@ -8,7 +8,9 @@ import mayday.shared.domain.model.NotFound
 import org.springframework.stereotype.Service
 
 @Service
-class RunQueryService(private val runs: RunRepository) : RunQueries {
+class RunQueryService(
+    private val runs: RunRepository,
+) : RunQueries {
     @CanRead
     override suspend fun runsFor(subjectId: String): List<AgentRun> = runs.bySubject(subjectId).sortedByDescending { it.createdAt }
 

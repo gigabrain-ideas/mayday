@@ -1,6 +1,5 @@
 package mayday.oncall.domain.model
 
-
 data class EscalationPolicyInput(
     val teamId: String = "",
     val name: String,

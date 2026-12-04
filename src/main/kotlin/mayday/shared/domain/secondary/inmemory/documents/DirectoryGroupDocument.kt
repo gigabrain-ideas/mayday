@@ -13,10 +13,20 @@ data class DirectoryGroupDocument(
     val updatedAt: Ts,
 )
 
-fun DirectoryGroup.toDocument() = DirectoryGroupDocument(
-    id = id, displayName = displayName, externalId = externalId, createdAt = createdAt, updatedAt = updatedAt,
-)
+fun DirectoryGroup.toDocument() =
+    DirectoryGroupDocument(
+        id = id,
+        displayName = displayName,
+        externalId = externalId,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+    )
 
-fun DirectoryGroupDocument.toDomain() = DirectoryGroup(
-    id = id, displayName = displayName, externalId = externalId, createdAt = createdAt, updatedAt = updatedAt,
-)
+fun DirectoryGroupDocument.toDomain() =
+    DirectoryGroup(
+        id = id,
+        displayName = displayName,
+        externalId = externalId,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+    )

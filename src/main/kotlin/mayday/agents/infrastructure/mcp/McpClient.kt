@@ -27,10 +27,16 @@ import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
 /** The MCP server answered with a non-2xx HTTP status. [cooldown] is the wait that the response states, if any. */
-class McpHttpException(val status: Int, val cooldown: java.time.Duration? = null) : RuntimeException("MCP server answered HTTP $status")
+class McpHttpException(
+    val status: Int,
+    val cooldown: java.time.Duration? = null,
+) : RuntimeException("MCP server answered HTTP $status")
 
 /** The MCP server answered with a JSON-RPC error. */
-class McpRpcException(val code: Int, message: String) : RuntimeException("MCP error: $message")
+class McpRpcException(
+    val code: Int,
+    message: String,
+) : RuntimeException("MCP error: $message")
 
 private class SessionExpired : RuntimeException("session expired")
 
@@ -45,7 +51,9 @@ class McpClient(
     private val headers: suspend () -> Map<String, String>,
     private val onUnauthorized: (() -> Unit)? = null,
 ) {
-    private class Session(val id: String)
+    private class Session(
+        val id: String,
+    )
 
     private val uri = URI(url)
     private val ids = AtomicLong()
@@ -54,16 +62,22 @@ class McpClient(
 
     val sessionId: String? get() = session.get()?.id?.ifEmpty { null }
 
-    private suspend fun exchange(body: JsonObject, sessionId: String?, span: SpanScope?): HttpResponse<String> {
+    private suspend fun exchange(
+        body: JsonObject,
+        sessionId: String?,
+        span: SpanScope?,
+    ): HttpResponse<String> {
         suspend fun send(): HttpResponse<String> {
             val h = headers()
             val payload = JSON.encodeToString(JsonObject.serializer(), withTraceContext(body, h))
-            val b = HttpRequest.newBuilder(uri)
-                .timeout(Duration.ofSeconds(60))
-                .header("Content-Type", "application/json")
-                .header("Accept", "application/json, text/event-stream")
-                .header("MCP-Protocol-Version", PROTOCOL)
-                .POST(HttpRequest.BodyPublishers.ofString(payload))
+            val b =
+                HttpRequest
+                    .newBuilder(uri)
+                    .timeout(Duration.ofSeconds(60))
+                    .header("Content-Type", "application/json")
+                    .header("Accept", "application/json, text/event-stream")
+                    .header("MCP-Protocol-Version", PROTOCOL)
+                    .POST(HttpRequest.BodyPublishers.ofString(payload))
             h.forEach { (k, v) -> if (k.isNotBlank() && v.isNotEmpty()) b.setHeader(k, v) }
             if (!sessionId.isNullOrEmpty()) b.header("Mcp-Session-Id", sessionId)
             val req = b.build()
@@ -78,50 +92,109 @@ class McpClient(
         return resp
     }
 
-    private fun check(resp: HttpResponse<String>, sessionId: String?, current: Session?) {
+    private fun check(
+        resp: HttpResponse<String>,
+        sessionId: String?,
+        current: Session?,
+    ) {
         val status = resp.statusCode()
         if (status == 404 && !sessionId.isNullOrEmpty()) {
             session.compareAndSet(current, null)
             throw SessionExpired()
         }
-        if (status !in 200..299) throw McpHttpException(status, if (status == 429) mayday.agents.infrastructure.ratelimit.statedCooldown(resp.headers()::allValues, resp.body()) else null)
+        if (status !in
+            200..299
+        ) {
+            throw McpHttpException(
+                status,
+                if (status ==
+                    429
+                ) {
+                    mayday.agents.infrastructure.ratelimit
+                        .statedCooldown(resp.headers()::allValues, resp.body())
+                } else {
+                    null
+                },
+            )
+        }
     }
 
-    private fun result(resp: HttpResponse<String>, id: JsonElement?): JsonObject {
+    private fun result(
+        resp: HttpResponse<String>,
+        id: JsonElement?,
+    ): JsonObject {
         val text = resp.body()
-        val candidates = if (resp.headers().firstValue("Content-Type").orElse("").startsWith("text/event-stream")) sseData(text) else listOf(text)
-        val msg = candidates.firstNotNullOfOrNull { c ->
-            runCatching { JSON.parseToJsonElement(c).jsonObject }.getOrNull()?.takeIf { it["id"] == id }
-        } ?: throw IllegalStateException("No response from MCP server")
+        val candidates =
+            if (resp
+                    .headers()
+                    .firstValue(
+                        "Content-Type",
+                    ).orElse("")
+                    .startsWith("text/event-stream")
+            ) {
+                sseData(text)
+            } else {
+                listOf(text)
+            }
+        val msg =
+            candidates.firstNotNullOfOrNull { c ->
+                runCatching { JSON.parseToJsonElement(c).jsonObject }.getOrNull()?.takeIf { it["id"] == id }
+            } ?: throw IllegalStateException("No response from MCP server")
         (msg["error"] as? JsonObject)?.let { e ->
             throw McpRpcException((e["code"] as? JsonPrimitive)?.intOrNull ?: 0, (e["message"] as? JsonPrimitive)?.content.orEmpty())
         }
         return msg["result"] as? JsonObject ?: JsonObject(emptyMap())
     }
 
-    private fun rpc(method: String, params: JsonObject) =
-        buildJsonObject { put("jsonrpc", "2.0"); put("id", ids.incrementAndGet()); put("method", method); put("params", params) }
+    private fun rpc(
+        method: String,
+        params: JsonObject,
+    ) = buildJsonObject {
+        put("jsonrpc", "2.0")
+        put("id", ids.incrementAndGet())
+        put("method", method)
+        put("params", params)
+    }
 
     private suspend fun ensureSession(span: SpanScope?): Session {
         session.get()?.let { return it }
         return initLock.withLock {
             session.get()?.let { return@withLock it }
-            val init = rpc("initialize", buildJsonObject {
-                put("protocolVersion", PROTOCOL)
-                putJsonObject("capabilities") {}
-                putJsonObject("clientInfo") { put("name", "mayday"); put("version", "0.1.0") }
-            })
+            val init =
+                rpc(
+                    "initialize",
+                    buildJsonObject {
+                        put("protocolVersion", PROTOCOL)
+                        putJsonObject("capabilities") {}
+                        putJsonObject("clientInfo") {
+                            put("name", "mayday")
+                            put("version", "0.1.0")
+                        }
+                    },
+                )
             val resp = exchange(init, null, span)
             check(resp, null, null)
             result(resp, init["id"])
             val sid = resp.headers().firstValue("Mcp-Session-Id").orElse("")
-            val note = exchange(buildJsonObject { put("jsonrpc", "2.0"); put("method", "notifications/initialized") }, sid, span)
+            val note =
+                exchange(
+                    buildJsonObject {
+                        put("jsonrpc", "2.0")
+                        put("method", "notifications/initialized")
+                    },
+                    sid,
+                    span,
+                )
             check(note, null, null)
             Session(sid).also { session.set(it) }
         }
     }
 
-    private suspend fun request(method: String, params: JsonObject, span: SpanScope?): JsonObject {
+    private suspend fun request(
+        method: String,
+        params: JsonObject,
+        span: SpanScope?,
+    ): JsonObject {
         suspend fun once(): JsonObject {
             val s = ensureSession(span)
             if (s.id.isNotEmpty()) span?.set("mcp.session.id", s.id)
@@ -130,18 +203,36 @@ class McpClient(
             check(resp, s.id, s)
             return result(resp, body["id"])
         }
-        return try { once() } catch (_: SessionExpired) { once() }
+        return try {
+            once()
+        } catch (_: SessionExpired) {
+            once()
+        }
     }
 
     suspend fun listTools(span: SpanScope? = null): List<JsonObject> =
         (request("tools/list", JsonObject(emptyMap()), span)["tools"] as? JsonArray)?.mapNotNull { it as? JsonObject } ?: emptyList()
 
-    suspend fun callTool(name: String, args: JsonObject, span: SpanScope? = null): ToolOutcome {
-        val r = request("tools/call", buildJsonObject { put("name", name); put("arguments", args) }, span)
-        val text = (r["content"] as? JsonArray)?.joinToString("\n") { c ->
-            val o = c.jsonObject
-            o["text"]?.jsonPrimitive?.content ?: JSON.encodeToString(JsonElement.serializer(), o)
-        }.orEmpty()
+    suspend fun callTool(
+        name: String,
+        args: JsonObject,
+        span: SpanScope? = null,
+    ): ToolOutcome {
+        val r =
+            request(
+                "tools/call",
+                buildJsonObject {
+                    put("name", name)
+                    put("arguments", args)
+                },
+                span,
+            )
+        val text =
+            (r["content"] as? JsonArray)
+                ?.joinToString("\n") { c ->
+                    val o = c.jsonObject
+                    o["text"]?.jsonPrimitive?.content ?: JSON.encodeToString(JsonElement.serializer(), o)
+                }.orEmpty()
         return ToolOutcome(text, (r["isError"] as? JsonPrimitive)?.booleanOrNull == true)
     }
 
@@ -151,7 +242,10 @@ class McpClient(
         private val TRACE_KEYS = listOf("traceparent", "tracestate")
 
         /** MCP carries trace context in `params._meta` too, so servers behind proxies or on other transports continue the trace. */
-        fun withTraceContext(body: JsonObject, headers: Map<String, String>): JsonObject {
+        fun withTraceContext(
+            body: JsonObject,
+            headers: Map<String, String>,
+        ): JsonObject {
             val params = body["params"] as? JsonObject ?: return body
             val trace = TRACE_KEYS.mapNotNull { k -> headers[k]?.takeIf { it.isNotEmpty() }?.let { k to JsonPrimitive(it) } }
             if (trace.isEmpty()) return body
@@ -167,7 +261,8 @@ class McpClient(
             for (line in text.lineSequence()) {
                 if (line.isEmpty()) {
                     if (has) out += cur.toString()
-                    cur.setLength(0); has = false
+                    cur.setLength(0)
+                    has = false
                 } else if (line.startsWith("data:")) {
                     if (has) cur.append('\n')
                     cur.append(line.removePrefix("data:").removePrefix(" "))

@@ -1,6 +1,7 @@
 package mayday.agents.domain.secondary.inmemory
 
 import mayday.agents.domain.model.LlmBlock
+import mayday.agents.domain.model.LlmConfig
 import mayday.agents.domain.model.LlmMessage
 import mayday.agents.domain.model.LlmRequest
 import mayday.agents.domain.model.LlmResponse
@@ -9,7 +10,6 @@ import mayday.agents.domain.model.StopReason
 import mayday.agents.infrastructure.llm.LlmClient
 import mayday.agents.infrastructure.llm.LlmClientFactory
 import mayday.agents.infrastructure.llm.LlmCompletion
-import mayday.agents.domain.model.LlmConfig
 import mayday.shared.domain.model.Ids
 import mayday.shared.infrastructure.credentials.GatewayAuth
 import org.springframework.boot.test.context.TestComponent
@@ -19,7 +19,9 @@ import java.util.concurrent.CopyOnWriteArrayList
 /** Scripted LLM: returns the queued responses in order and records the requests. */
 @TestComponent
 @Primary
-class ScriptedLlm : LlmClient, LlmClientFactory {
+class ScriptedLlm :
+    LlmClient,
+    LlmClientFactory {
     val requests = CopyOnWriteArrayList<LlmRequest>()
     val script = ArrayDeque<(LlmRequest) -> LlmResponse>()
     val auths = CopyOnWriteArrayList<GatewayAuth>()
@@ -27,7 +29,10 @@ class ScriptedLlm : LlmClient, LlmClientFactory {
     /** When set, every call waits for it, like a slow or hanging gateway. */
     @Volatile var gate: kotlinx.coroutines.CompletableDeferred<Unit>? = null
 
-    override fun create(config: LlmConfig, auth: GatewayAuth) = this.also { auths += auth }
+    override fun create(
+        config: LlmConfig,
+        auth: GatewayAuth,
+    ) = this.also { auths += auth }
 
     override suspend fun complete(request: LlmRequest): LlmCompletion {
         requests += request
@@ -36,7 +41,10 @@ class ScriptedLlm : LlmClient, LlmClientFactory {
         return LlmCompletion(next(request))
     }
 
-    fun toolCall(name: String, input: kotlinx.serialization.json.JsonObject) = synchronized(script) {
+    fun toolCall(
+        name: String,
+        input: kotlinx.serialization.json.JsonObject,
+    ) = synchronized(script) {
         script.addLast { LlmResponse(LlmMessage(LlmRole.ASSISTANT, listOf(LlmBlock.ToolUse(Ids.new(), name, input))), StopReason.TOOL_USE) }
     }
 

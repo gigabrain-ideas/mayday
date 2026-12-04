@@ -11,5 +11,8 @@ class CredentialsConfiguration {
     fun oauthTokens() = OAuthTokens()
 
     @Bean
-    fun credentials(tokens: OAuthTokens, telemetry: Telemetry) = Credentials(tokens = tokens, telemetry = telemetry)
+    fun credentials(
+        tokens: OAuthTokens,
+        telemetry: Telemetry,
+    ) = Credentials(tokens = tokens, telemetry = telemetry)
 }

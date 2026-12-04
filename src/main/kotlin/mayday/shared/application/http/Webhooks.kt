@@ -75,17 +75,47 @@ data class PostableAlert(
     val generatorURL: String? = null,
 )
 
-fun AlertmanagerAlert.toSignal(team: String?) = signal("alertmanager", team, labels, annotations, status == "resolved", fingerprint, generatorURL, annotations["description"].orEmpty())
+fun AlertmanagerAlert.toSignal(team: String?) =
+    signal("alertmanager", team, labels, annotations, status == "resolved", fingerprint, generatorURL, annotations["description"].orEmpty())
 
-fun GrafanaAlert.toSignal(team: String?) = signal("grafana", team, labels, annotations, status == "resolved", fingerprint,
-    (panelURL ?: dashboardURL ?: generatorURL)?.takeIf { it.isNotBlank() }, annotations["description"] ?: valueString.orEmpty())
+fun GrafanaAlert.toSignal(team: String?) =
+    signal(
+        "grafana",
+        team,
+        labels,
+        annotations,
+        status == "resolved",
+        fingerprint,
+        (panelURL ?: dashboardURL ?: generatorURL)?.takeIf { it.isNotBlank() },
+        annotations["description"] ?: valueString.orEmpty(),
+    )
 
-fun PostableAlert.toSignal(team: String?, now: Instant) = signal("loki", team, labels, annotations,
-    endsAt?.let { runCatching { Instant.parse(it) }.getOrNull() }?.isBefore(now) == true, null, generatorURL, annotations["description"].orEmpty())
+fun PostableAlert.toSignal(
+    team: String?,
+    now: Instant,
+) = signal(
+    "loki",
+    team,
+    labels,
+    annotations,
+    endsAt
+        ?.let {
+            runCatching { Instant.parse(it) }.getOrNull()
+        }?.isBefore(now) == true,
+    null,
+    generatorURL,
+    annotations["description"].orEmpty(),
+)
 
 private fun signal(
-    source: String, team: String?, labels: Map<String, String>, annotations: Map<String, String>, resolved: Boolean,
-    fingerprint: String?, externalUrl: String?, description: String,
+    source: String,
+    team: String?,
+    labels: Map<String, String>,
+    annotations: Map<String, String>,
+    resolved: Boolean,
+    fingerprint: String?,
+    externalUrl: String?,
+    description: String,
 ) = AlertSignal(
     title = annotations["summary"] ?: labels["alertname"] ?: "Alert",
     severity = severityOf(labels["severity"]),
@@ -99,11 +129,12 @@ private fun signal(
     runbookUrl = annotations["runbook_url"],
 )
 
-fun severityOf(s: String?): Severity = when (s?.lowercase()) {
-    "critical", "page", "p1", "sev1", "fatal" -> Severity.SEV1
-    "high", "error", "major", "p2", "sev2" -> Severity.SEV2
-    "warning", "warn", "medium", "p3", "sev3" -> Severity.SEV3
-    "low", "minor", "p4", "sev4" -> Severity.SEV4
-    "info", "informational", "p5", "sev5" -> Severity.SEV5
-    else -> Severity.SEV3
-}
+fun severityOf(s: String?): Severity =
+    when (s?.lowercase()) {
+        "critical", "page", "p1", "sev1", "fatal" -> Severity.SEV1
+        "high", "error", "major", "p2", "sev2" -> Severity.SEV2
+        "warning", "warn", "medium", "p3", "sev3" -> Severity.SEV3
+        "low", "minor", "p4", "sev4" -> Severity.SEV4
+        "info", "informational", "p5", "sev5" -> Severity.SEV5
+        else -> Severity.SEV3
+    }

@@ -1,7 +1,7 @@
 package mayday.agents.domain.model
 
-import java.time.Instant
 import mayday.shared.domain.model.Actor
+import java.time.Instant
 
 data class AgentRun(
     val id: String,

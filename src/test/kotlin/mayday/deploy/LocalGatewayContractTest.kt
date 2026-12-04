@@ -1,5 +1,8 @@
 package mayday.deploy
 
+import org.junit.jupiter.params.ParameterizedTest
+import org.junit.jupiter.params.provider.EnumSource
+import org.yaml.snakeyaml.Yaml
 import java.nio.file.Path
 import kotlin.io.path.readText
 import kotlin.test.Test
@@ -7,9 +10,6 @@ import kotlin.test.assertContains
 import kotlin.test.assertEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
-import org.junit.jupiter.params.ParameterizedTest
-import org.junit.jupiter.params.provider.EnumSource
-import org.yaml.snakeyaml.Yaml
 
 /**
  * The gateway of the local stack sends Mayday paths to the Mayday container of compose.yaml. When that container does not run,
@@ -20,7 +20,11 @@ class LocalGatewayContractTest {
     private val compose = yaml(COMPOSE)
     private val clusters = yaml(ENVOY).map("static_resources").maps("clusters").associateBy { it["name"] }
 
-    enum class Upstream(val cluster: String, val containerPort: Int, val hostPort: Int) {
+    enum class Upstream(
+        val cluster: String,
+        val containerPort: Int,
+        val hostPort: Int,
+    ) {
         HTTP("mayday_http", 8080, 8082),
         GRPC("mayday_grpc", 9090, 9090),
     }
@@ -61,9 +65,16 @@ class LocalGatewayContractTest {
 
     private fun cluster(upstream: Upstream) = assertNotNull(clusters[upstream.cluster], "cluster ${upstream.cluster}")
 
-    private fun sockets(upstream: Upstream, priority: Int): List<Pair<String, Int>> =
-        cluster(upstream).map("load_assignment").maps("endpoints").filter { (it["priority"] ?: 0) == priority }
-            .flatMap { it.maps("lb_endpoints") }.map { socket(it) }
+    private fun sockets(
+        upstream: Upstream,
+        priority: Int,
+    ): List<Pair<String, Int>> =
+        cluster(upstream)
+            .map("load_assignment")
+            .maps("endpoints")
+            .filter { (it["priority"] ?: 0) == priority }
+            .flatMap { it.maps("lb_endpoints") }
+            .map { socket(it) }
 
     private companion object {
         val COMPOSE: Path = Path.of("compose.yaml")
@@ -79,7 +90,11 @@ class LocalGatewayContractTest {
         fun endpoints(cluster: Map<String, Any?>) = cluster.map("load_assignment").maps("endpoints").flatMap { it.maps("lb_endpoints") }
 
         fun socket(lbEndpoint: Map<String, Any?>): Pair<String, Int> =
-            lbEndpoint.map("endpoint").map("address").map("socket_address").let { it["address"].toString() to it["port_value"] as Int }
+            lbEndpoint
+                .map("endpoint")
+                .map("address")
+                .map("socket_address")
+                .let { it["address"].toString() to it["port_value"] as Int }
 
         @Suppress("UNCHECKED_CAST")
         fun Map<String, Any?>.map(key: String) = this[key] as Map<String, Any?>

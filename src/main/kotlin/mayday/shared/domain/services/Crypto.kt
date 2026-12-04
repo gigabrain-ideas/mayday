@@ -15,26 +15,37 @@ object Crypto {
     private val hexFormat = java.util.HexFormat.of()
 
     fun hex(bytes: ByteArray): String = hexFormat.formatHex(bytes)
+
     fun b64(bytes: ByteArray): String = enc.encodeToString(bytes)
+
     fun unb64(s: String): ByteArray = dec.decode(s)
 
-    fun sha256Hex(s: String): String =
-        hex(MessageDigest.getInstance("SHA-256").digest(s.toByteArray()))
+    fun sha256Hex(s: String): String = hex(MessageDigest.getInstance("SHA-256").digest(s.toByteArray()))
 
-    fun hmac(key: ByteArray, data: ByteArray): ByteArray {
+    fun hmac(
+        key: ByteArray,
+        data: ByteArray,
+    ): ByteArray {
         val mac = Mac.getInstance("HmacSHA256")
         mac.init(SecretKeySpec(key, "HmacSHA256"))
         return mac.doFinal(data)
     }
 
-    fun hmacHex(key: String, data: String): String =
-        hex(hmac(key.toByteArray(), data.toByteArray()))
+    fun hmacHex(
+        key: String,
+        data: String,
+    ): String = hex(hmac(key.toByteArray(), data.toByteArray()))
 
-    fun equal(a: ByteArray, b: ByteArray) = MessageDigest.isEqual(a, b)
+    fun equal(
+        a: ByteArray,
+        b: ByteArray,
+    ) = MessageDigest.isEqual(a, b)
 }
 
 /** AES-256-GCM box for secrets at rest (LLM keys, webhook secrets, MCP credentials). */
-class SecretBox(masterKey: ByteArray) {
+class SecretBox(
+    masterKey: ByteArray,
+) {
     private val key = SecretKeySpec(MessageDigest.getInstance("SHA-256").digest(masterKey), "AES")
     private val random = SecureRandom()
 

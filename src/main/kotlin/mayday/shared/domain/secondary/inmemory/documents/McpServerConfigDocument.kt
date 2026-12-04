@@ -17,12 +17,28 @@ data class McpServerConfigDocument(
     val useAgentIdentity: Boolean = false,
 )
 
-fun McpServerConfig.toDocument() = McpServerConfigDocument(
-    id = id, name = name, url = url, headerName = headerName, credentialSealed = credentialSealed, toolAllowlist = toolAllowlist,
-    enabled = enabled, createdAt = createdAt, useAgentIdentity = useAgentIdentity,
-)
+fun McpServerConfig.toDocument() =
+    McpServerConfigDocument(
+        id = id,
+        name = name,
+        url = url,
+        headerName = headerName,
+        credentialSealed = credentialSealed,
+        toolAllowlist = toolAllowlist,
+        enabled = enabled,
+        createdAt = createdAt,
+        useAgentIdentity = useAgentIdentity,
+    )
 
-fun McpServerConfigDocument.toDomain() = McpServerConfig(
-    id = id, name = name, url = url, headerName = headerName, credentialSealed = credentialSealed, toolAllowlist = toolAllowlist,
-    enabled = enabled, createdAt = createdAt, useAgentIdentity = useAgentIdentity,
-)
+fun McpServerConfigDocument.toDomain() =
+    McpServerConfig(
+        id = id,
+        name = name,
+        url = url,
+        headerName = headerName,
+        credentialSealed = credentialSealed,
+        toolAllowlist = toolAllowlist,
+        enabled = enabled,
+        createdAt = createdAt,
+        useAgentIdentity = useAgentIdentity,
+    )

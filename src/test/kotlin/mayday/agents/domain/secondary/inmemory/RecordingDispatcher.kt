@@ -11,9 +11,14 @@ import java.util.concurrent.CopyOnWriteArrayList
 @Primary
 class RecordingDispatcher : AgentDispatcher {
     val sent = CopyOnWriteArrayList<Pair<Agent, RunDispatch>>()
+
     @Volatile var fail = false
 
-    override suspend fun dispatch(agent: Agent, secret: String, dispatch: RunDispatch) {
+    override suspend fun dispatch(
+        agent: Agent,
+        secret: String,
+        dispatch: RunDispatch,
+    ) {
         if (fail) throw IllegalStateException("endpoint down")
         sent += agent to dispatch
     }

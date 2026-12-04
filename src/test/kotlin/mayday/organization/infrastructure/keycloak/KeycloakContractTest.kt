@@ -1,5 +1,9 @@
 package mayday.organization.infrastructure.keycloak
 
+import kotlinx.coroutines.runBlocking
+import mayday.organization.application.security.SignIn
+import mayday.organization.domain.model.Principal
+import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.model.client
 import mayday.organization.domain.model.displayName
 import mayday.organization.domain.model.email
@@ -9,10 +13,6 @@ import mayday.organization.domain.model.groups
 import mayday.organization.domain.model.integrationClient
 import mayday.organization.domain.model.scopes
 import mayday.organization.domain.model.serviceAccount
-import kotlinx.coroutines.runBlocking
-import mayday.organization.application.security.SignIn
-import mayday.organization.domain.model.Principal
-import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.services.CallerToken
 import mayday.organization.domain.services.asCaller
 import mayday.shared.domain.model.Forbidden
@@ -37,7 +37,9 @@ import kotlin.test.assertTrue
 @KeycloakTest
 class KeycloakContractTest {
     @Autowired lateinit var decoder: JwtDecoder
+
     @Autowired lateinit var delegations: KeycloakDelegationTokens
+
     @Autowired lateinit var signIn: SignIn
 
     private fun read(token: String) = decoder.decode(token)
@@ -81,20 +83,31 @@ class KeycloakContractTest {
     }
 
     @Test
-    fun `token exchange issues a run token with fewer scopes that names its delegation`() = runBlocking {
-        val d = asCaller(signIn.of(decoder.decode(Keycloak.token("lead")))) { delegations.exchange(setOf(TokenScope.READ, TokenScope.WRITE)) }!!
-        val c = read(d.token)
-        assertTrue(delegations.issued(c))
-        assertEquals(d.id, c.id)
-        assertEquals(setOf(TokenScope.READ, TokenScope.WRITE), c.scopes)
-        assertEquals("lead@example.com", c.email)
-        assertFalse(c.serviceAccount)
-    }
+    fun `token exchange issues a run token with fewer scopes that names its delegation`() =
+        runBlocking {
+            val d =
+                asCaller(
+                    signIn.of(decoder.decode(Keycloak.token("lead"))),
+                ) { delegations.exchange(setOf(TokenScope.READ, TokenScope.WRITE)) }!!
+            val c = read(d.token)
+            assertTrue(delegations.issued(c))
+            assertEquals(d.id, c.id)
+            assertEquals(setOf(TokenScope.READ, TokenScope.WRITE), c.scopes)
+            assertEquals("lead@example.com", c.email)
+            assertFalse(c.serviceAccount)
+        }
 
     @Test
     fun `the provider refuses to exchange a token that is not a token`() {
-        val forged = Jwt.withTokenValue("not-a-token").header("alg", "none").claim("sub", "nobody").build()
-        assertFailsWith<Forbidden> { runBlocking { asCaller(CallerToken(Principal.system, jwt = forged)) { delegations.exchange(setOf(TokenScope.READ)) } } }
+        val forged =
+            Jwt
+                .withTokenValue("not-a-token")
+                .header("alg", "none")
+                .claim("sub", "nobody")
+                .build()
+        assertFailsWith<Forbidden> {
+            runBlocking { asCaller(CallerToken(Principal.system, jwt = forged)) { delegations.exchange(setOf(TokenScope.READ)) } }
+        }
     }
 
     @Test

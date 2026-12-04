@@ -6,11 +6,11 @@ import mayday.audit.domain.model.AuditParty
 import mayday.audit.domain.model.AuditTarget
 import mayday.audit.domain.primary.AuditTrail
 import mayday.audit.domain.services.record
-import mayday.organization.domain.model.Team
-import mayday.organization.domain.primary.Organization
 import mayday.organization.domain.model.GroupSyncSettings
+import mayday.organization.domain.model.Team
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.User
+import mayday.organization.domain.primary.Organization
 import mayday.organization.domain.secondary.TeamMembershipListener
 import mayday.organization.domain.secondary.UserRepository
 import mayday.organization.domain.services.target
@@ -26,8 +26,10 @@ class GroupSync(
     private val audit: AuditTrail,
     @Lazy private val membership: TeamMembershipListener,
 ) {
-
-    suspend fun signedIn(user: User, groups: Set<String>): User {
+    suspend fun signedIn(
+        user: User,
+        groups: Set<String>,
+    ): User {
         if (user.idpGroups == groups) return user
         ensureTeams(groups.associateWith { null })
         val u = if (user.idpGroups == groups) user else user.copy(idpGroups = groups).also { users.save(it) }
@@ -49,8 +51,11 @@ class GroupSync(
             if (suffix.isNotEmpty() && key.endsWith(suffix) && key.length > suffix.length) {
                 val base = key.removeSuffix(suffix)
                 val baseTeam = linked.firstOrNull { base in it.memberGroups }
-                if (baseTeam != null) directory.setTeamGroups(baseTeam.id, baseTeam.memberGroups, baseTeam.ownerGroups + key)
-                else create(base, setOf(base), setOf(key))
+                if (baseTeam != null) {
+                    directory.setTeamGroups(baseTeam.id, baseTeam.memberGroups, baseTeam.ownerGroups + key)
+                } else {
+                    create(base, setOf(base), setOf(key))
+                }
             } else {
                 create(name ?: key, setOf(key), emptySet())
             }
@@ -58,26 +63,45 @@ class GroupSync(
         }
     }
 
-    private suspend fun create(name: String, members: Set<String>, owners: Set<String>) =
-        directory.createTeam(name, directory.freeSlug(name), null, "Created from identity provider groups", members, owners).also {
-            audit.record(AuditCategory.IDENTITY, "team.created_from_groups", IDP, AuditTarget("team", it.id, it.name),
-                mapOf("memberGroups" to members.sorted().joinToString(","), "ownerGroups" to owners.sorted().joinToString(",")), listOf(it.id))
-        }
+    private suspend fun create(
+        name: String,
+        members: Set<String>,
+        owners: Set<String>,
+    ) = directory.createTeam(name, directory.freeSlug(name), null, "Created from identity provider groups", members, owners).also {
+        audit.record(
+            AuditCategory.IDENTITY,
+            "team.created_from_groups",
+            IDP,
+            AuditTarget("team", it.id, it.name),
+            mapOf("memberGroups" to members.sorted().joinToString(","), "ownerGroups" to owners.sorted().joinToString(",")),
+            listOf(it.id),
+        )
+    }
 
-    suspend fun reconcile(user: User, teams: List<Team>): User {
+    suspend fun reconcile(
+        user: User,
+        teams: List<Team>,
+    ): User {
         val next = desired(user, teams)
         if (next == user.teams) return user
         val u = user.copy(teams = next)
         users.save(u)
         (user.teams.keys - next.keys).forEach { membership.membershipRemoved(it, u.id) }
-        audit.record(AuditCategory.IDENTITY, "team_roles.synced", IDP, u.target(), buildMap {
-            val added = next.keys - user.teams.keys
-            val removed = user.teams.keys - next.keys
-            val changed = next.filter { (k, v) -> user.teams[k] != null && user.teams[k] != v }
-            if (added.isNotEmpty()) put("teams.added", added.joinToString(",") { "$it:${next[it]}" })
-            if (removed.isNotEmpty()) put("teams.removed", removed.joinToString(","))
-            if (changed.isNotEmpty()) put("teams.changed", changed.entries.joinToString(",") { "${it.key}:${it.value}" })
-        }, (user.teams.keys + next.keys).toList())
+        audit.record(
+            AuditCategory.IDENTITY,
+            "team_roles.synced",
+            IDP,
+            u.target(),
+            buildMap {
+                val added = next.keys - user.teams.keys
+                val removed = user.teams.keys - next.keys
+                val changed = next.filter { (k, v) -> user.teams[k] != null && user.teams[k] != v }
+                if (added.isNotEmpty()) put("teams.added", added.joinToString(",") { "$it:${next[it]}" })
+                if (removed.isNotEmpty()) put("teams.removed", removed.joinToString(","))
+                if (changed.isNotEmpty()) put("teams.changed", changed.entries.joinToString(",") { "${it.key}:${it.value}" })
+            },
+            (user.teams.keys + next.keys).toList(),
+        )
         return u
     }
 
@@ -87,7 +111,10 @@ class GroupSync(
         users.withGroups(keys).forEach { reconcile(it, teams) }
     }
 
-    suspend fun teamGroupsChanged(team: Team, before: Set<String>) {
+    suspend fun teamGroupsChanged(
+        team: Team,
+        before: Set<String>,
+    ) {
         val teams = directory.teamsWithGroups()
         val affected = (users.byTeam(team.id) + users.withGroups(before + team.groups)).map { it.id }.toSet()
         affected.forEach { id -> users.get(id)?.let { reconcile(it, teams) } }
@@ -95,22 +122,33 @@ class GroupSync(
 
     companion object {
         private val IDP = AuditActor(AuditParty("system", "identity-provider", "Identity provider"))
+
         /** Team roles that the groups of [user] give. Teams without links keep their manual membership. */
-        fun desired(user: User, teams: List<Team>): Map<String, TeamRole> {
+        fun desired(
+            user: User,
+            teams: List<Team>,
+        ): Map<String, TeamRole> {
             val groups = user.groups
             val out = user.teams.toMutableMap()
             for (t in teams) {
                 val owner = t.ownerGroups.any { it in groups }
                 val member = owner || t.memberGroups.any { it in groups }
                 if (t.membershipManaged) {
-                    if (!member) out.remove(t.id)
-                    else out[t.id] = when {
-                        t.ownersManaged -> if (owner) TeamRole.ADMIN else TeamRole.MEMBER
-                        else -> out[t.id] ?: TeamRole.MEMBER
+                    if (!member) {
+                        out.remove(t.id)
+                    } else {
+                        out[t.id] =
+                            when {
+                                t.ownersManaged -> if (owner) TeamRole.ADMIN else TeamRole.MEMBER
+                                else -> out[t.id] ?: TeamRole.MEMBER
+                            }
                     }
                 } else if (t.ownersManaged) {
-                    if (owner) out[t.id] = TeamRole.ADMIN
-                    else if (out[t.id] == TeamRole.ADMIN) out[t.id] = TeamRole.MEMBER
+                    if (owner) {
+                        out[t.id] = TeamRole.ADMIN
+                    } else if (out[t.id] == TeamRole.ADMIN) {
+                        out[t.id] = TeamRole.MEMBER
+                    }
                 }
             }
             return out

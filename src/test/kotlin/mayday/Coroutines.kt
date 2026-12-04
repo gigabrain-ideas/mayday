@@ -10,7 +10,11 @@ fun suspendTest(block: suspend CoroutineScope.() -> Unit) {
 }
 
 /** Polls [condition] until it is true or the timeout ends. */
-suspend fun eventually(timeoutMs: Long = 5000, message: String = "condition not met", condition: suspend () -> Boolean) {
+suspend fun eventually(
+    timeoutMs: Long = 5000,
+    message: String = "condition not met",
+    condition: suspend () -> Boolean,
+) {
     val end = System.currentTimeMillis() + timeoutMs
     while (System.currentTimeMillis() < end) {
         if (condition()) return

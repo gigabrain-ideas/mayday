@@ -21,9 +21,10 @@ class GrpcServerLimits {
     }
 
     @Bean
-    fun nettyCallsPerConnection() = ServerBuilderCustomizer<NettyServerBuilder> {
-        it.maxConcurrentCallsPerConnection(MAX_CALLS_PER_CONNECTION)
-    }
+    fun nettyCallsPerConnection() =
+        ServerBuilderCustomizer<NettyServerBuilder> {
+            it.maxConcurrentCallsPerConnection(MAX_CALLS_PER_CONNECTION)
+        }
 
     private companion object {
         const val MAX_CALLS_PER_CONNECTION = 100

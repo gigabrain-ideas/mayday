@@ -11,9 +11,14 @@ import org.springframework.context.annotation.Primary
 /** Runs a hook after the alerts for added teams are raised, like a concurrent writer. */
 @TestComponent
 @Primary
-class HookedIncidentAlerts(@Lazy private val real: AlertService) : IncidentAlerts by real {
+class HookedIncidentAlerts(
+    @Lazy private val real: AlertService,
+) : IncidentAlerts by real {
     var afterAddedTeams: suspend () -> Unit = {}
 
-    override suspend fun raiseForAddedTeams(incident: Incident, teamIds: List<String>, actor: Actor) =
-        real.raiseForAddedTeams(incident, teamIds, actor).also { afterAddedTeams() }
+    override suspend fun raiseForAddedTeams(
+        incident: Incident,
+        teamIds: List<String>,
+        actor: Actor,
+    ) = real.raiseForAddedTeams(incident, teamIds, actor).also { afterAddedTeams() }
 }

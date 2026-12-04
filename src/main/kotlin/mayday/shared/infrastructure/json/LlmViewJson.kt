@@ -34,10 +34,29 @@ data class LlmViewJson(
     val pauseReason: String = "",
 )
 
-fun LlmView.toJson() = LlmViewJson(
-    provider = provider, model = model, baseUrl = baseUrl, effort = effort, enabled = enabled, hasApiKey = hasApiKey, ready = ready,
-    authStyle = authStyle, credential = credential, tokenUrl = tokenUrl, issuer = issuer, grant = grant, clientAuth = clientAuth,
-    clientId = clientId, hasClientSecret = hasClientSecret, assertionFile = assertionFile, tokenFile = tokenFile, scope = scope,
-    tokenParams = tokenParams, headers = headers, managedFields = managedFields, pausedUntil = pausedUntil,
-    pauseReason = pauseReason,
-)
+fun LlmView.toJson() =
+    LlmViewJson(
+        provider = provider,
+        model = model,
+        baseUrl = baseUrl,
+        effort = effort,
+        enabled = enabled,
+        hasApiKey = hasApiKey,
+        ready = ready,
+        authStyle = authStyle,
+        credential = credential,
+        tokenUrl = tokenUrl,
+        issuer = issuer,
+        grant = grant,
+        clientAuth = clientAuth,
+        clientId = clientId,
+        hasClientSecret = hasClientSecret,
+        assertionFile = assertionFile,
+        tokenFile = tokenFile,
+        scope = scope,
+        tokenParams = tokenParams,
+        headers = headers,
+        managedFields = managedFields,
+        pausedUntil = pausedUntil,
+        pauseReason = pauseReason,
+    )

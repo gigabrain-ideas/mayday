@@ -14,11 +14,12 @@ import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 @EnableScheduling
 class SchedulingConfiguration {
     @Bean(AGENT_RUN_EXECUTOR)
-    fun agentRunExecutor(props: MaydayProperties) = ThreadPoolTaskExecutor().apply {
-        corePoolSize = props.agentConcurrency
-        maxPoolSize = props.agentConcurrency
-        setThreadNamePrefix("agent-run-")
-    }
+    fun agentRunExecutor(props: MaydayProperties) =
+        ThreadPoolTaskExecutor().apply {
+            corePoolSize = props.agentConcurrency
+            maxPoolSize = props.agentConcurrency
+            setThreadNamePrefix("agent-run-")
+        }
 
     @Bean(AGENT_TASK_EXECUTOR)
     fun agentTaskExecutor() = SimpleAsyncTaskExecutor("agent-task-").apply { setVirtualThreads(true) }

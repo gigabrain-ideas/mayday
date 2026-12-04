@@ -20,15 +20,16 @@ class JournaledMemoryStoreContractTest : StoreContract() {
     }
 
     @Test
-    fun `data survives a restart`() = suspendTest {
-        val dir = Files.createTempDirectory("mayday")
-        val first = MemoryStore(dir)
-        val n1 = first.incidents.nextNumber()
-        first.teams.save(Team(Ids.new(), "x", "X", createdAt = java.time.Instant.now()))
-        first.close()
-        val second = MemoryStore(dir)
-        assertEquals("X", second.teams.bySlug("x")!!.name)
-        assertEquals(n1 + 1, second.incidents.nextNumber())
-        second.close()
-    }
+    fun `data survives a restart`() =
+        suspendTest {
+            val dir = Files.createTempDirectory("mayday")
+            val first = MemoryStore(dir)
+            val n1 = first.incidents.nextNumber()
+            first.teams.save(Team(Ids.new(), "x", "X", createdAt = java.time.Instant.now()))
+            first.close()
+            val second = MemoryStore(dir)
+            assertEquals("X", second.teams.bySlug("x")!!.name)
+            assertEquals(n1 + 1, second.incidents.nextNumber())
+            second.close()
+        }
 }

@@ -1,6 +1,5 @@
 package mayday.agents.domain.model
 
-
 /**
  * OAuth 2.0 grant of [CredentialMode.OAUTH2].
  * CLIENT_CREDENTIALS (RFC 6749 4.4): client secret, or the assertion file as JWT client assertion (RFC 7523 2.2).

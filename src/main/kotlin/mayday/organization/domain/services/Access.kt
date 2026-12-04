@@ -24,14 +24,21 @@ object Access {
     }
 
     /** The team lead, a project admin of the team's project, or an organization admin. */
-    fun isTeamAdmin(p: Principal, teamId: String, projectId: String?): Boolean {
+    fun isTeamAdmin(
+        p: Principal,
+        teamId: String,
+        projectId: String?,
+    ): Boolean {
         if (isAdmin(p)) return true
         if (!p.has(TokenScope.WRITE)) return false
         if (p.teams[teamId] == TeamRole.ADMIN) return true
         return projectId != null && p.user?.let { projectId in it.projectAdmin } == true
     }
 
-    fun isProjectAdmin(p: Principal, projectId: String): Boolean {
+    fun isProjectAdmin(
+        p: Principal,
+        projectId: String,
+    ): Boolean {
         if (isAdmin(p)) return true
         if (!p.has(TokenScope.WRITE)) return false
         return p.user?.let { projectId in it.projectAdmin } ?: false

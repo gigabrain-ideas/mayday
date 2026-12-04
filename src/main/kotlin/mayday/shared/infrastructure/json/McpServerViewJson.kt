@@ -15,7 +15,14 @@ data class McpServerViewJson(
     val useAgentIdentity: Boolean = false,
 )
 
-fun McpServerView.toJson() = McpServerViewJson(
-    id = id, name = name, url = url, headerName = headerName, hasCredential = hasCredential, toolAllowlist = toolAllowlist,
-    enabled = enabled, useAgentIdentity = useAgentIdentity,
-)
+fun McpServerView.toJson() =
+    McpServerViewJson(
+        id = id,
+        name = name,
+        url = url,
+        headerName = headerName,
+        hasCredential = hasCredential,
+        toolAllowlist = toolAllowlist,
+        enabled = enabled,
+        useAgentIdentity = useAgentIdentity,
+    )

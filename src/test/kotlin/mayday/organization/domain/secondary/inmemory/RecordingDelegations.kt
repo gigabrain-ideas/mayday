@@ -13,7 +13,10 @@ import java.util.concurrent.CopyOnWriteArrayList
 @TestComponent
 @Primary
 class RecordingDelegations : DelegationTokens {
-    data class Exchange(val scopes: Set<TokenScope>, val delegation: Delegation)
+    data class Exchange(
+        val scopes: Set<TokenScope>,
+        val delegation: Delegation,
+    )
 
     val exchanges = CopyOnWriteArrayList<Exchange>()
 

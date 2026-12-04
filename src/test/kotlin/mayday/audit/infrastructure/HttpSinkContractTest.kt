@@ -9,7 +9,9 @@ import kotlin.test.assertTrue
 
 class HttpSinkContractTest : HttpDestinationContract() {
     override fun sink() = HttpSink(URI("$base/ingest"), mapOf("Authorization" to "Splunk abc"))
+
     override fun received() = requests.flatMap { r -> JSON.parseToJsonElement(r.body).jsonArray.map { it.toString() } }
+
     override fun broken() = HttpSink(URI("$base/ingest")).also { status = 500 }
 
     @Test

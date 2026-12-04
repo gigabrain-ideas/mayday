@@ -14,12 +14,24 @@ data class McpServerInputJson(
     val useAgentIdentity: Boolean = false,
 )
 
-fun McpServerInput.toJson() = McpServerInputJson(
-    name = name, url = url, headerName = headerName, credential = credential, toolAllowlist = toolAllowlist, enabled = enabled,
-    useAgentIdentity = useAgentIdentity,
-)
+fun McpServerInput.toJson() =
+    McpServerInputJson(
+        name = name,
+        url = url,
+        headerName = headerName,
+        credential = credential,
+        toolAllowlist = toolAllowlist,
+        enabled = enabled,
+        useAgentIdentity = useAgentIdentity,
+    )
 
-fun McpServerInputJson.toDomain() = McpServerInput(
-    name = name, url = url, headerName = headerName, credential = credential, toolAllowlist = toolAllowlist, enabled = enabled,
-    useAgentIdentity = useAgentIdentity,
-)
+fun McpServerInputJson.toDomain() =
+    McpServerInput(
+        name = name,
+        url = url,
+        headerName = headerName,
+        credential = credential,
+        toolAllowlist = toolAllowlist,
+        enabled = enabled,
+        useAgentIdentity = useAgentIdentity,
+    )

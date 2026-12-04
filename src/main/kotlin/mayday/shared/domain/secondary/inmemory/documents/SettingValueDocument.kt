@@ -18,12 +18,26 @@ data class SettingValueDocument(
     val updatedAt: Ts,
 )
 
-fun SettingValue.toDocument() = SettingValueDocument(
-    scope = scope, scopeId = scopeId, key = key, value = value, enforcement = enforcement, exception = exception,
-    updatedBy = updatedBy.toDocument(), updatedAt = updatedAt,
-)
+fun SettingValue.toDocument() =
+    SettingValueDocument(
+        scope = scope,
+        scopeId = scopeId,
+        key = key,
+        value = value,
+        enforcement = enforcement,
+        exception = exception,
+        updatedBy = updatedBy.toDocument(),
+        updatedAt = updatedAt,
+    )
 
-fun SettingValueDocument.toDomain() = SettingValue(
-    scope = scope, scopeId = scopeId, key = key, value = value, enforcement = enforcement, exception = exception,
-    updatedBy = updatedBy.toDomain(), updatedAt = updatedAt,
-)
+fun SettingValueDocument.toDomain() =
+    SettingValue(
+        scope = scope,
+        scopeId = scopeId,
+        key = key,
+        value = value,
+        enforcement = enforcement,
+        exception = exception,
+        updatedBy = updatedBy.toDomain(),
+        updatedAt = updatedAt,
+    )

@@ -5,8 +5,6 @@ import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.primary.AlertQueries
 import mayday.alerting.domain.secondary.AlertLifecycle
-import mayday.organization.domain.model.Team
-import mayday.organization.domain.primary.Organization
 import mayday.oncall.domain.model.Escalation
 import mayday.oncall.domain.model.EscalationPage
 import mayday.oncall.domain.model.EscalationPolicy
@@ -17,17 +15,19 @@ import mayday.oncall.domain.model.PageNotice
 import mayday.oncall.domain.model.PageRecipient
 import mayday.oncall.domain.model.TargetKind
 import mayday.oncall.domain.primary.Escalations
+import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.oncall.domain.secondary.EscalationPolicyRepository
 import mayday.oncall.domain.secondary.EscalationRepository
 import mayday.oncall.domain.secondary.Pager
 import mayday.organization.domain.model.Principal
+import mayday.organization.domain.model.Team
 import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.primary.Organization
 import mayday.organization.domain.services.Access
 import mayday.organization.domain.services.CanRead
 import mayday.organization.domain.services.CanWrite
 import mayday.organization.domain.services.asCaller
 import mayday.organization.domain.services.caller
-import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.primary.PolicyReader
 import mayday.shared.domain.model.Conflict
@@ -64,7 +64,8 @@ class EscalationService(
     private val clock: Clock,
     app: AppSettings,
     private val pager: Pager?,
-) : Escalations, AlertLifecycle {
+) : Escalations,
+    AlertLifecycle {
     private val publicUrl = app.publicUrl
 
     override suspend fun create(input: EscalationPolicyInput): EscalationPolicy {
@@ -72,20 +73,51 @@ class EscalationService(
         val team = directory.team(input.teamId)
         requireOwner(by, team)
         val now = clock.instant()
-        val p = validated(EscalationPolicy(Ids.new(), team.id, input.name.trim(), input.description.trim(), input.levels, input.repeat, input.teamDefault, now, now))
+        val p =
+            validated(
+                EscalationPolicy(
+                    Ids.new(),
+                    team.id,
+                    input.name.trim(),
+                    input.description.trim(),
+                    input.levels,
+                    input.repeat,
+                    input.teamDefault,
+                    now,
+                    now,
+                ),
+            )
         policies.save(p, null)
         if (p.teamDefault) clearOtherDefaults(p)
         changed(p.teamId, p.id)
         return p
     }
 
-    override suspend fun update(id: String, input: EscalationPolicyInput, expectedVersion: Long?): EscalationPolicy {
+    override suspend fun update(
+        id: String,
+        input: EscalationPolicyInput,
+        expectedVersion: Long?,
+    ): EscalationPolicy {
         val by = caller()
         val cur = policies.get(id) ?: throw NotFound("Escalation policy")
         requireOwner(by, directory.team(cur.teamId))
-        if (expectedVersion != null && expectedVersion != cur.version) throw Conflict("The escalation policy changed. Reload and try again.")
-        val p = validated(cur.copy(name = input.name.trim(), description = input.description.trim(), levels = input.levels, repeat = input.repeat,
-            teamDefault = input.teamDefault, updatedAt = clock.instant(), version = cur.version + 1))
+        if (expectedVersion != null &&
+            expectedVersion != cur.version
+        ) {
+            throw Conflict("The escalation policy changed. Reload and try again.")
+        }
+        val p =
+            validated(
+                cur.copy(
+                    name = input.name.trim(),
+                    description = input.description.trim(),
+                    levels = input.levels,
+                    repeat = input.repeat,
+                    teamDefault = input.teamDefault,
+                    updatedAt = clock.instant(),
+                    version = cur.version + 1,
+                ),
+            )
         policies.save(p, cur.version)
         if (p.teamDefault) clearOtherDefaults(p)
         changed(p.teamId, p.id)
@@ -144,28 +176,75 @@ class EscalationService(
                 val alert = alertOrNull(e.id)
                 val policy = policies.get(e.policyId)
                 when {
-                    alert == null || policy == null -> stop(e.id, EscalationStatus.CANCELLED)
-                    !alert.waitsForHuman -> stop(e.id, if (alert.status == AlertStatus.RESOLVED) EscalationStatus.RESOLVED else EscalationStatus.ACKNOWLEDGED)
-                    else -> advance(e, alert, policy, manual = false)
+                    alert == null || policy == null -> {
+                        stop(e.id, EscalationStatus.CANCELLED)
+                    }
+
+                    !alert.waitsForHuman -> {
+                        stop(
+                            e.id,
+                            if (alert.status ==
+                                AlertStatus.RESOLVED
+                            ) {
+                                EscalationStatus.RESOLVED
+                            } else {
+                                EscalationStatus.ACKNOWLEDGED
+                            },
+                        )
+                    }
+
+                    else -> {
+                        advance(e, alert, policy, manual = false)
+                    }
                 }
-            }.onFailure { log.log(Level.WARNING, "Escalation of alert ${e.id} failed; it is due again in ${CLAIM_LEASE.seconds} seconds", it) }
+            }.onFailure {
+                log.log(
+                    Level.WARNING,
+                    "Escalation of alert ${e.id} failed; it is due again in ${CLAIM_LEASE.seconds} seconds",
+                    it,
+                )
+            }
         }
         return due.size
     }
 
-    private suspend fun alertOrNull(id: String): Alert? = try {
-        asCaller(Principal.system) { alerts.get(id) }
-    } catch (_: NotFound) {
-        null
-    }
+    private suspend fun alertOrNull(id: String): Alert? =
+        try {
+            asCaller(Principal.system) { alerts.get(id) }
+        } catch (_: NotFound) {
+            null
+        }
 
-    private suspend fun begin(alert: Alert, policy: EscalationPolicy, cur: Escalation?, manual: Boolean): Escalation? {
+    private suspend fun begin(
+        alert: Alert,
+        policy: EscalationPolicy,
+        cur: Escalation?,
+        manual: Boolean,
+    ): Escalation? {
         val now = clock.instant()
-        val base = Escalation(alert.id, policy.teamId, policy.id, EscalationStatus.ACTIVE, 0, 0, null, cur?.pages.orEmpty(), now, now, (cur?.version ?: 0) + 1)
+        val base =
+            Escalation(
+                alert.id,
+                policy.teamId,
+                policy.id,
+                EscalationStatus.ACTIVE,
+                0,
+                0,
+                null,
+                cur?.pages.orEmpty(),
+                now,
+                now,
+                (cur?.version ?: 0) + 1,
+            )
         return pageLevel(base, cur?.version, alert, policy, manual)
     }
 
-    private suspend fun advance(cur: Escalation, alert: Alert, policy: EscalationPolicy, manual: Boolean): Escalation? {
+    private suspend fun advance(
+        cur: Escalation,
+        alert: Alert,
+        policy: EscalationPolicy,
+        manual: Boolean,
+    ): Escalation? {
         val now = clock.instant()
         var level = cur.level + 1
         var cycle = cur.cycle
@@ -179,11 +258,23 @@ class EscalationService(
             level = 0
             cycle++
         }
-        return pageLevel(cur.copy(level = level, cycle = cycle, updatedAt = now, version = cur.version + 1), cur.version, alert, policy, manual)
+        return pageLevel(
+            cur.copy(level = level, cycle = cycle, updatedAt = now, version = cur.version + 1),
+            cur.version,
+            alert,
+            policy,
+            manual,
+        )
     }
 
     /** Saves the page first, then delivers it. A conflict means another instance paged this level: nothing is sent. */
-    private suspend fun pageLevel(next: Escalation, expectedVersion: Long?, alert: Alert, policy: EscalationPolicy, manual: Boolean): Escalation? {
+    private suspend fun pageLevel(
+        next: Escalation,
+        expectedVersion: Long?,
+        alert: Alert,
+        policy: EscalationPolicy,
+        manual: Boolean,
+    ): Escalation? {
         val now = clock.instant()
         val lvl = policy.levels[next.level]
         val recipients = resolve(lvl.targets, now)
@@ -191,26 +282,56 @@ class EscalationService(
         val nextAt = if (recipients.isEmpty()) now else now.plus(Duration.ofMinutes(lvl.delayMinutes.toLong()))
         val saved = next.copy(nextAt = nextAt, pages = (next.pages + page).takeLast(100))
         if (!trySave(saved, expectedVersion)) return null
-        events.publish(DomainEvent("alert.paged", alert.id, now, alert.teamIds,
-            mapOf("level" to page.level.toString(), "cycle" to page.cycle.toString(), "userIds" to page.userIds.joinToString(","))))
+        events.publish(
+            DomainEvent(
+                "alert.paged",
+                alert.id,
+                now,
+                alert.teamIds,
+                mapOf("level" to page.level.toString(), "cycle" to page.cycle.toString(), "userIds" to page.userIds.joinToString(",")),
+            ),
+        )
         if (recipients.isEmpty()) return saved
         try {
-            pager?.page(PageNotice(alert.id, alert.title, "${publicUrl.trimEnd('/')}/alerts/${alert.id}", alert.severity, policy.teamId, policy.id, policy.name,
-                page.level, page.cycle, manual, recipients))
+            pager?.page(
+                PageNotice(
+                    alert.id,
+                    alert.title,
+                    "${publicUrl.trimEnd('/')}/alerts/${alert.id}",
+                    alert.severity,
+                    policy.teamId,
+                    policy.id,
+                    policy.name,
+                    page.level,
+                    page.cycle,
+                    manual,
+                    recipients,
+                ),
+            )
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
             log.log(Level.WARNING, "Page of alert ${alert.id} (level ${page.level}) was not delivered", e)
             val failed = markFailed(alert.id, page) ?: saved
-            events.publish(DomainEvent("alert.page_failed", alert.id, clock.instant(), alert.teamIds,
-                mapOf("level" to page.level.toString(), "cycle" to page.cycle.toString(), "reason" to e.javaClass.simpleName)))
+            events.publish(
+                DomainEvent(
+                    "alert.page_failed",
+                    alert.id,
+                    clock.instant(),
+                    alert.teamIds,
+                    mapOf("level" to page.level.toString(), "cycle" to page.cycle.toString(), "reason" to e.javaClass.simpleName),
+                ),
+            )
             return failed
         }
         return saved
     }
 
     /** A page is sent at most once. A failed delivery stays on the escalation, so nobody reads "paged" for a page that never arrived. */
-    private suspend fun markFailed(alertId: String, page: EscalationPage): Escalation? {
+    private suspend fun markFailed(
+        alertId: String,
+        page: EscalationPage,
+    ): Escalation? {
         repeat(3) {
             val cur = escalations.get(alertId) ?: return null
             val pages = cur.pages.map { if (it == page) it.copy(failed = true) else it }
@@ -221,7 +342,10 @@ class EscalationService(
         return null
     }
 
-    private suspend fun resolve(targets: List<EscalationTarget>, at: Instant): List<PageRecipient> {
+    private suspend fun resolve(
+        targets: List<EscalationTarget>,
+        at: Instant,
+    ): List<PageRecipient> {
         val ids = LinkedHashSet<String>()
         for (t in targets) {
             when (t.kind) {
@@ -233,20 +357,33 @@ class EscalationService(
         return ids.mapNotNull { id -> users[id]?.takeIf { !it.disabled }?.let { PageRecipient(it.id, it.name, it.email) } }
     }
 
-    private suspend fun stop(alertId: String, status: EscalationStatus) {
+    private suspend fun stop(
+        alertId: String,
+        status: EscalationStatus,
+    ) {
         repeat(3) {
             val cur = escalations.get(alertId) ?: return
             if (cur.status != EscalationStatus.ACTIVE) return
-            if (trySave(cur.copy(status = status, nextAt = null, updatedAt = clock.instant(), version = cur.version + 1), cur.version)) return
+            if (trySave(
+                    cur.copy(status = status, nextAt = null, updatedAt = clock.instant(), version = cur.version + 1),
+                    cur.version,
+                )
+            ) {
+                return
+            }
         }
     }
 
-    private suspend fun trySave(e: Escalation, expectedVersion: Long?): Boolean = try {
-        escalations.save(e, expectedVersion)
-        true
-    } catch (c: Conflict) {
-        false
-    }
+    private suspend fun trySave(
+        e: Escalation,
+        expectedVersion: Long?,
+    ): Boolean =
+        try {
+            escalations.save(e, expectedVersion)
+            true
+        } catch (c: Conflict) {
+            false
+        }
 
     /** The default policy of the first team of the alert that has one. */
     private suspend fun defaultPolicy(teamIds: List<String>) =
@@ -259,7 +396,10 @@ class EscalationService(
         }
     }
 
-    private fun requireOwner(by: Principal, team: Team) {
+    private fun requireOwner(
+        by: Principal,
+        team: Team,
+    ) {
         Access.requireWrite(by)
         if (!Access.isTeamAdmin(by, team.id, team.projectId)) throw Forbidden("Only team owners change escalation policies")
     }
@@ -273,11 +413,18 @@ class EscalationService(
             val n = i + 1
             if (lvl.targets.isEmpty() || lvl.targets.size > MAX_TARGETS) throw Invalid("Level $n must have 1 to $MAX_TARGETS targets")
             if (lvl.delayMinutes < 1) throw Invalid("The delay of level $n must be at least 1 minute")
-            if (lvl.delayMinutes > maxDelay) throw Invalid("The delay of level $n can be at most $maxDelay minutes (escalation.max_ack_minutes)")
+            if (lvl.delayMinutes >
+                maxDelay
+            ) {
+                throw Invalid("The delay of level $n can be at most $maxDelay minutes (escalation.max_ack_minutes)")
+            }
             if (lvl.targets.size != lvl.targets.toSet().size) throw Invalid("Level $n has the same target twice")
             for (t in lvl.targets) {
                 when (t.kind) {
-                    TargetKind.SCHEDULE -> if (!onCall.exists(t.id)) throw Invalid("Unknown schedule ${t.id}")
+                    TargetKind.SCHEDULE -> {
+                        if (!onCall.exists(t.id)) throw Invalid("Unknown schedule ${t.id}")
+                    }
+
                     TargetKind.USER -> {
                         val u = identity.byIds(listOf(t.id)).firstOrNull() ?: throw Invalid("Unknown user ${t.id}")
                         if (u.disabled) throw Invalid("${u.name} is disabled")
@@ -288,6 +435,8 @@ class EscalationService(
         return p
     }
 
-    private suspend fun changed(teamId: String, policyId: String) =
-        events.publish(DomainEvent("escalation.changed", policyId, clock.instant(), listOf(teamId)))
+    private suspend fun changed(
+        teamId: String,
+        policyId: String,
+    ) = events.publish(DomainEvent("escalation.changed", policyId, clock.instant(), listOf(teamId)))
 }

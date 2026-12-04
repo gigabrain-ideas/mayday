@@ -34,8 +34,11 @@ class AuditLog(
     private val clock: Clock = Clock.systemUTC(),
     private val traceId: () -> String? = { null },
     details: Map<String, String> = emptyMap(),
-) : AuditTrail, AuditHealth, AutoCloseable {
+) : AuditTrail,
+    AuditHealth,
+    AutoCloseable {
     private val log = Logger.getLogger("mayday.audit")
+
     /**
      * Two lanes of [AuditSettings.capacity] each. Allowed reads are the bulk of the records under load (list reloads); they have their
      * own lane, so a flood of reads never pushes out a sign-in, a denial, a write or an admin action. The writer empties the security
@@ -43,6 +46,7 @@ class AuditLog(
      */
     private val security = ArrayBlockingQueue<Pending>(settings.capacity)
     private val readLane = ArrayBlockingQueue<Pending>(settings.capacity)
+
     /** One permit for each accepted record: the writer wakes at once, whichever lane the record is in. */
     private val wake = java.util.concurrent.Semaphore(0)
     private val accepted = AtomicLong()
@@ -53,14 +57,26 @@ class AuditLog(
     private val workers = sinks.map { Worker(it) }
     private val chain = HashChain(settings.instance, key)
     private val unhanded = AtomicLong()
+
     @Volatile private var running = true
+
     /** Test seam: while set, the writer waits before it takes records from the queue. */
     @Volatile internal var hold: java.util.concurrent.CountDownLatch? = null
-    private val writer = Thread(::writeLoop, "mayday-audit").apply { isDaemon = true; start() }
+    private val writer =
+        Thread(::writeLoop, "mayday-audit").apply {
+            isDaemon = true
+            start()
+        }
 
     init {
-        emit(AuditEntry(AuditCategory.SYSTEM, "audit.started", AuditActor.system,
-            details = details + mapOf("sinks" to sinks.joinToString(",") { it.name }, "reads" to settings.reads.toString())))
+        emit(
+            AuditEntry(
+                AuditCategory.SYSTEM,
+                "audit.started",
+                AuditActor.system,
+                details = details + mapOf("sinks" to sinks.joinToString(",") { it.name }, "reads" to settings.reads.toString()),
+            ),
+        )
     }
 
     override val instance: String get() = settings.instance
@@ -72,11 +88,25 @@ class AuditLog(
         val pending = Pending(entry, clock.instant(), entry.traceId ?: runCatching { traceId() }.getOrNull()?.takeIf { it.isNotEmpty() })
         val read = entry.read && entry.outcome == AuditOutcome.SUCCESS
         unhanded.incrementAndGet()
-        if ((if (read) readLane else security).offer(pending)) { accepted.incrementAndGet(); wake.release() }
-        else { unhanded.decrementAndGet(); (if (read) readsDropped else securityDropped).incrementAndGet() }
+        if ((if (read) readLane else security).offer(pending)) {
+            accepted.incrementAndGet()
+            wake.release()
+        } else {
+            unhanded.decrementAndGet()
+            (if (read) readsDropped else securityDropped).incrementAndGet()
+        }
     }
 
-    override fun stats() = AuditStats(accepted.get(), securityDropped.get() + readsDropped.get(), workers.map { it.stats() }, securityDropped.get(), readsDropped.get())
+    override fun stats() =
+        AuditStats(
+            accepted.get(),
+            securityDropped.get() + readsDropped.get(),
+            workers.map {
+                it.stats()
+            },
+            securityDropped.get(),
+            readsDropped.get(),
+        )
 
     /** Waits until every accepted record reached every sink or [timeoutMs] passed. Returns true when all were delivered. */
     fun flush(timeoutMs: Long = 10_000): Boolean {
@@ -113,9 +143,26 @@ class AuditLog(
                 if (lostSecurity + lostReads > 0) {
                     securityReported.addAndGet(lostSecurity)
                     readsReported.addAndGet(lostReads)
-                    out += stamp(Pending(AuditEntry(AuditCategory.SYSTEM, "audit.dropped", AuditActor.system, AuditOutcome.FAILURE,
-                        reason = "queue_full", details = mapOf("count" to (lostSecurity + lostReads).toString(), "security" to lostSecurity.toString(),
-                            "reads" to lostReads.toString())), clock.instant(), null))
+                    out +=
+                        stamp(
+                            Pending(
+                                AuditEntry(
+                                    AuditCategory.SYSTEM,
+                                    "audit.dropped",
+                                    AuditActor.system,
+                                    AuditOutcome.FAILURE,
+                                    reason = "queue_full",
+                                    details =
+                                        mapOf(
+                                            "count" to (lostSecurity + lostReads).toString(),
+                                            "security" to lostSecurity.toString(),
+                                            "reads" to lostReads.toString(),
+                                        ),
+                                ),
+                                clock.instant(),
+                                null,
+                            ),
+                        )
                 }
                 batch.forEach { out += stamp(it) }
                 val lines = out.map { JSON.encodeToString(AuditRecordLine.serializer(), it.toLine()) }
@@ -134,16 +181,25 @@ class AuditLog(
 
     private fun stamp(p: Pending): AuditRecord = chain.append(p.entry, p.time, p.traceId)
 
-    private inner class Worker(private val sink: AuditSink) {
+    private inner class Worker(
+        private val sink: AuditSink,
+    ) {
         private val batches = LinkedBlockingDeque<AuditBatch>()
         private val pending = AtomicLong()
         private val delivered = AtomicLong()
         private val failures = AtomicLong()
         private val lost = AtomicLong()
+
         @Volatile private var lastError: String? = null
+
         @Volatile private var writing = false
+
         @Volatile private var alive = true
-        private val thread = Thread(::loop, "mayday-audit-${sink.name}").apply { isDaemon = true; start() }
+        private val thread =
+            Thread(::loop, "mayday-audit-${sink.name}").apply {
+                isDaemon = true
+                start()
+            }
 
         val idle get() = pending.get() == 0L && !writing
 
@@ -168,7 +224,12 @@ class AuditLog(
 
         private fun loop() {
             while (alive) {
-                val b = try { batches.takeFirst() } catch (_: InterruptedException) { break }
+                val b =
+                    try {
+                        batches.takeFirst()
+                    } catch (_: InterruptedException) {
+                        break
+                    }
                 writing = true
                 var attempt = 0
                 while (true) {
@@ -182,8 +243,16 @@ class AuditLog(
                         failures.incrementAndGet()
                         if (lastError == null) log.log(Level.WARNING, "Audit sink ${sink.name} failed; Mayday retries", e)
                         lastError = e.javaClass.simpleName + (e.message?.let { ": ${it.take(200)}" } ?: "")
-                        if (!alive || !running && attempt >= 2) { lost.addAndGet(b.size.toLong()); break }
-                        try { Thread.sleep(backoff(attempt++)) } catch (_: InterruptedException) { lost.addAndGet(b.size.toLong()); break }
+                        if (!alive || (!running && attempt >= 2)) {
+                            lost.addAndGet(b.size.toLong())
+                            break
+                        }
+                        try {
+                            Thread.sleep(backoff(attempt++))
+                        } catch (_: InterruptedException) {
+                            lost.addAndGet(b.size.toLong())
+                            break
+                        }
                     }
                 }
                 synchronized(this) { pending.addAndGet(-b.size.toLong()) }
@@ -195,4 +264,8 @@ class AuditLog(
     }
 }
 
-private data class Pending(val entry: AuditEntry, val time: Instant, val traceId: String?)
+private data class Pending(
+    val entry: AuditEntry,
+    val time: Instant,
+    val traceId: String?,
+)

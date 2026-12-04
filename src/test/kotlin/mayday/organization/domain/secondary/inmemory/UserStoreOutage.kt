@@ -11,10 +11,19 @@ import org.springframework.boot.test.context.TestComponent
 class UserStoreOutage : BeanPostProcessor {
     @Volatile var down = false
 
-    override fun postProcessAfterInitialization(bean: Any, beanName: String): Any =
-        if (beanName != "userRepository" || bean !is UserRepository) bean
-        else object : UserRepository by bean {
-            override suspend fun get(id: String): User? = if (down) throw Unavailable("The database is busy. Try again.") else bean.get(id)
-            override suspend fun byExternalId(externalId: String): User? = if (down) throw Unavailable("The database is busy. Try again.") else bean.byExternalId(externalId)
+    override fun postProcessAfterInitialization(
+        bean: Any,
+        beanName: String,
+    ): Any =
+        if (beanName != "userRepository" || bean !is UserRepository) {
+            bean
+        } else {
+            object : UserRepository by bean {
+                override suspend fun get(id: String): User? =
+                    if (down) throw Unavailable("The database is busy. Try again.") else bean.get(id)
+
+                override suspend fun byExternalId(externalId: String): User? =
+                    if (down) throw Unavailable("The database is busy. Try again.") else bean.byExternalId(externalId)
+            }
         }
 }

@@ -17,12 +17,28 @@ data class NewIncidentJson(
     val alertIds: List<String> = emptyList(),
 )
 
-fun NewIncident.toJson() = NewIncidentJson(
-    title = title, description = description, severity = severity, teamIds = teamIds, commanderId = commanderId,
-    impactStartedAt = impactStartedAt, discoveredAt = discoveredAt, labels = labels, alertIds = alertIds,
-)
+fun NewIncident.toJson() =
+    NewIncidentJson(
+        title = title,
+        description = description,
+        severity = severity,
+        teamIds = teamIds,
+        commanderId = commanderId,
+        impactStartedAt = impactStartedAt,
+        discoveredAt = discoveredAt,
+        labels = labels,
+        alertIds = alertIds,
+    )
 
-fun NewIncidentJson.toDomain() = NewIncident(
-    title = title, description = description, severity = severity, teamIds = teamIds, commanderId = commanderId,
-    impactStartedAt = impactStartedAt, discoveredAt = discoveredAt, labels = labels, alertIds = alertIds,
-)
+fun NewIncidentJson.toDomain() =
+    NewIncident(
+        title = title,
+        description = description,
+        severity = severity,
+        teamIds = teamIds,
+        commanderId = commanderId,
+        impactStartedAt = impactStartedAt,
+        discoveredAt = discoveredAt,
+        labels = labels,
+        alertIds = alertIds,
+    )

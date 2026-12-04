@@ -12,7 +12,12 @@ import java.util.logging.Logger
 class LlmConfiguration {
     /** MAYDAY_LLM_FAKE replaces every provider with [FakeLlm]. Only for local runs and tests. */
     @Bean
-    fun llmProviders(props: MaydayProperties, telemetry: Telemetry): LlmClientFactory =
-        props.llm.fakeLlm()?.also { Logger.getLogger("mayday").warning("MAYDAY_LLM_FAKE=${props.llm.fake}: agents use a fake LLM. Only for local runs and tests.") }
+    fun llmProviders(
+        props: MaydayProperties,
+        telemetry: Telemetry,
+    ): LlmClientFactory =
+        props.llm.fakeLlm()?.also {
+            Logger.getLogger("mayday").warning("MAYDAY_LLM_FAKE=${props.llm.fake}: agents use a fake LLM. Only for local runs and tests.")
+        }
             ?: LlmProviders(telemetry)
 }

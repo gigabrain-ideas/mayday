@@ -18,12 +18,30 @@ data class EscalationPolicyDocument(
     val version: Long = 1,
 )
 
-fun EscalationPolicy.toDocument() = EscalationPolicyDocument(
-    id = id, teamId = teamId, name = name, description = description, levels = levels.map { it.toDocument() }, repeat = repeat,
-    teamDefault = teamDefault, createdAt = createdAt, updatedAt = updatedAt, version = version,
-)
+fun EscalationPolicy.toDocument() =
+    EscalationPolicyDocument(
+        id = id,
+        teamId = teamId,
+        name = name,
+        description = description,
+        levels = levels.map { it.toDocument() },
+        repeat = repeat,
+        teamDefault = teamDefault,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        version = version,
+    )
 
-fun EscalationPolicyDocument.toDomain() = EscalationPolicy(
-    id = id, teamId = teamId, name = name, description = description, levels = levels.map { it.toDomain() }, repeat = repeat,
-    teamDefault = teamDefault, createdAt = createdAt, updatedAt = updatedAt, version = version,
-)
+fun EscalationPolicyDocument.toDomain() =
+    EscalationPolicy(
+        id = id,
+        teamId = teamId,
+        name = name,
+        description = description,
+        levels = levels.map { it.toDomain() },
+        repeat = repeat,
+        teamDefault = teamDefault,
+        createdAt = createdAt,
+        updatedAt = updatedAt,
+        version = version,
+    )

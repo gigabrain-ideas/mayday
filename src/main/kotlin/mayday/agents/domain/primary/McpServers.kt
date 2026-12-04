@@ -9,7 +9,10 @@ interface McpServers {
     suspend fun mcpServers(): List<McpServerView>
 
     /** Creates the server when [id] is null. A null credential keeps the stored one, an empty credential removes it. */
-    suspend fun saveMcpServer(id: String?, input: McpServerInput): McpServerView
+    suspend fun saveMcpServer(
+        id: String?,
+        input: McpServerInput,
+    ): McpServerView
 
     suspend fun deleteMcpServer(id: String)
 }

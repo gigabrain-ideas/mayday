@@ -17,7 +17,14 @@ data class SettingValueJson(
     val updatedAt: Ts,
 )
 
-fun SettingValue.toJson() = SettingValueJson(
-    scope = scope, scopeId = scopeId, key = key, value = value, enforcement = enforcement, exception = exception,
-    updatedBy = updatedBy.toJson(), updatedAt = updatedAt,
-)
+fun SettingValue.toJson() =
+    SettingValueJson(
+        scope = scope,
+        scopeId = scopeId,
+        key = key,
+        value = value,
+        enforcement = enforcement,
+        exception = exception,
+        updatedBy = updatedBy.toJson(),
+        updatedAt = updatedAt,
+    )

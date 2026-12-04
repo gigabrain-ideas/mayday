@@ -15,7 +15,14 @@ data class TeamJson(
     val ownerGroups: Set<String> = emptySet(),
 )
 
-fun Team.toJson() = TeamJson(
-    id = id, slug = slug, name = name, projectId = projectId, description = description, createdAt = createdAt,
-    memberGroups = memberGroups, ownerGroups = ownerGroups,
-)
+fun Team.toJson() =
+    TeamJson(
+        id = id,
+        slug = slug,
+        name = name,
+        projectId = projectId,
+        description = description,
+        createdAt = createdAt,
+        memberGroups = memberGroups,
+        ownerGroups = ownerGroups,
+    )

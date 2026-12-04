@@ -11,12 +11,25 @@ const val ALERT_PAGES_CACHE = "alert-pages"
 /** The first page of each alert list, which every open tab reloads, is in [ALERT_PAGES_CACHE]. A save here evicts it. */
 interface AlertRepository {
     suspend fun get(id: String): Alert?
+
     /** The latest alert of exactly the teams [teamIds] with [fingerprint]. A fingerprint is unique only within one set of teams. */
-    suspend fun latestByFingerprint(teamIds: List<String>, fingerprint: String): Alert?
+    suspend fun latestByFingerprint(
+        teamIds: List<String>,
+        fingerprint: String,
+    ): Alert?
+
     @CacheEvict(ALERT_PAGES_CACHE, allEntries = true)
-    suspend fun save(alert: Alert, expectedVersion: Long?)
+    suspend fun save(
+        alert: Alert,
+        expectedVersion: Long?,
+    )
 
     @Cacheable(ALERT_PAGES_CACHE, key = "{#filter, #limit}", condition = "#cursor == null", sync = true)
-    suspend fun list(filter: AlertFilter, cursor: String?, limit: Int): Page<Alert>
+    suspend fun list(
+        filter: AlertFilter,
+        cursor: String?,
+        limit: Int,
+    ): Page<Alert>
+
     suspend fun count(filter: AlertFilter): Long
 }

@@ -35,11 +35,23 @@ import org.springframework.boot.opentelemetry.autoconfigure.logging.otlp.Transpo
  * Parent-based ratio sampling. A root span of an agent run is always sampled when [agentRuns] is true:
  * agent runs are few and operators need each of them during an incident.
  */
-class MaydaySampler(ratio: Double, private val agentRuns: Boolean) : Sampler {
+class MaydaySampler(
+    ratio: Double,
+    private val agentRuns: Boolean,
+) : Sampler {
     private val delegate = Sampler.parentBased(Sampler.traceIdRatioBased(ratio.coerceIn(0.0, 1.0)))
 
-    override fun shouldSample(parent: Context, traceId: String, name: String, kind: SpanKind, attributes: Attributes, links: List<LinkData>): SamplingResult {
-        if (agentRuns && !Span.fromContext(parent).spanContext.isValid && (name.startsWith("invoke_agent") || name.startsWith("agent.dispatch"))) {
+    override fun shouldSample(
+        parent: Context,
+        traceId: String,
+        name: String,
+        kind: SpanKind,
+        attributes: Attributes,
+        links: List<LinkData>,
+    ): SamplingResult {
+        if (agentRuns && !Span.fromContext(parent).spanContext.isValid &&
+            (name.startsWith("invoke_agent") || name.startsWith("agent.dispatch"))
+        ) {
             return SamplingResult.recordAndSample()
         }
         return delegate.shouldSample(parent, traceId, name, kind, attributes, links)
@@ -52,8 +64,10 @@ class MaydaySampler(ratio: Double, private val agentRuns: Boolean) : Sampler {
 @Configuration(proxyBeanMethods = false)
 class TelemetryConfiguration {
     @Bean
-    fun telemetry(openTelemetry: OpenTelemetry, props: MaydayProperties): Telemetry =
-        OtelTelemetry(openTelemetry, props.telemetry.captureContent, keepUnrecordedTraceIds = props.telemetry.endpoint.isBlank())
+    fun telemetry(
+        openTelemetry: OpenTelemetry,
+        props: MaydayProperties,
+    ): Telemetry = OtelTelemetry(openTelemetry, props.telemetry.captureContent, keepUnrecordedTraceIds = props.telemetry.endpoint.isBlank())
 
     @Bean
     fun maydayTracerProvider(
@@ -72,50 +86,66 @@ class TelemetryConfiguration {
 
     /** Libraries that use the global instance (for example the Anthropic SDK) share the SDK and its exporters. */
     @Bean
-    fun globalOpenTelemetry(openTelemetry: OpenTelemetry) = InitializingBean {
-        runCatching { GlobalOpenTelemetry.set(openTelemetry) }
-            .onFailure { Logger.getLogger("mayday.telemetry").fine("GlobalOpenTelemetry is set already: ${it.message}") }
-    }
+    fun globalOpenTelemetry(openTelemetry: OpenTelemetry) =
+        InitializingBean {
+            runCatching { GlobalOpenTelemetry.set(openTelemetry) }
+                .onFailure { Logger.getLogger("mayday.telemetry").fine("GlobalOpenTelemetry is set already: ${it.message}") }
+        }
 
     /** MAYDAY_OTEL_ENDPOINT is the OTLP base URL; it has priority over OTEL_EXPORTER_OTLP_ENDPOINT. */
     @Bean
     @ConditionalOnExpression("!'\${mayday.telemetry.endpoint:}'.isBlank()")
-    fun maydayOtlpTracing(@Value("\${mayday.telemetry.endpoint}") endpoint: String) = object : OtlpTracingConnectionDetails {
+    fun maydayOtlpTracing(
+        @Value("\${mayday.telemetry.endpoint}") endpoint: String,
+    ) = object : OtlpTracingConnectionDetails {
         override fun getUrl(transport: Transport) = otlpSignalUrl(endpoint, transport == Transport.HTTP, "traces")
     }
 
     @Bean
     @ConditionalOnExpression("!'\${mayday.telemetry.endpoint:}'.isBlank()")
-    fun maydayOtlpMetrics(@Value("\${mayday.telemetry.endpoint}") endpoint: String) = object : OtlpMetricsConnectionDetails {
+    fun maydayOtlpMetrics(
+        @Value("\${mayday.telemetry.endpoint}") endpoint: String,
+    ) = object : OtlpMetricsConnectionDetails {
         override fun getUrl() = otlpSignalUrl(endpoint, true, "metrics")
     }
 
     @Bean
     @ConditionalOnExpression("!'\${mayday.telemetry.endpoint:}'.isBlank()")
-    fun maydayOtlpLogging(@Value("\${mayday.telemetry.endpoint}") endpoint: String) = object : OtlpLoggingConnectionDetails {
+    fun maydayOtlpLogging(
+        @Value("\${mayday.telemetry.endpoint}") endpoint: String,
+    ) = object : OtlpLoggingConnectionDetails {
         override fun getUrl(transport: LoggingTransport) = otlpSignalUrl(endpoint, transport == LoggingTransport.HTTP, "logs")
     }
 
     /** Sends the log records of Logback to the OpenTelemetry SDK, which exports them with the trace id of the current span. */
     @Bean
     @ConditionalOnExpression("!'\${mayday.telemetry.endpoint:}'.isBlank()")
-    fun logExport(openTelemetry: OpenTelemetry) = InitializingBean {
-        val context = LoggerFactory.getILoggerFactory() as? LoggerContext ?: return@InitializingBean
-        val root = context.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME)
-        if (root.getAppender(LOG_APPENDER) == null) {
-            root.addAppender(OpenTelemetryAppender().apply { this.context = context; name = LOG_APPENDER; start() })
+    fun logExport(openTelemetry: OpenTelemetry) =
+        InitializingBean {
+            val context = LoggerFactory.getILoggerFactory() as? LoggerContext ?: return@InitializingBean
+            val root = context.getLogger(org.slf4j.Logger.ROOT_LOGGER_NAME)
+            if (root.getAppender(LOG_APPENDER) == null) {
+                root.addAppender(
+                    OpenTelemetryAppender().apply {
+                        this.context = context
+                        name = LOG_APPENDER
+                        start()
+                    },
+                )
+            }
+            OpenTelemetryAppender.install(openTelemetry)
         }
-        OpenTelemetryAppender.install(openTelemetry)
-    }
 
     /** Probes, metric scrapes and the browser trace relay make no spans: they run every few seconds and tell nothing about requests. */
     @Bean
-    fun quietPaths() = io.micrometer.observation.ObservationPredicate { _, ctx ->
-        val path = (ctx as? org.springframework.http.server.observation.ServerRequestObservationContext)?.carrier?.requestURI
-        path == null || QUIET_PATHS.none { path == it || path.startsWith("$it/") }
-    }
+    fun quietPaths() =
+        io.micrometer.observation.ObservationPredicate { _, ctx ->
+            val path = (ctx as? org.springframework.http.server.observation.ServerRequestObservationContext)?.carrier?.requestURI
+            path == null || QUIET_PATHS.none { path == it || path.startsWith("$it/") }
+        }
 
     companion object {
         val QUIET_PATHS = listOf("/metrics", "/healthz", "/livez", "/readyz", "/telemetry")
-        private const val LOG_APPENDER = "OTEL"    }
+        private const val LOG_APPENDER = "OTEL"
+    }
 }

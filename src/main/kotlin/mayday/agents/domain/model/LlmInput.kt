@@ -29,13 +29,26 @@ data class LlmInput(
 ) {
     /** Names of the fields that the input changes. */
     val changedFields: List<String>
-        get() = listOfNotNull(
-            "provider".takeIf { provider != null }, "model".takeIf { model != null }, "apiKey".takeIf { apiKey != null },
-            "baseUrl".takeIf { baseUrl != null }, "effort".takeIf { effort != null }, "enabled".takeIf { enabled != null },
-            "authStyle".takeIf { authStyle != null }, "credential".takeIf { credential != null }, "tokenUrl".takeIf { tokenUrl != null },
-            "issuer".takeIf { issuer != null }, "grant".takeIf { grant != null }, "clientAuth".takeIf { clientAuth != null },
-            "clientId".takeIf { clientId != null }, "clientSecret".takeIf { clientSecret != null },
-            "assertionFile".takeIf { assertionFile != null }, "tokenFile".takeIf { tokenFile != null }, "scope".takeIf { scope != null },
-            "tokenParams".takeIf { tokenParams != null }, "headers".takeIf { headers != null },
-        ).sorted()
+        get() =
+            listOfNotNull(
+                "provider".takeIf { provider != null },
+                "model".takeIf { model != null },
+                "apiKey".takeIf { apiKey != null },
+                "baseUrl".takeIf { baseUrl != null },
+                "effort".takeIf { effort != null },
+                "enabled".takeIf { enabled != null },
+                "authStyle".takeIf { authStyle != null },
+                "credential".takeIf { credential != null },
+                "tokenUrl".takeIf { tokenUrl != null },
+                "issuer".takeIf { issuer != null },
+                "grant".takeIf { grant != null },
+                "clientAuth".takeIf { clientAuth != null },
+                "clientId".takeIf { clientId != null },
+                "clientSecret".takeIf { clientSecret != null },
+                "assertionFile".takeIf { assertionFile != null },
+                "tokenFile".takeIf { tokenFile != null },
+                "scope".takeIf { scope != null },
+                "tokenParams".takeIf { tokenParams != null },
+                "headers".takeIf { headers != null },
+            ).sorted()
 }

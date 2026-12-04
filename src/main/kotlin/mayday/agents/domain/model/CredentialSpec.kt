@@ -1,9 +1,16 @@
 package mayday.agents.domain.model
 
 /** Form fields that Mayday sets itself. Extra token parameters cannot replace them. */
-val RESERVED_TOKEN_PARAMS = setOf(
-    "grant_type", "client_id", "client_secret", "client_assertion", "client_assertion_type", "subject_token", "scope",
-)
+val RESERVED_TOKEN_PARAMS =
+    setOf(
+        "grant_type",
+        "client_id",
+        "client_secret",
+        "client_assertion",
+        "client_assertion_type",
+        "subject_token",
+        "scope",
+    )
 
 /** Plain (unsealed) credential settings. Equal specs share one cached token. */
 data class CredentialSpec(
@@ -24,15 +31,34 @@ data class CredentialSpec(
 ) {
     /** True when the settings are enough to get a token. */
     val complete: Boolean
-        get() = when (mode) {
-            CredentialMode.NONE -> true
-            CredentialMode.STATIC -> staticSecret.isNotEmpty()
-            CredentialMode.FILE -> tokenFile.isNotEmpty()
-            CredentialMode.OAUTH2 -> (tokenUrl.isNotEmpty() || issuer.isNotEmpty()) && when (grant) {
-                OAuthGrant.CLIENT_CREDENTIALS -> clientId.isNotEmpty() && (clientSecret.isNotEmpty() || assertionFile.isNotEmpty())
-                OAuthGrant.TOKEN_EXCHANGE -> assertionFile.isNotEmpty()
+        get() =
+            when (mode) {
+                CredentialMode.NONE -> {
+                    true
+                }
+
+                CredentialMode.STATIC -> {
+                    staticSecret.isNotEmpty()
+                }
+
+                CredentialMode.FILE -> {
+                    tokenFile.isNotEmpty()
+                }
+
+                CredentialMode.OAUTH2 -> {
+                    (tokenUrl.isNotEmpty() || issuer.isNotEmpty()) &&
+                        when (grant) {
+                            OAuthGrant.CLIENT_CREDENTIALS -> {
+                                clientId.isNotEmpty() &&
+                                    (clientSecret.isNotEmpty() || assertionFile.isNotEmpty())
+                            }
+
+                            OAuthGrant.TOKEN_EXCHANGE -> {
+                                assertionFile.isNotEmpty()
+                            }
+                        }
+                }
             }
-        }
 
     override fun toString() =
         "CredentialSpec(mode=$mode, grant=$grant, tokenUrl=$tokenUrl, issuer=$issuer, clientId=$clientId, scope=$scope, tokenParams=${tokenParams.keys})"

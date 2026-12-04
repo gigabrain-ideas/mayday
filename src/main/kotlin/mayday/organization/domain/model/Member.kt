@@ -21,10 +21,18 @@ abstract class Member {
     open val manages: Boolean get() = false
 
     companion object {
-        fun of(role: TeamRole, teamId: String, actor: Actor, email: String = "", managed: Boolean = false, disabled: Boolean = false): Member = when (role) {
-            TeamRole.MEMBER -> Responder(teamId, actor, email, managed, disabled)
-            TeamRole.ADMIN -> TeamLead(teamId, actor, email, managed, disabled)
-        }
+        fun of(
+            role: TeamRole,
+            teamId: String,
+            actor: Actor,
+            email: String = "",
+            managed: Boolean = false,
+            disabled: Boolean = false,
+        ): Member =
+            when (role) {
+                TeamRole.MEMBER -> Responder(teamId, actor, email, managed, disabled)
+                TeamRole.ADMIN -> TeamLead(teamId, actor, email, managed, disabled)
+            }
     }
 }
 

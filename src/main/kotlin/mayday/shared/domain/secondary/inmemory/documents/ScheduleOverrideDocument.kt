@@ -19,12 +19,31 @@ data class ScheduleOverrideDocument(
     val createdAt: Ts,
 )
 
-fun ScheduleOverride.toDocument() = ScheduleOverrideDocument(
-    id = id, scheduleId = scheduleId, teamIds = teamIds, userId = userId, startsAt = startsAt, endsAt = endsAt, reason = reason,
-    createdBy = createdBy, createdAt = createdAt,
-)
+fun ScheduleOverride.toDocument() =
+    ScheduleOverrideDocument(
+        id = id,
+        scheduleId = scheduleId,
+        teamIds = teamIds,
+        userId = userId,
+        startsAt = startsAt,
+        endsAt = endsAt,
+        reason = reason,
+        createdBy = createdBy,
+        createdAt = createdAt,
+    )
 
-fun ScheduleOverrideDocument.toDomain() = ScheduleOverride(
-    id = id, scheduleId = scheduleId, teamIds = teamIds.ifEmpty { listOf(teamId) }, userId = userId, startsAt = startsAt, endsAt = endsAt, reason = reason,
-    createdBy = createdBy, createdAt = createdAt,
-)
+fun ScheduleOverrideDocument.toDomain() =
+    ScheduleOverride(
+        id = id,
+        scheduleId = scheduleId,
+        teamIds =
+            teamIds.ifEmpty {
+                listOf(teamId)
+            },
+        userId = userId,
+        startsAt = startsAt,
+        endsAt = endsAt,
+        reason = reason,
+        createdBy = createdBy,
+        createdAt = createdAt,
+    )

@@ -21,10 +21,15 @@ class OrganizationService(
     private val clock: Clock,
 ) : Organization {
     override suspend fun projects() = projects.list().sortedBy { it.name.lowercase() }
+
     override suspend fun teams() = teams.list().sortedBy { it.name.lowercase() }
+
     override suspend fun project(id: String) = projects.get(id) ?: projects.bySlug(id) ?: throw NotFound("Project")
+
     override suspend fun team(id: String) = teamOrNull(id) ?: throw NotFound("Team")
+
     override suspend fun teamOrNull(id: String) = teams.get(id) ?: teams.bySlug(id)
+
     override suspend fun teamsWithGroups() = teams.list().filter { it.groups.isNotEmpty() }
 
     override suspend fun freeSlug(name: String): String {
@@ -33,16 +38,25 @@ class OrganizationService(
         return (2..10_000).asSequence().map { "$base-$it" }.first { teams.bySlug(it) == null }
     }
 
-    override suspend fun createProject(name: String, slug: String?, description: String): Project {
+    override suspend fun createProject(
+        name: String,
+        slug: String?,
+        description: String,
+    ): Project {
         val s = validSlug(slug ?: slugify(name))
         if (projects.bySlug(s) != null) throw Conflict("A project with slug '$s' exists")
         if (name.isBlank()) throw Invalid("Name is required")
         return Project(Ids.new(), s, name.trim(), description, clock.instant()).also { projects.save(it) }
     }
 
-    override suspend fun updateProject(id: String, name: String?, description: String?): Project {
+    override suspend fun updateProject(
+        id: String,
+        name: String?,
+        description: String?,
+    ): Project {
         val p = project(id)
-        return p.copy(name = name?.trim()?.ifEmpty { null } ?: p.name, description = description ?: p.description)
+        return p
+            .copy(name = name?.trim()?.ifEmpty { null } ?: p.name, description = description ?: p.description)
             .also { projects.save(it) }
     }
 
@@ -53,31 +67,57 @@ class OrganizationService(
     }
 
     override suspend fun createTeam(
-        name: String, slug: String?, projectId: String?, description: String,
-        memberGroups: Set<String>, ownerGroups: Set<String>,
+        name: String,
+        slug: String?,
+        projectId: String?,
+        description: String,
+        memberGroups: Set<String>,
+        ownerGroups: Set<String>,
     ): Team {
         val s = validSlug(slug ?: slugify(name))
         if (teams.bySlug(s) != null) throw Conflict("A team with slug '$s' exists")
         if (name.isBlank()) throw Invalid("Name is required")
         val pid = projectId?.let { project(it).id }
-        return Team(Ids.new(), s, name.trim(), pid, description, clock.instant(), clean(memberGroups), clean(ownerGroups)).also { teams.save(it) }
+        return Team(
+            Ids.new(),
+            s,
+            name.trim(),
+            pid,
+            description,
+            clock.instant(),
+            clean(memberGroups),
+            clean(ownerGroups),
+        ).also { teams.save(it) }
     }
 
-    override suspend fun updateTeam(id: String, name: String?, projectId: String?, description: String?): Team {
+    override suspend fun updateTeam(
+        id: String,
+        name: String?,
+        projectId: String?,
+        description: String?,
+    ): Team {
         val t = team(id)
-        val pid = when {
-            projectId == null -> t.projectId
-            projectId.isEmpty() -> null
-            else -> project(projectId).id
-        }
-        return t.copy(name = name?.trim()?.ifEmpty { null } ?: t.name, projectId = pid, description = description ?: t.description)
+        val pid =
+            when {
+                projectId == null -> t.projectId
+                projectId.isEmpty() -> null
+                else -> project(projectId).id
+            }
+        return t
+            .copy(name = name?.trim()?.ifEmpty { null } ?: t.name, projectId = pid, description = description ?: t.description)
             .also { teams.save(it) }
     }
 
-    override suspend fun renameTeam(id: String, name: String) = team(id).copy(name = name.trim()).also { teams.save(it) }
+    override suspend fun renameTeam(
+        id: String,
+        name: String,
+    ) = team(id).copy(name = name.trim()).also { teams.save(it) }
 
-    override suspend fun setTeamGroups(id: String, memberGroups: Set<String>, ownerGroups: Set<String>) =
-        team(id).copy(memberGroups = clean(memberGroups), ownerGroups = clean(ownerGroups)).also { teams.save(it) }
+    override suspend fun setTeamGroups(
+        id: String,
+        memberGroups: Set<String>,
+        ownerGroups: Set<String>,
+    ) = team(id).copy(memberGroups = clean(memberGroups), ownerGroups = clean(ownerGroups)).also { teams.save(it) }
 
     override suspend fun deleteTeam(id: String) = teams.delete(team(id).id)
 
