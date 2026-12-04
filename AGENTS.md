@@ -10,6 +10,7 @@ On design matters that are not defined, first consult PRODUCT, then [Ztyle](http
 - Performance is key. Optimize for speed.
 - Use conventional commits. Full commit messages explain WHY something was done and use up to 10 bullet points to explain what was done. Linear history on main ONLY. Do not ever use the dreadful "ci(docker):" format. Instead, use "ci: something something docker"
 - MAX 100 words in the PR descriptions, no bloat. Straight to the point and concise why + how.
+- Omit lines that repeat what CI/CD or the development tools already show (test counts, passing builds, check results). They carry no information gain. Example to omit: "Tests: all 597 pass, and the Acme tests pass."
 - ASD-STE100 for technical texts of any kind.
 - DO NOT modify top level Markdown files without prior approval. Exception: README.md
 - Keep the README.md on the top level short, up to date and start with the WHY of the product with its benefits, followed by an example workflow involving incident management with an agent, screenshots from the interface, and then installation / deployment instructions.
