@@ -56,7 +56,7 @@ private val GROUP_FILTERS = setOf("displayname", "externalid", "id")
 
 /**
  * SCIM 2.0 service provider (RFC 7643, RFC 7644) for Users and Groups. Any SCIM client works: Microsoft Entra ID, Okta, OneLogin,
- * JumpCloud, Keycloak plugins. Only a bearer token with the SCIM scope of an administrator has access; session cookies do not.
+ * JumpCloud, Keycloak plugins. Only a bearer token with the SCIM scope of an administrator has access.
  */
 @RestController
 @RequestMapping("/scim/v2")
@@ -76,7 +76,7 @@ class ScimEndpoints(private val svc: Provisioning, props: MaydayProperties) {
             putJsonObject("sort") { put("supported", false) }
             putJsonObject("etag") { put("supported", false) }
             putJsonArray("authenticationSchemes") {
-                add(buildJsonObject { put("type", "oauthbearertoken"); put("name", "Bearer token"); put("description", "A Mayday API token with the SCIM scope") })
+                add(buildJsonObject { put("type", "oauthbearertoken"); put("name", "Bearer token"); put("description", "An access token with the SCIM scope") })
             }
         })
     }

@@ -142,7 +142,7 @@ Details: [docs/deployment.md](docs/deployment.md) (enterprise AI gateway, Kubern
 { "mcpServers": { "mayday": { "type": "http", "url": "https://mayday.example.com/mcp", "headers": { "Authorization": "Bearer <token>" } } } }
 ```
 
-Create the token in **Settings → API tokens**. Write tools need the team setting `mcp.write_enabled`.
+The token is an access token of your identity provider: your own, so the agent acts for you, or the client credentials token of the agent's client. Write tools need the team setting `mcp.write_enabled`.
 
 ## Documentation
 
