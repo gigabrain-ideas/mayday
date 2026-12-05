@@ -151,7 +151,7 @@ erDiagram
   - The agent name, subject label and runbook title of a run come from their rows.
   - The names of user and agent actors come from `users` and `agents`. The memory store keeps the saved name.
 - An incident has its own ID. Its key (for example `INC-42`) is `key_prefix` plus `number`, and `number` is unique.
-- ID columns are `uuid`. The domain ID is the same 128 bits as 32 hex characters. A lookup with an ID that is not hex finds nothing.
+- ID columns are `uuid`. The domain ID is the canonical uuid string. A lookup with an ID that is not a uuid finds nothing.
 - An actor is stored as columns: kind, user or agent foreign key, reference, name and `on_behalf_of`. The check `actor_valid` accepts only complete sets.
 - History is never deleted. A team, project, agent, runbook, schedule or escalation policy that incidents, alerts, activity entries, runs or escalations refer to cannot be deleted: both stores answer `Conflict`. Deleting an unused one works.
 - Search uses `pg_trgm` GIN indexes on user names and e-mails, alert titles and the generated column `incidents.search` (key and title).

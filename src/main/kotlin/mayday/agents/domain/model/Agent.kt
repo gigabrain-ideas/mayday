@@ -25,5 +25,5 @@ data class Agent(
     val updatedAt: Instant,
 )
 
-/** A fixed uuid in the 32 hex form of all ids. */
-const val INTERNAL_AGENT_ID = "00000000000000000000000000000001"
+/** A fixed uuid for the built-in agent. */
+const val INTERNAL_AGENT_ID = "00000000-0000-0000-0000-000000000001"

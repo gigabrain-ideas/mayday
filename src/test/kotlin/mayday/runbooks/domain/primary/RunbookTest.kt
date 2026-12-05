@@ -181,8 +181,8 @@ class RunbookTest
                             .last()
                             .text
                     val id =
-                        Regex("\"alertIds\":\\[\"([0-9a-f]+)\"").find(data)?.groupValues?.get(1)
-                            ?: Regex("\"alert\":\\{\"id\":\"([0-9a-f]+)\"").find(data)!!.groupValues[1]
+                        Regex("\"alertIds\":\\[\"([0-9a-f-]+)\"").find(data)?.groupValues?.get(1)
+                            ?: Regex("\"alert\":\\{\"id\":\"([0-9a-f-]+)\"").find(data)!!.groupValues[1]
                     LlmResponse(
                         LlmMessage(
                             LlmRole.ASSISTANT,
