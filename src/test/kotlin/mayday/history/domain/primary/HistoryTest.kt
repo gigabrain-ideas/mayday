@@ -27,120 +27,120 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 @ComponentTest
-class HistoryTest {
-    @Autowired private lateinit var f: Fixture
+class HistoryTest
+    @Autowired
+    constructor(
+        private val f: Fixture,
+        private val history: History,
+        private val alerts: Alerts,
+        private val incidents: Incidents,
+        private val incidentsQ: IncidentQueries,
+    ) {
+        private suspend fun alert() =
+            asCaller(f.member) {
+                alerts.ingest(AlertSignal("Disk ${System.nanoTime()}", Severity.SEV4, "checkout"))
+            }.alert
 
-    @Autowired private lateinit var history: History
-
-    @Autowired private lateinit var alerts: Alerts
-
-    @Autowired private lateinit var incidents: Incidents
-
-    @Autowired private lateinit var incidentsQ: IncidentQueries
-
-    private suspend fun alert() =
-        asCaller(f.member) {
-            alerts.ingest(AlertSignal("Disk ${System.nanoTime()}", Severity.SEV4, "checkout"))
-        }.alert
-
-    @Test
-    fun `an alert keeps who acknowledged, resolved and noted it, in order`() =
-        suspendTest {
-            val a = alert()
-            asCaller(f.member) { alerts.acknowledge(a.id) }
-            asCaller(f.lead) { alerts.addUpdate(a.id, "Old logs deleted.") }
-            asCaller(f.lead) { alerts.resolve(a.id, "Disk below 80%.") }
-            val entries = asCaller(f.viewer) { history.list(Subject.alert(a.id)) }
-            assertEquals(
-                listOf(ActivityKind.ALERT, ActivityKind.ACKNOWLEDGED, ActivityKind.NOTE, ActivityKind.RESOLUTION),
-                entries.map { it.kind },
-            )
-            assertEquals(listOf(f.member.actor.id, f.lead.actor.id, f.lead.actor.id), entries.drop(1).map { it.actor.id })
-            assertEquals("Disk below 80%.", entries.last().text)
-        }
-
-    @Test
-    fun `people and agents report runbook use, tool calls, code runs and analysis`() =
-        suspendTest {
-            val a = alert()
-            asCaller(f.member) { history.report(Subject.alert(a.id), ActivityKind.RUNBOOK_OPENED, "Opened the disk runbook.") }
-            asCaller(
-                f.member,
-            ) { history.report(Subject.alert(a.id), ActivityKind.RUNBOOK_STEP, "Step 1: deleted old logs.", mapOf("step" to "1")) }
-            val agent =
-                Principal(
-                    Actor(ActorKind.AGENT, "bot", "Ops bot", onBehalfOf = f.memberUser.id),
-                    f.memberUser,
-                    f.member.role,
-                    f.member.scopes,
-                    "run-1",
+        @Test
+        fun `an alert keeps who acknowledged, resolved and noted it, in order`() =
+            suspendTest {
+                val a = alert()
+                asCaller(f.member) { alerts.acknowledge(a.id) }
+                asCaller(f.lead) { alerts.addUpdate(a.id, "Old logs deleted.") }
+                asCaller(f.lead) { alerts.resolve(a.id, "Disk below 80%.") }
+                val entries = asCaller(f.viewer) { history.list(Subject.alert(a.id)) }
+                assertEquals(
+                    listOf(ActivityKind.ALERT, ActivityKind.ACKNOWLEDGED, ActivityKind.NOTE, ActivityKind.RESOLUTION),
+                    entries.map { it.kind },
                 )
-            asCaller(agent) { history.report(Subject.alert(a.id), ActivityKind.TOOL_CALL, "Called df -h.", mapOf("tool" to "shell")) }
-            asCaller(agent) { history.report(Subject.alert(a.id), ActivityKind.CODE_RUN, "Ran cleanup.sh: exit 0.") }
-            asCaller(agent) { history.report(Subject.alert(a.id), ActivityKind.ANALYSIS, "The log rotation job stopped on Monday.") }
-            val reported = asCaller(f.viewer) { history.list(Subject.alert(a.id)) }.filter { it.kind.reported }
-            assertEquals(
-                listOf(
-                    ActivityKind.RUNBOOK_OPENED,
-                    ActivityKind.RUNBOOK_STEP,
-                    ActivityKind.TOOL_CALL,
-                    ActivityKind.CODE_RUN,
-                    ActivityKind.ANALYSIS,
-                ),
-                reported.map {
-                    it.kind
-                },
-            )
-            assertEquals(f.memberUser.id, reported[2].actor.onBehalfOf, "the agent acts on behalf of the person")
-            assertEquals(mapOf("step" to "1"), reported[1].data)
-        }
-
-    @Test
-    fun `nobody reports what Mayday records, viewers only read, and the subject must exist`() =
-        suspendTest {
-            val a = alert()
-            assertFailsWith<Invalid> {
-                asCaller(
-                    f.member,
-                ) { history.report(Subject.alert(a.id), ActivityKind.ACKNOWLEDGED, "Acknowledged.") }
+                assertEquals(listOf(f.member.actor.id, f.lead.actor.id, f.lead.actor.id), entries.drop(1).map { it.actor.id })
+                assertEquals("Disk below 80%.", entries.last().text)
             }
-            assertFailsWith<Invalid> { asCaller(f.member) { history.report(Subject.alert(a.id), ActivityKind.NOTE, " ") } }
-            assertFailsWith<Forbidden> { asCaller(f.viewer) { history.report(Subject.alert(a.id), ActivityKind.NOTE, "Hello") } }
-            assertFailsWith<NotFound> { asCaller(f.member) { history.report(Subject.alert("missing"), ActivityKind.NOTE, "Hello") } }
-        }
 
-    @Test
-    fun `the incident timeline is the incident history`() =
-        suspendTest {
-            val i =
+        @Test
+        fun `people and agents report runbook use, tool calls, code runs and analysis`() =
+            suspendTest {
+                val a = alert()
+                asCaller(f.member) { history.report(Subject.alert(a.id), ActivityKind.RUNBOOK_OPENED, "Opened the disk runbook.") }
                 asCaller(
                     f.member,
-                ) { incidents.declare(NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
-            asCaller(f.member) { history.report(Subject.incident(i.key), ActivityKind.ANALYSIS, "Card processor timeouts.") }
-            val timeline = asCaller(f.viewer) { incidentsQ.timeline(i.key) }
-            assertEquals(timeline, asCaller(f.viewer) { history.list(Subject.incident(i.id)) })
-            assertEquals(ActivityKind.STATUS, timeline.first().kind)
-            assertEquals(ActivityKind.ANALYSIS, timeline.last().kind)
-        }
+                ) { history.report(Subject.alert(a.id), ActivityKind.RUNBOOK_STEP, "Step 1: deleted old logs.", mapOf("step" to "1")) }
+                val agent =
+                    Principal(
+                        Actor(ActorKind.AGENT, "bot", "Ops bot", onBehalfOf = f.memberUser.id),
+                        f.memberUser,
+                        f.member.role,
+                        f.member.scopes,
+                        "run-1",
+                    )
+                asCaller(agent) { history.report(Subject.alert(a.id), ActivityKind.TOOL_CALL, "Called df -h.", mapOf("tool" to "shell")) }
+                asCaller(agent) { history.report(Subject.alert(a.id), ActivityKind.CODE_RUN, "Ran cleanup.sh: exit 0.") }
+                asCaller(agent) { history.report(Subject.alert(a.id), ActivityKind.ANALYSIS, "The log rotation job stopped on Monday.") }
+                val reported = asCaller(f.viewer) { history.list(Subject.alert(a.id)) }.filter { it.kind.reported }
+                assertEquals(
+                    listOf(
+                        ActivityKind.RUNBOOK_OPENED,
+                        ActivityKind.RUNBOOK_STEP,
+                        ActivityKind.TOOL_CALL,
+                        ActivityKind.CODE_RUN,
+                        ActivityKind.ANALYSIS,
+                    ),
+                    reported.map {
+                        it.kind
+                    },
+                )
+                assertEquals(f.memberUser.id, reported[2].actor.onBehalfOf, "the agent acts on behalf of the person")
+                assertEquals(mapOf("step" to "1"), reported[1].data)
+            }
 
-    @Test
-    fun `each history entry goes to the organization audit log`() =
-        suspendTest {
-            val a = alert()
-            asCaller(f.member) { alerts.acknowledge(a.id) }
-            val i =
-                asCaller(f.member) { incidents.declare(NewIncident("Queue stuck", severity = Severity.SEV3, teamIds = listOf(f.team.id))) }
-            eventually {
-                f.auditSink.records.any {
-                    it.category == AuditCategory.ALERT && it.action == "alert.acknowledged" && it.target?.id == a.id &&
-                        it.actor.id == f.memberUser.id &&
-                        f.team.id in it.teams
-                } &&
+        @Test
+        fun `nobody reports what Mayday records, viewers only read, and the subject must exist`() =
+            suspendTest {
+                val a = alert()
+                assertFailsWith<Invalid> {
+                    asCaller(
+                        f.member,
+                    ) { history.report(Subject.alert(a.id), ActivityKind.ACKNOWLEDGED, "Acknowledged.") }
+                }
+                assertFailsWith<Invalid> { asCaller(f.member) { history.report(Subject.alert(a.id), ActivityKind.NOTE, " ") } }
+                assertFailsWith<Forbidden> { asCaller(f.viewer) { history.report(Subject.alert(a.id), ActivityKind.NOTE, "Hello") } }
+                assertFailsWith<NotFound> { asCaller(f.member) { history.report(Subject.alert("missing"), ActivityKind.NOTE, "Hello") } }
+            }
+
+        @Test
+        fun `the incident timeline is the incident history`() =
+            suspendTest {
+                val i =
+                    asCaller(
+                        f.member,
+                    ) { incidents.declare(NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
+                asCaller(f.member) { history.report(Subject.incident(i.key), ActivityKind.ANALYSIS, "Card processor timeouts.") }
+                val timeline = asCaller(f.viewer) { incidentsQ.timeline(i.key) }
+                assertEquals(timeline, asCaller(f.viewer) { history.list(Subject.incident(i.id)) })
+                assertEquals(ActivityKind.STATUS, timeline.first().kind)
+                assertEquals(ActivityKind.ANALYSIS, timeline.last().kind)
+            }
+
+        @Test
+        fun `each history entry goes to the organization audit log`() =
+            suspendTest {
+                val a = alert()
+                asCaller(f.member) { alerts.acknowledge(a.id) }
+                val i =
+                    asCaller(
+                        f.member,
+                    ) { incidents.declare(NewIncident("Queue stuck", severity = Severity.SEV3, teamIds = listOf(f.team.id))) }
+                eventually {
                     f.auditSink.records.any {
-                        it.category == AuditCategory.INCIDENT && it.action == "incident.status" &&
-                            it.target?.id == i.id
-                    }
+                        it.category == AuditCategory.ALERT && it.action == "alert.acknowledged" && it.target?.id == a.id &&
+                            it.actor.id == f.memberUser.id &&
+                            f.team.id in it.teams
+                    } &&
+                        f.auditSink.records.any {
+                            it.category == AuditCategory.INCIDENT && it.action == "incident.status" &&
+                                it.target?.id == i.id
+                        }
+                }
+                assertTrue(f.auditSink.records.none { it.category == AuditCategory.ALERT && it.details["text"].orEmpty().length > 500 })
             }
-            assertTrue(f.auditSink.records.none { it.category == AuditCategory.ALERT && it.details["text"].orEmpty().length > 500 })
-        }
-}
+    }

@@ -13,16 +13,17 @@ import kotlin.test.assertFailsWith
 /** A database outage during sign-in is "try again", never "signed out": browsers stop retrying on unauthenticated. */
 @ComponentTest
 @Import(UserStoreOutage::class)
-class SignInOutageTest {
-    @Autowired private lateinit var identity: Identity
-
-    @Autowired private lateinit var outage: UserStoreOutage
-
-    @Test
-    fun `a sign-in whose user cannot be read because the database is down is unavailable`() =
-        suspendTest {
-            identity.upsertSso("sub-1", "ana@example.com", "Ana", null, true)
-            outage.down = true
-            assertFailsWith<Unavailable> { identity.upsertSso("sub-1", "ana@example.com", "Ana", null, true) }
-        }
-}
+class SignInOutageTest
+    @Autowired
+    constructor(
+        private val identity: Identity,
+        private val outage: UserStoreOutage,
+    ) {
+        @Test
+        fun `a sign-in whose user cannot be read because the database is down is unavailable`() =
+            suspendTest {
+                identity.upsertSso("sub-1", "ana@example.com", "Ana", null, true)
+                outage.down = true
+                assertFailsWith<Unavailable> { identity.upsertSso("sub-1", "ana@example.com", "Ana", null, true) }
+            }
+    }

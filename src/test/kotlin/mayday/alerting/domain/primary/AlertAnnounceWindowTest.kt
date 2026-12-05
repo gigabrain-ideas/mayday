@@ -14,26 +14,26 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 @ComponentTest
-class AlertAnnounceWindowTest {
-    @Autowired private lateinit var clock: TestClock
-
-    @Autowired private lateinit var f: Fixture
-
-    @Autowired private lateinit var alerts: Alerts
-
-    @Test
-    fun `repeats that change only the count announce at most one event in 10 seconds`() =
-        suspendTest {
-            val events = java.util.concurrent.CopyOnWriteArrayList<DomainEvent>()
-            f.events.subscribe { if (it.type == "alert.updated") events += it }
-            val signal = AlertSignal("Noisy probe", Severity.SEV4, "checkout")
-            asCaller(f.member) { alerts.ingest(signal) }
-            repeat(100) { asCaller(f.member) { alerts.ingest(signal) } }
-            assertEquals(1, events.size)
-            clock.at = clock.at.plusSeconds(11)
-            asCaller(f.member) { alerts.ingest(signal) }
-            assertEquals(2, events.size)
-            asCaller(f.member) { alerts.ingest(signal.copy(severity = Severity.SEV2)) }
-            assertEquals(3, events.size, "a severity change is announced at once")
-        }
-}
+class AlertAnnounceWindowTest
+    @Autowired
+    constructor(
+        private val clock: TestClock,
+        private val f: Fixture,
+        private val alerts: Alerts,
+    ) {
+        @Test
+        fun `repeats that change only the count announce at most one event in 10 seconds`() =
+            suspendTest {
+                val events = java.util.concurrent.CopyOnWriteArrayList<DomainEvent>()
+                f.events.subscribe { if (it.type == "alert.updated") events += it }
+                val signal = AlertSignal("Noisy probe", Severity.SEV4, "checkout")
+                asCaller(f.member) { alerts.ingest(signal) }
+                repeat(100) { asCaller(f.member) { alerts.ingest(signal) } }
+                assertEquals(1, events.size)
+                clock.at = clock.at.plusSeconds(11)
+                asCaller(f.member) { alerts.ingest(signal) }
+                assertEquals(2, events.size)
+                asCaller(f.member) { alerts.ingest(signal.copy(severity = Severity.SEV2)) }
+                assertEquals(3, events.size, "a severity change is announced at once")
+            }
+    }

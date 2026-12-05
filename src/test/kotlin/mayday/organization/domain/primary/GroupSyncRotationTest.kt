@@ -24,35 +24,38 @@ import kotlin.test.assertTrue
         "mayday.groups.auto-create=true",
     ],
 )
-class GroupSyncRotationTest {
-    @Autowired private lateinit var identity: Identity
-
-    @Autowired private lateinit var directory: Organization
-
-    @Autowired private lateinit var onCall: OnCallSchedules
-
-    @Autowired private lateinit var onCallQ: ScheduleQueries
-
-    @Test
-    fun `losing the group removes the person from on-call rotations`() =
-        suspendTest {
-            val admin = identity.principalForUser(identity.upsertSso("idp|admin", "admin@example.com", "Admin"))
-            val u = identity.upsertSso("idp|u", "u@example.com", "U", setOf("sre"))
-            val team = directory.teams().single()
-            val s =
-                asCaller(admin) {
-                    onCall.create(
-                        ScheduleInput(
-                            listOf(team.id),
-                            "Primary",
-                            rotations =
-                                listOf(
-                                    ScheduleRotation(startsAt = Instant.now(), periodUnit = PeriodUnit.DAYS, participants = listOf(u.id)),
-                                ),
-                        ),
-                    )
-                }
-            identity.upsertSso("idp|u", "u@example.com", "U", emptySet())
-            assertTrue(asCaller(admin) { onCallQ.schedule(s.id) }.participants.isEmpty())
-        }
-}
+class GroupSyncRotationTest
+    @Autowired
+    constructor(
+        private val identity: Identity,
+        private val directory: Organization,
+        private val onCall: OnCallSchedules,
+        private val onCallQ: ScheduleQueries,
+    ) {
+        @Test
+        fun `losing the group removes the person from on-call rotations`() =
+            suspendTest {
+                val admin = identity.principalForUser(identity.upsertSso("idp|admin", "admin@example.com", "Admin"))
+                val u = identity.upsertSso("idp|u", "u@example.com", "U", setOf("sre"))
+                val team = directory.teams().single()
+                val s =
+                    asCaller(admin) {
+                        onCall.create(
+                            ScheduleInput(
+                                listOf(team.id),
+                                "Primary",
+                                rotations =
+                                    listOf(
+                                        ScheduleRotation(
+                                            startsAt = Instant.now(),
+                                            periodUnit = PeriodUnit.DAYS,
+                                            participants = listOf(u.id),
+                                        ),
+                                    ),
+                            ),
+                        )
+                    }
+                identity.upsertSso("idp|u", "u@example.com", "U", emptySet())
+                assertTrue(asCaller(admin) { onCallQ.schedule(s.id) }.participants.isEmpty())
+            }
+    }

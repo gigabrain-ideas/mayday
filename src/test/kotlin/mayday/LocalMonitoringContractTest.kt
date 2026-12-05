@@ -61,8 +61,8 @@ class LocalMonitoringContractTest : ServerContract() {
             }
         }
 
-        @JvmStatic
         @DynamicPropertySource
+        @JvmStatic
         fun endpoint(registry: DynamicPropertyRegistry) {
             registry.add("mayday.telemetry.endpoint") { "http://127.0.0.1:${collector.address.port}" }
         }
