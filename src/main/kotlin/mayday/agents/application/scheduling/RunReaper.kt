@@ -1,6 +1,5 @@
 package mayday.agents.application.scheduling
 
-import kotlinx.coroutines.runBlocking
 import mayday.MaydayProperties
 import mayday.agents.domain.primary.AgentRuns
 import org.springframework.scheduling.annotation.Scheduled
@@ -13,5 +12,7 @@ class RunReaper(
     private val props: MaydayProperties,
 ) {
     @Scheduled(fixedDelayString = "\${mayday.agents.reap-interval}", initialDelayString = "\${mayday.agents.reap-interval}")
-    fun reap() = runBlocking { runs.reapStale(props.agents.staleAfter) }
+    suspend fun reap() {
+        runs.reapStale(props.agents.staleAfter)
+    }
 }

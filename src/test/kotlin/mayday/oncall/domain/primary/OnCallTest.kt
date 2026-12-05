@@ -29,11 +29,10 @@ class OnCallTest
     @Autowired
     constructor(
         private val f: Fixture,
-        private val onCall: OnCallSchedules,
+        private val oncall: OnCallSchedules,
         private val onCallQ: ScheduleQueries,
         private val identity: Identity,
     ) {
-        private val oncall get() = onCall
         private val now = Instant.now().truncatedTo(ChronoUnit.HOURS)
 
         private fun rotation(

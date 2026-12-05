@@ -1,6 +1,5 @@
 package mayday.oncall.application.scheduling
 
-import kotlinx.coroutines.runBlocking
 import mayday.oncall.domain.primary.Escalations
 import org.springframework.scheduling.annotation.Scheduled
 import org.springframework.stereotype.Component
@@ -13,5 +12,7 @@ class EscalationTicker(
     private val escalations: Escalations,
 ) {
     @Scheduled(fixedDelayString = "\${mayday.escalation.tick-interval}", initialDelayString = "\${mayday.escalation.tick-interval}")
-    fun tick() = runBlocking { while (escalations.tick() >= BATCH) Unit }
+    suspend fun tick() {
+        while (escalations.tick() >= BATCH) Unit
+    }
 }

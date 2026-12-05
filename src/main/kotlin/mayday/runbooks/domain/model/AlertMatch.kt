@@ -14,7 +14,9 @@ data class AlertMatch(
     fun matches(alert: Alert): Boolean =
         (source.isBlank() || source.equals(alert.source, ignoreCase = true)) &&
             labels.all { (k, v) -> alert.labels[k] == v } &&
-            (fingerprint.isBlank() || glob(fingerprint).matches(alert.fingerprint))
+            (fingerprint.isBlank() || pattern.matches(alert.fingerprint))
 
-    private fun glob(p: String) = Regex(p.split('*').joinToString(".*") { Regex.escape(it) })
+    private val pattern by lazy(LazyThreadSafetyMode.PUBLICATION) {
+        Regex(fingerprint.split('*').joinToString(".*") { Regex.escape(it) })
+    }
 }
