@@ -3,9 +3,10 @@ package mayday.oncall.domain.secondary
 import mayday.oncall.domain.model.Escalation
 import java.time.Duration
 import java.time.Instant
+import java.util.UUID
 
 interface EscalationRepository {
-    suspend fun get(id: String): Escalation?
+    suspend fun get(id: UUID): Escalation?
 
     suspend fun save(
         escalation: Escalation,

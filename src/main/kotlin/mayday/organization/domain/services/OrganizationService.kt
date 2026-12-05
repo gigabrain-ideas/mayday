@@ -13,6 +13,7 @@ import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
 import org.springframework.stereotype.Service
 import java.time.Clock
+import java.util.UUID
 
 @Service
 class OrganizationService(
@@ -24,11 +25,11 @@ class OrganizationService(
 
     override suspend fun teams() = teams.list().sortedBy { it.name.lowercase() }
 
-    override suspend fun project(id: String) = projects.get(id) ?: throw NotFound("Project")
+    override suspend fun project(id: UUID) = projects.get(id) ?: throw NotFound("Project")
 
-    override suspend fun team(id: String) = teamOrNull(id) ?: throw NotFound("Team")
+    override suspend fun team(id: UUID) = teamOrNull(id) ?: throw NotFound("Team")
 
-    override suspend fun teamOrNull(id: String) = teams.get(id)
+    override suspend fun teamOrNull(id: UUID) = teams.get(id)
 
     override suspend fun teamByAlertLabel(label: String) =
         teams.byAlertLabel(label.trim())
@@ -51,7 +52,7 @@ class OrganizationService(
     }
 
     override suspend fun updateProject(
-        id: String,
+        id: UUID,
         name: String?,
         description: String?,
     ): Project {
@@ -61,7 +62,7 @@ class OrganizationService(
             .also { projects.save(it) }
     }
 
-    override suspend fun deleteProject(id: String) {
+    override suspend fun deleteProject(id: UUID) {
         val p = project(id)
         if (teams.list().any { it.projectId == p.id }) throw Conflict("Move or delete the teams of this project first")
         projects.delete(p.id)
@@ -70,7 +71,7 @@ class OrganizationService(
     override suspend fun createTeam(
         name: String,
         alertLabel: String?,
-        projectId: String?,
+        projectId: UUID?,
         description: String,
         memberGroups: Set<String>,
         ownerGroups: Set<String>,
@@ -92,35 +93,31 @@ class OrganizationService(
     }
 
     override suspend fun updateTeam(
-        id: String,
+        id: UUID,
         name: String?,
-        projectId: String?,
+        projectId: UUID?,
         description: String?,
+        keepProject: Boolean,
     ): Team {
         val t = team(id)
-        val pid =
-            when {
-                projectId == null -> t.projectId
-                projectId.isEmpty() -> null
-                else -> project(projectId).id
-            }
+        val pid = if (keepProject) t.projectId else projectId?.let { project(it).id }
         return t
             .copy(name = name?.trim()?.ifEmpty { null } ?: t.name, projectId = pid, description = description ?: t.description)
             .also { teams.save(it) }
     }
 
     override suspend fun renameTeam(
-        id: String,
+        id: UUID,
         name: String,
     ) = team(id).copy(name = name.trim()).also { teams.save(it) }
 
     override suspend fun setTeamGroups(
-        id: String,
+        id: UUID,
         memberGroups: Set<String>,
         ownerGroups: Set<String>,
     ) = team(id).copy(memberGroups = clean(memberGroups), ownerGroups = clean(ownerGroups)).also { teams.save(it) }
 
-    override suspend fun deleteTeam(id: String) = teams.delete(team(id).id)
+    override suspend fun deleteTeam(id: UUID) = teams.delete(team(id).id)
 
     private fun clean(groups: Set<String>) = groups.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
 }

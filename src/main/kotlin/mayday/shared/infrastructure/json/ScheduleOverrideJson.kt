@@ -5,14 +5,14 @@ import mayday.oncall.domain.model.ScheduleOverride
 
 @Serializable
 data class ScheduleOverrideJson(
-    val id: String,
-    val scheduleId: String,
-    val teamIds: List<String> = emptyList(),
-    val userId: String,
+    val id: Id,
+    val scheduleId: Id,
+    val teamIds: List<Id> = emptyList(),
+    val userId: Id,
     val startsAt: Ts,
     val endsAt: Ts,
     val reason: String = "",
-    val createdBy: String,
+    val createdBy: Id,
     val createdAt: Ts,
 )
 

@@ -5,6 +5,7 @@ import mayday.history.domain.model.ActivityKind
 import mayday.history.domain.model.Subject
 import mayday.shared.domain.model.Actor
 import java.time.Instant
+import java.util.UUID
 
 /** The recording port of the domain services. Each entry also goes to the organization audit log. */
 interface ActivityLog {
@@ -14,7 +15,7 @@ interface ActivityLog {
         actor: Actor,
         text: String,
         data: Map<String, String> = emptyMap(),
-        teams: List<String> = emptyList(),
+        teams: List<UUID> = emptyList(),
         at: Instant? = null,
     ): ActivityEntry
 }

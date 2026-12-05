@@ -12,8 +12,8 @@ import java.time.format.DateTimeParseException
 
 @Serializable
 data class ScheduleJson(
-    val id: String,
-    val teamIds: List<String> = emptyList(),
+    val id: Id,
+    val teamIds: List<Id> = emptyList(),
     val name: String,
     val timeZone: String = "UTC",
     val rotations: List<ScheduleRotationJson> = emptyList(),
@@ -29,7 +29,7 @@ data class ScheduleRotationJson(
     val startsAt: Ts,
     val periodLength: Int = 1,
     val periodUnit: PeriodUnit = PeriodUnit.WEEKS,
-    val participants: List<String> = emptyList(),
+    val participants: List<Id> = emptyList(),
     val windows: List<DailyWindowJson> = emptyList(),
 )
 
@@ -42,11 +42,11 @@ data class DailyWindowJson(
 
 @Serializable
 data class SchedulePeriodJson(
-    val scheduleId: String,
-    val userId: String? = null,
+    val scheduleId: Id,
+    val userId: OptionalId = null,
     val startsAt: Ts,
     val endsAt: Ts,
-    val overrideId: String? = null,
+    val overrideId: OptionalId = null,
     val rotation: Int? = null,
 )
 

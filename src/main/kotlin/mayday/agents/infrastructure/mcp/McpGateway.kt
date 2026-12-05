@@ -30,6 +30,7 @@ import java.net.http.HttpClient
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.logging.Logger
 
@@ -67,10 +68,10 @@ class McpGateway(
         val names: Map<String, String>,
     )
 
-    private val cache = ConcurrentHashMap<String, Cached>()
-    private val locks = ConcurrentHashMap<String, Mutex>()
-    private val paused = ConcurrentHashMap<String, Instant>()
-    private val failing = ConcurrentHashMap<String, String>()
+    private val cache = ConcurrentHashMap<UUID, Cached>()
+    private val locks = ConcurrentHashMap<UUID, Mutex>()
+    private val paused = ConcurrentHashMap<UUID, Instant>()
+    private val failing = ConcurrentHashMap<UUID, String>()
 
     private suspend fun auth(s: McpServerConfig): Pair<IdentityKey, GatewayAuth?> {
         if (!s.useAgentIdentity) return IdentityKey(false, null, emptyMap(), null) to null

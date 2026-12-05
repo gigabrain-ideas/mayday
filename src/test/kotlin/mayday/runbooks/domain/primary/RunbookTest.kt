@@ -67,6 +67,7 @@ import mayday.shared.domain.secondary.inmemory.TestClock
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
+import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -96,18 +97,18 @@ class RunbookTest
     ) {
         private val automaticAgent =
             Principal(
-                Actor(ActorKind.AGENT, INTERNAL_AGENT_ID, "Mayday agent"),
+                Actor.Agent(INTERNAL_AGENT_ID, "Mayday agent"),
                 null,
                 OrgRole.MEMBER,
                 setOf(TokenScope.READ, TokenScope.WRITE),
-                "run-x",
+                Ids.new(),
             )
 
         private fun input(
             source: String = "prometheus",
             tools: List<String> = listOf(Runbook.RESOLVE),
             labels: Map<String, String> = emptyMap(),
-            team: String = f.team.id,
+            team: UUID = f.team.id,
         ) = RunbookInput(
             listOf(team),
             "Disk full",
@@ -124,7 +125,7 @@ class RunbookTest
         }.let { asCaller(by) { runbooks.approve(it.id, it.version) } }
 
         private suspend fun autonomy(on: Boolean = true) =
-            asCaller(f.admin) { f.policy.set(Scope.ORG, "org", Keys.AGENT_AUTO_REMEDIATION, on.toString(), Enforcement.NONE) }
+            asCaller(f.admin) { f.policy.set(Scope.ORG, null, Keys.AGENT_AUTO_REMEDIATION, on.toString(), Enforcement.NONE) }
 
         private suspend fun policy() {
             val s =
@@ -159,7 +160,7 @@ class RunbookTest
             }
         }
 
-        private suspend fun history(alertId: String) = f.store.activity.list(Subject.alert(alertId))
+        private suspend fun history(alertId: UUID) = f.store.activity.list(Subject.alert(alertId))
 
         private suspend fun fire(
             source: String = "prometheus",
@@ -188,7 +189,7 @@ class RunbookTest
                             LlmRole.ASSISTANT,
                             listOf(
                                 LlmBlock.ToolUse(
-                                    Ids.new(),
+                                    Ids.new().toString(),
                                     tool,
                                     buildJsonObject {
                                         put("id", id)
@@ -219,14 +220,14 @@ class RunbookTest
                 assertFailsWith<Forbidden> { asCaller(otherOwner) { runbooks.approve(d.id, d.version) } }
                 val delegated =
                     Principal(
-                        Actor(ActorKind.AGENT, INTERNAL_AGENT_ID, "Mayday agent", onBehalfOf = f.adminUser.id),
+                        Actor.Agent(INTERNAL_AGENT_ID, "Mayday agent", onBehalfOf = f.adminUser.id),
                         f.adminUser,
                         OrgRole.ADMIN,
                         Principal.ALL,
-                        "run-1",
+                        Ids.new(),
                     )
                 assertFailsWith<Forbidden> { asCaller(delegated) { runbooks.approve(d.id, d.version) } }
-                val agentAdmin = Principal(Actor(ActorKind.AGENT, "ops", "Ops agent"), null, OrgRole.ADMIN, Principal.ALL)
+                val agentAdmin = Principal(Actor.Agent(Ids.new(), "Ops agent"), null, OrgRole.ADMIN, Principal.ALL)
                 assertFailsWith<Forbidden> { asCaller(agentAdmin) { runbooks.approve(d.id, d.version) } }
                 assertFailsWith<Conflict> { asCaller(f.lead) { runbooks.approve(d.id, d.version + 1) } }
                 val ok = asCaller(f.lead) { runbooks.approve(d.id, d.version) }
@@ -301,7 +302,7 @@ class RunbookTest
                 assertFailsWith<Invalid> { asCaller(f.member) { runbooks.create(input(tools = listOf("rm -rf /"))) } }
                 assertFailsWith<Invalid> { asCaller(f.member) { runbooks.create(input().copy(title = " ")) } }
                 assertFailsWith<Invalid> { asCaller(f.member) { runbooks.create(input().copy(body = "")) } }
-                assertFailsWith<NotFound> { asCaller(f.member) { runbooks.create(input(team = "missing")) } }
+                assertFailsWith<NotFound> { asCaller(f.member) { runbooks.create(input(team = Ids.new())) } }
             }
 
         @Test
@@ -492,7 +493,7 @@ class RunbookTest
                     asCaller(
                         f.member,
                     ) { incidents.declare(NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
-                asCaller(automaticAgent) { incidents.update(inc.key, IncidentPatch(status = IncidentStatus.RESOLVED)) }
+                asCaller(automaticAgent) { incidents.update(inc.id, IncidentPatch(status = IncidentStatus.RESOLVED)) }
                 val alert = asCaller(f.viewer) { alertsQ.get(inc.alertIds.single()) }
                 assertEquals(AlertStatus.RESOLVED, alert.status)
                 assertTrue(alert.waitsForHuman)
@@ -505,12 +506,12 @@ class RunbookTest
                 val rb = approved()
                 autonomy()
                 val alert = fire(severity = Severity.SEV3)
-                val agent = automaticAgent.actor
+                val agent = automaticAgent.actor as Actor.Agent
 
                 suspend fun run(
                     status: RunStatus,
-                    agentId: String = INTERNAL_AGENT_ID,
-                    alertId: String = alert.id,
+                    agentId: UUID = INTERNAL_AGENT_ID,
+                    alertId: UUID = alert.id,
                 ) = AgentRun(
                     Ids.new(),
                     agentId,
@@ -527,7 +528,7 @@ class RunbookTest
                     runbookId = rb.id,
                 ).also { f.store.runs.save(it, null) }
                 run(RunStatus.SUCCEEDED)
-                run(RunStatus.RUNNING, agentId = "other")
+                run(RunStatus.RUNNING, agentId = Ids.new())
                 assertNull(runbookCoverage.runbookFor(alert, agent), "a finished run or another agent covers nothing")
                 run(RunStatus.RUNNING)
                 assertEquals(rb.id, runbookCoverage.runbookFor(alert, agent))
@@ -576,7 +577,7 @@ class RunbookTest
             suspendTest {
                 policy()
                 autonomy()
-                asCaller(f.admin) { f.policy.set(Scope.ORG, "org", Keys.ESCALATION_MIN_SEVERITY, "SEV1", Enforcement.NONE) }
+                asCaller(f.admin) { f.policy.set(Scope.ORG, null, Keys.ESCALATION_MIN_SEVERITY, "SEV1", Enforcement.NONE) }
                 approved()
                 f.enableLlm()
                 f.llm.callOnSubjectAlert("acknowledge_alert")
@@ -613,7 +614,7 @@ class RunbookTest
                                 LlmRole.ASSISTANT,
                                 listOf(
                                     LlmBlock.ToolUse(
-                                        Ids.new(),
+                                        Ids.new().toString(),
                                         "raise_to_human",
                                         buildJsonObject {
                                             put("reason", "The disk is full of database files, not logs.")

@@ -8,6 +8,7 @@ import com.microsoft.playwright.options.SelectOption
 import kotlinx.coroutines.runBlocking
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentRun
+import mayday.agents.domain.model.INTERNAL_AGENT_ID
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.RunTrigger
 import mayday.agents.domain.model.SubjectKind
@@ -184,11 +185,11 @@ class UseCaseTest
                         ) { alertService.ingest(AlertSignal(title, Severity.SEV3, listOf("checkout"), source = "prometheus")) }.alert
                     val agent =
                         Principal(
-                            Actor(ActorKind.AGENT, "mayday", "Mayday agent"),
+                            Actor.Agent(Ids.new(), "Mayday agent"),
                             null,
                             OrgRole.MEMBER,
                             setOf(TokenScope.READ, TokenScope.WRITE),
-                            "run-e2e",
+                            Ids.new(),
                         )
                     asCaller(agent) { alertService.acknowledge(a.id) }
                 }
@@ -234,8 +235,8 @@ class UseCaseTest
             try {
                 assertThat(blocked).hasCount(0)
 
-                val agent = Actor(ActorKind.AGENT, "mayday", "Mayday agent")
-                val agentPrincipal = Principal(agent, null, OrgRole.MEMBER, setOf(TokenScope.READ, TokenScope.WRITE), "run-e2e")
+                val agent = Actor.Agent(Ids.new(), "Mayday agent")
+                val agentPrincipal = Principal(agent, null, OrgRole.MEMBER, setOf(TokenScope.READ, TokenScope.WRITE), Ids.new())
                 val (covered, other) =
                     runBlocking {
                         val rb = asCaller(principal("viewer")) { runbookQueries.list(team.id) }.single { it.title == title }
@@ -250,7 +251,7 @@ class UseCaseTest
                         runRepository.save(
                             AgentRun(
                                 Ids.new(),
-                                "mayday",
+                                INTERNAL_AGENT_ID,
                                 "Mayday agent",
                                 AgentAction.ANALYZE,
                                 SubjectKind.ALERT,
@@ -346,7 +347,7 @@ class UseCaseTest
             runBlocking {
                 val inc = asCaller(principal("admin")) { incidentQueries.list(IncidentFilter(query = title), null, 1) }.items.single()
                 incidentRepository.save(inc.copy(title = renamed, version = inc.version + 1), inc.version)
-                eventBus.publish(DomainEvent(EventBus.RESYNC, "", Instant.now()))
+                eventBus.publish(DomainEvent(EventBus.RESYNC, null, Instant.now()))
             }
 
             assertThat(page.getByRole(AriaRole.HEADING, Page.GetByRoleOptions().setName(renamed))).isVisible()
@@ -407,7 +408,7 @@ class UseCaseTest
             }
             runBlocking {
                 val inc = asCaller(principal("admin")) { incidentQueries.list(IncidentFilter(query = title), null, 1) }.items.single()
-                asCaller(principal("admin")) { incidentService.addEntry(inc.key, "Orders queue grows.") }
+                asCaller(principal("admin")) { incidentService.addEntry(inc.id, "Orders queue grows.") }
             }
 
             assertThat(page.getByText("Orders queue grows.")).isVisible()
@@ -531,7 +532,7 @@ class UseCaseTest
                     runRepository.save(
                         AgentRun(
                             Ids.new(),
-                            "mayday",
+                            INTERNAL_AGENT_ID,
                             "Mayday agent",
                             AgentAction.ANALYZE,
                             SubjectKind.ALERT,

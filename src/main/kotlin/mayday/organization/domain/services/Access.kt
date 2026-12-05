@@ -5,6 +5,7 @@ import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.TokenScope
 import mayday.shared.domain.model.Forbidden
+import java.util.UUID
 
 object Access {
     fun requireRead(p: Principal) {
@@ -26,8 +27,8 @@ object Access {
     /** The team lead, a project admin of the team's project, or an organization admin. */
     fun isTeamAdmin(
         p: Principal,
-        teamId: String,
-        projectId: String?,
+        teamId: UUID,
+        projectId: UUID?,
     ): Boolean {
         if (isAdmin(p)) return true
         if (!p.has(TokenScope.WRITE)) return false
@@ -37,7 +38,7 @@ object Access {
 
     fun isProjectAdmin(
         p: Principal,
-        projectId: String,
+        projectId: UUID,
     ): Boolean {
         if (isAdmin(p)) return true
         if (!p.has(TokenScope.WRITE)) return false

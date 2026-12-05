@@ -16,6 +16,7 @@ import mayday.organization.domain.secondary.UserRepository
 import mayday.organization.domain.services.target
 import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Service
+import java.util.UUID
 
 /** Keeps team membership equal to the groups of the identity provider, from sign-in claims and from SCIM. */
 @Service
@@ -127,7 +128,7 @@ class GroupSync(
         fun desired(
             user: User,
             teams: List<Team>,
-        ): Map<String, TeamRole> {
+        ): Map<UUID, TeamRole> {
             val groups = user.groups
             val out = user.teams.toMutableMap()
             for (t in teams) {

@@ -40,14 +40,14 @@ class AlertRaceTest
                     asCaller(
                         f.member,
                     ) { incidents.declare(NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
-                hook.afterAddedTeams = { asCaller(f.lead) { incidents.update(inc.key, IncidentPatch(title = "Concurrent change")) } }
+                hook.afterAddedTeams = { asCaller(f.lead) { incidents.update(inc.id, IncidentPatch(title = "Concurrent change")) } }
                 assertFailsWith<Conflict> {
                     asCaller(
                         f.member,
-                    ) { incidents.update(inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) }
+                    ) { incidents.update(inc.id, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) }
                 }
                 val orphan = asCaller(f.admin) { alertsQ.list(AlertFilter(), null, 100) }.items.single { it.teamIds == listOf(f.other.id) }
                 assertEquals(AlertStatus.RESOLVED, orphan.status, "no alert stays firing without a link")
-                assertEquals(inc.alertIds, asCaller(f.admin) { incidentsQ.get(inc.key) }.alertIds)
+                assertEquals(inc.alertIds, asCaller(f.admin) { incidentsQ.get(inc.id) }.alertIds)
             }
     }

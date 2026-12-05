@@ -3,13 +3,17 @@ package mayday.shared.domain.secondary.inmemory.documents
 import kotlinx.serialization.Serializable
 import mayday.policy.domain.model.ChangeRequest
 import mayday.policy.domain.model.ChangeRequestStatus
+import mayday.policy.domain.model.ORG_ID
 import mayday.policy.domain.model.Scope
+import mayday.shared.infrastructure.json.Id
 import mayday.shared.infrastructure.json.Ts
+import java.util.UUID
 
 @Serializable
 data class ChangeRequestDocument(
-    val id: String,
+    val id: Id,
     val scope: Scope,
+    /** [ORG_ID] for the organization. */
     val scopeId: String,
     val key: String,
     val proposedValue: String,
@@ -26,7 +30,7 @@ fun ChangeRequest.toDocument() =
     ChangeRequestDocument(
         id = id,
         scope = scope,
-        scopeId = scopeId,
+        scopeId = scopeId?.toString() ?: ORG_ID,
         key = key,
         proposedValue = proposedValue,
         reason = reason,
@@ -42,7 +46,7 @@ fun ChangeRequestDocument.toDomain() =
     ChangeRequest(
         id = id,
         scope = scope,
-        scopeId = scopeId,
+        scopeId = scopeId.takeIf { it != ORG_ID }?.let(UUID::fromString),
         key = key,
         proposedValue = proposedValue,
         reason = reason,

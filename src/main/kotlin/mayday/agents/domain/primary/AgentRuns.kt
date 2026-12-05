@@ -6,6 +6,7 @@ import mayday.agents.domain.model.ClaimedRun
 import mayday.agents.domain.model.SubjectKind
 import mayday.organization.domain.model.Principal
 import java.time.Duration
+import java.util.UUID
 
 /** The life of agent runs after their invocation: pull agents claim and report, people approve, cancel and reject. */
 interface AgentRuns {
@@ -13,27 +14,27 @@ interface AgentRuns {
     suspend fun claim(limit: Int): List<ClaimedRun>
 
     suspend fun complete(
-        runId: String,
+        runId: UUID,
         success: Boolean,
         output: String,
         error: String,
     ): AgentRun
 
     suspend fun progress(
-        runId: String,
+        runId: UUID,
         text: String,
     ): AgentRun
 
-    suspend fun cancel(runId: String): AgentRun
+    suspend fun cancel(runId: UUID): AgentRun
 
     /**
      * A person accepts the patch of an agent. Only then the run is SUCCEEDED. Agents, delegated tokens and system calls cannot approve,
      * so the decision is always a recorded human decision.
      */
-    suspend fun approve(runId: String): AgentRun
+    suspend fun approve(runId: UUID): AgentRun
 
     suspend fun reject(
-        runId: String,
+        runId: UUID,
         reason: String,
     ): AgentRun
 

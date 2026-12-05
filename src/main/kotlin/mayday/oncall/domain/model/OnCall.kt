@@ -1,12 +1,13 @@
 package mayday.oncall.domain.model
 
 import java.time.Instant
+import java.util.UUID
 
 data class OnCall(
-    val scheduleId: String,
+    val scheduleId: UUID,
     val scheduleName: String,
-    val teamIds: List<String>,
-    val userId: String? = null,
+    val teamIds: List<UUID>,
+    val userId: UUID? = null,
     val until: Instant? = null,
-    val overrideId: String? = null,
+    val overrideId: UUID? = null,
 )

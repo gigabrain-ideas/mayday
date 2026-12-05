@@ -6,9 +6,9 @@ import mayday.alerting.domain.model.AlertDefinitionInput
 
 @Serializable
 data class AlertDefinitionJson(
-    val id: String,
+    val id: Id,
     val name: String,
-    val teamIds: List<String>,
+    val teamIds: List<Id>,
     val source: String = "",
     val labels: Map<String, String> = emptyMap(),
     val groupBy: List<String> = emptyList(),
@@ -22,7 +22,7 @@ fun AlertDefinition.toJson() = AlertDefinitionJson(id, name, teamIds, source, la
 @Serializable
 data class AlertDefinitionInputJson(
     val name: String = "",
-    val teamIds: List<String> = emptyList(),
+    val teamIds: List<Id> = emptyList(),
     val source: String = "",
     val labels: Map<String, String> = emptyMap(),
     val groupBy: List<String> = emptyList(),

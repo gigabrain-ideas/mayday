@@ -6,8 +6,8 @@ import mayday.runbooks.domain.model.RunbookStatus
 
 @Serializable
 data class RunbookJson(
-    val id: String,
-    val teamIds: List<String> = emptyList(),
+    val id: Id,
+    val teamIds: List<Id> = emptyList(),
     val title: String,
     val body: String,
     val match: AlertMatchJson,
@@ -21,15 +21,15 @@ data class RunbookJson(
     val createdAt: Ts,
     val updatedAt: Ts,
     val version: Long = 1,
-    val proposedByTeam: String? = null,
-    val amendedByTeam: String? = null,
+    val proposedByTeam: OptionalId = null,
+    val amendedByTeam: OptionalId = null,
     val proposerApproval: RunbookApprovalJson? = null,
     val amenderApproval: RunbookApprovalJson? = null,
 )
 
 @Serializable
 data class RunbookApprovalJson(
-    val userId: String,
+    val userId: Id,
     val at: Ts,
 )
 

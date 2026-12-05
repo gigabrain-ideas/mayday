@@ -61,9 +61,9 @@ class PolicyCacheTest {
             val read = async(Dispatchers.IO) { policy.bool(Keys.AGENT_AUTO_REMEDIATION, emptyList()) }
             repo.reading.await()
             store.settings.save(
-                SettingValue(Scope.ORG, ORG_ID, Keys.AGENT_AUTO_REMEDIATION, "true", updatedBy = Actor.system, updatedAt = Instant.now()),
+                SettingValue(Scope.ORG, null, Keys.AGENT_AUTO_REMEDIATION, "true", updatedBy = Actor.system, updatedAt = Instant.now()),
             )
-            bus.publish(DomainEvent(PolicyService.SETTING_CHANGED, "another-replica", Instant.now()))
+            bus.publish(DomainEvent(PolicyService.SETTING_CHANGED, null, Instant.now()))
             repo.release.complete(Unit)
             read.await()
             assertEquals(true, policy.bool(Keys.AGENT_AUTO_REMEDIATION, emptyList()), "the change on another replica wins")
@@ -85,7 +85,7 @@ class PolicyCacheTest {
                 )
             assertEquals(false, policy.bool(Keys.AGENT_AUTO_REMEDIATION, emptyList()))
             store.settings.save(
-                SettingValue(Scope.ORG, ORG_ID, Keys.AGENT_AUTO_REMEDIATION, "true", updatedBy = Actor.system, updatedAt = Instant.now()),
+                SettingValue(Scope.ORG, null, Keys.AGENT_AUTO_REMEDIATION, "true", updatedBy = Actor.system, updatedAt = Instant.now()),
             )
             assertEquals(false, policy.bool(Keys.AGENT_AUTO_REMEDIATION, emptyList()), "cached: the setting.changed event did not arrive")
             clock.at = clock.at.plus(PolicyService.CACHE_TTL).plusSeconds(1)

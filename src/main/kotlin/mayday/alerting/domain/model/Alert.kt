@@ -3,9 +3,10 @@ package mayday.alerting.domain.model
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.Severity
 import java.time.Instant
+import java.util.UUID
 
 data class Alert(
-    val id: String,
+    val id: UUID,
     val fingerprint: String,
     val source: String,
     val title: String,
@@ -13,12 +14,12 @@ data class Alert(
     val severity: Severity,
     val status: AlertStatus = AlertStatus.FIRING,
     /** The teams that own the alert, the first team first. At least one. */
-    val teamIds: List<String>,
+    val teamIds: List<UUID>,
     val labels: Map<String, String> = emptyMap(),
     val externalUrl: String? = null,
     /** The runbook of the alert rule. The last signal that brings one sets it. */
     val runbookUrl: String? = null,
-    val incidentId: String? = null,
+    val incidentId: UUID? = null,
     val firstSeenAt: Instant,
     val lastSeenAt: Instant,
     val count: Long = 1,
@@ -26,7 +27,7 @@ data class Alert(
     val resolvedAt: Instant? = null,
     val resolvedBy: Actor? = null,
     /** The approved runbook that an automated agent followed when it resolved the alert. */
-    val resolvedUnderRunbook: String? = null,
+    val resolvedUnderRunbook: UUID? = null,
     val version: Long = 1,
 ) {
     /**

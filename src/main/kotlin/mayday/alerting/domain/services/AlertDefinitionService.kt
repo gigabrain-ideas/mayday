@@ -25,6 +25,7 @@ import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.secondary.EventPublisher
 import org.springframework.stereotype.Service
 import java.time.Clock
+import java.util.UUID
 
 private const val MAX_LABELS = 20
 
@@ -37,15 +38,15 @@ class AlertDefinitionService(
     private val audit: AuditTrail,
 ) : AlertDefinitions {
     @CanRead
-    override suspend fun list(teamRef: String?): List<AlertDefinition> {
+    override suspend fun list(teamId: UUID?): List<AlertDefinition> {
         val all = definitions.list()
-        if (teamRef == null) return all
-        val team = directory.team(teamRef).id
+        if (teamId == null) return all
+        val team = directory.team(teamId).id
         return all.filter { team in it.teamIds }
     }
 
     @CanRead
-    override suspend fun get(id: String) = definitions.get(id) ?: throw NotFound("Alert definition")
+    override suspend fun get(id: UUID) = definitions.get(id) ?: throw NotFound("Alert definition")
 
     @CanWrite
     override suspend fun create(input: AlertDefinitionInput): AlertDefinition {
@@ -71,7 +72,7 @@ class AlertDefinitionService(
 
     @CanWrite
     override suspend fun update(
-        id: String,
+        id: UUID,
         input: AlertDefinitionInput,
         expectedVersion: Long?,
     ): AlertDefinition {
@@ -98,7 +99,7 @@ class AlertDefinitionService(
     }
 
     @CanWrite
-    override suspend fun delete(id: String) {
+    override suspend fun delete(id: UUID) {
         val by = caller()
         val cur = get(id)
         requireLeads(by, cur.teamIds)
@@ -114,8 +115,8 @@ class AlertDefinitionService(
 
     private suspend fun teams(
         by: Principal,
-        refs: List<String>,
-    ): List<String> {
+        refs: List<UUID>,
+    ): List<UUID> {
         val teamIds = refs.ifEmpty { throw Invalid("A team is required") }.map { directory.team(it).id }.distinct()
         requireLeads(by, teamIds)
         return teamIds
@@ -123,7 +124,7 @@ class AlertDefinitionService(
 
     private suspend fun requireLeads(
         by: Principal,
-        teamIds: List<String>,
+        teamIds: List<UUID>,
     ) {
         if (!teamIds.all {
                 Access.isTeamAdmin(by, it, directory.teamOrNull(it)?.projectId)

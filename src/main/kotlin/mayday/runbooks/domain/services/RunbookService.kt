@@ -28,6 +28,7 @@ import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.secondary.EventPublisher
 import org.springframework.stereotype.Service
 import java.time.Clock
+import java.util.UUID
 
 private const val MAX_TOOLS = 50
 private val TOOL_NAME = Regex("^[A-Za-z0-9_.:-]{1,64}$")
@@ -71,7 +72,7 @@ class RunbookService(
 
     @CanWrite
     override suspend fun update(
-        id: String,
+        id: UUID,
         input: RunbookInput,
         expectedVersion: Long?,
     ): Runbook {
@@ -105,7 +106,7 @@ class RunbookService(
 
     @CanWrite
     override suspend fun approve(
-        id: String,
+        id: UUID,
         expectedVersion: Long,
     ): Runbook {
         val by = caller()
@@ -148,7 +149,7 @@ class RunbookService(
     }
 
     @CanWrite
-    override suspend fun revoke(id: String): Runbook {
+    override suspend fun revoke(id: UUID): Runbook {
         val by = caller()
         val cur = runbooks.get(id) ?: throw NotFound("Runbook")
         requireOwner(by, cur.teamIds)
@@ -175,16 +176,16 @@ class RunbookService(
             .filter { it.covers(alert) }
             .maxWithOrNull(compareBy<Runbook>({ it.match.criteria }, { it.approvedAt }))
 
-    override suspend fun approved(id: String): Runbook? = runbooks.get(id)?.takeIf { it.approved }
+    override suspend fun approved(id: UUID): Runbook? = runbooks.get(id)?.takeIf { it.approved }
 
     private suspend fun isAdmin(
         by: Principal,
-        teamId: String,
+        teamId: UUID,
     ) = Access.isTeamAdmin(by, teamId, directory.teamOrNull(teamId)?.projectId)
 
     private suspend fun isMember(
         by: Principal,
-        teamId: String,
+        teamId: UUID,
     ) = (by.teams.containsKey(teamId) && by.has(TokenScope.WRITE)) || isAdmin(by, teamId)
 
     /**
@@ -193,10 +194,10 @@ class RunbookService(
      */
     private suspend fun proposingTeam(
         by: Principal,
-        ref: String,
-        teamIds: List<String>,
-    ): String {
-        if (ref.isNotBlank()) {
+        ref: UUID?,
+        teamIds: List<UUID>,
+    ): UUID {
+        if (ref != null) {
             val team = directory.team(ref).id
             if (team !in teamIds) throw Invalid("The proposing team must be a team of the runbook")
             if (!isMember(by, team)) throw Forbidden("Only a member of a team proposes a text for it")
@@ -208,7 +209,7 @@ class RunbookService(
     /** A lead of one of the runbook teams. */
     private suspend fun requireOwner(
         by: Principal,
-        teamIds: List<String>,
+        teamIds: List<UUID>,
     ) {
         if (teamIds.none {
                 Access.isTeamAdmin(by, it, directory.teamOrNull(it)?.projectId)

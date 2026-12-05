@@ -8,7 +8,7 @@ data class EscalationPageJson(
     val at: Ts,
     val level: Int,
     val cycle: Int,
-    val userIds: List<String> = emptyList(),
+    val userIds: List<Id> = emptyList(),
     val manual: Boolean = false,
     val failed: Boolean = false,
 )

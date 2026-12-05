@@ -1,7 +1,9 @@
 package mayday.oncall.domain.model
 
+import java.util.UUID
+
 data class EscalationPolicyInput(
-    val teamId: String = "",
+    val teamId: UUID? = null,
     val name: String,
     val description: String = "",
     val levels: List<EscalationLevel> = emptyList(),

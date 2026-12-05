@@ -45,7 +45,9 @@ class ScriptedLlm :
         name: String,
         input: kotlinx.serialization.json.JsonObject,
     ) = synchronized(script) {
-        script.addLast { LlmResponse(LlmMessage(LlmRole.ASSISTANT, listOf(LlmBlock.ToolUse(Ids.new(), name, input))), StopReason.TOOL_USE) }
+        script.addLast {
+            LlmResponse(LlmMessage(LlmRole.ASSISTANT, listOf(LlmBlock.ToolUse(Ids.new().toString(), name, input))), StopReason.TOOL_USE)
+        }
     }
 
     fun answer(t: String) = synchronized(script) { script.addLast { text(t) } }

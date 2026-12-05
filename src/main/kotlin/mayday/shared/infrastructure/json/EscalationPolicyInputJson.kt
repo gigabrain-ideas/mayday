@@ -5,7 +5,7 @@ import mayday.oncall.domain.model.EscalationPolicyInput
 
 @Serializable
 data class EscalationPolicyInputJson(
-    val teamId: String = "",
+    val teamId: OptionalId = null,
     val name: String,
     val description: String = "",
     val levels: List<EscalationLevelJson> = emptyList(),

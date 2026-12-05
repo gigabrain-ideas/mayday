@@ -7,6 +7,7 @@ import mayday.shared.domain.model.Actor
 import org.springframework.boot.test.context.TestComponent
 import org.springframework.context.annotation.Lazy
 import org.springframework.context.annotation.Primary
+import java.util.UUID
 
 /** Runs a hook after the alerts for added teams are raised, like a concurrent writer. */
 @TestComponent
@@ -18,7 +19,7 @@ class HookedIncidentAlerts(
 
     override suspend fun raiseForAddedTeams(
         incident: Incident,
-        teamIds: List<String>,
+        teamIds: List<UUID>,
         actor: Actor,
     ) = real.raiseForAddedTeams(incident, teamIds, actor).also { afterAddedTeams() }
 }

@@ -26,6 +26,7 @@ import mayday.agents.domain.services.Prompts
 import mayday.alerting.domain.model.Alert
 import mayday.organization.domain.model.Principal
 import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Severity
 import mayday.shared.domain.secondary.Telemetry
 import java.time.Instant
@@ -42,19 +43,19 @@ class InMemoryAgentUseCaseTest {
     private val t0 = Instant.parse("2026-11-30T10:00:00Z")
     private val alert =
         Alert(
-            "al1",
+            Ids.new(),
             "fp",
             "prometheus",
             "Disk 95% on db-1",
             severity = Severity.SEV2,
-            teamIds = listOf("t1"),
+            teamIds = listOf(Ids.new()),
             firstSeenAt = t0,
             lastSeenAt = t0,
         )
     private val run =
         AgentRun(
-            "r1",
-            "a1",
+            Ids.new(),
+            Ids.new(),
             "Agent",
             AgentAction.ANALYZE,
             SubjectKind.ALERT,

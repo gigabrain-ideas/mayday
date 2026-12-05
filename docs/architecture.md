@@ -150,8 +150,8 @@ erDiagram
   - The team of an escalation comes from its policy. The team of a schedule override comes from its schedule.
   - The agent name, subject label and runbook title of a run come from their rows.
   - The names of user and agent actors come from `users` and `agents`. The memory store keeps the saved name.
-- An incident has its own ID. Its key (for example `INC-42`) is `key_prefix` plus `number`, and `number` is unique.
-- ID columns are `uuid`. The domain ID is the canonical uuid string. A lookup with an ID that is not a uuid finds nothing.
+- An incident has its own ID. Its key (for example `INC-42`) is `key_prefix` plus `number`, and `number` is unique. Callers can name an incident by its key, its number or its ID. The edge finds the ID by the number. The domain uses only the ID.
+- ID columns are `uuid`. The domain uses `java.util.UUID` for each ID. The API, MCP and SCIM edges parse each ID once. A value that is not a UUID is `Invalid`, and the error names the field. The stores do not validate IDs.
 - An actor is stored as columns: kind, user or agent foreign key, reference, name and `on_behalf_of`. The check `actor_valid` accepts only complete sets.
 - History is never deleted. A team, project, agent, runbook, schedule or escalation policy that incidents, alerts, activity entries, runs or escalations refer to cannot be deleted: both stores answer `Conflict`. Deleting an unused one works.
 - Search uses `pg_trgm` GIN indexes on user names and e-mails, alert titles and the generated column `incidents.search` (key and title).

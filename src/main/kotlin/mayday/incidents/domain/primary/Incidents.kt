@@ -9,6 +9,7 @@ import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.model.Postmortem
 import mayday.shared.domain.model.Actor
 import java.time.Instant
+import java.util.UUID
 
 /** Incidents: declare, update, resolve, timeline entries and the postmortem. Reads are in [IncidentQueries]. */
 interface Incidents {
@@ -18,12 +19,12 @@ interface Incidents {
     suspend fun declareFromAlert(input: NewIncident): Incident
 
     suspend fun update(
-        ref: String,
+        id: UUID,
         patch: IncidentPatch,
     ): Incident
 
     suspend fun addEntry(
-        ref: String,
+        id: UUID,
         text: String,
         kind: ActivityKind = ActivityKind.NOTE,
         at: Instant? = null,
@@ -31,7 +32,7 @@ interface Incidents {
     ): ActivityEntry
 
     suspend fun systemEntry(
-        incidentId: String,
+        incidentId: UUID,
         kind: ActivityKind,
         actor: Actor,
         text: String,
@@ -39,17 +40,17 @@ interface Incidents {
     )
 
     suspend fun linkAlert(
-        incidentId: String,
-        alertId: String,
+        incidentId: UUID,
+        alertId: UUID,
     )
 
     suspend fun savePostmortem(
-        ref: String,
+        id: UUID,
         pm: Postmortem,
     ): Incident
 
     suspend fun saveResolution(
-        ref: String,
+        id: UUID,
         notes: String,
     ): Incident
 }

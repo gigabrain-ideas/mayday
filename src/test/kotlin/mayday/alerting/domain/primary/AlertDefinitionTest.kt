@@ -91,6 +91,6 @@ class AlertDefinitionTest
                 assertEquals(listOf("host", "disk"), changed.groupBy)
                 asCaller(f.lead) { definitions.delete(own.id) }
                 assertEquals(listOf(shared.id), asCaller(f.viewer) { definitions.list(f.team.id) }.map { it.id })
-                assertTrue(f.auditSink.records.any { it.action == "alert_definition.deleted" && it.target?.id == own.id })
+                assertTrue(f.auditSink.records.any { it.action == "alert_definition.deleted" && it.target?.id == own.id.toString() })
             }
     }

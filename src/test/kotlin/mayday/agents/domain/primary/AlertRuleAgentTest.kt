@@ -74,7 +74,7 @@ class AlertRuleAgentTest
         private suspend fun resolvedIncident() =
             asCaller(f.member) {
                 incidents.declare(NewIncident("Checkout pool exhausted", severity = Severity.SEV2, teamIds = listOf(f.team.id))).also {
-                    incidents.saveResolution(it.key, "The connection pool of checkout-db was full. No alert fired.")
+                    incidents.saveResolution(it.id, "The connection pool of checkout-db was full. No alert fired.")
                 }
             }
 
@@ -96,7 +96,7 @@ class AlertRuleAgentTest
                     }
                 val link = "http://mayday.test/runbooks/${runbook.id}"
                 f.llm.toolCall("repo__search_code", buildJsonObject { put("query", "groups: alert:") })
-                f.llm.toolCall("list_runbooks", buildJsonObject { put("team", f.team.id) })
+                f.llm.toolCall("list_runbooks", buildJsonObject { put("team", f.team.id.toString()) })
                 f.llm.toolCall(
                     "repo__create_pull_request",
                     buildJsonObject {
@@ -107,7 +107,7 @@ class AlertRuleAgentTest
                 )
                 f.llm.answer("https://git.example/acme/alerts/pull/7")
 
-                val run = f.awaitRun(asCaller(f.member) { invocation.invoke(AgentAction.ALERT_RULE, SubjectKind.INCIDENT, i.key) }.id)
+                val run = f.awaitRun(asCaller(f.member) { invocation.invoke(AgentAction.ALERT_RULE, SubjectKind.INCIDENT, i.id) }.id)
 
                 assertEquals(RunStatus.SUCCEEDED, run.status)
                 assertTrue(
@@ -134,7 +134,7 @@ class AlertRuleAgentTest
                 f.llm.toolCall("repo__merge_pull_request", buildJsonObject { put("number", 7) })
                 f.llm.answer("I cannot merge.")
 
-                val run = f.awaitRun(asCaller(f.member) { invocation.invoke(AgentAction.ALERT_RULE, SubjectKind.INCIDENT, i.key) }.id)
+                val run = f.awaitRun(asCaller(f.member) { invocation.invoke(AgentAction.ALERT_RULE, SubjectKind.INCIDENT, i.id) }.id)
 
                 assertEquals(RunStatus.SUCCEEDED, run.status)
                 val result =
@@ -158,6 +158,6 @@ class AlertRuleAgentTest
         fun `a viewer cannot start the alert rule agent`() =
             suspendTest {
                 val i = resolvedIncident()
-                assertFailsWith<Forbidden> { asCaller(f.viewer) { invocation.invoke(AgentAction.ALERT_RULE, SubjectKind.INCIDENT, i.key) } }
+                assertFailsWith<Forbidden> { asCaller(f.viewer) { invocation.invoke(AgentAction.ALERT_RULE, SubjectKind.INCIDENT, i.id) } }
             }
     }

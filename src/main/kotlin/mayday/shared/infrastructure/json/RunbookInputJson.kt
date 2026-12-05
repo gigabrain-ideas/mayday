@@ -5,12 +5,12 @@ import mayday.runbooks.domain.model.RunbookInput
 
 @Serializable
 data class RunbookInputJson(
-    val teamIds: List<String> = emptyList(),
+    val teamIds: List<Id> = emptyList(),
     val title: String,
     val body: String,
     val match: AlertMatchJson = AlertMatchJson(),
     val allowedTools: List<String> = emptyList(),
-    val proposingTeam: String = "",
+    val proposingTeam: OptionalId = null,
 )
 
 fun RunbookInput.toJson() =

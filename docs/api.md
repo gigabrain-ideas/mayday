@@ -38,6 +38,7 @@ Errors:
 - A call without a token continues without a caller. `GetAuthConfig` answers. Other calls answer `UNAUTHENTICATED`.
 - An invalid or expired token answers `UNAUTHENTICATED`. A disabled account answers `PERMISSION_DENIED`.
 - A missing scope or role answers `PERMISSION_DENIED` with the code `forbidden`.
+- Each ID is a UUID. A value that is not a UUID answers `INVALID_ARGUMENT` with the code `invalid`, and the message names the field. An incident reference can also be its key (`INC-42`) or its number (`42`). The ORG scope ignores `scope_id`.
 
 `AgentRun.trace_id` is the OpenTelemetry trace of the run. It is empty when tracing is off. `AgentRun.runbook_id` is the approved runbook that an automatic run follows. `Me.trace_url_template` is the value of `MAYDAY_TRACE_URL_TEMPLATE`. Replace `{traceId}` to get a link to the trace.
 

@@ -9,8 +9,10 @@ import mayday.policy.domain.model.SettingLocked
 import mayday.policy.domain.model.SettingType
 import mayday.policy.domain.model.SettingValue
 import mayday.policy.domain.model.Strictness
+import mayday.policy.domain.model.settingId
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.Severity
+import java.util.UUID
 
 /** How values are checked, compared and inherited from organization to project to team. */
 object SettingRules {
@@ -110,14 +112,14 @@ object SettingRules {
     /** Walks [levels] from the top. An enforced value limits what the levels below it can set, unless an approved exception overrides it. */
     fun resolve(
         def: SettingDef,
-        levels: List<Pair<Scope, String>>,
+        levels: List<Pair<Scope, UUID?>>,
         values: Map<String, SettingValue>,
     ): EffectiveSetting {
         var value = def.default
         var source: Scope? = null
         var constraint: SettingValue? = null
         for ((s, id) in levels) {
-            val v = values["${s.name}:$id:${def.key}"] ?: continue
+            val v = values[settingId(s, id, def.key)] ?: continue
             val accepted =
                 when (constraint?.enforcement) {
                     null, Enforcement.NONE -> true

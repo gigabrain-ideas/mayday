@@ -24,6 +24,7 @@ import mayday.shared.domain.services.SecretBox
 import mayday.shared.domain.services.isHttpUrl
 import org.springframework.stereotype.Service
 import java.time.Clock
+import java.util.UUID
 
 @Service
 class McpServerService(
@@ -38,7 +39,7 @@ class McpServerService(
 
     @IsAdmin
     override suspend fun saveMcpServer(
-        id: String?,
+        id: UUID?,
         input: McpServerInput,
     ): McpServerView {
         val by = caller()
@@ -81,7 +82,7 @@ class McpServerService(
     }
 
     @IsAdmin
-    override suspend fun deleteMcpServer(id: String) {
+    override suspend fun deleteMcpServer(id: UUID) {
         val by = caller()
         servers.delete(id)
         audit.record(AuditCategory.CONFIGURATION, "mcp_server.deleted", by.audit(), AuditTarget("mcp_server", id))

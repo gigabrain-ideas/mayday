@@ -4,6 +4,7 @@ import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentRun
 import mayday.agents.domain.model.SubjectKind
 import mayday.organization.domain.model.Principal
+import java.util.UUID
 
 /** A person invokes an agent for an action on an incident or an alert. */
 interface AgentInvocation {
@@ -14,8 +15,8 @@ interface AgentInvocation {
     suspend fun invoke(
         action: AgentAction,
         subjectKind: SubjectKind,
-        subjectRef: String,
-        agentId: String? = null,
+        subjectId: UUID,
+        agentId: UUID? = null,
         prompt: String = "",
     ): AgentRun
 }

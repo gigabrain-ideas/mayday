@@ -6,9 +6,9 @@ import mayday.oncall.domain.model.EscalationStatus
 
 @Serializable
 data class EscalationJson(
-    val id: String,
-    val teamId: String,
-    val policyId: String,
+    val id: Id,
+    val teamId: Id,
+    val policyId: Id,
     val status: EscalationStatus,
     val level: Int = 0,
     val cycle: Int = 0,

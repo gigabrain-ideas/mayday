@@ -2,20 +2,21 @@ package mayday.shared.domain.secondary.inmemory.documents
 
 import kotlinx.serialization.Serializable
 import mayday.oncall.domain.model.ScheduleOverride
+import mayday.shared.infrastructure.json.Id
 import mayday.shared.infrastructure.json.Ts
 
 @Serializable
 data class ScheduleOverrideDocument(
-    val id: String,
-    val scheduleId: String,
+    val id: Id,
+    val scheduleId: Id,
     /** Journals before many teams per item hold only this. */
-    val teamId: String = "",
-    val teamIds: List<String> = emptyList(),
-    val userId: String,
+    val teamId: Id? = null,
+    val teamIds: List<Id> = emptyList(),
+    val userId: Id,
     val startsAt: Ts,
     val endsAt: Ts,
     val reason: String = "",
-    val createdBy: String,
+    val createdBy: Id,
     val createdAt: Ts,
 )
 
@@ -38,7 +39,7 @@ fun ScheduleOverrideDocument.toDomain() =
         scheduleId = scheduleId,
         teamIds =
             teamIds.ifEmpty {
-                listOf(teamId)
+                listOfNotNull(teamId)
             },
         userId = userId,
         startsAt = startsAt,

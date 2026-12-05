@@ -18,6 +18,7 @@ import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.secondary.EventPublisher
 import org.springframework.stereotype.Component
 import java.time.Clock
+import java.util.UUID
 
 /** State changes of runs: each change is versioned, published, audited and noted on the subject. */
 @Component
@@ -31,7 +32,7 @@ class RunLedger(
 ) {
     /** Applies [f] with optimistic locking and retries a lost race. */
     suspend fun transition(
-        runId: String,
+        runId: UUID,
         f: (AgentRun) -> AgentRun,
     ): AgentRun {
         repeat(5) {
@@ -49,7 +50,7 @@ class RunLedger(
 
     /** A successful run that requires approval waits in AWAITING_APPROVAL. A failed runbook run raises its alert to a person. */
     suspend fun finish(
-        runId: String,
+        runId: UUID,
         status: RunStatus,
         output: String,
         error: String,
@@ -103,7 +104,7 @@ class RunLedger(
 
     /** Raises the alert of a runbook run to a person, once per run. */
     suspend fun raiseToHuman(
-        runId: String,
+        runId: UUID,
         reason: String,
     ) {
         var first = false
@@ -137,11 +138,11 @@ class RunLedger(
                 clock.instant(),
                 data =
                     mapOf(
-                        "subjectId" to run.subjectId,
+                        "subjectId" to run.subjectId.toString(),
                         "status" to run.status.name,
                     ),
             ),
         )
 
-    private fun AgentRun.agent() = Actor(ActorKind.AGENT, agentId, agentName, onBehalfOf)
+    private fun AgentRun.agent() = Actor.Agent(agentId, agentName, onBehalfOf)
 }

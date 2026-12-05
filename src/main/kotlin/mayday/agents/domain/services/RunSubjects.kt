@@ -19,6 +19,7 @@ import mayday.runbooks.domain.model.Runbook
 import mayday.runbooks.domain.primary.Runbooks
 import mayday.shared.domain.model.Actor
 import org.springframework.stereotype.Component
+import java.util.UUID
 import mayday.history.domain.model.Subject as HistorySubject
 
 /** The incident or alert that a run works on: its data, its timeline notes, and the runbook that the run follows. */
@@ -32,23 +33,23 @@ class RunSubjects(
     private val activity: ActivityLog,
 ) {
     data class Subject(
-        val id: String,
+        val id: UUID,
         val label: String,
-        val teamIds: List<String>,
+        val teamIds: List<UUID>,
     )
 
     suspend fun of(
         kind: SubjectKind,
-        ref: String,
+        id: UUID,
     ): Subject =
         when (kind) {
-            SubjectKind.INCIDENT -> incidentQueries.get(ref).let { Subject(it.id, it.key, it.teamIds) }
-            SubjectKind.ALERT -> alertQueries.get(ref).let { Subject(it.id, it.title.take(80), it.teamIds) }
+            SubjectKind.INCIDENT -> incidentQueries.get(id).let { Subject(it.id, it.key, it.teamIds) }
+            SubjectKind.ALERT -> alertQueries.get(id).let { Subject(it.id, it.title.take(80), it.teamIds) }
         }
 
     suspend fun approvalRequired(
         action: AgentAction,
-        teams: List<String>,
+        teams: List<UUID>,
     ) = action == AgentAction.PATCH && policy.bool(Keys.AGENT_PATCH_APPROVAL, teams)
 
     /** Adds [text] to the history of the incident or the alert. */
@@ -58,7 +59,7 @@ class RunSubjects(
         actor: Actor = Actor.system,
         kind: ActivityKind = ActivityKind.AGENT,
     ) {
-        val data = mapOf("runId" to run.id) + (run.runbookId?.let { mapOf("runbookId" to it) } ?: emptyMap())
+        val data = mapOf("runId" to run.id.toString()) + (run.runbookId?.let { mapOf("runbookId" to it.toString()) } ?: emptyMap())
         when (run.subjectKind) {
             SubjectKind.INCIDENT -> {
                 incidents.systemEntry(run.subjectId, kind, actor, text, data)

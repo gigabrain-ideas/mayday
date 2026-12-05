@@ -19,6 +19,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
+import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -36,7 +37,7 @@ class OnCallTest
         private val now = Instant.now().truncatedTo(ChronoUnit.HOURS)
 
         private fun rotation(
-            vararg people: String,
+            vararg people: UUID,
             start: Instant = now.minus(Duration.ofDays(1)),
             length: Int = 1,
             windows: List<DailyWindow> = emptyList(),

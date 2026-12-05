@@ -42,7 +42,7 @@ class PolicyTest
         @Test
         fun `team admins override within the admin minimum and cannot go below it`() =
             suspendTest {
-                asCaller(f.admin) { policy.set(Scope.ORG, "org", Keys.POSTMORTEM_MIN_SEVERITY, "SEV2", Enforcement.MINIMUM) }
+                asCaller(f.admin) { policy.set(Scope.ORG, null, Keys.POSTMORTEM_MIN_SEVERITY, "SEV2", Enforcement.MINIMUM) }
                 asCaller(f.lead) { policy.set(Scope.TEAM, f.team.id, Keys.POSTMORTEM_MIN_SEVERITY, "SEV4", Enforcement.NONE) }
                 assertEquals("SEV4", policy.effective(listOf(f.team.id))[Keys.POSTMORTEM_MIN_SEVERITY])
                 assertFailsWith<SettingLocked> {
@@ -56,7 +56,7 @@ class PolicyTest
         @Test
         fun `locked settings cannot change and a change request grants an exception`() =
             suspendTest {
-                asCaller(f.admin) { policy.set(Scope.ORG, "org", Keys.AGENT_AUTO_ANALYSIS, "false", Enforcement.LOCKED) }
+                asCaller(f.admin) { policy.set(Scope.ORG, null, Keys.AGENT_AUTO_ANALYSIS, "false", Enforcement.LOCKED) }
                 assertFailsWith<SettingLocked> {
                     asCaller(f.lead) { policy.set(Scope.TEAM, f.team.id, Keys.AGENT_AUTO_ANALYSIS, "true", Enforcement.NONE) }
                 }

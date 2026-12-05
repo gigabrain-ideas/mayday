@@ -3,15 +3,15 @@ package mayday.shared.domain.model
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
 
 class IdsTest {
     @Test
-    fun `a new id is a canonical version 7 uuid`() {
+    fun `a new id is a version 7 uuid`() {
         val id = Ids.new()
-        val uuid = UUID.fromString(id)
-        assertEquals(id, uuid.toString())
-        assertEquals(7, uuid.version())
-        assertEquals(2, uuid.variant())
+        assertEquals(7, id.version())
+        assertEquals(2, id.variant())
     }
 
     @Test
@@ -19,6 +19,17 @@ class IdsTest {
         val first = Ids.new()
         Thread.sleep(2)
         val second = Ids.new()
-        assertEquals(listOf(first, second), listOf(second, first).sorted())
+        assertEquals(listOf(first, second), listOf(second, first).sortedBy { it.toString() })
+    }
+
+    @Test
+    fun `a bad id names the field and shows the expected format`() {
+        val e = assertFailsWith<Invalid> { Ids.of("checkout", "team id") }
+        assertTrue("team id" in e.message.orEmpty() && "UUID" in e.message.orEmpty(), e.message)
+    }
+
+    @Test
+    fun `a blank optional id is no id`() {
+        assertEquals(null, Ids.ofOrNull(" ", "team id"))
     }
 }

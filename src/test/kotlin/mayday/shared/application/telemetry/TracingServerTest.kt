@@ -115,7 +115,7 @@ class TracingServerTest {
         runBlocking {
             teamId
             val u = User(Ids.new(), "admin@example.com", "admin", OrgRole.ADMIN, createdAt = Instant.now()).also { users.save(it) }
-            asCaller(identity.principalForUser(u)) { policy.set(Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE) }
+            asCaller(identity.principalForUser(u)) { policy.set(Scope.ORG, null, Keys.MCP_WRITE, "true", Enforcement.NONE) }
             Keycloak.token("admin")
         }
     }
@@ -208,7 +208,7 @@ class TracingServerTest {
                         .setTitle(
                             "Traced",
                         ).setSeverity(SeverityProto.SEVERITY_SEV4)
-                        .addTeamIds(teamId)
+                        .addTeamIds(teamId.toString())
                         .build(),
                     headers,
                 )
@@ -233,7 +233,7 @@ class TracingServerTest {
                     .setTitle(
                         "Traced web",
                     ).setSeverity(SeverityProto.SEVERITY_SEV4)
-                    .addTeamIds(teamId)
+                    .addTeamIds(teamId.toString())
                     .build()
                     .toByteArray()
             val body =

@@ -5,7 +5,7 @@ import mayday.organization.domain.model.Project
 
 @Serializable
 data class ProjectJson(
-    val id: String,
+    val id: Id,
     val name: String,
     val description: String = "",
     val createdAt: Ts,

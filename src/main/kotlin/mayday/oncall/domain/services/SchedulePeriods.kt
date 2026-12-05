@@ -13,6 +13,7 @@ import java.time.ZoneId
 import java.time.ZonedDateTime
 import java.time.temporal.ChronoUnit
 import java.util.TreeSet
+import java.util.UUID
 
 /** Pure resolution of rotations and overrides into schedule periods. No storage, no clock. */
 object SchedulePeriods {

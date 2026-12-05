@@ -7,7 +7,7 @@ import mayday.oncall.domain.model.TargetKind
 @Serializable
 data class EscalationTargetJson(
     val kind: TargetKind,
-    val id: String,
+    val id: Id,
 )
 
 fun EscalationTarget.toJson() = EscalationTargetJson(kind = kind, id = id)

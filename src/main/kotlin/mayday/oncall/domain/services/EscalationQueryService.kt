@@ -9,6 +9,7 @@ import mayday.organization.domain.primary.Organization
 import mayday.organization.domain.services.CanRead
 import mayday.shared.domain.model.NotFound
 import org.springframework.stereotype.Service
+import java.util.UUID
 
 @Service
 class EscalationQueryService(
@@ -17,12 +18,12 @@ class EscalationQueryService(
     private val directory: Organization,
 ) : EscalationQueries {
     @CanRead
-    override suspend fun policies(teamId: String): List<EscalationPolicy> =
+    override suspend fun policies(teamId: UUID): List<EscalationPolicy> =
         policies.byTeam(directory.team(teamId).id).sortedWith(compareBy({ !it.teamDefault }, { it.name.lowercase() }))
 
     @CanRead
-    override suspend fun policy(id: String): EscalationPolicy = policies.get(id) ?: throw NotFound("Escalation policy")
+    override suspend fun policy(id: UUID): EscalationPolicy = policies.get(id) ?: throw NotFound("Escalation policy")
 
     @CanRead
-    override suspend fun escalation(alertId: String): Escalation = escalations.get(alertId) ?: throw NotFound("Escalation")
+    override suspend fun escalation(alertId: UUID): Escalation = escalations.get(alertId) ?: throw NotFound("Escalation")
 }

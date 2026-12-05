@@ -9,7 +9,7 @@ import mayday.organization.domain.model.OrgRole
 
 @Serializable
 data class AgentConfigJson(
-    val id: String,
+    val id: Id,
     val name: String,
     val description: String = "",
     val kind: AgentKind,

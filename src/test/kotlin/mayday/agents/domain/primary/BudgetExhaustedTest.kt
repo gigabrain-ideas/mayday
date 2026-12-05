@@ -62,7 +62,7 @@ class BudgetExhaustedTest
                 f.llm.fail(BudgetExhausted(Duration.ofMinutes(10)))
                 val run =
                     f.awaitRun(
-                        asCaller(f.member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "") }.id,
+                        asCaller(f.member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, i.id, null, "") }.id,
                     )
                 assertEquals(RunStatus.FAILED, run.status)
                 assertTrue(run.error.contains("HTTP 429"), run.error)
@@ -80,7 +80,7 @@ class BudgetExhaustedTest
                     assertFailsWith<Unavailable> {
                         asCaller(
                             f.member,
-                        ) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "") }
+                        ) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, i.id, null, "") }
                     }
                 assertTrue(e.message!!.contains("budget"))
                 assertEquals(1, f.llm.requests.size, "a paused agent makes no call")
@@ -128,7 +128,7 @@ class BudgetExhaustedTest
                 f.enableLlm()
                 val i = incident()
                 f.llm.fail(BudgetExhausted(Duration.ofHours(1)))
-                f.awaitRun(asCaller(f.member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "") }.id)
+                f.awaitRun(asCaller(f.member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, i.id, null, "") }.id)
                 assertNotNull(asCaller(f.viewer) { llmSettings.llm() }.pausedUntil)
                 asCaller(f.admin) { llmSettings.updateLlm(LlmInput(enabled = true)) }
                 assertNull(asCaller(f.viewer) { llmSettings.llm() }.pausedUntil)
@@ -138,7 +138,7 @@ class BudgetExhaustedTest
                     f
                         .awaitRun(
                             asCaller(f.member) {
-                                invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "")
+                                invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, i.id, null, "")
                             }.id,
                         ).status,
                 )
@@ -176,7 +176,7 @@ class BudgetExhaustedTest
                 f.llm.answer("The metrics tool is out of budget.")
                 val run =
                     f.awaitRun(
-                        asCaller(f.member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, i.key, null, "") }.id,
+                        asCaller(f.member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, i.id, null, "") }.id,
                     )
                 assertEquals(RunStatus.SUCCEEDED, run.status)
                 val result =

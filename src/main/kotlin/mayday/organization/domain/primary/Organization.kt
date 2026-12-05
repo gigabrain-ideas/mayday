@@ -2,6 +2,7 @@ package mayday.organization.domain.primary
 
 import mayday.organization.domain.model.Project
 import mayday.organization.domain.model.Team
+import java.util.UUID
 
 /** Projects and the teams in them. Teams own alerts, incidents, schedules and runbooks. */
 interface Organization {
@@ -9,11 +10,11 @@ interface Organization {
 
     suspend fun teams(): List<Team>
 
-    suspend fun project(id: String): Project
+    suspend fun project(id: UUID): Project
 
-    suspend fun team(id: String): Team
+    suspend fun team(id: UUID): Team
 
-    suspend fun teamOrNull(id: String): Team?
+    suspend fun teamOrNull(id: UUID): Team?
 
     /** The team whose alert label is [label]. Alert intake uses it to find the team of an alert. */
     suspend fun teamByAlertLabel(label: String): Team
@@ -29,40 +30,41 @@ interface Organization {
     ): Project
 
     suspend fun updateProject(
-        id: String,
+        id: UUID,
         name: String?,
         description: String?,
     ): Project
 
-    suspend fun deleteProject(id: String)
+    suspend fun deleteProject(id: UUID)
 
     suspend fun createTeam(
         name: String,
         alertLabel: String?,
-        projectId: String?,
+        projectId: UUID?,
         description: String = "",
         memberGroups: Set<String> = emptySet(),
         ownerGroups: Set<String> = emptySet(),
     ): Team
 
-    /** [projectId] null keeps the project, empty removes it. */
+    /** [keepProject] keeps the project. Else [projectId] is the new project, and null removes it. */
     suspend fun updateTeam(
-        id: String,
+        id: UUID,
         name: String?,
-        projectId: String?,
+        projectId: UUID?,
         description: String?,
+        keepProject: Boolean = false,
     ): Team
 
     suspend fun renameTeam(
-        id: String,
+        id: UUID,
         name: String,
     ): Team
 
     suspend fun setTeamGroups(
-        id: String,
+        id: UUID,
         memberGroups: Set<String>,
         ownerGroups: Set<String>,
     ): Team
 
-    suspend fun deleteTeam(id: String)
+    suspend fun deleteTeam(id: UUID)
 }

@@ -84,6 +84,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import java.time.Instant
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
+import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -137,16 +138,21 @@ abstract class StoreContract {
 
     // ---- fixtures: every reference points to a stored row ----
 
-    private suspend fun team(label: String = "team"): String =
-        Team(Ids.new(), "$label-${Ids.new().takeLast(8)}", label.uppercase(), createdAt = now).also { teams.save(it) }.id
+    private suspend fun team(label: String = "team"): UUID =
+        Team(Ids.new(), "$label-${Ids.new().toString().takeLast(8)}", label.uppercase(), createdAt = now).also { teams.save(it) }.id
 
-    private suspend fun user(name: String = "U"): String =
-        User(Ids.new(), "${name.lowercase()}-${Ids.new().takeLast(8)}@example.com", name, createdAt = now).also { users.save(it) }.id
+    private suspend fun user(name: String = "U"): UUID =
+        User(
+            Ids.new(),
+            "${name.lowercase()}-${Ids.new().toString().takeLast(8)}@example.com",
+            name,
+            createdAt = now,
+        ).also { users.save(it) }.id
 
     private suspend fun agent(
         name: String = "A",
-        id: String = Ids.new(),
-    ): String =
+        id: UUID = Ids.new(),
+    ): UUID =
         Agent(id, name, kind = AgentKind.INTERNAL, actions = setOf(AgentAction.ANALYZE), createdAt = now, updatedAt = now)
             .also {
                 agentStore.save(it)
@@ -154,7 +160,7 @@ abstract class StoreContract {
 
     private fun incident(
         number: Long,
-        teams: List<String>,
+        teams: List<UUID>,
         status: IncidentStatus = IncidentStatus.INVESTIGATING,
         sev: Severity = Severity.SEV2,
         title: String = "Incident $number",
@@ -173,18 +179,18 @@ abstract class StoreContract {
         updatedAt = at,
     )
 
-    private suspend fun savedIncident(team: String): Incident =
+    private suspend fun savedIncident(team: UUID): Incident =
         incident(incidents.nextNumber(), listOf(team)).also { incidents.save(it, null) }
 
     private fun alert(
         fp: String,
-        team: String,
+        team: UUID,
         at: Instant = now,
         sev: Severity = Severity.SEV3,
     ) = Alert(Ids.new(), fp, "test", "Alert $fp", severity = sev, teamIds = listOf(team), firstSeenAt = at, lastSeenAt = at)
 
     private fun run(
-        agent: String,
+        agent: UUID,
         subject: Incident,
         at: Instant,
         agentName: String = "A",
@@ -226,14 +232,14 @@ abstract class StoreContract {
                         Postmortem(
                             summary = "s",
                             actionItems = listOf(ActionItem("canary", "sre", false), ActionItem("alert", done = true)),
-                            updatedBy = Actor(ActorKind.USER, commander, "Cora"),
+                            updatedBy = Actor.User(commander, "Cora"),
                             updatedAt = now,
                         ),
                 )
             incidents.save(i, null)
             assertEquals(i, incidents.get(i.id))
             assertEquals(i, incidents.byNumber(i.number))
-            assertNull(incidents.get("missing"))
+            assertNull(incidents.get(Ids.new()))
         }
 
     @Test
@@ -306,7 +312,7 @@ abstract class StoreContract {
             assertEquals(3, incidents.list(IncidentFilter(severities = setOf(Severity.SEV1)), null, 50).items.size)
             assertEquals(4, incidents.list(IncidentFilter(statuses = setOf(IncidentStatus.RESOLVED)), null, 50).items.size)
             assertEquals(3, incidents.list(IncidentFilter(teamIds = setOf(a)), null, 50).items.size)
-            assertEquals(0, incidents.list(IncidentFilter(teamIds = setOf("none")), null, 50).items.size)
+            assertEquals(0, incidents.list(IncidentFilter(teamIds = setOf(Ids.new())), null, 50).items.size)
             assertEquals(1, incidents.list(IncidentFilter(query = "database 4"), null, 50).items.size)
             assertEquals(1, incidents.list(IncidentFilter(query = all.last().key), null, 50).items.size)
         }
@@ -333,7 +339,7 @@ abstract class StoreContract {
                     Subject.incident(i.id),
                     now,
                     ActivityKind.NOTE,
-                    Actor(ActorKind.USER, ana, "Ana"),
+                    Actor.User(ana, "Ana"),
                     "late",
                     mapOf("alertId" to "x"),
                 )
@@ -343,7 +349,7 @@ abstract class StoreContract {
                     Subject.incident(i.id),
                     now.minusSeconds(60),
                     ActivityKind.NOTE,
-                    Actor(ActorKind.INTEGRATION, "grafana", "grafana"),
+                    Actor.Integration("grafana", "grafana"),
                     "early",
                 )
             timeline.append(late)
@@ -357,7 +363,7 @@ abstract class StoreContract {
                     Subject.alert(a.id),
                     now,
                     ActivityKind.ACKNOWLEDGED,
-                    Actor(ActorKind.USER, ana, "Ana"),
+                    Actor.User(ana, "Ana"),
                     "Acknowledged.",
                 )
             timeline.append(ack)
@@ -386,7 +392,7 @@ abstract class StoreContract {
     @Test
     fun `concurrent signals with one fingerprint make one alert and one incident`() =
         suspendTest {
-            val team = directory.createTeam("Ops", "ops-${Ids.new().take(6)}", null)
+            val team = directory.createTeam("Ops", "ops-${Ids.new().toString().take(6)}", null)
             val signal = AlertSignal("Disk full", Severity.SEV1, teamIds = listOf(team.id), fingerprint = "race")
             val results =
                 (1..8)
@@ -516,7 +522,7 @@ abstract class StoreContract {
             assertEquals(65, alerts.count(AlertFilter(statuses = setOf(AlertStatus.FIRING), teamIds = setOf(ta))))
             assertEquals(131, alerts.count(AlertFilter(statuses = setOf(AlertStatus.FIRING, AlertStatus.ACKNOWLEDGED))))
             assertEquals(132, alerts.count(AlertFilter()))
-            assertEquals(0, alerts.count(AlertFilter(teamIds = setOf("none"))))
+            assertEquals(0, alerts.count(AlertFilter(teamIds = setOf(Ids.new()))))
         }
 
     // ---- identity ----
@@ -564,7 +570,7 @@ abstract class StoreContract {
                         users.save(u)
                     }
                 }
-            val found = users.byIds(listOf(saved[2].id, saved[0].id, "missing"))
+            val found = users.byIds(listOf(saved[2].id, saved[0].id, Ids.new()))
             assertEquals(setOf(saved[0].id, saved[2].id), found.map { it.id }.toSet())
             assertTrue(users.byIds(emptyList()).isEmpty())
         }
@@ -694,7 +700,7 @@ abstract class StoreContract {
             val a = agent()
             val subject = savedIncident(team())
             repeat(40) { runs.save(run(a, subject, now.minusSeconds(it.toLong())), null) }
-            val got = java.util.concurrent.ConcurrentLinkedQueue<String>()
+            val got = java.util.concurrent.ConcurrentLinkedQueue<UUID>()
             (0 until 8).map { launch(Dispatchers.IO) { repeat(10) { runs.claim(a, 3, now).forEach { got += it.id } } } }.joinAll()
             assertEquals(40, got.size)
             assertEquals(40, got.toSet().size)
@@ -717,19 +723,19 @@ abstract class StoreContract {
             val v = SettingValue(Scope.TEAM, team(), "k", "1", updatedBy = Actor.system, updatedAt = now)
             settings.save(v)
             settings.save(v.copy(value = "2"))
-            val org = SettingValue(Scope.ORG, ORG_ID, "k", "3", updatedBy = Actor.system, updatedAt = now)
+            val org = SettingValue(Scope.ORG, null, "k", "3", updatedBy = Actor.system, updatedAt = now)
             settings.save(org)
             assertEquals(setOf("2", "3"), settings.all().map { it.value }.toSet())
-            settings.delete(v.id)
-            settings.delete(org.id)
+            settings.delete(v)
+            settings.delete(org)
             assertTrue(settings.all().isEmpty())
         }
 
     // ---- on-call ----
 
     private fun schedule(
-        team: String,
-        people: List<String>,
+        team: UUID,
+        people: List<UUID>,
     ) = Schedule(
         Ids.new(),
         listOf(team),
@@ -790,8 +796,8 @@ abstract class StoreContract {
                 start: Long,
                 end: Long,
                 created: Long,
-                user: String = u1,
-                schedule: String = s1,
+                user: UUID = u1,
+                schedule: UUID = s1,
             ) = ScheduleOverride(
                 Ids.new(),
                 schedule,
@@ -828,9 +834,9 @@ abstract class StoreContract {
     // ---- escalation ----
 
     private suspend fun policy(
-        team: String,
-        schedule: String,
-        user: String,
+        team: UUID,
+        schedule: UUID,
+        user: UUID,
     ) = EscalationPolicy(
         Ids.new(),
         team,
@@ -843,7 +849,7 @@ abstract class StoreContract {
         now,
     )
 
-    private suspend fun savedPolicy(team: String): EscalationPolicy {
+    private suspend fun savedPolicy(team: UUID): EscalationPolicy {
         val u = user("U1")
         val s = schedule(team, listOf(u)).also { schedules.save(it, null) }
         return policy(team, s.id, u).also { escalationPolicies.save(it, null) }
@@ -876,7 +882,7 @@ abstract class StoreContract {
             suspend fun e(
                 minutes: Long,
                 status: EscalationStatus = EscalationStatus.ACTIVE,
-                policy: String = p1,
+                policy: UUID = p1,
             ): Escalation {
                 val alert = alert("e-${Ids.new()}", t1).also { alerts.save(it, null) }
                 return Escalation(
@@ -954,7 +960,7 @@ abstract class StoreContract {
     // ---- runbooks ----
 
     private fun runbook(
-        team: String,
+        team: UUID,
         title: String = "Disk full",
     ) = Runbook(
         Ids.new(),
@@ -982,7 +988,7 @@ abstract class StoreContract {
             val approved =
                 a.copy(
                     status = RunbookStatus.APPROVED,
-                    approvedBy = Actor(ActorKind.USER, ana, "Ana"),
+                    approvedBy = Actor.User(ana, "Ana"),
                     approvedAt = now,
                     version = 2,
                 )
@@ -1062,7 +1068,7 @@ abstract class StoreContract {
             val t1 = team("t1")
             agent("Mayday agent", INTERNAL_AGENT_ID)
             val rb = runbook(t1).also { runbooks.save(it, null) }
-            val agent = Actor(ActorKind.AGENT, INTERNAL_AGENT_ID, "Mayday agent")
+            val agent = Actor.Agent(INTERNAL_AGENT_ID, "Mayday agent")
             val alert =
                 Alert(
                     Ids.new(),

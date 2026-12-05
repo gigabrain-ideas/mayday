@@ -7,6 +7,7 @@ import mayday.runbooks.domain.primary.RunbookQueries
 import mayday.runbooks.domain.secondary.RunbookRepository
 import mayday.shared.domain.model.NotFound
 import org.springframework.stereotype.Service
+import java.util.UUID
 
 @Service
 class RunbookQueryService(
@@ -14,9 +15,8 @@ class RunbookQueryService(
     private val directory: Organization,
 ) : RunbookQueries {
     @CanRead
-    override suspend fun list(teamRef: String): List<Runbook> =
-        runbooks.byTeam(directory.team(teamRef).id).sortedBy { it.title.lowercase() }
+    override suspend fun list(teamId: UUID): List<Runbook> = runbooks.byTeam(directory.team(teamId).id).sortedBy { it.title.lowercase() }
 
     @CanRead
-    override suspend fun get(id: String): Runbook = runbooks.get(id) ?: throw NotFound("Runbook")
+    override suspend fun get(id: UUID): Runbook = runbooks.get(id) ?: throw NotFound("Runbook")
 }

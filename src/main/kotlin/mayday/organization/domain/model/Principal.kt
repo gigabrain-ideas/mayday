@@ -3,6 +3,7 @@ package mayday.organization.domain.model
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
 import org.springframework.security.core.GrantedAuthority
+import java.util.UUID
 
 /**
  * Who performs a request. [user] is the identity whose RBAC applies. When an agent acts on behalf of a user,
@@ -15,13 +16,13 @@ data class Principal(
     val user: User?,
     val agentRole: OrgRole?,
     val scopes: Set<TokenScope>,
-    val runId: String? = null,
-    val agentTeams: Map<String, TeamRole> = emptyMap(),
+    val runId: UUID? = null,
+    val agentTeams: Map<UUID, TeamRole> = emptyMap(),
 ) {
     val role: OrgRole get() = user?.orgRole ?: agentRole ?: OrgRole.VIEWER
 
     /** The teams whose rules apply: those of the person, or those of an agent that acts with its own identity. */
-    val teams: Map<String, TeamRole> get() = user?.teams ?: agentTeams
+    val teams: Map<UUID, TeamRole> get() = user?.teams ?: agentTeams
 
     /** The Spring Security authorities of the principal: its token scopes and its organization role. */
     val authorities: Set<GrantedAuthority> get() = scopes + role
@@ -40,6 +41,6 @@ data class Principal(
         val INTEGRATION = setOf(TokenScope.ALERTS_INGEST)
         val system = Principal(Actor.system, null, OrgRole.ADMIN, ALL)
 
-        fun integration(client: String) = Principal(Actor(ActorKind.INTEGRATION, client, client), null, null, INTEGRATION)
+        fun integration(client: String) = Principal(Actor.Integration(client), null, null, INTEGRATION)
     }
 }

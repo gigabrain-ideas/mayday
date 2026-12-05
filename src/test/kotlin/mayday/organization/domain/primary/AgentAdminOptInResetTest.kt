@@ -27,9 +27,9 @@ class AgentAdminOptInResetTest
     ) {
         private suspend fun org(value: String?) =
             if (value == null) {
-                asCaller(f.admin) { f.policy.clear(Scope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN) }
+                asCaller(f.admin) { f.policy.clear(Scope.ORG, null, Keys.AGENT_EXCHANGE_ADMIN) }
             } else {
-                asCaller(f.admin) { f.policy.set(Scope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, value, Enforcement.NONE) }
+                asCaller(f.admin) { f.policy.set(Scope.ORG, null, Keys.AGENT_EXCHANGE_ADMIN, value, Enforcement.NONE) }
                 Unit
             }
 
@@ -60,7 +60,7 @@ class AgentAdminOptInResetTest
             suspendTest {
                 org("true")
                 asCaller(f.admin) { identity.setAgentAdmin(true) }
-                asCaller(f.admin) { f.policy.set(Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE) }
+                asCaller(f.admin) { f.policy.set(Scope.ORG, null, Keys.MCP_WRITE, "true", Enforcement.NONE) }
                 org("true")
                 assertTrue(optedIn())
             }

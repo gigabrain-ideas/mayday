@@ -1,9 +1,10 @@
 package mayday.alerting.domain.secondary
 
 import mayday.alerting.domain.model.AlertDefinition
+import java.util.UUID
 
 interface AlertDefinitionRepository {
-    suspend fun get(id: String): AlertDefinition?
+    suspend fun get(id: UUID): AlertDefinition?
 
     suspend fun list(): List<AlertDefinition>
 
@@ -12,5 +13,5 @@ interface AlertDefinitionRepository {
         expectedVersion: Long?,
     )
 
-    suspend fun delete(id: String)
+    suspend fun delete(id: UUID)
 }

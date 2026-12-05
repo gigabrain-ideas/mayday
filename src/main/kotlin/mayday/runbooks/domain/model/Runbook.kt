@@ -3,24 +3,25 @@ package mayday.runbooks.domain.model
 import mayday.alerting.domain.model.Alert
 import mayday.shared.domain.model.Actor
 import java.time.Instant
+import java.util.UUID
 
 /**
  * A standard operating procedure that a person approved for agentic use on one type of alert.
  * [allowedTools]: the write tools that an agent can call while it follows the runbook. `resolve_alert` lets it resolve the alert.
  */
 data class Runbook(
-    val id: String,
+    val id: UUID,
     /** The teams that own the runbook. At least one. */
-    val teamIds: List<String>,
+    val teamIds: List<UUID>,
     val title: String,
     val body: String,
     val match: AlertMatch,
     val allowedTools: List<String> = emptyList(),
     val status: RunbookStatus = RunbookStatus.DRAFT,
     /** The team that proposed the current text. */
-    val proposedByTeam: String? = null,
+    val proposedByTeam: UUID? = null,
     /** The team that proposed the last approved text. A member of this team approves the next change. */
-    val amendedByTeam: String? = null,
+    val amendedByTeam: UUID? = null,
     /** The approval of an admin of [proposedByTeam] for the current text. */
     val proposerApproval: RunbookApproval? = null,
     /** The approval of a member of [amendedByTeam] for the current text. */

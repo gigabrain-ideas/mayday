@@ -299,10 +299,10 @@ class TelemetryContractTest {
         suspendTest {
             val got = java.util.concurrent.CopyOnWriteArrayList<DomainEvent>()
             val bus = TracedEventBus(InProcessEventBus().also { b -> b.subscribe { got += it } }, telemetry)
-            bus.publish(DomainEvent("outside", "s", java.time.Instant.now()))
-            telemetry.span("publisher") { bus.publish(DomainEvent("inside", "s", java.time.Instant.now())) }
+            bus.publish(DomainEvent("outside", null, java.time.Instant.now()))
+            telemetry.span("publisher") { bus.publish(DomainEvent("inside", null, java.time.Instant.now())) }
             bus.publish(
-                DomainEvent("kept", "s", java.time.Instant.now(), traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"),
+                DomainEvent("kept", null, java.time.Instant.now(), traceparent = "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01"),
             )
             val p = span("publisher")
             assertEquals("", got.single { it.type == "outside" }.traceparent)

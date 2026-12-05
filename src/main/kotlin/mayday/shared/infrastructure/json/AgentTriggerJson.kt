@@ -10,7 +10,7 @@ import mayday.shared.domain.model.Severity
 data class AgentTriggerJson(
     val event: TriggerEvent = TriggerEvent.ALERT_CREATED,
     val minSeverity: Severity = Severity.SEV2,
-    val teamIds: List<String> = emptyList(),
+    val teamIds: List<Id> = emptyList(),
     val action: AgentAction = AgentAction.ANALYZE,
 )
 

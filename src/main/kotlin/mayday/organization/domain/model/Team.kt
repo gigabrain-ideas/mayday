@@ -1,13 +1,14 @@
 package mayday.organization.domain.model
 
 import java.time.Instant
+import java.util.UUID
 
 data class Team(
-    val id: String,
+    val id: UUID,
     /** The value of the `team` label that alerts for this team carry, for example "sre". */
     val alertLabel: String,
     val name: String,
-    val projectId: String? = null,
+    val projectId: UUID? = null,
     val description: String = "",
     val createdAt: Instant,
     /** Identity provider groups whose members are the team members. When set, the identity provider owns the membership. */

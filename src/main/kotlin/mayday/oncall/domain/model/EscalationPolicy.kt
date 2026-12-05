@@ -1,10 +1,11 @@
 package mayday.oncall.domain.model
 
 import java.time.Instant
+import java.util.UUID
 
 data class EscalationPolicy(
-    val id: String,
-    val teamId: String,
+    val id: UUID,
+    val teamId: UUID,
     val name: String,
     val description: String = "",
     val levels: List<EscalationLevel>,

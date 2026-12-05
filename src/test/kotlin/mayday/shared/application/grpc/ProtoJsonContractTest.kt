@@ -64,6 +64,7 @@ import mayday.policy.domain.model.Strictness
 import mayday.runbooks.domain.model.AlertMatch
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
+import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.Severity
 import mayday.shared.infrastructure.json.ActorJson
@@ -102,6 +103,7 @@ import mayday.shared.infrastructure.json.UserJson
 import mayday.shared.infrastructure.json.toJson
 import java.time.Instant
 import java.time.LocalTime
+import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -168,8 +170,24 @@ import mayday.runbooks.domain.model.Runbook as RunbookDefinition
 class ProtoJsonContractTest {
     private val t0 = Instant.parse("2026-01-02T03:04:05.123456789Z")
     private val t1 = Instant.parse("2026-01-02T05:00:00Z")
-    private val user = Actor(ActorKind.USER, "u1", "Ann")
-    private val agent = Actor(ActorKind.AGENT, "a1", "Bot", onBehalfOf = "u1")
+    private val idA1 = Ids.new()
+    private val idAl1 = Ids.new()
+    private val idC1 = Ids.new()
+    private val idE1 = Ids.new()
+    private val idI1 = Ids.new()
+    private val idI2 = Ids.new()
+    private val idO1 = Ids.new()
+    private val idP1 = Ids.new()
+    private val idR1 = Ids.new()
+    private val idRb1 = Ids.new()
+    private val idS1 = Ids.new()
+    private val idT1 = Ids.new()
+    private val idT2 = Ids.new()
+    private val idU1 = Ids.new()
+    private val idU2 = Ids.new()
+
+    private val user = Actor.User(idU1, "Ann")
+    private val agent = Actor.Agent(idA1, "Bot", onBehalfOf = idU1)
 
     private inline fun <reified J, B : Message.Builder> roundTrip(
         value: J,
@@ -178,12 +196,12 @@ class ProtoJsonContractTest {
 
     private val minimalIncident =
         Incident(
-            "i1",
+            idI1,
             1,
             "INC-1",
             "Down",
             severity = Severity.SEV3,
-            teamIds = listOf("t1"),
+            teamIds = listOf(idT1),
             reportedAt = t0,
             createdBy = Actor.system,
             createdAt = t0,
@@ -192,15 +210,15 @@ class ProtoJsonContractTest {
 
     private val fullIncident =
         Incident(
-            "i2",
+            idI2,
             42,
             "OPS-42",
             "Checkout down",
             "Errors everywhere",
             Severity.SEV1,
             IncidentStatus.MONITORING,
-            listOf("t1", "t2"),
-            commanderId = "u1",
+            listOf(idT1, idT2),
+            commanderId = idU1,
             impactStartedAt = t0,
             impactEndedAt = t1,
             discoveredAt = t0,
@@ -223,7 +241,7 @@ class ProtoJsonContractTest {
                     t1,
                 ),
             resolutionNotes = "Rolled back",
-            alertIds = listOf("al1"),
+            alertIds = listOf(idAl1),
             labels = mapOf("env" to "prod", "region" to "eu"),
             createdBy = user,
             createdAt = t0,
@@ -248,16 +266,16 @@ class ProtoJsonContractTest {
 
     @Test
     fun `escalation policy and escalation`() {
-        val target = { k: TargetKind, id: String -> EscalationTarget(k, id) }
+        val target = { k: TargetKind, id: UUID -> EscalationTarget(k, id) }
         val p =
             EscalationPolicy(
-                "p1",
-                "t1",
+                idP1,
+                idT1,
                 "Default",
                 "d",
                 listOf(
-                    EscalationLevel(5, listOf(target(TargetKind.SCHEDULE, "s1"))),
-                    EscalationLevel(10, listOf(target(TargetKind.USER, "u1"), target(TargetKind.USER, "u2"))),
+                    EscalationLevel(5, listOf(target(TargetKind.SCHEDULE, idS1))),
+                    EscalationLevel(10, listOf(target(TargetKind.USER, idU1), target(TargetKind.USER, idU2))),
                 ),
                 2,
                 true,
@@ -268,14 +286,14 @@ class ProtoJsonContractTest {
         assertEquals(p.toJson(), roundTrip(p.toJson(), EscalationPolicyProto.newBuilder()))
         val e =
             Escalation(
-                "a1",
-                "t1",
-                "p1",
+                idA1,
+                idT1,
+                idP1,
                 EscalationStatus.ACTIVE,
                 1,
                 2,
                 t1,
-                listOf(EscalationPage(t0, 1, 0, listOf("u1")), EscalationPage(t1, 2, 0, emptyList(), true)),
+                listOf(EscalationPage(t0, 1, 0, listOf(idU1)), EscalationPage(t1, 2, 0, emptyList(), true)),
                 t0,
                 t1,
                 3,
@@ -289,8 +307,8 @@ class ProtoJsonContractTest {
     fun `on-call schedule, override, shift and on-call entry`() {
         val s =
             Schedule(
-                "s1",
-                listOf("t1"),
+                idS1,
+                listOf(idT1),
                 "Primary",
                 "Europe/Berlin",
                 listOf(
@@ -299,7 +317,7 @@ class ProtoJsonContractTest {
                         t0,
                         2,
                         PeriodUnit.DAYS,
-                        listOf("u1", "u2"),
+                        listOf(idU1, idU2),
                         listOf(DailyWindow(LocalTime.of(9, 0), LocalTime.of(17, 30))),
                     ),
                     ScheduleRotation(startsAt = t1),
@@ -310,26 +328,26 @@ class ProtoJsonContractTest {
                 3,
             )
         assertEquals(s.toJson(), roundTrip(s.toJson(), ScheduleProto.newBuilder()))
-        val o = ScheduleOverride("o1", "s1", listOf("t1"), "u2", t0, t1, "sick", "u1", t0)
+        val o = ScheduleOverride(idO1, idS1, listOf(idT1), idU2, t0, t1, "sick", idU1, t0)
         assertEquals(o.toJson(), roundTrip(o.toJson(), ScheduleOverrideProto.newBuilder()))
         listOf(
-            SchedulePeriod("s1", "u1", t0, t1, "o1"),
-            SchedulePeriod("s1", null, t0, t1),
-            SchedulePeriod("s1", "u2", t0, t1, rotation = 1),
+            SchedulePeriod(idS1, idU1, t0, t1, idO1),
+            SchedulePeriod(idS1, null, t0, t1),
+            SchedulePeriod(idS1, idU2, t0, t1, rotation = 1),
         ).forEach {
             assertEquals(it.toJson(), roundTrip(it.toJson(), SchedulePeriodProto.newBuilder()))
         }
-        val c = OnCall("s1", "Primary", listOf("t1"), "u1", t1, "o1")
+        val c = OnCall(idS1, "Primary", listOf(idT1), idU1, t1, idO1)
         assertEquals(c.toJson(), roundTrip(c.toJson(), OnCallProto.newBuilder()))
-        val empty = OnCall("s1", "Primary", listOf("t1"))
+        val empty = OnCall(idS1, "Primary", listOf(idT1))
         assertEquals(empty.toJson(), roundTrip(empty.toJson(), OnCallProto.newBuilder()))
     }
 
     @Test
     fun `team keeps its group links and team members carry the managed flag`() {
-        val t = Team("t1", "sre", "SRE", "p1", "d", t0, setOf("g1"), setOf("g1-owners"))
+        val t = Team(idT1, "sre", "SRE", idP1, "d", t0, setOf("g1"), setOf("g1-owners"))
         assertEquals(t.toJson(), roundTrip(t.toJson(), TeamProto.newBuilder()))
-        val m = TeamLead("t1", Actor(ActorKind.USER, "u1", "Ann"), "ann@example.com", true, false)
+        val m = TeamLead(idT1, Actor.User(idU1, "Ann"), "ann@example.com", true, false)
         assertEquals(m.toJson(), roundTrip(m.toJson(), TeamMemberProto.newBuilder()))
     }
 
@@ -337,7 +355,7 @@ class ProtoJsonContractTest {
     fun `users never carry their identity provider groups`() {
         val u =
             User(
-                "u1",
+                idU1,
                 "a@example.com",
                 "A",
                 createdAt = t0,
@@ -351,20 +369,21 @@ class ProtoJsonContractTest {
 
     @Test
     fun `timeline entry`() {
-        val e = ActivityEntry("e1", Subject.incident("i1"), t0, ActivityKind.RESOLUTION, agent, "Done", mapOf("from" to "SEV2"))
+        val e = ActivityEntry(idE1, Subject.incident(idI1), t0, ActivityKind.RESOLUTION, agent, "Done", mapOf("from" to "SEV2"))
         assertEquals(e.toJson(), roundTrip(e.toJson(), TimelineEntryProto.newBuilder()))
     }
 
     @Test
     fun alert() {
-        val minimal = Alert("al1", "fp", "api", "Disk", severity = Severity.SEV4, teamIds = listOf("t1"), firstSeenAt = t0, lastSeenAt = t0)
+        val minimal =
+            Alert(idAl1, "fp", "api", "Disk", severity = Severity.SEV4, teamIds = listOf(idT1), firstSeenAt = t0, lastSeenAt = t0)
         val full =
             minimal.copy(
                 description = "d",
                 status = AlertStatus.ACKNOWLEDGED,
                 labels = mapOf("a" to "b"),
                 externalUrl = "https://x",
-                incidentId = "i1",
+                incidentId = idI1,
                 count = 12,
                 acknowledgedBy = user,
                 resolvedAt = t1,
@@ -376,17 +395,17 @@ class ProtoJsonContractTest {
 
     private val run =
         AgentRun(
-            "r1",
-            "a1",
+            idR1,
+            idA1,
             "Bot",
             AgentAction.PATCH,
             SubjectKind.ALERT,
-            "al1",
+            idAl1,
             "Disk",
             RunStatus.RUNNING,
             RunTrigger.AUTO,
             agent,
-            onBehalfOf = "u1",
+            onBehalfOf = idU1,
             prompt = "p",
             output = "o",
             error = "e",
@@ -407,7 +426,7 @@ class ProtoJsonContractTest {
     fun `agent config`() {
         val c =
             Agent(
-                "a1",
+                idA1,
                 "Bot",
                 "desc",
                 AgentKind.EXTERNAL,
@@ -415,12 +434,12 @@ class ProtoJsonContractTest {
                 "https://hook",
                 "set",
                 setOf(AgentAction.ANALYZE, AgentAction.RUNBOOK),
-                listOf(AgentTrigger(TriggerEvent.ALERT_CREATED, Severity.SEV3, listOf("t1"), AgentAction.RUNBOOK)),
+                listOf(AgentTrigger(TriggerEvent.ALERT_CREATED, Severity.SEV3, listOf(idT1), AgentAction.RUNBOOK)),
                 OrgRole.MEMBER,
                 false,
                 "be brief",
                 "bot-client",
-                mapOf("t1" to TeamRole.ADMIN),
+                mapOf(idT1 to TeamRole.ADMIN),
                 t0,
                 t1,
             )
@@ -433,18 +452,18 @@ class ProtoJsonContractTest {
     fun user() {
         val u =
             User(
-                "u1",
+                idU1,
                 "a@example.com",
                 "Ann",
                 OrgRole.ADMIN,
-                mapOf("t1" to TeamRole.ADMIN, "t2" to TeamRole.MEMBER),
-                setOf("p1"),
+                mapOf(idT1 to TeamRole.ADMIN, idT2 to TeamRole.MEMBER),
+                setOf(idP1),
                 "idp|1",
                 true,
                 t0,
             )
         assertEquals(u.toJson(), roundTrip(u.toJson(), UserProto.newBuilder()))
-        val bare = User("u2", "b@example.com", "B", createdAt = t0)
+        val bare = User(idU2, "b@example.com", "B", createdAt = t0)
         assertEquals(bare.toJson(), roundTrip(bare.toJson(), UserProto.newBuilder()))
     }
 
@@ -457,7 +476,7 @@ class ProtoJsonContractTest {
         assertEquals(eff.toJson(), roundTrip(eff.toJson(), EffectiveSettingProto.newBuilder()))
         val defaulted = EffectiveSetting("k", "3", null)
         assertEquals(defaulted.toJson(), roundTrip(defaulted.toJson(), EffectiveSettingProto.newBuilder()))
-        val v = SettingValue(Scope.PROJECT, "p1", "k", "4", Enforcement.LOCKED, true, user, t0)
+        val v = SettingValue(Scope.PROJECT, idP1, "k", "4", Enforcement.LOCKED, true, user, t0)
         assertEquals(v.toJson(), roundTrip(v.toJson(), SettingValueProto.newBuilder()))
         val none = v.copy(enforcement = Enforcement.NONE, exception = false)
         assertEquals(none.toJson(), roundTrip(none.toJson(), SettingValueProto.newBuilder()))
@@ -465,7 +484,7 @@ class ProtoJsonContractTest {
 
     @Test
     fun `change request`() {
-        val open = ChangeRequest("c1", Scope.TEAM, "t1", "k", "true", "why", requestedBy = user, createdAt = t0)
+        val open = ChangeRequest(idC1, Scope.TEAM, idT1, "k", "true", "why", requestedBy = user, createdAt = t0)
         assertEquals(open.toJson(), roundTrip(open.toJson(), ChangeRequestProto.newBuilder()))
         val decided = open.copy(status = ChangeRequestStatus.REJECTED, decidedBy = agent, decidedAt = t1, decisionNote = "no")
         assertEquals(decided.toJson(), roundTrip(decided.toJson(), ChangeRequestProto.newBuilder()))
@@ -473,7 +492,7 @@ class ProtoJsonContractTest {
 
     @Test
     fun `claimed run carries its subject`() {
-        val entry = ActivityEntry("e1", Subject.incident("i1"), t0, ActivityKind.NOTE, user, "Rolled back")
+        val entry = ActivityEntry(idE1, Subject.incident(idI1), t0, ActivityKind.NOTE, user, "Rolled back")
         val c =
             ClaimedRun(
                 run,
@@ -482,8 +501,8 @@ class ProtoJsonContractTest {
                     fullIncident,
                     listOf(entry),
                     RunbookDefinition(
-                        "rb1",
-                        listOf("t1"),
+                        idRb1,
+                        listOf(idT1),
                         "Restore",
                         "1. Do it",
                         AlertMatch(),
@@ -500,7 +519,16 @@ class ProtoJsonContractTest {
                 run,
                 null,
                 AlertSubject(
-                    Alert("al1", "fp", "api", "Disk", severity = Severity.SEV4, teamIds = listOf("t1"), firstSeenAt = t0, lastSeenAt = t0),
+                    Alert(
+                        idAl1,
+                        "fp",
+                        "api",
+                        "Disk",
+                        severity = Severity.SEV4,
+                        teamIds = listOf(idT1),
+                        firstSeenAt = t0,
+                        lastSeenAt = t0,
+                    ),
                 ),
             )
         assertEquals(alertRun.toJson(), roundTrip(alertRun.toJson(), ClaimedRunProto.newBuilder()))

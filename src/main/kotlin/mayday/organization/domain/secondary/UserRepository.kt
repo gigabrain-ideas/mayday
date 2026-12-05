@@ -5,6 +5,7 @@ import mayday.shared.domain.model.Page
 import org.springframework.cache.annotation.CacheEvict
 import org.springframework.cache.annotation.Cacheable
 import org.springframework.cache.annotation.Caching
+import java.util.UUID
 
 const val USERS_CACHE = "users"
 const val SIGN_INS_CACHE = "sign-ins"
@@ -15,7 +16,7 @@ const val SIGN_INS_CACHE = "sign-ins"
  */
 interface UserRepository {
     @Cacheable(USERS_CACHE, key = "#id", sync = true)
-    suspend fun get(id: String): User?
+    suspend fun get(id: UUID): User?
 
     suspend fun byEmail(email: String): User?
 
@@ -28,7 +29,7 @@ interface UserRepository {
         limit: Int,
     ): Page<User>
 
-    suspend fun byIds(ids: Collection<String>): List<User>
+    suspend fun byIds(ids: Collection<UUID>): List<User>
 
     suspend fun count(): Long
 
@@ -37,7 +38,7 @@ interface UserRepository {
 
     suspend fun withAgentAdmin(): List<User>
 
-    suspend fun byTeam(teamId: String): List<User>
+    suspend fun byTeam(teamId: UUID): List<User>
 
     /** Users with at least one of [keys] in [User.idpGroups] or [User.scimGroups]. */
     suspend fun withGroups(keys: Set<String>): List<User>

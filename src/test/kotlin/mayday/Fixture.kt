@@ -28,6 +28,7 @@ import org.springframework.boot.test.context.TestComponent
 import org.springframework.context.annotation.Lazy
 import java.time.Clock
 import java.time.Instant
+import java.util.UUID
 
 /** The seed data of a [ComponentTest]: one project, two teams, four users, and the recording adapters. */
 @TestComponent
@@ -61,7 +62,7 @@ class Fixture(
     private fun user(
         email: String,
         role: OrgRole,
-        teams: Map<String, TeamRole> = emptyMap(),
+        teams: Map<UUID, TeamRole> = emptyMap(),
     ) = User(Ids.new(), email, email.substringBefore('@'), role, teams, emptySet(), createdAt = Instant.now()).also {
         runBlocking { users.save(it) }
     }
@@ -82,7 +83,7 @@ class Fixture(
     suspend fun enableLlm() = asCaller(admin) { llmSettings.updateLlm(LlmInput(apiKey = "sk-test", enabled = true)) }
 
     suspend fun awaitRun(
-        id: String,
+        id: UUID,
         timeoutMs: Long = 5000,
     ): AgentRun {
         eventually(timeoutMs, "run $id did not finish") { runs.get(id)!!.status.terminal }

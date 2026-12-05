@@ -54,6 +54,7 @@ import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.util.UUID
 import kotlin.random.Random
 
 @Service
@@ -75,7 +76,7 @@ class AlertService(
     IncidentAlerts {
     private val repeats = RepeatThrottle(REPEAT_EVENT_INTERVAL)
 
-    private suspend fun load(id: String): Alert = alerts.get(id) ?: throw NotFound("Alert")
+    private suspend fun load(id: UUID): Alert = alerts.get(id) ?: throw NotFound("Alert")
 
     override suspend fun ingest(signal: AlertSignal): IngestResult =
         telemetry.span(
@@ -143,7 +144,7 @@ class AlertService(
 
     private suspend fun attempt(
         signal: AlertSignal,
-        teamIds: List<String>,
+        teamIds: List<UUID>,
         definition: AlertDefinition?,
         span: SpanScope,
     ): IngestResult {
@@ -154,7 +155,7 @@ class AlertService(
         val window = Duration.ofMinutes(policy.int(Keys.ALERT_DEDUP_MINUTES, teamIds).toLong())
         val latest = alerts.latestByFingerprint(teamIds, fp)
         val active = latest?.takeIf { it.status != AlertStatus.RESOLVED }
-        val sourceActor = Actor(ActorKind.SYSTEM, signal.source, signal.source)
+        val sourceActor = Actor.System(signal.source, signal.source)
 
         if (signal.status == AlertStatus.RESOLVED) {
             span.set(OUTCOME, "resolved")
@@ -222,7 +223,7 @@ class AlertService(
                 ActivityKind.ALERT,
                 Actor.system,
                 "Alert from ${created.source}: ${created.title}",
-                mapOf("alertId" to created.id),
+                mapOf("alertId" to created.id.toString()),
             )
         }
         publish("alert.created", result)
@@ -233,13 +234,13 @@ class AlertService(
 
     override suspend fun link(
         incident: Incident,
-        alertIds: List<String>,
-    ): List<String> = alertIds.distinct().filter { alerts.get(it) != null }.onEach { linkNew(it, incident.id) }
+        alertIds: List<UUID>,
+    ): List<UUID> = alertIds.distinct().filter { alerts.get(it) != null }.onEach { linkNew(it, incident.id) }
 
     /** A concurrent signal may count a new alert before its incident is linked, so the link reads the alert again on a conflict. */
     private suspend fun linkNew(
-        id: String,
-        incidentId: String,
+        id: UUID,
+        incidentId: UUID,
     ): Alert {
         repeat(INGEST_ATTEMPTS) {
             val cur = alerts.get(id) ?: throw NotFound("Alert")
@@ -274,7 +275,7 @@ class AlertService(
      */
     override suspend fun raiseForAddedTeams(
         incident: Incident,
-        teamIds: List<String>,
+        teamIds: List<UUID>,
         actor: Actor,
     ): List<RaisedAlert> =
         telemetry.span("alert.raise_for_added_teams", mapOf("mayday.incident.id" to incident.id)) { span ->
@@ -293,7 +294,7 @@ class AlertService(
 
     private suspend fun raiseOne(
         incident: Incident,
-        teamId: String,
+        teamId: UUID,
         actor: Actor,
     ): RaisedAlert {
         val now = clock.instant()
@@ -318,7 +319,7 @@ class AlertService(
     }
 
     override suspend fun withdraw(
-        alertIds: List<String>,
+        alertIds: List<UUID>,
         actor: Actor,
     ) {
         for (id in alertIds) {
@@ -331,7 +332,7 @@ class AlertService(
 
     override suspend fun raised(
         incident: Incident,
-        alertIds: List<String>,
+        alertIds: List<UUID>,
     ) {
         for (id in alertIds) {
             val a = alerts.get(id) ?: continue
@@ -366,7 +367,7 @@ class AlertService(
     private suspend fun createAlert(
         signal: AlertSignal,
         fp: String,
-        teamIds: List<String>,
+        teamIds: List<UUID>,
         now: Instant,
     ): Alert {
         val a =
@@ -390,7 +391,7 @@ class AlertService(
     }
 
     @CanWrite
-    override suspend fun acknowledge(id: String): Alert {
+    override suspend fun acknowledge(id: UUID): Alert {
         val by = caller()
         val cur = load(id)
         if (!acknowledgeable(cur, by.actor)) return cur
@@ -423,7 +424,7 @@ class AlertService(
 
     @CanWrite
     override suspend fun resolve(
-        id: String,
+        id: UUID,
         note: String,
     ): Alert {
         val by = caller()
@@ -461,7 +462,7 @@ class AlertService(
                 version = cur.version + 1,
             )
         alerts.save(next, cur.version)
-        note(next, ActivityKind.RESOLUTION, actor, text, runbook?.let { mapOf("runbookId" to it) } ?: emptyMap())
+        note(next, ActivityKind.RESOLUTION, actor, text, runbook?.let { mapOf("runbookId" to it.toString()) } ?: emptyMap())
         if (runbook !=
             null
         ) {
@@ -496,7 +497,7 @@ class AlertService(
     }
 
     override suspend fun raiseToHuman(
-        id: String,
+        id: UUID,
         agent: Actor,
         reason: String,
     ): Alert? {
@@ -523,7 +524,7 @@ class AlertService(
 
     @CanWrite
     override suspend fun addUpdate(
-        id: String,
+        id: UUID,
         text: String,
     ): Alert {
         val by = caller()
@@ -538,16 +539,16 @@ class AlertService(
 
     @CanWrite
     override suspend fun linkIncident(
-        id: String,
-        incidentRef: String,
+        id: UUID,
+        incidentId: UUID,
     ): Alert {
         val by = caller()
         val cur = load(id)
-        val inc = incidentQueries.get(incidentRef)
+        val inc = incidentQueries.get(incidentId)
         val next = cur.copy(incidentId = inc.id, version = cur.version + 1)
         alerts.save(next, cur.version)
         incidents.linkAlert(inc.id, cur.id)
-        incidents.systemEntry(inc.id, ActivityKind.ALERT, by.actor, "Alert linked: ${cur.title}", mapOf("alertId" to cur.id))
+        incidents.systemEntry(inc.id, ActivityKind.ALERT, by.actor, "Alert linked: ${cur.title}", mapOf("alertId" to cur.id.toString()))
         publish("alert.updated", next)
         return next
     }
@@ -563,7 +564,7 @@ class AlertService(
     }
 
     private suspend fun incidentTimeline(
-        incidentId: String,
+        incidentId: UUID,
         actor: Actor,
         text: String,
     ) {
@@ -589,7 +590,7 @@ class AlertService(
                     "firing" to firing.toString(),
                 ),
                 mayday.shared.domain.model.listItem(
-                    "id" to a.id,
+                    "id" to a.id.toString(),
                     "title" to a.title,
                     "severity" to a.severity.name,
                     "status" to a.status.name,
@@ -598,7 +599,7 @@ class AlertService(
                     "count" to a.count.toString(),
                     "firstSeenAt" to a.firstSeenAt.toString(),
                     "lastSeenAt" to a.lastSeenAt.toString(),
-                    "incidentId" to a.incidentId,
+                    "incidentId" to a.incidentId?.toString(),
                 ),
             ),
         )

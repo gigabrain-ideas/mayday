@@ -37,7 +37,7 @@ class EvidenceRulesTest
                 ) { incidents.declare(NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
             val before = f.llm.requests.size
             f.llm.answer("done")
-            asCaller(f.member) { invocation.invoke(action, SubjectKind.INCIDENT, i.key, null, "") }
+            asCaller(f.member) { invocation.invoke(action, SubjectKind.INCIDENT, i.id, null, "") }
             eventually { f.llm.requests.size > before }
             return f.llm.requests.last()
         }

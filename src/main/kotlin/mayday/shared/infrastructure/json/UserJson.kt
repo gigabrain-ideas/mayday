@@ -7,12 +7,12 @@ import mayday.organization.domain.model.User
 
 @Serializable
 data class UserJson(
-    val id: String,
+    val id: Id,
     val email: String,
     val name: String,
     val orgRole: OrgRole = OrgRole.MEMBER,
-    val teams: Map<String, TeamRole> = emptyMap(),
-    val projectAdmin: Set<String> = emptySet(),
+    val teams: Map<Id, TeamRole> = emptyMap(),
+    val projectAdmin: Set<Id> = emptySet(),
     val externalId: String? = null,
     val disabled: Boolean = false,
     val createdAt: Ts,

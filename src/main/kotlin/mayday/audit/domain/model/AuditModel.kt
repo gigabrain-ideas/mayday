@@ -2,6 +2,7 @@ package mayday.audit.domain.model
 
 import kotlinx.coroutines.currentCoroutineContext
 import java.time.Instant
+import java.util.UUID
 import kotlin.coroutines.AbstractCoroutineContextElement
 import kotlin.coroutines.CoroutineContext
 
@@ -33,6 +34,8 @@ data class AuditParty(
     val name: String? = null,
     val email: String? = null,
 ) {
+    constructor(type: String, id: UUID, name: String? = null, email: String? = null) : this(type, id.toString(), name, email)
+
     companion object {
         val system = AuditParty("system", "system", "Mayday")
         val anonymous = AuditParty("anonymous", "anonymous")
@@ -45,7 +48,7 @@ data class AuditActor(
     val onBehalfOf: AuditParty? = null,
     val role: String? = null,
     val scopes: List<String> = emptyList(),
-    val runId: String? = null,
+    val runId: UUID? = null,
     val credential: String? = null,
 ) {
     companion object {
@@ -58,7 +61,9 @@ data class AuditTarget(
     val type: String,
     val id: String,
     val name: String? = null,
-)
+) {
+    constructor(type: String, id: UUID, name: String? = null) : this(type, id.toString(), name)
+}
 
 /** [channel]: grpc, grpc-web, http, mcp, scim, internal-agent, internal. */
 data class AuditSource(
@@ -79,7 +84,7 @@ data class AuditEntry(
     val by: AuditActor,
     val outcome: AuditOutcome = AuditOutcome.SUCCESS,
     val target: AuditTarget? = null,
-    val teams: List<String> = emptyList(),
+    val teams: List<UUID> = emptyList(),
     val details: Map<String, String> = emptyMap(),
     val reason: String? = null,
     val source: AuditSource? = null,

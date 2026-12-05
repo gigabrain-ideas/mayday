@@ -1,6 +1,7 @@
 package mayday.alerting.domain.model
 
 import mayday.shared.domain.model.Severity
+import java.util.UUID
 
 data class AlertSignal(
     val title: String,
@@ -16,7 +17,7 @@ data class AlertSignal(
     /** The runbook of the alert rule, from the runbook_url annotation. Only http and https links are kept. */
     val runbookUrl: String? = null,
     /** The ids of the teams, for callers inside Mayday. */
-    val teamIds: List<String> = emptyList(),
+    val teamIds: List<UUID> = emptyList(),
 )
 
 private val WEB_LINK = Regex("^https?://\\S+$", RegexOption.IGNORE_CASE)

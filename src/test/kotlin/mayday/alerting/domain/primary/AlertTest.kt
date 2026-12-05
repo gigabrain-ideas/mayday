@@ -167,7 +167,7 @@ class AlertTest
                     assertEquals("mayday", it.source)
                     assertEquals("${inc.key}: Checkout returns errors", it.title)
                 }
-                assertEquals(2, asCaller(f.admin) { incidentsQ.timeline(inc.key) }.count { it.kind == ActivityKind.ALERT })
+                assertEquals(2, asCaller(f.admin) { incidentsQ.timeline(inc.id) }.count { it.kind == ActivityKind.ALERT })
             }
 
         @Test
@@ -177,7 +177,7 @@ class AlertTest
                     asCaller(
                         f.member,
                     ) { incidents.declare(NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
-                val next = asCaller(f.member) { incidents.update(inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) }
+                val next = asCaller(f.member) { incidents.update(inc.id, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) }
                 assertEquals(2, next.version, "the incident is written once with the new link")
                 val added = asCaller(f.admin) { alertsQ.list(AlertFilter(), null, 100) }.items.single { it.teamIds == listOf(f.other.id) }
                 assertEquals(inc.alertIds + added.id, next.alertIds)
@@ -185,7 +185,7 @@ class AlertTest
                 assertEquals(inc.id, added.incidentId)
                 assertEquals(
                     2,
-                    asCaller(f.admin) { incidentsQ.timeline(inc.key) }
+                    asCaller(f.admin) { incidentsQ.timeline(inc.id) }
                         .count { it.kind == ActivityKind.ALERT },
                 )
             }
@@ -197,8 +197,8 @@ class AlertTest
                     asCaller(
                         f.member,
                     ) { incidents.declare(NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
-                asCaller(f.member) { incidents.update(inc.key, IncidentPatch(status = IncidentStatus.IDENTIFIED)) }
-                val next = asCaller(f.member) { incidents.update(inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) }
+                asCaller(f.member) { incidents.update(inc.id, IncidentPatch(status = IncidentStatus.IDENTIFIED)) }
+                val next = asCaller(f.member) { incidents.update(inc.id, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) }
                 assertEquals(inc.alertIds, next.alertIds)
                 assertTrue(asCaller(f.admin) { alertsQ.list(AlertFilter(), null, 100) }.items.none { f.other.id in it.teamIds })
             }
@@ -211,7 +211,7 @@ class AlertTest
                         f.member,
                     ) { incidents.declare(NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
                 asCaller(f.member) { svc.acknowledge(inc.alertIds.single()) }
-                val next = asCaller(f.member) { incidents.update(inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) }
+                val next = asCaller(f.member) { incidents.update(inc.id, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) }
                 assertEquals(inc.alertIds, next.alertIds)
             }
 
@@ -224,8 +224,8 @@ class AlertTest
                             NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id, f.other.id)),
                         )
                     }
-                asCaller(f.member) { incidents.update(inc.key, IncidentPatch(teamIds = listOf(f.team.id))) }
-                val next = asCaller(f.member) { incidents.update(inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) }
+                asCaller(f.member) { incidents.update(inc.id, IncidentPatch(teamIds = listOf(f.team.id))) }
+                val next = asCaller(f.member) { incidents.update(inc.id, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) }
                 assertEquals(inc.alertIds.toSet(), next.alertIds.toSet())
                 assertEquals(2, asCaller(f.admin) { alertsQ.list(AlertFilter(), null, 100) }.items.size)
             }
@@ -242,7 +242,7 @@ class AlertTest
                         f.member,
                     ) {
                         incidents.update(
-                            inc.key,
+                            inc.id,
                             IncidentPatch(status = IncidentStatus.IDENTIFIED, teamIds = listOf(f.team.id, f.other.id)),
                         )
                     }
@@ -256,8 +256,8 @@ class AlertTest
                     asCaller(
                         f.member,
                     ) { incidents.declare(NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
-                asCaller(f.member) { incidents.update(inc.key, IncidentPatch(status = IncidentStatus.RESOLVED)) }
-                val next = asCaller(f.member) { incidents.update(inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) }
+                asCaller(f.member) { incidents.update(inc.id, IncidentPatch(status = IncidentStatus.RESOLVED)) }
+                val next = asCaller(f.member) { incidents.update(inc.id, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) }
                 assertEquals(inc.alertIds, next.alertIds)
             }
 
@@ -268,11 +268,11 @@ class AlertTest
                     asCaller(
                         f.member,
                     ) { incidents.declare(NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
-                asCaller(f.member) { incidents.update(inc.key, IncidentPatch(title = "Checkout returns 500")) }
+                asCaller(f.member) { incidents.update(inc.id, IncidentPatch(title = "Checkout returns 500")) }
                 assertFailsWith<Conflict> {
                     asCaller(
                         f.member,
-                    ) { incidents.update(inc.key, IncidentPatch(teamIds = listOf(f.team.id, f.other.id), version = inc.version)) }
+                    ) { incidents.update(inc.id, IncidentPatch(teamIds = listOf(f.team.id, f.other.id), version = inc.version)) }
                 }
                 assertTrue(asCaller(f.admin) { alertsQ.list(AlertFilter(), null, 100) }.items.none { f.other.id in it.teamIds })
             }
@@ -281,7 +281,8 @@ class AlertTest
         fun `a team added to an incident that an alert opened gets a linked alert`() =
             suspendTest {
                 val r = asCaller(f.member) { svc.ingest(AlertSignal("DB down", Severity.SEV1, listOf("checkout"))) }
-                val next = asCaller(f.member) { incidents.update(r.incidentKey!!, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) }
+                val next =
+                    asCaller(f.member) { incidents.update(r.alert.incidentId!!, IncidentPatch(teamIds = listOf(f.team.id, f.other.id))) }
                 assertEquals(2, next.alertIds.size)
                 assertEquals(listOf(f.other.id), asCaller(f.admin) { alertsQ.get(next.alertIds.last()) }.teamIds)
             }
@@ -291,7 +292,7 @@ class AlertTest
             suspendTest {
                 val r = asCaller(f.member) { svc.ingest(AlertSignal("DB down", Severity.SEV1, listOf("checkout"))) }
                 assertEquals(listOf(r.alert.id), asCaller(f.admin) { alertsQ.list(AlertFilter(), null, 100) }.items.map { it.id })
-                assertEquals(listOf(r.alert.id), asCaller(f.admin) { incidentsQ.get(r.incidentKey!!) }.alertIds)
+                assertEquals(listOf(r.alert.id), asCaller(f.admin) { incidentsQ.get(r.alert.incidentId!!) }.alertIds)
             }
 
         @Test

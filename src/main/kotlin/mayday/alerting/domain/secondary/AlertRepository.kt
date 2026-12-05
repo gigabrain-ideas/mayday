@@ -5,16 +5,17 @@ import mayday.alerting.domain.model.AlertFilter
 import mayday.shared.domain.model.Page
 import org.springframework.cache.annotation.CacheEvict
 import org.springframework.cache.annotation.Cacheable
+import java.util.UUID
 
 const val ALERT_PAGES_CACHE = "alert-pages"
 
 /** The first page of each alert list, which every open tab reloads, is in [ALERT_PAGES_CACHE]. A save here evicts it. */
 interface AlertRepository {
-    suspend fun get(id: String): Alert?
+    suspend fun get(id: UUID): Alert?
 
     /** The latest alert of exactly the teams [teamIds] with [fingerprint]. A fingerprint is unique only within one set of teams. */
     suspend fun latestByFingerprint(
-        teamIds: List<String>,
+        teamIds: List<UUID>,
         fingerprint: String,
     ): Alert?
 

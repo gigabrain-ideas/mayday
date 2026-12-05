@@ -11,6 +11,7 @@ import mayday.audit.domain.model.AuditSettings
 import mayday.audit.domain.secondary.inmemory.RecordingSink
 import mayday.audit.infrastructure.AuditChain
 import mayday.audit.infrastructure.AuditLog
+import mayday.shared.domain.model.Ids
 import mayday.shared.infrastructure.json.JSON
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -47,7 +48,7 @@ abstract class AuditSinkContract {
                     AuditActor(
                         AuditParty("agent", "a$it", "Agent \"$quote\""),
                         AuditParty("user", "u1", "Ann", "ann@example.com"),
-                        runId = "r$it",
+                        runId = Ids.new(),
                     ),
                     if (it % 2 == 0) AuditOutcome.SUCCESS else AuditOutcome.DENIED,
                     details = mapOf("line" to "a\nb\t\\c"),

@@ -5,10 +5,10 @@ import mayday.organization.domain.model.Team
 
 @Serializable
 data class TeamJson(
-    val id: String,
+    val id: Id,
     val alertLabel: String,
     val name: String,
-    val projectId: String? = null,
+    val projectId: OptionalId = null,
     val description: String = "",
     val createdAt: Ts,
     val memberGroups: Set<String> = emptySet(),

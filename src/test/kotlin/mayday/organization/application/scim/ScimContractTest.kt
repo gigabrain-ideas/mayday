@@ -9,6 +9,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import mayday.ServerContract
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.TokenScope
+import mayday.shared.domain.model.Ids
 import mayday.suspendTest
 import org.springframework.test.context.TestPropertySource
 import java.net.URLEncoder
@@ -51,10 +52,10 @@ class ScimContractTest : ServerContract() {
         "urn:ietf:params:scim:schemas:extension:enterprise:2.0:User":{"department":"Payments"},
         "roles":[]}"""
 
-    private fun createUser(email: String = "u-${unique().take(8)}@contoso.com"): String {
+    private fun createUser(email: String = "u-${unique().take(8)}@contoso.com"): UUID {
         val r = scim("POST", "/Users", entraUser(email, unique()))
         assertEquals(201, r.statusCode(), r.body())
-        return obj(r)["id"]!!.jsonPrimitive.content
+        return Ids.of(obj(r)["id"]!!.jsonPrimitive.content)
     }
 
     @Test
@@ -200,7 +201,8 @@ class ScimContractTest : ServerContract() {
             val bad = scim("GET", "/Users?filter=" + q("name.familyName co \"x\""))
             assertEquals(400, bad.statusCode())
             assertEquals("invalidFilter", obj(bad)["scimType"]!!.jsonPrimitive.content)
-            assertEquals(404, scim("GET", "/Users/missing").statusCode())
+            assertEquals(404, scim("GET", "/Users/${Ids.new()}").statusCode())
+            assertEquals(400, scim("GET", "/Users/missing").statusCode())
             val page = obj(scim("GET", "/Users?startIndex=1&count=2"))
             assertTrue((page["Resources"] as JsonArray).size <= 2)
             assertTrue(page["totalResults"]!!.jsonPrimitive.content.toInt() >= 2)

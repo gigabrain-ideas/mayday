@@ -53,7 +53,7 @@ class IntegrationIngestTest
         @Test
         fun `an integration is a machine identity named by its client`() {
             assertEquals(ActorKind.INTEGRATION, integration.actor.kind)
-            assertEquals(CLIENT, integration.actor.id)
+            assertEquals(CLIENT, integration.actor.ref)
             assertNull(integration.user)
             assertEquals(accountsBefore, runBlocking { f.users.count() }, "an integration creates no account")
         }

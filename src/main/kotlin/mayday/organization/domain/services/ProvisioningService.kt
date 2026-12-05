@@ -21,6 +21,7 @@ import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.model.Page
 import org.springframework.stereotype.Service
 import java.time.Clock
+import java.util.UUID
 
 /** Use cases behind the SCIM 2.0 API (RFC 7644). Only an administrator's token with the SCIM scope calls them. */
 @Service
@@ -58,7 +59,7 @@ class ProvisioningService(
                 when (attribute.lowercase()) {
                     "username", "emails", "emails.value" -> users.byEmail(value.orEmpty().trim().lowercase())
                     "externalid" -> users.byScimExternalId(value.orEmpty())
-                    "id" -> users.get(value.orEmpty())
+                    "id" -> users.get(Ids.of(value.orEmpty(), "user id"))
                     else -> throw Invalid("Filtering by '$attribute' is not supported")
                 }
             return Page(listOfNotNull(u), total = if (u == null) 0 else 1)
@@ -74,7 +75,7 @@ class ProvisioningService(
         return Page(out.drop(startIndex - 1).take(count), total = users.count())
     }
 
-    override suspend fun user(id: String): User {
+    override suspend fun user(id: UUID): User {
         val by = caller()
         requireScim()
         return users.get(id) ?: throw NotFound("User")
@@ -101,7 +102,7 @@ class ProvisioningService(
     }
 
     override suspend fun updateUser(
-        id: String,
+        id: UUID,
         input: ProvisionedUser,
     ): User {
         val by = caller()
@@ -119,7 +120,7 @@ class ProvisioningService(
         return next
     }
 
-    override suspend fun deleteUser(id: String) {
+    override suspend fun deleteUser(id: UUID) {
         val by = caller()
         requireScim()
         val u = users.get(id) ?: throw NotFound("User")
@@ -145,13 +146,13 @@ class ProvisioningService(
                 null -> all
                 "displayname" -> all.filter { it.displayName == value }
                 "externalid" -> all.filter { it.externalId == value }
-                "id" -> all.filter { it.id == value }
+                "id" -> value?.let { Ids.of(it, "group id") }.let { id -> all.filter { it.id == id } }
                 else -> throw Invalid("Filtering by '$attribute' is not supported")
             }
         return Page(filtered.drop(startIndex - 1).take(count), total = filtered.size.toLong())
     }
 
-    override suspend fun group(id: String): DirectoryGroup {
+    override suspend fun group(id: UUID): DirectoryGroup {
         val by = caller()
         requireScim()
         return groups.get(id) ?: throw NotFound("Group")
@@ -163,7 +164,7 @@ class ProvisioningService(
     override suspend fun createGroup(
         displayName: String,
         externalId: String?,
-        memberIds: Set<String>,
+        memberIds: Set<UUID>,
     ): DirectoryGroup {
         val by = caller()
         requireScim()
@@ -178,7 +179,7 @@ class ProvisioningService(
     }
 
     override suspend fun updateGroup(
-        id: String,
+        id: UUID,
         displayName: String,
         externalId: String?,
     ): DirectoryGroup {
@@ -200,10 +201,10 @@ class ProvisioningService(
     }
 
     override suspend fun changeMembers(
-        id: String,
-        add: Set<String>,
-        remove: Set<String>,
-        replace: Set<String>?,
+        id: UUID,
+        add: Set<UUID>,
+        remove: Set<UUID>,
+        replace: Set<UUID>?,
     ) {
         val by = caller()
         requireScim()
@@ -212,7 +213,7 @@ class ProvisioningService(
         setMembers(g, (replace ?: current) + add - remove)
     }
 
-    override suspend fun deleteGroup(id: String) {
+    override suspend fun deleteGroup(id: UUID) {
         val by = caller()
         requireScim()
         val g = groups.get(id) ?: throw NotFound("Group")
@@ -222,7 +223,7 @@ class ProvisioningService(
 
     private suspend fun setMembers(
         g: DirectoryGroup,
-        wanted: Set<String>,
+        wanted: Set<UUID>,
     ) {
         val current = members(g).associateBy { it.id }
         val changed = ArrayList<User>()
@@ -242,7 +243,7 @@ class ProvisioningService(
 
     @IsAdmin
     override suspend fun linkTeam(
-        teamId: String,
+        teamId: UUID,
         memberGroups: Set<String>,
         ownerGroups: Set<String>,
     ): Team {

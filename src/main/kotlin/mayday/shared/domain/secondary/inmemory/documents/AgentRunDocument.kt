@@ -6,21 +6,22 @@ import mayday.agents.domain.model.AgentRun
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.RunTrigger
 import mayday.agents.domain.model.SubjectKind
+import mayday.shared.infrastructure.json.Id
 import mayday.shared.infrastructure.json.Ts
 
 @Serializable
 data class AgentRunDocument(
-    val id: String,
-    val agentId: String,
+    val id: Id,
+    val agentId: Id,
     val agentName: String,
     val action: AgentAction,
     val subjectKind: SubjectKind,
-    val subjectId: String,
+    val subjectId: Id,
     val subjectLabel: String,
     val status: RunStatus = RunStatus.QUEUED,
     val trigger: RunTrigger,
     val requestedBy: ActorDocument,
-    val onBehalfOf: String? = null,
+    val onBehalfOf: Id? = null,
     val prompt: String = "",
     val output: String = "",
     val error: String = "",
@@ -31,8 +32,8 @@ data class AgentRunDocument(
     val requiresApproval: Boolean = false,
     val approvedBy: ActorDocument? = null,
     val approvedAt: Ts? = null,
-    val alertId: String? = null,
-    val runbookId: String? = null,
+    val alertId: Id? = null,
+    val runbookId: Id? = null,
     val runbookTitle: String = "",
     val raisedAt: Ts? = null,
     val delegationId: String? = null,
