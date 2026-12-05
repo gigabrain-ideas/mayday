@@ -20,16 +20,18 @@ import java.sql.ResultSet
 import java.sql.Types
 import java.util.UUID
 
-/** Domain ids are 32 hex characters; the database keeps them as uuid. */
+/** Domain ids are canonical uuid strings; the database keeps them as uuid. */
 object Uuids {
-    fun valid(id: String) = id.length == 32 && id.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+    private fun parse(id: String): UUID? =
+        try {
+            UUID.fromString(id)
+        } catch (e: IllegalArgumentException) {
+            null
+        }
 
-    fun of(id: String): UUID {
-        if (!valid(id)) throw Invalid("Unknown id '$id'")
-        return UUID(java.lang.Long.parseUnsignedLong(id, 0, 16, 16), java.lang.Long.parseUnsignedLong(id, 16, 32, 16))
-    }
+    fun valid(id: String) = parse(id) != null
 
-    fun hex(u: UUID) = "%016x%016x".format(u.mostSignificantBits, u.leastSignificantBits)
+    fun of(id: String): UUID = parse(id) ?: throw Invalid("Unknown id '$id'")
 }
 
 object IdSqlType : SqlType<String>(Types.OTHER, "uuid") {
@@ -42,7 +44,7 @@ object IdSqlType : SqlType<String>(Types.OTHER, "uuid") {
     override fun doGetResult(
         rs: ResultSet,
         index: Int,
-    ): String? = rs.getObject(index, UUID::class.java)?.let(Uuids::hex)
+    ): String? = rs.getObject(index, UUID::class.java)?.toString()
 }
 
 fun BaseTable<*>.id(name: String): Column<String> = registerColumn(name, IdSqlType)

@@ -24,70 +24,72 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 @ComponentTest
-class IdentityTest {
-    @Autowired private lateinit var agents: Agents
+class IdentityTest
+    @Autowired
+    constructor(
+        private val agents: Agents,
+        private val f: Fixture,
+        private val alerts: Alerts,
+        private val identity: Identity,
+        private val incidents: Incidents,
+        private val maydayTools: MaydayTools,
+        private val tools: ToolCatalog,
+    ) {
+        @Test
+        fun `a person signs in with the scopes of the token and the verified email links the account`() =
+            suspendTest {
+                val p = identity.signIn(SignIns.of(f.memberUser, setOf(TokenScope.READ)))
+                assertEquals(f.memberUser.id, p.user!!.id)
+                assertEquals(setOf(TokenScope.READ), p.scopes)
+                assertEquals(ActorKind.USER, p.actor.kind)
+                assertEquals(p.user!!.id, identity.signIn(SignIns.of(f.memberUser)).user!!.id, "the next sign-in finds the linked account")
+            }
 
-    @Autowired private lateinit var f: Fixture
+        @Test
+        fun `an agent signs in with its client, and a person who signs in through the agent's client acts through the agent`() =
+            suspendTest {
+                val creds =
+                    asCaller(f.admin) {
+                        agents.create(
+                            AgentInput(
+                                "Bot",
+                                delivery = Delivery.PULL,
+                                actions = setOf(AgentAction.ANALYZE),
+                                role = OrgRole.VIEWER,
+                                clientId = "bot",
+                            ),
+                        )
+                    }
+                val agentPrincipal = identity.agentSignIn(creds.agent)
+                assertTrue(agentPrincipal.isAgent)
+                val p = identity.signIn(SignIns.of(f.memberUser, client = "bot"))
+                assertTrue(p.isDelegated)
+                assertEquals(f.memberUser.id, p.user!!.id)
+                assertEquals(ActorKind.AGENT, p.actor.kind)
+                assertEquals(OrgRole.MEMBER, p.role, "the user's RBAC applies, not the agent's")
+                assertTrue(TokenScope.SCIM !in p.scopes)
+            }
 
-    @Autowired private lateinit var alerts: Alerts
-
-    @Autowired private lateinit var identity: Identity
-
-    @Autowired private lateinit var incidents: Incidents
-
-    @Autowired private lateinit var maydayTools: MaydayTools
-
-    @Autowired private lateinit var tools: ToolCatalog
-
-    @Test
-    fun `a person signs in with the scopes of the token and the verified email links the account`() =
-        suspendTest {
-            val p = identity.signIn(SignIns.of(f.memberUser, setOf(TokenScope.READ)))
-            assertEquals(f.memberUser.id, p.user!!.id)
-            assertEquals(setOf(TokenScope.READ), p.scopes)
-            assertEquals(ActorKind.USER, p.actor.kind)
-            assertEquals(p.user!!.id, identity.signIn(SignIns.of(f.memberUser)).user!!.id, "the next sign-in finds the linked account")
-        }
-
-    @Test
-    fun `an agent signs in with its client, and a person who signs in through the agent's client acts through the agent`() =
-        suspendTest {
-            val creds =
+        @Test
+        fun `a token without an email or of a disabled agent signs nobody in`() =
+            suspendTest {
+                assertFailsWith<Unauthenticated> { identity.signIn(SignIns.person("idp|x", null)) }
+                val creds =
+                    asCaller(
+                        f.admin,
+                    ) { agents.create(AgentInput("Bot", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE), clientId = "bot")) }
                 asCaller(f.admin) {
-                    agents.create(
+                    agents.update(
+                        creds.agent.id,
                         AgentInput(
                             "Bot",
                             delivery = Delivery.PULL,
                             actions = setOf(AgentAction.ANALYZE),
-                            role = OrgRole.VIEWER,
                             clientId = "bot",
+                            enabled = false,
                         ),
                     )
                 }
-            val agentPrincipal = identity.agentSignIn(creds.agent)
-            assertTrue(agentPrincipal.isAgent)
-            val p = identity.signIn(SignIns.of(f.memberUser, client = "bot"))
-            assertTrue(p.isDelegated)
-            assertEquals(f.memberUser.id, p.user!!.id)
-            assertEquals(ActorKind.AGENT, p.actor.kind)
-            assertEquals(OrgRole.MEMBER, p.role, "the user's RBAC applies, not the agent's")
-            assertTrue(TokenScope.SCIM !in p.scopes)
-        }
-
-    @Test
-    fun `a token without an email or of a disabled agent signs nobody in`() =
-        suspendTest {
-            assertFailsWith<Unauthenticated> { identity.signIn(SignIns.person("idp|x", null)) }
-            val creds =
-                asCaller(
-                    f.admin,
-                ) { agents.create(AgentInput("Bot", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE), clientId = "bot")) }
-            asCaller(f.admin) {
-                agents.update(
-                    creds.agent.id,
-                    AgentInput("Bot", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE), clientId = "bot", enabled = false),
-                )
+                assertFailsWith<Unauthenticated> { identity.agentSignIn(creds.agent) }
             }
-            assertFailsWith<Unauthenticated> { identity.agentSignIn(creds.agent) }
-        }
-}
+    }

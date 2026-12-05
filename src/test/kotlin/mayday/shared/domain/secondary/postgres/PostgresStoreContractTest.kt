@@ -23,76 +23,74 @@ import kotlin.test.assertEquals
 @ComponentTest
 @PostgresTest
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
-class PostgresStoreContractTest : StoreContract() {
-    @Autowired private lateinit var flyway: Flyway
+class PostgresStoreContractTest
+    @Autowired
+    constructor(
+        private val flyway: Flyway,
+        private val caches: CacheManager,
+        private val dataSource: DataSource,
+        private val scheduleRepository: ScheduleRepository,
+        private val alertRepository: AlertRepository,
+    ) : StoreContract() {
+        @BeforeEach
+        fun emptyDatabase() {
+            flyway.clean()
+            flyway.migrate()
+            caches.cacheNames.forEach { caches.getCache(it)?.invalidate() }
+        }
 
-    @Autowired private lateinit var caches: CacheManager
+        @Test
+        fun `an open alert saved before many teams is still found by its team and fingerprint`() =
+            suspendTest {
+                flyway.clean()
+                Flyway
+                    .configure()
+                    .configuration(flyway.configuration)
+                    .target("2")
+                    .load()
+                    .migrate()
+                val (team, alert) = List(2) { Ids.new() }
+                dataSource.connection.use { c ->
+                    c.createStatement().use { s ->
+                        s.execute("insert into teams values ('$team', 'checkout', 'Checkout', null, '', now())")
+                        s.execute(
+                            "insert into alerts (id, fingerprint, source, title, description, severity, status, team_id, first_seen_at, last_seen_at, count, version) values ('$alert', 'disk', 'prometheus', 'Disk full', '', 'SEV3', 'FIRING', '$team', now(), now(), 1, 1)",
+                        )
+                    }
+                }
+                flyway.migrate()
+                assertEquals(alert, alertRepository.latestByFingerprint(listOf(team), "disk")?.id)
+            }
 
-    @Autowired private lateinit var dataSource: DataSource
-
-    @Autowired private lateinit var scheduleRepository: ScheduleRepository
-
-    @Autowired private lateinit var alertRepository: AlertRepository
-
-    @BeforeEach
-    fun emptyDatabase() {
-        flyway.clean()
-        flyway.migrate()
-        caches.cacheNames.forEach { caches.getCache(it)?.invalidate() }
+        @Test
+        fun `a schedule saved before rotations keeps its rotation, period and participants`() =
+            suspendTest {
+                flyway.clean()
+                Flyway
+                    .configure()
+                    .configuration(flyway.configuration)
+                    .target("5")
+                    .load()
+                    .migrate()
+                val (team, user, schedule) = List(3) { Ids.new() }
+                val start = Instant.parse("2026-01-05T09:00:00Z")
+                dataSource.connection.use { c ->
+                    c.createStatement().use { s ->
+                        s.execute("insert into teams values ('$team', 'checkout', 'Checkout', null, '', now())")
+                        s.execute(
+                            "insert into users (id, email, name, org_role, disabled, created_at, allow_agent_admin) values ('$user', 'u@example.com', 'u', 'MEMBER', false, now(), false)",
+                        )
+                        s.execute(
+                            "insert into schedules (id, name, time_zone, rotation_start, shift_length, shift_unit, description, created_at, updated_at, version) values ('$schedule', 'Primary', 'UTC', '$start', 2, 'DAYS', '', now(), now(), 1)",
+                        )
+                        s.execute("insert into schedule_teams values ('$schedule', '$team', 0)")
+                        s.execute("insert into schedule_participants values ('$schedule', 0, '$user')")
+                    }
+                }
+                flyway.migrate()
+                assertEquals(
+                    listOf(ScheduleRotation("", start, 2, PeriodUnit.DAYS, listOf(user))),
+                    scheduleRepository.get(schedule)!!.rotations,
+                )
+            }
     }
-
-    @Test
-    fun `an open alert saved before many teams is still found by its team and fingerprint`() =
-        suspendTest {
-            flyway.clean()
-            Flyway
-                .configure()
-                .configuration(flyway.configuration)
-                .target("2")
-                .load()
-                .migrate()
-            val (team, alert) = List(2) { Ids.new() }
-            dataSource.connection.use { c ->
-                c.createStatement().use { s ->
-                    s.execute("insert into teams values ('$team', 'checkout', 'Checkout', null, '', now())")
-                    s.execute(
-                        "insert into alerts (id, fingerprint, source, title, description, severity, status, team_id, first_seen_at, last_seen_at, count, version) values ('$alert', 'disk', 'prometheus', 'Disk full', '', 'SEV3', 'FIRING', '$team', now(), now(), 1, 1)",
-                    )
-                }
-            }
-            flyway.migrate()
-            assertEquals(alert, alertRepository.latestByFingerprint(listOf(team), "disk")?.id)
-        }
-
-    @Test
-    fun `a schedule saved before rotations keeps its rotation, period and participants`() =
-        suspendTest {
-            flyway.clean()
-            Flyway
-                .configure()
-                .configuration(flyway.configuration)
-                .target("5")
-                .load()
-                .migrate()
-            val (team, user, schedule) = List(3) { Ids.new() }
-            val start = Instant.parse("2026-01-05T09:00:00Z")
-            dataSource.connection.use { c ->
-                c.createStatement().use { s ->
-                    s.execute("insert into teams values ('$team', 'checkout', 'Checkout', null, '', now())")
-                    s.execute(
-                        "insert into users (id, email, name, org_role, disabled, created_at, allow_agent_admin) values ('$user', 'u@example.com', 'u', 'MEMBER', false, now(), false)",
-                    )
-                    s.execute(
-                        "insert into schedules (id, name, time_zone, rotation_start, shift_length, shift_unit, description, created_at, updated_at, version) values ('$schedule', 'Primary', 'UTC', '$start', 2, 'DAYS', '', now(), now(), 1)",
-                    )
-                    s.execute("insert into schedule_teams values ('$schedule', '$team', 0)")
-                    s.execute("insert into schedule_participants values ('$schedule', 0, '$user')")
-                }
-            }
-            flyway.migrate()
-            assertEquals(
-                listOf(ScheduleRotation("", start, 2, PeriodUnit.DAYS, listOf(user))),
-                scheduleRepository.get(schedule)!!.rotations,
-            )
-        }
-}

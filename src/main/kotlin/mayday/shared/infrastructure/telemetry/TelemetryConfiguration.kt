@@ -81,7 +81,7 @@ class TelemetryConfiguration {
         builder.addResource(Resource.create(attrs.build()))
         // With no exporter (no MAYDAY_OTEL_ENDPOINT), recorded spans go nowhere: spans stay non-recording. They still carry valid
         // trace IDs, so audit records and agent runs keep theirs, and calls pass them on.
-        builder.setSampler(if (exporters.stream().findAny().isPresent) MaydaySampler(ratio, agentRuns) else Sampler.alwaysOff())
+        builder.setSampler(if (exporters.any()) MaydaySampler(ratio, agentRuns) else Sampler.alwaysOff())
     }
 
     /** Libraries that use the global instance (for example the Anthropic SDK) share the SDK and its exporters. */

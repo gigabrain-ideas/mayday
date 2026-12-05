@@ -19,21 +19,20 @@ import kotlin.test.assertFalse
 
 /** A token that only sends alerts can send them only for the teams of its owner. */
 @ComponentTest
-class AlertIngestScopeTest {
-    @Autowired private lateinit var f: Fixture
-
-    @Autowired private lateinit var alerts: Alerts
-
-    @Autowired private lateinit var identity: Identity
-
-    @Autowired private lateinit var incidents: Incidents
-
-    @Test
-    fun `an ingest token cannot send alerts for a team its owner is not in`() =
-        suspendTest {
-            val p = identity.signInAs(f.memberUser, setOf(TokenScope.ALERTS_INGEST))
-            assertFalse(f.memberUser.teams.containsKey(f.other.id))
-            asCaller(p) { alerts.ingest(AlertSignal("Own team", Severity.SEV3, "checkout")) }
-            assertFailsWith<Forbidden> { asCaller(p) { alerts.ingest(AlertSignal("Fake SEV1", Severity.SEV1, "sre")) } }
-        }
-}
+class AlertIngestScopeTest
+    @Autowired
+    constructor(
+        private val f: Fixture,
+        private val alerts: Alerts,
+        private val identity: Identity,
+        private val incidents: Incidents,
+    ) {
+        @Test
+        fun `an ingest token cannot send alerts for a team its owner is not in`() =
+            suspendTest {
+                val p = identity.signInAs(f.memberUser, setOf(TokenScope.ALERTS_INGEST))
+                assertFalse(f.memberUser.teams.containsKey(f.other.id))
+                asCaller(p) { alerts.ingest(AlertSignal("Own team", Severity.SEV3, "checkout")) }
+                assertFailsWith<Forbidden> { asCaller(p) { alerts.ingest(AlertSignal("Fake SEV1", Severity.SEV1, "sre")) } }
+            }
+    }

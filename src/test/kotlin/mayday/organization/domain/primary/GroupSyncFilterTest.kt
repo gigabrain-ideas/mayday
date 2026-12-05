@@ -18,18 +18,19 @@ import kotlin.test.assertEquals
         "mayday.groups.filter=^oncall-",
     ],
 )
-class GroupSyncFilterTest {
-    @Autowired private lateinit var identity: Identity
-
-    @Autowired private lateinit var directory: Organization
-
-    @Test
-    fun `unknown groups keep the membership and groups outside the filter create no team`() =
-        suspendTest {
-            val u = identity.upsertSso("idp|u", "u@example.com", "U", setOf("oncall-sre", "all-staff"))
-            val team = directory.teams().single()
-            assertEquals("oncall-sre", team.slug)
-            val same = identity.upsertSso("idp|u", "u@example.com", "U", null)
-            assertEquals(u.teams, same.teams)
-        }
-}
+class GroupSyncFilterTest
+    @Autowired
+    constructor(
+        private val identity: Identity,
+        private val directory: Organization,
+    ) {
+        @Test
+        fun `unknown groups keep the membership and groups outside the filter create no team`() =
+            suspendTest {
+                val u = identity.upsertSso("idp|u", "u@example.com", "U", setOf("oncall-sre", "all-staff"))
+                val team = directory.teams().single()
+                assertEquals("oncall-sre", team.slug)
+                val same = identity.upsertSso("idp|u", "u@example.com", "U", null)
+                assertEquals(u.teams, same.teams)
+            }
+    }

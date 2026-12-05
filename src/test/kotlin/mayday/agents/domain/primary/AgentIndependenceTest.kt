@@ -32,81 +32,77 @@ import kotlin.test.assertTrue
 
 /** The agent is an add-on: a missing, slow or out-of-budget agent never blocks alerting or incidents. */
 @ComponentTest
-class AgentIndependenceTest {
-    @Autowired private lateinit var agents: Agents
-
-    @Autowired private lateinit var f: Fixture
-
-    @Autowired private lateinit var agentRuns: AgentRuns
-
-    @Autowired private lateinit var invocation: AgentInvocation
-
-    @Autowired private lateinit var incidents: Incidents
-
-    @Autowired private lateinit var incidentsQ: IncidentQueries
-
-    @Autowired private lateinit var alerts: Alerts
-
-    @Test
-    fun `alerting and incidents work with no agent configured`() =
-        suspendTest {
-            assertFalse(agents.internalReady())
-            val r = asCaller(f.member) { alerts.ingest(AlertSignal("Checkout errors", Severity.SEV1, "checkout")) }
-            assertNotNull(r.incidentKey, "a SEV1 alert opens an incident without an agent")
-            val inc = asCaller(f.viewer) { incidentsQ.get(r.incidentKey!!) }
-            asCaller(f.member) { incidents.update(inc.key, IncidentPatch(status = IncidentStatus.RESOLVED)) }
-            assertEquals(IncidentStatus.RESOLVED, asCaller(f.viewer) { incidentsQ.get(inc.key) }.status)
-            val e =
-                assertFailsWith<Unavailable> {
-                    asCaller(
-                        f.member,
-                    ) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
-                }
-            assertTrue(e.message!!.contains("Configure"))
-            delay(100)
-            assertTrue(
-                f.store.runs
-                    .recent(10)
-                    .isEmpty(),
-                "no agent run starts when no agent is configured",
-            )
-        }
-
-    @Test
-    fun `alert ingest does not wait for a hanging agent`() =
-        suspendTest {
-            f.enableLlm()
-            f.llm.gate = CompletableDeferred()
-            val r = withTimeout(2000) { asCaller(f.member) { alerts.ingest(AlertSignal("Database down", Severity.SEV1, "checkout")) } }
-            assertNotNull(r.incidentKey)
-            eventually { f.llm.requests.isNotEmpty() }
-            val run =
-                f.store.runs
-                    .recent(10)
-                    .single()
-            assertEquals(RunStatus.RUNNING, run.status, "the agent is still busy, the incident exists already")
-            f.llm.gate!!.complete(Unit)
-            assertEquals(RunStatus.SUCCEEDED, f.awaitRun(run.id).status)
-        }
-
-    @Test
-    fun `alert ingest succeeds when the agent fails`() =
-        suspendTest {
-            f.enableLlm()
-            f.llm.fail(IllegalStateException("gateway down"))
-            val r = asCaller(f.member) { alerts.ingest(AlertSignal("Queue backlog", Severity.SEV1, "checkout")) }
-            assertNotNull(r.incidentKey)
-            eventually {
-                f.store.runs
-                    .recent(10)
-                    .any { it.status.terminal }
+class AgentIndependenceTest
+    @Autowired
+    constructor(
+        private val agents: Agents,
+        private val f: Fixture,
+        private val agentRuns: AgentRuns,
+        private val invocation: AgentInvocation,
+        private val incidents: Incidents,
+        private val incidentsQ: IncidentQueries,
+        private val alerts: Alerts,
+    ) {
+        @Test
+        fun `alerting and incidents work with no agent configured`() =
+            suspendTest {
+                assertFalse(agents.internalReady())
+                val r = asCaller(f.member) { alerts.ingest(AlertSignal("Checkout errors", Severity.SEV1, "checkout")) }
+                assertNotNull(r.incidentKey, "a SEV1 alert opens an incident without an agent")
+                val inc = asCaller(f.viewer) { incidentsQ.get(r.incidentKey!!) }
+                asCaller(f.member) { incidents.update(inc.key, IncidentPatch(status = IncidentStatus.RESOLVED)) }
+                assertEquals(IncidentStatus.RESOLVED, asCaller(f.viewer) { incidentsQ.get(inc.key) }.status)
+                val e =
+                    assertFailsWith<Unavailable> {
+                        asCaller(
+                            f.member,
+                        ) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
+                    }
+                assertTrue(e.message!!.contains("Configure"))
+                delay(100)
+                assertTrue(
+                    f.store.runs
+                        .recent(10)
+                        .isEmpty(),
+                    "no agent run starts when no agent is configured",
+                )
             }
-            assertEquals(
-                RunStatus.FAILED,
-                f.store.runs
-                    .recent(10)
-                    .single()
-                    .status,
-            )
-        }
-}
+
+        @Test
+        fun `alert ingest does not wait for a hanging agent`() =
+            suspendTest {
+                f.enableLlm()
+                f.llm.gate = CompletableDeferred()
+                val r = withTimeout(2000) { asCaller(f.member) { alerts.ingest(AlertSignal("Database down", Severity.SEV1, "checkout")) } }
+                assertNotNull(r.incidentKey)
+                eventually { f.llm.requests.isNotEmpty() }
+                val run =
+                    f.store.runs
+                        .recent(10)
+                        .single()
+                assertEquals(RunStatus.RUNNING, run.status, "the agent is still busy, the incident exists already")
+                f.llm.gate!!.complete(Unit)
+                assertEquals(RunStatus.SUCCEEDED, f.awaitRun(run.id).status)
+            }
+
+        @Test
+        fun `alert ingest succeeds when the agent fails`() =
+            suspendTest {
+                f.enableLlm()
+                f.llm.fail(IllegalStateException("gateway down"))
+                val r = asCaller(f.member) { alerts.ingest(AlertSignal("Queue backlog", Severity.SEV1, "checkout")) }
+                assertNotNull(r.incidentKey)
+                eventually {
+                    f.store.runs
+                        .recent(10)
+                        .any { it.status.terminal }
+                }
+                assertEquals(
+                    RunStatus.FAILED,
+                    f.store.runs
+                        .recent(10)
+                        .single()
+                        .status,
+                )
+            }
+    }

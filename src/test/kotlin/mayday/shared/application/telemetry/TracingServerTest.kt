@@ -4,6 +4,7 @@ import io.grpc.ManagedChannelBuilder
 import io.grpc.Metadata
 import io.opentelemetry.api.trace.SpanKind
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter
+import io.opentelemetry.sdk.trace.IdGenerator
 import io.opentelemetry.sdk.trace.SdkTracerProvider
 import io.opentelemetry.sdk.trace.data.SpanData
 import kotlinx.coroutines.Dispatchers
@@ -151,7 +152,7 @@ class TracingServerTest {
     @Test
     fun `an MCP request over HTTP continues the caller trace down to the domain span`() =
         suspendTest {
-            val trace = Ids.new()
+            val trace = IdGenerator.random().generateTraceId()
             val body =
                 """{"jsonrpc":"2.0","id":7,"method":"tools/call",
                 |"params":{"name":"create_incident","arguments":{"title":"MCP traced","severity":"SEV4",
@@ -213,7 +214,7 @@ class TracingServerTest {
     @Test
     fun `a gRPC-Web call through the gateway continues the browser trace to the gRPC server span and the domain span`() =
         suspendTest {
-            val trace = Ids.new()
+            val trace = IdGenerator.random().generateTraceId()
             val msg =
                 DeclareIncidentRequest
                     .newBuilder()
