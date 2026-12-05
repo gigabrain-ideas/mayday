@@ -38,7 +38,7 @@ class HistoryTest
     ) {
         private suspend fun alert() =
             asCaller(f.member) {
-                alerts.ingest(AlertSignal("Disk ${System.nanoTime()}", Severity.SEV4, "checkout"))
+                alerts.ingest(AlertSignal("Disk ${System.nanoTime()}", Severity.SEV4, listOf("checkout")))
             }.alert
 
         @Test

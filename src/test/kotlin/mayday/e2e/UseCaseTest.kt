@@ -181,7 +181,7 @@ class UseCaseTest
                     val a =
                         asCaller(
                             principal("admin"),
-                        ) { alertService.ingest(AlertSignal(title, Severity.SEV3, "checkout", source = "prometheus")) }.alert
+                        ) { alertService.ingest(AlertSignal(title, Severity.SEV3, listOf("checkout"), source = "prometheus")) }.alert
                     val agent =
                         Principal(
                             Actor(ActorKind.AGENT, "mayday", "Mayday agent"),
@@ -238,13 +238,13 @@ class UseCaseTest
                 val agentPrincipal = Principal(agent, null, OrgRole.MEMBER, setOf(TokenScope.READ, TokenScope.WRITE), "run-e2e")
                 val (covered, other) =
                     runBlocking {
-                        val rb = asCaller(principal("viewer")) { runbookQueries.list("checkout") }.single { it.title == title }
+                        val rb = asCaller(principal("viewer")) { runbookQueries.list(team.id) }.single { it.title == title }
 
                         suspend fun fire(
                             t: String,
                             src: String,
                         ) = asCaller(principal("admin")) {
-                            alertService.ingest(AlertSignal(t, Severity.SEV3, "checkout", source = src))
+                            alertService.ingest(AlertSignal(t, Severity.SEV3, listOf("checkout"), source = src))
                         }.alert
                         val covered = fire(unique("Disk 95% on db-1"), source)
                         runRepository.save(
@@ -319,7 +319,7 @@ class UseCaseTest
         fun `10 the firing badge follows new alerts and no tab asks the server for the count`() {
             fun fire() =
                 runBlocking {
-                    asCaller(principal("admin")) { alertService.ingest(AlertSignal(unique("CPU high"), Severity.SEV4, "checkout")) }
+                    asCaller(principal("admin")) { alertService.ingest(AlertSignal(unique("CPU high"), Severity.SEV4, listOf("checkout"))) }
                 }
             fire()
             signIn()
@@ -373,7 +373,7 @@ class UseCaseTest
                     runBlocking {
                         asCaller(
                             principal("admin"),
-                        ) { alertService.ingest(AlertSignal(unique("Payments 500s"), Severity.SEV2, "checkout")) }.alert
+                        ) { alertService.ingest(AlertSignal(unique("Payments 500s"), Severity.SEV2, listOf("checkout"))) }.alert
                     }
                 signIn()
                 page.navigate("/alerts/${alert.id}")
@@ -421,7 +421,7 @@ class UseCaseTest
                 runBlocking {
                     asCaller(
                         principal("admin"),
-                    ) { alertService.ingest(AlertSignal(unique("Cache misses"), Severity.SEV4, "checkout")) }.alert
+                    ) { alertService.ingest(AlertSignal(unique("Cache misses"), Severity.SEV4, listOf("checkout"))) }.alert
                 }
             signIn()
             page.navigate("/alerts/${alert.id}")
@@ -524,7 +524,10 @@ class UseCaseTest
             val title = unique("Memory leak on api")
             val alert =
                 runBlocking {
-                    val a = asCaller(principal("admin")) { alertService.ingest(AlertSignal(title, Severity.SEV4, "checkout")) }.alert
+                    val a =
+                        asCaller(
+                            principal("admin"),
+                        ) { alertService.ingest(AlertSignal(title, Severity.SEV4, listOf("checkout"))) }.alert
                     runRepository.save(
                         AgentRun(
                             Ids.new(),
@@ -566,7 +569,11 @@ class UseCaseTest
             page.onRequest { if (it.url().endsWith("/ListAlerts") || it.url().endsWith("/ListIncidents")) lists.incrementAndGet() }
             val title = unique("Queue backlog")
             val alert =
-                runBlocking { asCaller(principal("admin")) { alertService.ingest(AlertSignal(title, Severity.SEV4, "checkout")) }.alert }
+                runBlocking {
+                    asCaller(
+                        principal("admin"),
+                    ) { alertService.ingest(AlertSignal(title, Severity.SEV4, listOf("checkout"))) }.alert
+                }
             assertThat(page.getByText(title)).isVisible()
             runBlocking { asCaller(principal("admin")) { alertService.acknowledge(alert.id) } }
             assertThat(

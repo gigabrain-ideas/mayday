@@ -7,7 +7,7 @@ import mayday.shared.infrastructure.json.Ts
 @Serializable
 data class TeamDocument(
     val id: String,
-    val slug: String,
+    val alertLabel: String,
     val name: String,
     val projectId: String? = null,
     val description: String = "",
@@ -19,7 +19,7 @@ data class TeamDocument(
 fun Team.toDocument() =
     TeamDocument(
         id = id,
-        slug = slug,
+        alertLabel = alertLabel,
         name = name,
         projectId = projectId,
         description = description,
@@ -31,7 +31,7 @@ fun Team.toDocument() =
 fun TeamDocument.toDomain() =
     Team(
         id = id,
-        slug = slug,
+        alertLabel = alertLabel,
         name = name,
         projectId = projectId,
         description = description,

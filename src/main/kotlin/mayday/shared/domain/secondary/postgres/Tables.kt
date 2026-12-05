@@ -123,7 +123,6 @@ fun AssignmentsBuilder.set(
 
 object ProjectsT : Rows("projects") {
     val id = id("id")
-    val slug = varchar("slug")
     val name = varchar("name")
     val description = varchar("description")
     val createdAt = timestamp("created_at")
@@ -131,7 +130,7 @@ object ProjectsT : Rows("projects") {
 
 object TeamsT : Rows("teams") {
     val id = id("id")
-    val slug = varchar("slug")
+    val alertLabel = varchar("alert_label")
     val name = varchar("name")
     val projectId = id("project_id")
     val description = varchar("description")

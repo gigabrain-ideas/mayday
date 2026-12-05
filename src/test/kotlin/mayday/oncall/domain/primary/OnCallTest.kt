@@ -57,7 +57,7 @@ class OnCallTest
                     asCaller(f.lead) { oncall.create(ScheduleInput(listOf(f.other.id), "Not mine", rotations = rotation(start = now))) }
                 }
                 val s = schedule()
-                assertEquals(f.teamAdminUser.id, asCaller(f.viewer) { oncall.onCall(listOf("checkout"), null) }.single().userId)
+                assertEquals(f.teamAdminUser.id, asCaller(f.viewer) { oncall.onCall(listOf(f.team.id), null) }.single().userId)
                 assertFailsWith<Forbidden> { asCaller(f.member) { oncall.delete(s.id) } }
                 asCaller(f.admin) { oncall.update(s.id, ScheduleInput(name = "Primary 2", rotations = s.rotations), s.version) }
                 assertFailsWith<Conflict> {
@@ -74,7 +74,7 @@ class OnCallTest
                 assertEquals(listOf(f.team.id, f.other.id), s.teamIds)
                 assertEquals(
                     f.teamAdminUser.id,
-                    asCaller(f.viewer) { oncall.onCall(listOf("sre"), null) }.single { it.scheduleId == s.id }.userId,
+                    asCaller(f.viewer) { oncall.onCall(listOf(f.other.id), null) }.single { it.scheduleId == s.id }.userId,
                 )
                 assertFailsWith<Forbidden> {
                     asCaller(

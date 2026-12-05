@@ -170,7 +170,7 @@ class GrpcContractTest : ServerContract() {
         .newBuilder()
         .setTitle(title)
         .setSeverity(sev)
-        .addTeamIds("checkout")
+        .addTeamIds(team.id)
         .putAllLabels(labels)
         .build()
 
@@ -237,7 +237,7 @@ class GrpcContractTest : ServerContract() {
                     DeclareIncidentRequest
                         .newBuilder()
                         .setTitle("No severity")
-                        .addTeamIds("checkout")
+                        .addTeamIds(team.id)
                         .build(),
                     auth("member"),
                 )
@@ -276,7 +276,7 @@ class GrpcContractTest : ServerContract() {
                         SetSettingRequest
                             .newBuilder()
                             .setScope(Scope.SCOPE_TEAM)
-                            .setScopeId("checkout")
+                            .setScopeId(team.id)
                             .setKey(Keys.POSTMORTEM_DUE_DAYS)
                             .setValue("14")
                             .build(),
@@ -351,8 +351,8 @@ class GrpcContractTest : ServerContract() {
                     it.key
                 },
             )
-            assertEquals(3, incidents.listIncidents(q.clone().addTeam("checkout").build(), auth("viewer")).itemsCount)
-            assertEquals(0, incidents.listIncidents(q.clone().addTeam("sre").build(), auth("viewer")).itemsCount)
+            assertEquals(3, incidents.listIncidents(q.clone().addTeam(team.id).build(), auth("viewer")).itemsCount)
+            assertEquals(0, incidents.listIncidents(q.clone().addTeam(other.id).build(), auth("viewer")).itemsCount)
             assertStatus(Status.Code.NOT_FOUND, "not_found") { incidents.listIncidents(q.clone().addTeam("nope").build(), auth("viewer")) }
         }
 
@@ -386,7 +386,7 @@ class GrpcContractTest : ServerContract() {
                     patch(i.key) {
                         severity = Severity.SEVERITY_SEV2
                         status = IncidentStatus.INCIDENT_STATUS_IDENTIFIED
-                        addTeamIds("sre")
+                        addTeamIds(other.id)
                         description = ""
                         version =
                             cleared.version
@@ -575,7 +575,7 @@ class GrpcContractTest : ServerContract() {
                 ListAlertsRequest
                     .newBuilder()
                     .addStatus(AlertStatus.ALERT_STATUS_FIRING)
-                    .addTeam("checkout")
+                    .addTeam(team.id)
                     .build()
             val before = alerts.countAlerts(firing, auth("viewer")).count
             val a =
@@ -626,7 +626,7 @@ class GrpcContractTest : ServerContract() {
                     GetSettingsRequest
                         .newBuilder()
                         .setScope(Scope.SCOPE_TEAM)
-                        .setScopeId("checkout")
+                        .setScopeId(team.id)
                         .build(),
                     auth("viewer"),
                 )
@@ -639,7 +639,7 @@ class GrpcContractTest : ServerContract() {
                         .newBuilder()
                         .setScope(
                             Scope.SCOPE_TEAM,
-                        ).setScopeId("checkout")
+                        ).setScopeId(team.id)
                         .setKey(Keys.ALERT_DEDUP_MINUTES)
                         .setValue("15")
                         .build(),
@@ -666,7 +666,7 @@ class GrpcContractTest : ServerContract() {
                         .newBuilder()
                         .setScope(
                             Scope.SCOPE_TEAM,
-                        ).setScopeId("checkout")
+                        ).setScopeId(team.id)
                         .setKey(Keys.ALERT_DEDUP_MINUTES)
                         .setValue("5")
                         .build(),
@@ -687,7 +687,7 @@ class GrpcContractTest : ServerContract() {
                 ClearSettingRequest
                     .newBuilder()
                     .setScope(Scope.SCOPE_TEAM)
-                    .setScopeId("checkout")
+                    .setScopeId(team.id)
                     .setKey(Keys.ALERT_DEDUP_MINUTES)
                     .build(),
                 auth("lead"),
@@ -697,7 +697,7 @@ class GrpcContractTest : ServerContract() {
                     GetSettingsRequest
                         .newBuilder()
                         .setScope(Scope.SCOPE_TEAM)
-                        .setScopeId("checkout")
+                        .setScopeId(team.id)
                         .build(),
                     auth("viewer"),
                 )
@@ -719,7 +719,7 @@ class GrpcContractTest : ServerContract() {
                         RequestChangeRequest
                             .newBuilder()
                             .setScope(Scope.SCOPE_TEAM)
-                            .setScopeId("checkout")
+                            .setScopeId(team.id)
                             .setKey(Keys.AGENT_AUTO_ANALYSIS)
                             .setValue("true")
                             .setReason("Our agent is safe")
@@ -760,7 +760,7 @@ class GrpcContractTest : ServerContract() {
                         GetSettingsRequest
                             .newBuilder()
                             .setScope(Scope.SCOPE_TEAM)
-                            .setScopeId("checkout")
+                            .setScopeId(team.id)
                             .build(),
                         auth("viewer"),
                     )
@@ -770,7 +770,7 @@ class GrpcContractTest : ServerContract() {
                     ClearSettingRequest
                         .newBuilder()
                         .setScope(Scope.SCOPE_TEAM)
-                        .setScopeId("checkout")
+                        .setScopeId(team.id)
                         .setKey(Keys.AGENT_AUTO_ANALYSIS)
                         .build(),
                     auth("admin"),
@@ -801,7 +801,7 @@ class GrpcContractTest : ServerContract() {
         oncall.createSchedule(
             SaveScheduleRequest
                 .newBuilder()
-                .addTeamIds("checkout")
+                .addTeamIds(team.id)
                 .setName("Primary ${unique()}")
                 .setTimeZone("Europe/Berlin")
                 .addRotations(
@@ -828,7 +828,7 @@ class GrpcContractTest : ServerContract() {
                 oncall.createSchedule(
                     SaveScheduleRequest
                         .newBuilder()
-                        .addTeamIds("checkout")
+                        .addTeamIds(team.id)
                         .setName("x")
                         .build(),
                     auth("member"),
@@ -838,7 +838,7 @@ class GrpcContractTest : ServerContract() {
                 oncall.createSchedule(
                     SaveScheduleRequest
                         .newBuilder()
-                        .addTeamIds("checkout")
+                        .addTeamIds(team.id)
                         .setName("x")
                         .setTimeZone("Nowhere/Land")
                         .build(),
@@ -848,13 +848,13 @@ class GrpcContractTest : ServerContract() {
             val s = newSchedule()
             assertEquals(PeriodUnit.PERIOD_UNIT_WEEKS, s.rotationsList.single().periodUnit)
             assertTrue(
-                oncall.listSchedules(ListSchedulesRequest.newBuilder().setTeamId("checkout").build(), auth("viewer")).itemsList.any {
+                oncall.listSchedules(ListSchedulesRequest.newBuilder().setTeamId(team.id).build(), auth("viewer")).itemsList.any {
                     it.id ==
                         s.id
                 },
             )
             val now =
-                oncall.getOnCall(GetOnCallRequest.newBuilder().addTeamIds("checkout").build(), auth("viewer")).itemsList.single {
+                oncall.getOnCall(GetOnCallRequest.newBuilder().addTeamIds(team.id).build(), auth("viewer")).itemsList.single {
                     it.scheduleId ==
                         s.id
                 }
@@ -912,7 +912,7 @@ class GrpcContractTest : ServerContract() {
             assertStatus(Status.Code.INVALID_ARGUMENT, "invalid") { oncall.createOverride(override("viewer"), auth("lead")) }
             val mine = oncall.createOverride(override("member"), auth("member"))
             val onCall =
-                oncall.getOnCall(GetOnCallRequest.newBuilder().addTeamIds("checkout").build(), auth("viewer")).itemsList.single {
+                oncall.getOnCall(GetOnCallRequest.newBuilder().addTeamIds(team.id).build(), auth("viewer")).itemsList.single {
                     it.scheduleId ==
                         s.id
                 }
@@ -963,7 +963,7 @@ class GrpcContractTest : ServerContract() {
             val req =
                 SaveEscalationPolicyRequest
                     .newBuilder()
-                    .setTeamId("checkout")
+                    .setTeamId(team.id)
                     .setName("Default ${unique()}")
                     .addLevels(level(5, TargetKind.TARGET_KIND_SCHEDULE to s.id))
                     .addLevels(
@@ -1010,7 +1010,7 @@ class GrpcContractTest : ServerContract() {
             assertTrue(
                 escalation
                     .listPolicies(
-                        ListEscalationPoliciesRequest.newBuilder().setTeamId("checkout").build(),
+                        ListEscalationPoliciesRequest.newBuilder().setTeamId(team.id).build(),
                         auth("viewer"),
                     ).itemsList
                     .any {
@@ -1052,7 +1052,7 @@ class GrpcContractTest : ServerContract() {
                 escalation.createPolicy(
                     SaveEscalationPolicyRequest
                         .newBuilder()
-                        .setTeamId("checkout")
+                        .setTeamId(team.id)
                         .setName("Human ${unique()}")
                         .setTeamDefault(true)
                         .addLevels(level(5, TargetKind.TARGET_KIND_SCHEDULE to s.id))
@@ -1099,7 +1099,7 @@ class GrpcContractTest : ServerContract() {
                 escalation.createPolicy(
                     SaveEscalationPolicyRequest
                         .newBuilder()
-                        .setTeamId("checkout")
+                        .setTeamId(team.id)
                         .setName("Pager ${unique()}")
                         .setTeamDefault(true)
                         .addLevels(level(5, TargetKind.TARGET_KIND_SCHEDULE to s.id))
@@ -1147,7 +1147,7 @@ class GrpcContractTest : ServerContract() {
                 directory.setTeamMember(
                     SetTeamMemberRequest
                         .newBuilder()
-                        .setTeamId("checkout")
+                        .setTeamId(team.id)
                         .setUserId(viewer)
                         .setRole(TeamRole.TEAM_ROLE_MEMBER)
                         .build(),
@@ -1157,24 +1157,24 @@ class GrpcContractTest : ServerContract() {
             directory.setTeamMember(
                 SetTeamMemberRequest
                     .newBuilder()
-                    .setTeamId("checkout")
+                    .setTeamId(team.id)
                     .setUserId(viewer)
                     .setRole(TeamRole.TEAM_ROLE_MEMBER)
                     .build(),
                 auth("lead"),
             )
-            val members = directory.listTeamMembers(id("checkout"), auth("viewer")).itemsList
+            val members = directory.listTeamMembers(id(team.id), auth("viewer")).itemsList
             assertEquals(TeamRole.TEAM_ROLE_MEMBER, members.single { it.userId == viewer }.role)
             assertFalse(members.single { it.userId == viewer }.managed)
             directory.setTeamMember(
                 SetTeamMemberRequest
                     .newBuilder()
-                    .setTeamId("checkout")
+                    .setTeamId(team.id)
                     .setUserId(viewer)
                     .build(),
                 auth("lead"),
             )
-            assertTrue(directory.listTeamMembers(id("checkout"), auth("viewer")).itemsList.none { it.userId == viewer })
+            assertTrue(directory.listTeamMembers(id(team.id), auth("viewer")).itemsList.none { it.userId == viewer })
         }
 
     @Test
@@ -1404,7 +1404,7 @@ class GrpcContractTest : ServerContract() {
         vararg tools: String,
     ) = SaveAgentRunbookRequest
         .newBuilder()
-        .addTeamIds("checkout")
+        .addTeamIds(team.id)
         .setTitle("Disk full on $source")
         .setBody(
             "1. Delete the old log files.\n2. Make sure that disk use is below 80%.",
@@ -1434,7 +1434,7 @@ class GrpcContractTest : ServerContract() {
             assertEquals(userOf("lead").id, ok.approvedBy.id)
             assertTrue(ok.hasApprovedAt())
             assertTrue(
-                runbooks.listRunbooks(ListRunbooksRequest.newBuilder().setTeamId("checkout").build(), auth("viewer")).itemsList.any {
+                runbooks.listRunbooks(ListRunbooksRequest.newBuilder().setTeamId(team.id).build(), auth("viewer")).itemsList.any {
                     it.id ==
                         ok.id
                 },
@@ -1483,7 +1483,7 @@ class GrpcContractTest : ServerContract() {
                     .newBuilder()
                     .setScope(
                         Scope.SCOPE_TEAM,
-                    ).setScopeId("checkout")
+                    ).setScopeId(team.id)
                     .setKey(Keys.AGENT_AUTO_REMEDIATION)
                     .setValue("true")
                     .build(),
@@ -1494,7 +1494,7 @@ class GrpcContractTest : ServerContract() {
                 escalation.createPolicy(
                     SaveEscalationPolicyRequest
                         .newBuilder()
-                        .setTeamId("checkout")
+                        .setTeamId(team.id)
                         .setName("Runbook ${unique()}")
                         .setTeamDefault(true)
                         .addLevels(level(5, TargetKind.TARGET_KIND_SCHEDULE to s.id))
@@ -1602,7 +1602,7 @@ class GrpcContractTest : ServerContract() {
                         .newBuilder()
                         .setScope(
                             Scope.SCOPE_TEAM,
-                        ).setScopeId("checkout")
+                        ).setScopeId(team.id)
                         .setKey(Keys.AGENT_AUTO_REMEDIATION)
                         .build(),
                     auth("admin"),
@@ -2169,18 +2169,18 @@ class GrpcContractTest : ServerContract() {
     @Test
     fun `reports count incidents by team`() =
         suspendTest {
-            val before = reports.getReport(ReportRequest.newBuilder().addTeam("sre").build(), auth("viewer"))
+            val before = reports.getReport(ReportRequest.newBuilder().addTeam(other.id).build(), auth("viewer"))
             val i =
                 incidents.declareIncident(
                     declare("Report ${unique()}", Severity.SEVERITY_SEV4)
                         .toBuilder()
                         .clearTeamIds()
-                        .addTeamIds("sre")
+                        .addTeamIds(other.id)
                         .build(),
                     auth("admin"),
                 )
             incidents.updateIncident(patch(i.key) { status = IncidentStatus.INCIDENT_STATUS_RESOLVED }, auth("admin"))
-            val after = reports.getReport(ReportRequest.newBuilder().addTeam("sre").build(), auth("viewer"))
+            val after = reports.getReport(ReportRequest.newBuilder().addTeam(other.id).build(), auth("viewer"))
             assertEquals(before.incidents + 1, after.incidents)
             assertEquals(before.resolved + 1, after.resolved)
             assertEquals(before.bySeverityMap.getOrDefault("SEV4", 0) + 1, after.bySeverityMap["SEV4"])

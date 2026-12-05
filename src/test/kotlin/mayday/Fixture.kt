@@ -53,7 +53,7 @@ class Fixture(
     val project =
         runBlocking {
             agents.ensureInternalAgent()
-            directory.createProject("Payments", "payments")
+            directory.createProject("Payments")
         }
     val team = runBlocking { directory.createTeam("Checkout", "checkout", project.id) }
     val other = runBlocking { directory.createTeam("SRE", "sre", null) }

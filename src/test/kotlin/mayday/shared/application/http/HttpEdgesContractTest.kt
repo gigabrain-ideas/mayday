@@ -211,7 +211,7 @@ class HttpEdgesContractTest : ServerContract() {
 
             val i =
                 asCaller(principal("member")) {
-                    incidentService.declare(NewIncident("MCP ${unique()}", severity = Severity.SEV4, teamIds = listOf("checkout")))
+                    incidentService.declare(NewIncident("MCP ${unique()}", severity = Severity.SEV4, teamIds = listOf(team.id)))
                 }
             val call = rpc(3, "tools/call", """{"name":"add_timeline_entry","arguments":{"ref":"${i.key}","text":"via mcp"}}""")
             val denied = json(mcp(call, member)).jsonObject["result"]!!.jsonObject
@@ -291,7 +291,7 @@ class HttpEdgesContractTest : ServerContract() {
                     call(
                         1,
                         "draft_runbook",
-                        """{"team":"checkout","title":"Disk full","body":"1. Delete old logs.","source":"$source","labels":{"service":"db"},"allowed_tools":["resolve_alert"]}""",
+                        """{"team":"${team.id}","title":"Disk full","body":"1. Delete old logs.","source":"$source","labels":{"service":"db"},"allowed_tools":["resolve_alert"]}""",
                         agentH,
                     )
                 assertEquals("false", drafted["isError"]!!.jsonPrimitive.content, drafted.toString())
@@ -317,7 +317,7 @@ class HttpEdgesContractTest : ServerContract() {
                         .jsonPrimitive.content,
                     text(byLead),
                 )
-                val listed = call(4, "list_runbooks", """{"team":"checkout"}""", bearerHeader(token("viewer")))
+                val listed = call(4, "list_runbooks", """{"team":"${team.id}"}""", bearerHeader(token("viewer")))
                 assertTrue(rbId in text(listed))
 
                 val alert =
@@ -326,7 +326,7 @@ class HttpEdgesContractTest : ServerContract() {
                             AlertSignal(
                                 "Disk ${unique()}",
                                 Severity.SEV4,
-                                "checkout",
+                                listOf("checkout"),
                                 source = source,
                                 labels = mapOf("service" to "db"),
                             ),

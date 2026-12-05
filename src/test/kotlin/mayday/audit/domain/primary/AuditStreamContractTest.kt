@@ -185,7 +185,7 @@ class AuditStreamContractTest
                     send(
                         "POST",
                         "/mcp",
-                        """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_incidents","arguments":{"team":"checkout","title":"secret text"}}}""",
+                        """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_incidents","arguments":{"team":"${team.id}","title":"secret text"}}}""",
                         headers,
                     )
                 assertEquals(200, ok.statusCode(), ok.body())
@@ -195,7 +195,7 @@ class AuditStreamContractTest
                 assertEquals("access_token", call.credential)
                 assertEquals("mcp", call.source.channel)
                 assertEquals("coding-agent/1.0", call.source.userAgent)
-                assertEquals("checkout", call.details["arg.team"])
+                assertEquals(team.id, call.details["arg.team"])
                 assertFalse(call.details.values.any { "secret text" in it }, "free text arguments stay out of the stream")
 
                 send(

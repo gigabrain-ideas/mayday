@@ -91,7 +91,7 @@ class BudgetExhaustedTest
             suspendTest {
                 f.enableLlm()
                 f.llm.fail(BudgetExhausted(null))
-                val first = asCaller(f.member) { alerts.ingest(AlertSignal("Errors", Severity.SEV2, "checkout")) }
+                val first = asCaller(f.member) { alerts.ingest(AlertSignal("Errors", Severity.SEV2, listOf("checkout"))) }
                 assertNotNull(first.incidentKey)
                 eventually {
                     f.store.runs
@@ -104,7 +104,12 @@ class BudgetExhaustedTest
                     "default pause without Retry-After is 15 minutes",
                 )
 
-                val storm = (1..20).map { asCaller(f.member) { alerts.ingest(AlertSignal("Storm $it", Severity.SEV2, "checkout")) } }
+                val storm =
+                    (1..20).map {
+                        asCaller(
+                            f.member,
+                        ) { alerts.ingest(AlertSignal("Storm $it", Severity.SEV2, listOf("checkout"))) }
+                    }
                 assertTrue(storm.all { it.incidentKey != null }, "every alert still opens its incident")
                 delay(200)
                 assertEquals(

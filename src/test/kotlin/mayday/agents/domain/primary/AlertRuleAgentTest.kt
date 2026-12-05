@@ -87,7 +87,7 @@ class AlertRuleAgentTest
                     asCaller(f.lead) {
                         runbooks.create(
                             RunbookInput(
-                                listOf("checkout"),
+                                listOf(f.team.id),
                                 "Restore the pool",
                                 "1. Open the dashboard.",
                                 AlertMatch(source = "prometheus"),
@@ -96,7 +96,7 @@ class AlertRuleAgentTest
                     }
                 val link = "http://mayday.test/runbooks/${runbook.id}"
                 f.llm.toolCall("repo__search_code", buildJsonObject { put("query", "groups: alert:") })
-                f.llm.toolCall("list_runbooks", buildJsonObject { put("team", "checkout") })
+                f.llm.toolCall("list_runbooks", buildJsonObject { put("team", f.team.id) })
                 f.llm.toolCall(
                     "repo__create_pull_request",
                     buildJsonObject {

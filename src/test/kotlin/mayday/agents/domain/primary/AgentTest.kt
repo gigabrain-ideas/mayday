@@ -162,11 +162,11 @@ class AgentTest
                     buildJsonObject {
                         put("title", "Another problem")
                         put("severity", "SEV2")
-                        put("teams", JsonArray(listOf(JsonPrimitive("checkout"))))
+                        put("teams", JsonArray(listOf(JsonPrimitive(f.team.id))))
                     },
                 )
                 f.llm.answer("tried")
-                asCaller(f.member) { alerts.ingest(AlertSignal("Errors", Severity.SEV2, "checkout")) }
+                asCaller(f.member) { alerts.ingest(AlertSignal("Errors", Severity.SEV2, listOf("checkout"))) }
                 eventually {
                     asCaller(
                         f.viewer,
@@ -191,7 +191,7 @@ class AgentTest
                     buildJsonObject {
                         put("title", "Another problem")
                         put("severity", "SEV2")
-                        put("teams", JsonArray(listOf(JsonPrimitive("checkout"))))
+                        put("teams", JsonArray(listOf(JsonPrimitive(f.team.id))))
                     }
                 val alone =
                     Principal(
@@ -240,7 +240,7 @@ class AgentTest
                         buildJsonObject {
                             put("title", "Disk is full")
                             put("severity", "SEV3")
-                            put("teams", JsonArray(listOf(JsonPrimitive("checkout"))))
+                            put("teams", JsonArray(listOf(JsonPrimitive(f.team.id))))
                         },
                         false,
                     )
@@ -359,14 +359,14 @@ class AgentTest
                             ),
                         )
                     }
-                asCaller(f.member) { alerts.ingest(AlertSignal("Errors", Severity.SEV2, "checkout")) }
+                asCaller(f.member) { alerts.ingest(AlertSignal("Errors", Severity.SEV2, listOf("checkout"))) }
                 eventually { asCaller(f.viewer) { agentRunsQ.recentRuns(10) }.any { it.agentId == creds.agent.id } }
                 delay(100)
                 val runs = asCaller(f.viewer) { agentRunsQ.recentRuns(10) }.filter { it.agentId == creds.agent.id }
                 assertEquals(listOf(AgentAction.ANALYZE), runs.map { it.action }, "remediation is off by default")
                 assertNull(runs.single().onBehalfOf)
                 asCaller(f.admin) { f.policy.set(Scope.ORG, "org", Keys.AGENT_AUTO_ANALYSIS, "false", Enforcement.NONE) }
-                asCaller(f.member) { alerts.ingest(AlertSignal("Other errors", Severity.SEV2, "checkout")) }
+                asCaller(f.member) { alerts.ingest(AlertSignal("Other errors", Severity.SEV2, listOf("checkout"))) }
                 delay(200)
                 assertEquals(1, asCaller(f.viewer) { agentRunsQ.recentRuns(10) }.count { it.agentId == creds.agent.id })
             }
@@ -390,7 +390,7 @@ class AgentTest
                 f.llm.toolCall(
                     "draft_runbook",
                     buildJsonObject {
-                        put("team", "checkout")
+                        put("team", f.team.id)
                         put("title", "Restore pool")
                         put("body", "1. Open the dashboard.")
                         put("source", "prometheus")
@@ -398,7 +398,7 @@ class AgentTest
                 )
                 f.llm.answer("Runbook drafted.")
                 f.awaitRun(asCaller(f.member) { invocation.invoke(AgentAction.RUNBOOK, SubjectKind.INCIDENT, i.key, null, "") }.id)
-                val draft = asCaller(f.viewer) { runbookQueries.list("checkout") }.single { it.title == "Restore pool" }
+                val draft = asCaller(f.viewer) { runbookQueries.list(f.team.id) }.single { it.title == "Restore pool" }
                 assertEquals(RunbookStatus.DRAFT, draft.status)
                 assertTrue(
                     f.llm.requests

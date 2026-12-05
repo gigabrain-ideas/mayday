@@ -211,7 +211,7 @@ Grafana reads everything from files at start. Change a file and restart the stac
 
 - Other apps bring their own content. The demo application [Acme Shop](../acme-shop/README.md) deploys its folder "Acme Shop", its rules and its dashboard through the Grafana API when it starts; its alerts reach Mayday through the same contact point.
 
-- Contact point and policy (`deploy/grafana/alerting/notifications.yaml`): every alert goes to `POST /api/v1/integrations/alertmanager` of Mayday (Grafana sends the Alertmanager webhook format). Each rule must have a `team` label; the rules above use `team: sre`. Grafana also sends the resolve, and Mayday resolves the alert.
+- Contact point and policy (`deploy/grafana/alerting/notifications.yaml`): every alert goes to `POST /api/v1/integrations/alertmanager` of Mayday (Grafana sends the Alertmanager webhook format). Each rule must have a `team` label with the alert label of a team; the rules above use `team: sre`. Grafana also sends the resolve, and Mayday resolves the alert.
 
 ### Authentication of the alert webhook
 

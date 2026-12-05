@@ -2,8 +2,8 @@ package mayday.organization.domain.services
 
 import mayday.organization.domain.model.Project
 import mayday.organization.domain.model.Team
-import mayday.organization.domain.model.slugify
-import mayday.organization.domain.model.validSlug
+import mayday.organization.domain.model.alertLabelOf
+import mayday.organization.domain.model.validAlertLabel
 import mayday.organization.domain.primary.Organization
 import mayday.organization.domain.secondary.ProjectRepository
 import mayday.organization.domain.secondary.TeamRepository
@@ -24,29 +24,30 @@ class OrganizationService(
 
     override suspend fun teams() = teams.list().sortedBy { it.name.lowercase() }
 
-    override suspend fun project(id: String) = projects.get(id) ?: projects.bySlug(id) ?: throw NotFound("Project")
+    override suspend fun project(id: String) = projects.get(id) ?: throw NotFound("Project")
 
     override suspend fun team(id: String) = teamOrNull(id) ?: throw NotFound("Team")
 
-    override suspend fun teamOrNull(id: String) = teams.get(id) ?: teams.bySlug(id)
+    override suspend fun teamOrNull(id: String) = teams.get(id)
+
+    override suspend fun teamByAlertLabel(label: String) =
+        teams.byAlertLabel(label.trim())
+            ?: throw NotFound("Team", "No team has the alert label '$label'. Set the team label of the alert to the alert label of a team.")
 
     override suspend fun teamsWithGroups() = teams.list().filter { it.groups.isNotEmpty() }
 
-    override suspend fun freeSlug(name: String): String {
-        val base = slugify(name).take(58)
-        if (teams.bySlug(base) == null) return base
-        return (2..10_000).asSequence().map { "$base-$it" }.first { teams.bySlug(it) == null }
+    override suspend fun freeAlertLabel(name: String): String {
+        val base = alertLabelOf(name).take(58)
+        if (teams.byAlertLabel(base) == null) return base
+        return (2..10_000).asSequence().map { "$base-$it" }.first { teams.byAlertLabel(it) == null }
     }
 
     override suspend fun createProject(
         name: String,
-        slug: String?,
         description: String,
     ): Project {
-        val s = validSlug(slug ?: slugify(name))
-        if (projects.bySlug(s) != null) throw Conflict("A project with slug '$s' exists")
         if (name.isBlank()) throw Invalid("Name is required")
-        return Project(Ids.new(), s, name.trim(), description, clock.instant()).also { projects.save(it) }
+        return Project(Ids.new(), name.trim(), description, clock.instant()).also { projects.save(it) }
     }
 
     override suspend fun updateProject(
@@ -68,14 +69,14 @@ class OrganizationService(
 
     override suspend fun createTeam(
         name: String,
-        slug: String?,
+        alertLabel: String?,
         projectId: String?,
         description: String,
         memberGroups: Set<String>,
         ownerGroups: Set<String>,
     ): Team {
-        val s = validSlug(slug ?: slugify(name))
-        if (teams.bySlug(s) != null) throw Conflict("A team with slug '$s' exists")
+        val s = validAlertLabel(alertLabel ?: alertLabelOf(name))
+        if (teams.byAlertLabel(s) != null) throw Conflict("The alert label '$s' belongs to another team")
         if (name.isBlank()) throw Invalid("Name is required")
         val pid = projectId?.let { project(it).id }
         return Team(

@@ -9,22 +9,22 @@ interface Organization {
 
     suspend fun teams(): List<Team>
 
-    /** By id or slug. */
     suspend fun project(id: String): Project
 
-    /** By id or slug. */
     suspend fun team(id: String): Team
 
     suspend fun teamOrNull(id: String): Team?
 
+    /** The team whose alert label is [label]. Alert intake uses it to find the team of an alert. */
+    suspend fun teamByAlertLabel(label: String): Team
+
     suspend fun teamsWithGroups(): List<Team>
 
-    /** A free slug made from [name]: "payments", then "payments-2", "payments-3" and so on. */
-    suspend fun freeSlug(name: String): String
+    /** A free alert label made from [name]: "payments", then "payments-2", "payments-3" and so on. */
+    suspend fun freeAlertLabel(name: String): String
 
     suspend fun createProject(
         name: String,
-        slug: String?,
         description: String = "",
     ): Project
 
@@ -38,7 +38,7 @@ interface Organization {
 
     suspend fun createTeam(
         name: String,
-        slug: String?,
+        alertLabel: String?,
         projectId: String?,
         description: String = "",
         memberGroups: Set<String> = emptySet(),

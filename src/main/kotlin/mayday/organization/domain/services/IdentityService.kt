@@ -209,14 +209,14 @@ class IdentityService(
         val u = user(id)
         if (teamsUpdate != null) {
             for ((teamId, role) in teamsUpdate) {
-                val t = directory.teamOrNull(teamId)?.takeIf { it.id == teamId } ?: throw Invalid("Unknown team $teamId")
+                val t = directory.teamOrNull(teamId) ?: throw Invalid("Unknown team $teamId")
                 requireManualChange(t, u.teams[teamId], role)
             }
             for ((teamId, role) in u.teams) {
                 if (teamId !in
                     teamsUpdate
                 ) {
-                    directory.teamOrNull(teamId)?.takeIf { it.id == teamId }?.let { requireManualChange(it, role, null) }
+                    directory.teamOrNull(teamId)?.let { requireManualChange(it, role, null) }
                 }
             }
         }

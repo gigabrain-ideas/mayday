@@ -177,7 +177,7 @@ class MaydayTools(
                         emptyList(),
                         "status" to S.str("Incident status", IncidentStatus.entries.map { it.name }),
                         "severity" to S.str("Severity", sevs),
-                        "team" to S.str("Team id or slug"),
+                        "team" to S.str("Team id"),
                         "query" to S.str("Text to search in key and title"),
                         "open_only" to S.bool("Only open incidents"),
                         "limit" to S.int("Maximum number of results, 1-100"),
@@ -217,7 +217,7 @@ class MaydayTools(
                         emptyList(),
                         "status" to S.str("Alert status", AlertStatus.entries.map { it.name }),
                         "severity" to S.str("Severity", sevs),
-                        "team" to S.str("Team id or slug"),
+                        "team" to S.str("Team id"),
                         "query" to S.str("Text to search in the title"),
                         "limit" to S.int("Maximum number of results, 1-100"),
                     ),
@@ -280,7 +280,7 @@ class MaydayTools(
                     "Get who is on call now (or at a given time) for each schedule of the teams.",
                     S.obj(
                         emptyList(),
-                        "teams" to S.arr("Team ids or slugs. Empty means all teams.", S.str("Team")),
+                        "teams" to S.arr("Team ids. Empty means all teams.", S.str("Team")),
                         "at" to S.str("ISO-8601 time. Default: now"),
                     ),
                 ),
@@ -321,7 +321,7 @@ class MaydayTools(
                 ToolSpec(
                     "get_settings",
                     "Get the effective settings of a team, or of the organization when no team is given.",
-                    S.obj(emptyList(), "team" to S.str("Team id or slug")),
+                    S.obj(emptyList(), "team" to S.str("Team id")),
                 ),
             ) { p, a, _ ->
                 val r = a.str("team")?.let { policy.effectiveAt(Scope.TEAM, directory.team(it).id) } ?: policy.effectiveAt(Scope.ORG, "org")
@@ -336,7 +336,7 @@ class MaydayTools(
                         "title" to S.str("Short title"),
                         "description" to S.str("What is happening"),
                         "severity" to S.str("Severity", sevs),
-                        "teams" to S.arr("Responder team ids or slugs", S.str("Team")),
+                        "teams" to S.arr("Responder team ids", S.str("Team")),
                         "impact_started_at" to S.str("ISO-8601 time when impact started"),
                     ),
                     write = true,
@@ -368,7 +368,7 @@ class MaydayTools(
                         "severity" to S.str("New severity", sevs),
                         "title" to S.str("New title"),
                         "description" to S.str("New description"),
-                        "teams" to S.arr("Responder team ids or slugs", S.str("Team")),
+                        "teams" to S.arr("Responder team ids", S.str("Team")),
                         "impact_started_at" to S.str("ISO-8601"),
                         "impact_ended_at" to S.str("ISO-8601"),
                         "discovered_at" to S.str("ISO-8601"),
@@ -464,7 +464,7 @@ class MaydayTools(
                     S.obj(
                         listOf("title", "team"),
                         "title" to S.str("Alert title"),
-                        "team" to S.str("Team id or slug"),
+                        "team" to S.str("Team id"),
                         "severity" to S.str("Severity", sevs),
                         "description" to S.str("Details"),
                         "fingerprint" to S.str("Deduplication key"),
@@ -480,7 +480,7 @@ class MaydayTools(
                             AlertSignal(
                                 a.req("title"),
                                 a.enum<Severity>("severity") ?: Severity.SEV3,
-                                team.id,
+                                teamIds = listOf(team.id),
                                 source = "mcp:${p.actor.name}",
                                 fingerprint = a.str("fingerprint"),
                                 description = a.str("description").orEmpty(),
@@ -525,7 +525,7 @@ class MaydayTools(
                 ToolSpec(
                     "list_runbooks",
                     "List the runbooks of a team: drafts and runbooks that a person approved for agentic use on a type of alert.",
-                    S.obj(listOf("team"), "team" to S.str("Team id or slug")),
+                    S.obj(listOf("team"), "team" to S.str("Team id")),
                 ),
             ) { p, a, _ ->
                 JSON.encodeToJsonElement(runbookQueries.list(a.req("team")).map { it.toJson() })
@@ -546,7 +546,7 @@ class MaydayTools(
                     S.obj(
                         listOf("title", "body"),
                         "id" to S.str("Runbook id. Empty creates a new draft."),
-                        "team" to S.str("Team id or slug. Required for a new draft."),
+                        "team" to S.str("Team id. Required for a new draft."),
                         "title" to S.str("Title"),
                         "body" to S.str("Procedure in Markdown, ASD-STE100: Symptoms, Checks, Procedure, Verification, Escalation"),
                         "source" to S.str("Alert source that the runbook covers, for example prometheus"),
@@ -563,7 +563,7 @@ class MaydayTools(
                                 S.str("Tool name"),
                             ),
                         "version" to S.int("Version that you read, for a change"),
-                        "proposing_team" to S.str("Team id or slug of a runbook team that you belong to. Empty: your first runbook team."),
+                        "proposing_team" to S.str("Team id of a runbook team that you belong to. Empty: your first runbook team."),
                     ),
                     write = true,
                 ),
@@ -666,7 +666,7 @@ class MaydayTools(
                     S.obj(
                         listOf("scope", "key", "value"),
                         "scope" to S.str("Level", Scope.entries.map { it.name }),
-                        "scope_id" to S.str("Project or team id or slug. Not used for ORG."),
+                        "scope_id" to S.str("Project or team id. Not used for ORG."),
                         "key" to S.str("Setting key"),
                         "value" to S.str("New value"),
                         "enforcement" to S.str("Enforcement for lower levels", Enforcement.entries.map { it.name }),

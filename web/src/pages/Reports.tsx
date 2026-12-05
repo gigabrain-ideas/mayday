@@ -64,7 +64,7 @@ export function ReportsPage() {
             <Input type="date" value={to} onChange={(e) => { setTo(e.target.value); set("to", e.target.value); }} className="w-40" aria-label="To" />
           </>
         )}
-        <MultiSelect label="Teams" value={team} onChange={(v) => set("team", v)} options={teams.map((t) => ({ value: t.slug, label: t.name }))} />
+        <MultiSelect label="Teams" value={team} onChange={(v) => set("team", v)} options={teams.map((t) => ({ value: t.id, label: t.name }))} />
         <MultiSelect label="Severity" value={severity} onChange={(v) => set("severity", v)} options={SEVERITIES.map((s) => ({ value: s, label: s }))} />
       </div>
       {error && !r ? <Card><LoadFailed what="report" error={error} onRetry={reload} /></Card> : !r ? <div className="flex justify-center p-16"><Spinner /></div> : (

@@ -167,7 +167,7 @@ class RunbookTest
             labels: Map<String, String> = emptyMap(),
         ) = asCaller(
             f.admin,
-        ) { alerts.ingest(AlertSignal("Disk 95% on db-1", severity, "checkout", source = source, labels = labels)) }.alert
+        ) { alerts.ingest(AlertSignal("Disk 95% on db-1", severity, listOf("checkout"), source = source, labels = labels)) }.alert
 
         /** The built-in agent calls [tool] on the alert that the incident in its subject data links. */
         private fun ScriptedLlm.callOnSubjectAlert(tool: String) =
@@ -270,13 +270,13 @@ class RunbookTest
                 assertFailsWith<Forbidden> {
                     asCaller(
                         f.member,
-                    ) { runbooks.update(shared.id, input().copy(proposingTeam = "sre"), shared.version) }
+                    ) { runbooks.update(shared.id, input().copy(proposingTeam = f.other.id), shared.version) }
                 }
                 val proposal =
                     asCaller(sreLead) {
                         runbooks.update(
                             shared.id,
-                            input(tools = listOf(Runbook.RESOLVE, "restart_pod")).copy(proposingTeam = "sre"),
+                            input(tools = listOf(Runbook.RESOLVE, "restart_pod")).copy(proposingTeam = f.other.id),
                             shared.version,
                         )
                     }
@@ -319,7 +319,10 @@ class RunbookTest
                 asCaller(f.lead) { runbooks.revoke(broad.id) }
                 assertNull(runbooks.matchFor(fire(labels = mapOf("service" to "web"))), "a revoked runbook covers nothing")
                 val fp = approved(RunbookInput(listOf(f.team.id), "By fingerprint", "1. Check.", AlertMatch(fingerprint = "disk-*")))
-                val a = asCaller(f.admin) { alerts.ingest(AlertSignal("Disk", Severity.SEV3, "checkout", fingerprint = "disk-db-1")) }.alert
+                val a =
+                    asCaller(
+                        f.admin,
+                    ) { alerts.ingest(AlertSignal("Disk", Severity.SEV3, listOf("checkout"), fingerprint = "disk-db-1")) }.alert
                 assertEquals(fp.id, runbooks.matchFor(a)?.id)
             }
 
@@ -328,7 +331,10 @@ class RunbookTest
             suspendTest {
                 val shared = approved(input(source = "prometheus").copy(teamIds = listOf(f.team.id, f.other.id)), f.admin)
                 assertEquals(listOf(f.team.id, f.other.id), shared.teamIds)
-                val sre = asCaller(f.admin) { alerts.ingest(AlertSignal("Disk", Severity.SEV4, "sre", source = "prometheus")) }.alert
+                val sre =
+                    asCaller(
+                        f.admin,
+                    ) { alerts.ingest(AlertSignal("Disk", Severity.SEV4, listOf("sre"), source = "prometheus")) }.alert
                 assertEquals(shared.id, runbooks.matchFor(sre)?.id)
                 assertEquals(shared.id, runbooks.matchFor(fire())?.id)
             }
@@ -453,7 +459,7 @@ class RunbookTest
                             AlertSignal(
                                 "Disk 95% on db-1",
                                 Severity.SEV2,
-                                "checkout",
+                                listOf("checkout"),
                                 source = "prometheus",
                                 status = AlertStatus.RESOLVED,
                             ),

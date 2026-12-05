@@ -118,13 +118,17 @@ class AlertService(
         if (signal.title.isBlank()) throw Invalid("Alert title is required")
         val definition = definitions.matchFor(signal)
         definition?.let { span.set("mayday.alert.definition", it.id) }
+        val named =
+            signal.teamIds.map { directory.team(it) } +
+                signal.alertLabels.filter { it.isNotBlank() }.map { directory.teamByAlertLabel(it) }
         val teams =
-            signal.teamRefs
+            named
+                .ifEmpty { definition?.teamIds.orEmpty().map { directory.team(it) } }
                 .ifEmpty {
-                    definition?.teamIds.orEmpty()
-                }.ifEmpty { throw Invalid("A team is required") }
-                .map { directory.team(it) }
-                .distinctBy { it.id }
+                    throw Invalid(
+                        "The alert names no team. Set its team label to the alert label of a team, or add an alert definition that matches it.",
+                    )
+                }.distinctBy { it.id }
         if (!by.has(TokenScope.WRITE)) requireIngestTeams(by, teams)
         val teamIds = teams.map { it.id }
         for (attempt in 1 until INGEST_ATTEMPTS) {

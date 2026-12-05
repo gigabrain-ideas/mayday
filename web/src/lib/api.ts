@@ -52,9 +52,9 @@ export const waitsForHuman = (a: { status: string; acknowledgedBy?: Actor; resol
   a.status === "FIRING" || (a.status === "ACKNOWLEDGED" && automated(a.acknowledgedBy)) ||
   (a.status === "RESOLVED" && automated(a.resolvedBy) && !a.resolvedUnderRunbook && (!a.acknowledgedBy || automated(a.acknowledgedBy)));
 export interface Page<T> { items: T[]; nextCursor?: string }
-export interface Project { id: string; slug: string; name: string; description: string; createdAt: string }
+export interface Project { id: string; name: string; description: string; createdAt: string }
 export interface Team {
-  id: string; slug: string; name: string; projectId?: string; description: string; createdAt: string; memberGroups: string[]; ownerGroups: string[];
+  id: string; alertLabel: string; name: string; projectId?: string; description: string; createdAt: string; memberGroups: string[]; ownerGroups: string[];
 }
 export interface TeamMember { userId: string; name: string; email: string; role: TeamRole; managed: boolean; disabled: boolean }
 export type PeriodUnit = "HOURS" | "DAYS" | "WEEKS";

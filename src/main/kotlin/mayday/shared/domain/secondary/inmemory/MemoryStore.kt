@@ -334,8 +334,6 @@ class MemoryStore(
         object : ProjectRepository {
             override suspend fun get(id: String) = projectsC.map[id]
 
-            override suspend fun bySlug(slug: String) = projectsC.map.values.firstOrNull { it.slug == slug }
-
             override suspend fun list() = projectsC.map.values.let(::ArrayList)
 
             override suspend fun save(project: Project) = projectsC.put(project.id, project)
@@ -353,7 +351,7 @@ class MemoryStore(
         object : TeamRepository {
             override suspend fun get(id: String) = teamsC.map[id]
 
-            override suspend fun bySlug(slug: String) = teamsC.map.values.firstOrNull { it.slug == slug }
+            override suspend fun byAlertLabel(label: String) = teamsC.map.values.firstOrNull { it.alertLabel == label }
 
             override suspend fun list() = teamsC.map.values.let(::ArrayList)
 

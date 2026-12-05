@@ -110,7 +110,7 @@ class EscalationTest
         private suspend fun fire(
             severity: Severity = Severity.SEV2,
             title: String = "Checkout errors",
-        ) = asCaller(f.admin) { alerts.ingest(AlertSignal(title, severity, "checkout")) }.alert
+        ) = asCaller(f.admin) { alerts.ingest(AlertSignal(title, severity, listOf("checkout"))) }.alert
 
         @Test
         fun `only team owners create and change escalation policies`() =
@@ -123,7 +123,7 @@ class EscalationTest
                     ) { esc.create(EscalationPolicyInput(f.other.id, "Not mine", levels = levels)) }
                 }
                 val p = asCaller(f.lead) { esc.create(EscalationPolicyInput(f.team.id, "Default", levels = levels)) }
-                assertEquals(listOf(p.id), asCaller(f.viewer) { escalationQ.policies("checkout") }.map { it.id })
+                assertEquals(listOf(p.id), asCaller(f.viewer) { escalationQ.policies(f.team.id) }.map { it.id })
                 assertFailsWith<Forbidden> { asCaller(f.member) { esc.delete(p.id) } }
                 val renamed = asCaller(f.admin) { esc.update(p.id, EscalationPolicyInput(name = "Renamed", levels = levels), p.version) }
                 assertEquals(2, renamed.version)

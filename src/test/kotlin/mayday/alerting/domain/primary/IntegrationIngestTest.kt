@@ -46,8 +46,8 @@ class IntegrationIngestTest
         @Test
         fun `an integration sends alerts for any team`() =
             suspendTest {
-                asCaller(integration) { alerts.ingest(AlertSignal("Checkout is slow", Severity.SEV2, f.team.slug)) }
-                asCaller(integration) { alerts.ingest(AlertSignal("Node down", Severity.SEV1, f.other.slug)) }
+                asCaller(integration) { alerts.ingest(AlertSignal("Checkout is slow", Severity.SEV2, listOf(f.team.alertLabel))) }
+                asCaller(integration) { alerts.ingest(AlertSignal("Node down", Severity.SEV1, listOf(f.other.alertLabel))) }
             }
 
         @Test
@@ -74,8 +74,12 @@ class IntegrationIngestTest
         fun `a personal ingest token keeps the limit to the teams of its owner`() =
             suspendTest {
                 val p = identity.signIn(SignIns.of(f.memberUser, Principal.INTEGRATION))
-                asCaller(p) { alerts.ingest(AlertSignal("Own team", Severity.SEV3, f.team.slug)) }
-                assertFailsWith<Forbidden> { asCaller(p) { alerts.ingest(AlertSignal("Fake SEV1", Severity.SEV1, f.other.slug)) } }
+                asCaller(p) { alerts.ingest(AlertSignal("Own team", Severity.SEV3, listOf(f.team.alertLabel))) }
+                assertFailsWith<Forbidden> {
+                    asCaller(
+                        p,
+                    ) { alerts.ingest(AlertSignal("Fake SEV1", Severity.SEV1, listOf(f.other.alertLabel))) }
+                }
             }
 
         private companion object {

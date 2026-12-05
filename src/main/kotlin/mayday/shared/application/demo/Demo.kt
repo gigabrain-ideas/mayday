@@ -75,8 +75,8 @@ class Demo(
         if (incidents.list(IncidentFilter(), null, 1).items.isNotEmpty()) return
         val now = Instant.now()
         val d = directory
-        val payments = d.createProject("Payments", "payments", "Checkout, billing and payment processing")
-        val platform = d.createProject("Platform", "platform", "Shared infrastructure")
+        val payments = d.createProject("Payments", "Checkout, billing and payment processing")
+        val platform = d.createProject("Platform", "Shared infrastructure")
         val checkout = d.createTeam("Checkout", "checkout", payments.id)
         val billing = d.createTeam("Billing", "billing", payments.id)
         val sre = d.createTeam("SRE", "sre", platform.id)

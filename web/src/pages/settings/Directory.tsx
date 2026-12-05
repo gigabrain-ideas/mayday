@@ -27,7 +27,7 @@ export function DirectoryPage() {
         <div className="divide-y">
           {projects.map((p) => (
             <div key={p.id} className="flex items-center gap-3 px-4 py-3">
-              <div className="flex-1"><div>{p.name}</div><div className="text-[12px] text-muted-foreground">{p.slug} · {teams.filter((t) => t.projectId === p.id).length} teams</div></div>
+              <div className="flex-1"><div>{p.name}</div><div className="text-[12px] text-muted-foreground">{teams.filter((t) => t.projectId === p.id).length} teams</div></div>
               {isAdmin && <Button variant="ghost" size="icon" aria-label="Delete project" onClick={() => toast.undoable(`Project ${p.name} will be deleted.`, () => rpc.directory.deleteProject({ id: p.id }).then(reloadDirectory))}><Trash2 /></Button>}
             </div>
           ))}
@@ -51,7 +51,7 @@ export function DirectoryPage() {
             <div key={t.id} className="flex flex-wrap items-center gap-3 px-4 py-3">
               <div className="flex-1">
                 <div>{t.name}</div>
-                <div className="text-[12px] text-muted-foreground">{t.slug}{(t.memberGroups.length > 0 || t.ownerGroups.length > 0) && " · identity provider groups"}</div>
+                <div className="text-[12px] text-muted-foreground">Alert label: {t.alertLabel}{(t.memberGroups.length > 0 || t.ownerGroups.length > 0) && " · identity provider groups"}</div>
               </div>
               {isAdmin && <Button variant="ghost" size="sm" onClick={() => setLinking(t)}><Link2 /> Groups</Button>}
               {isAdmin ? (

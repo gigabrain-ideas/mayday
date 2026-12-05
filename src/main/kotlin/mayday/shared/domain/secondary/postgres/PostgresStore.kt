@@ -264,7 +264,6 @@ class PostgresStore(
     private fun QueryRowSet.project() =
         Project(
             this[ProjectsT.id]!!,
-            this[ProjectsT.slug]!!,
             this[ProjectsT.name]!!,
             this[ProjectsT.description]!!,
             this[ProjectsT.createdAt]!!,
@@ -285,22 +284,12 @@ class PostgresStore(
                     }
                 }
 
-            override suspend fun bySlug(slug: String) =
-                io {
-                    from(ProjectsT)
-                        .select()
-                        .where { ProjectsT.slug eq slug }
-                        .map { it.project() }
-                        .firstOrNull()
-                }
-
             override suspend fun list() = io { from(ProjectsT).select().orderBy(ProjectsT.createdAt.asc()).map { it.project() } }
 
             override suspend fun save(project: Project) {
-                io(unique = "A project with this slug exists.") {
+                io {
                     upsert(ProjectsT, ProjectsT.id) {
                         set(ProjectsT.id, project.id)
-                        set(ProjectsT.slug, project.slug)
                         set(ProjectsT.name, project.name)
                         set(ProjectsT.description, project.description)
                         set(ProjectsT.createdAt, project.createdAt)
@@ -332,7 +321,7 @@ class PostgresStore(
             val g = groups[id].orEmpty()
             Team(
                 id,
-                r[TeamsT.slug]!!,
+                r[TeamsT.alertLabel]!!,
                 r[TeamsT.name]!!,
                 r[TeamsT.projectId],
                 r[TeamsT.description]!!,
@@ -347,16 +336,16 @@ class PostgresStore(
         object : TeamRepository {
             override suspend fun get(id: String) = if (!Uuids.valid(id)) null else io { teams { TeamsT.id eq id }.firstOrNull() }
 
-            override suspend fun bySlug(slug: String) = io { teams { TeamsT.slug eq slug }.firstOrNull() }
+            override suspend fun byAlertLabel(label: String) = io { teams { TeamsT.alertLabel eq label }.firstOrNull() }
 
             override suspend fun list() = io { teams { TeamsT.id.isNotNull() } }
 
             override suspend fun save(team: Team) {
-                io(unique = "A team with this slug exists.") {
+                io(unique = "Another team has this alert label.") {
                     useTransaction {
                         upsert(TeamsT, TeamsT.id) {
                             set(TeamsT.id, team.id)
-                            set(TeamsT.slug, team.slug)
+                            set(TeamsT.alertLabel, team.alertLabel)
                             set(TeamsT.name, team.name)
                             set(TeamsT.projectId, team.projectId)
                             set(TeamsT.description, team.description)

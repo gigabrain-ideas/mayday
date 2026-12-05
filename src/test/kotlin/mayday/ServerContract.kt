@@ -178,7 +178,7 @@ abstract class ServerContract {
     fun seed() =
         runBlocking {
             if (::team.isInitialized) return@runBlocking
-            val project = directoryService.createProject("Payments", "payments")
+            val project = directoryService.createProject("Payments")
             team = directoryService.createTeam("Checkout", "checkout", project.id)
             other = directoryService.createTeam("SRE", "sre", null)
             user("admin@example.com", OrgRole.ADMIN)

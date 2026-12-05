@@ -40,7 +40,7 @@ data class AlertDefinition(
 
 data class AlertDefinitionInput(
     val name: String,
-    /** Team ids or slugs. */
+    /** Team ids. */
     val teamIds: List<String>,
     val source: String = "",
     val labels: Map<String, String> = emptyMap(),

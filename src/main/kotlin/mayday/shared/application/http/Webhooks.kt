@@ -119,7 +119,7 @@ private fun signal(
 ) = AlertSignal(
     title = annotations["summary"] ?: labels["alertname"] ?: "Alert",
     severity = severityOf(labels["severity"]),
-    team = team ?: labels["team"].orEmpty(),
+    alertLabels = listOfNotNull(team ?: labels["team"]),
     source = source,
     fingerprint = fingerprint?.takeIf { it.isNotBlank() },
     status = if (resolved) AlertStatus.RESOLVED else AlertStatus.FIRING,

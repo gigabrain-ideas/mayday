@@ -67,7 +67,7 @@ class GroupSync(
         name: String,
         members: Set<String>,
         owners: Set<String>,
-    ) = directory.createTeam(name, directory.freeSlug(name), null, "Created from identity provider groups", members, owners).also {
+    ) = directory.createTeam(name, directory.freeAlertLabel(name), null, "Created from identity provider groups", members, owners).also {
         audit.record(
             AuditCategory.IDENTITY,
             "team.created_from_groups",

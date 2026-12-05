@@ -26,7 +26,7 @@ class AlertAnnounceWindowTest
             suspendTest {
                 val events = java.util.concurrent.CopyOnWriteArrayList<DomainEvent>()
                 f.events.subscribe { if (it.type == "alert.updated") events += it }
-                val signal = AlertSignal("Noisy probe", Severity.SEV4, "checkout")
+                val signal = AlertSignal("Noisy probe", Severity.SEV4, listOf("checkout"))
                 asCaller(f.member) { alerts.ingest(signal) }
                 repeat(100) { asCaller(f.member) { alerts.ingest(signal) } }
                 assertEquals(1, events.size)

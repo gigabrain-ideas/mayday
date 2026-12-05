@@ -49,7 +49,7 @@ class IncidentTest
         @Test
         fun `incidents get monotonic keys with the configured prefix`() =
             suspendTest {
-                val a = asCaller(f.member) { svc.declare(NewIncident("A", severity = Severity.SEV3, teamIds = listOf("checkout"))) }
+                val a = asCaller(f.member) { svc.declare(NewIncident("A", severity = Severity.SEV3, teamIds = listOf(f.team.id))) }
                 asCaller(f.admin) { f.policy.set(Scope.ORG, "org", Keys.INCIDENT_PREFIX, "OPS", Enforcement.NONE) }
                 val b = asCaller(f.member) { svc.declare(NewIncident("B", severity = Severity.SEV3, teamIds = listOf(f.team.id))) }
                 assertEquals("INC-1", a.key)

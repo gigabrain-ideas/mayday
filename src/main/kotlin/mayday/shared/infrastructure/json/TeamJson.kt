@@ -6,7 +6,7 @@ import mayday.organization.domain.model.Team
 @Serializable
 data class TeamJson(
     val id: String,
-    val slug: String,
+    val alertLabel: String,
     val name: String,
     val projectId: String? = null,
     val description: String = "",
@@ -18,7 +18,7 @@ data class TeamJson(
 fun Team.toJson() =
     TeamJson(
         id = id,
-        slug = slug,
+        alertLabel = alertLabel,
         name = name,
         projectId = projectId,
         description = description,

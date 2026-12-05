@@ -374,7 +374,6 @@ class DirectoryGrpc(
         directory
             .createProject(
                 request.name,
-                if (request.hasSlug()) request.slug else null,
                 request.description,
             ).toJson()
             .into(Project.newBuilder())
@@ -402,7 +401,13 @@ class DirectoryGrpc(
     @IsAdmin
     override suspend fun createTeam(request: SaveTeamRequest): Team {
         val project = if (request.hasProjectId()) request.projectId.orNull() else null
-        val created = directory.createTeam(request.name, if (request.hasSlug()) request.slug else null, project, request.description)
+        val created =
+            directory.createTeam(
+                request.name,
+                if (request.hasAlertLabel()) request.alertLabel else null,
+                project,
+                request.description,
+            )
         val team = if (request.replaceGroups) linkGroups(created.id, request) else created
         return team.toJson().into(Team.newBuilder()).build()
     }

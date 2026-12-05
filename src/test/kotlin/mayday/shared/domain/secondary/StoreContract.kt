@@ -137,8 +137,8 @@ abstract class StoreContract {
 
     // ---- fixtures: every reference points to a stored row ----
 
-    private suspend fun team(slug: String = "team"): String =
-        Team(Ids.new(), "$slug-${Ids.new().takeLast(8)}", slug.uppercase(), createdAt = now).also { teams.save(it) }.id
+    private suspend fun team(label: String = "team"): String =
+        Team(Ids.new(), "$label-${Ids.new().takeLast(8)}", label.uppercase(), createdAt = now).also { teams.save(it) }.id
 
     private suspend fun user(name: String = "U"): String =
         User(Ids.new(), "${name.lowercase()}-${Ids.new().takeLast(8)}@example.com", name, createdAt = now).also { users.save(it) }.id
@@ -387,7 +387,7 @@ abstract class StoreContract {
     fun `concurrent signals with one fingerprint make one alert and one incident`() =
         suspendTest {
             val team = directory.createTeam("Ops", "ops-${Ids.new().take(6)}", null)
-            val signal = AlertSignal("Disk full", Severity.SEV1, team.id, fingerprint = "race")
+            val signal = AlertSignal("Disk full", Severity.SEV1, teamIds = listOf(team.id), fingerprint = "race")
             val results =
                 (1..8)
                     .map {
@@ -599,11 +599,11 @@ abstract class StoreContract {
         }
 
     @Test
-    fun `teams are found by slug`() =
+    fun `teams are found by alert label`() =
         suspendTest {
             val t = Team(Ids.new(), "sre", "SRE", createdAt = now)
             teams.save(t)
-            assertEquals(t, teams.bySlug("sre"))
+            assertEquals(t, teams.byAlertLabel("sre"))
             teams.delete(t.id)
             assertNull(teams.get(t.id))
         }

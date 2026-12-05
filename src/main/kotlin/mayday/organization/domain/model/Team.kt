@@ -4,7 +4,8 @@ import java.time.Instant
 
 data class Team(
     val id: String,
-    val slug: String,
+    /** The value of the `team` label that alerts for this team carry, for example "sre". */
+    val alertLabel: String,
     val name: String,
     val projectId: String? = null,
     val description: String = "",

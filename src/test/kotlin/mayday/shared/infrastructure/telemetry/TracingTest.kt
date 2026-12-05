@@ -93,8 +93,8 @@ class TracingTest
         @Test
         fun `alert intake records the outcome and the automatic incident`() =
             suspendTest {
-                asCaller(admin) { alerts.ingest(AlertSignal("DB down", Severity.SEV1, "checkout", source = "prometheus")) }
-                asCaller(admin) { alerts.ingest(AlertSignal("DB down", Severity.SEV1, "checkout", source = "prometheus")) }
+                asCaller(admin) { alerts.ingest(AlertSignal("DB down", Severity.SEV1, listOf("checkout"), source = "prometheus")) }
+                asCaller(admin) { alerts.ingest(AlertSignal("DB down", Severity.SEV1, listOf("checkout"), source = "prometheus")) }
 
                 val ingests = spans().filter { it.name == "alert.ingest" }
                 assertEquals(listOf("created", "deduplicated"), ingests.map { it.str("mayday.alert.outcome") })
@@ -110,7 +110,7 @@ class TracingTest
         @Test
         fun `agent triggers of an alert are part of the alert trace`() =
             suspendTest {
-                asCaller(admin) { alerts.ingest(AlertSignal("Queue full", Severity.SEV2, "checkout", source = "prometheus")) }
+                asCaller(admin) { alerts.ingest(AlertSignal("Queue full", Severity.SEV2, listOf("checkout"), source = "prometheus")) }
                 eventually { spans().any { it.name == "agent.alert_triggers" } }
                 val ingest = named("alert.ingest")
                 val triggers = named("agent.alert_triggers")
@@ -299,7 +299,7 @@ class TracingTest
                     buildJsonObject {
                         put("title", "Checkout slow")
                         put("severity", "SEV3")
-                        putJsonArray("teams") { add("checkout") }
+                        putJsonArray("teams") { add(f.team.id) }
                     }
                 var http = ""
                 telemetry.span("POST /mcp") {

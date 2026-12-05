@@ -6,7 +6,7 @@ import java.time.Instant
 
 /** Reads of schedules and overrides. They carry no domain rule, so they go straight to storage. */
 interface ScheduleQueries {
-    /** The schedules of the team (id or slug), or of all teams. */
+    /** The schedules of the team, or of all teams. */
     suspend fun schedules(teamId: String?): List<Schedule>
 
     suspend fun schedule(id: String): Schedule

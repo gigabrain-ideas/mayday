@@ -28,7 +28,7 @@ export function IncidentsPage() {
   const latest = useRef(data);
   latest.current = data;
   const reloadLater = useSpreadReload(() => { setExtra([]); reload(); });
-  const teamIds = teams.filter((t) => team.includes(t.slug) || team.includes(t.id)).map((t) => t.id);
+  const teamIds = teams.filter((t) => team.includes(t.id)).map((t) => t.id);
   // Each incident event carries the row: the list patches itself. It reloads after events were lost, with more pages loaded, or with a
   // text search. Timeline entries change no column of this list.
   useLive({ types: ["incident.created", "incident.updated"] }, (t) => t.startsWith("incident.") && t !== "incident.timeline", (e) => {
@@ -67,7 +67,7 @@ export function IncidentsPage() {
           ))}
         </div>
         <MultiSelect label="Severity" value={severity} onChange={(v) => set("severity", v)} options={SEVERITIES.map((s) => ({ value: s, label: s }))} />
-        <MultiSelect label="Team" value={team} onChange={(v) => set("team", v)} options={teams.map((t) => ({ value: t.slug, label: t.name }))} />
+        <MultiSelect label="Team" value={team} onChange={(v) => set("team", v)} options={teams.map((t) => ({ value: t.id, label: t.name }))} />
         <form className="relative ml-auto w-full sm:w-72" onSubmit={(e) => { e.preventDefault(); set("q", q); }}>
           <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
           <Input value={q} onChange={(e) => setQ(e.target.value)} onBlur={() => set("q", q)} placeholder="Search key or title" className="pl-9" />

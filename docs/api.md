@@ -55,7 +55,7 @@ Errors:
 |---|---|
 | `/scim/v2/Users`, `/scim/v2/Groups`, `/scim/v2/ServiceProviderConfig`, `/scim/v2/ResourceTypes`, `/scim/v2/Schemas` | SCIM 2.0 (RFC 7644) for identity providers. Errors use the SCIM error schema.|
 | `POST /mcp` | MCP server. `GET /mcp` answers 405. |
-| `POST /api/v1/alerts` | Alert intake: `{title, team, severity?, source?, fingerprint?, status?, description?, labels?, externalUrl?, runbookUrl?}`. 201 when new, 200 when deduplicated. |
+| `POST /api/v1/alerts` | Alert intake: `{title, team, teams?, severity?, source?, fingerprint?, status?, description?, labels?, externalUrl?, runbookUrl?}`. `team` and `teams` hold alert labels of teams, for example `sre`. 201 when new, 200 when deduplicated. |
 | `POST /api/v1/integrations/alertmanager?team=`, `POST /api/v1/integrations/grafana?team=`, `POST /api/v1/integrations/loki/api/v2/alerts` | Prometheus Alertmanager webhook, Grafana alerting webhook, and the Alertmanager API v2 for the Loki ruler. The `runbook_url` annotation is the runbook link. Response: `{"created": n, "updated": n, "rejected": n, "errors": [{"index", "error", "message"}]}`. A bad alert is skipped and listed in `errors`; when every alert is bad, the error of the first one. |
 | `POST /telemetry/v1/traces` | OTLP/HTTP spans of the web interface (`application/json` or `application/x-protobuf`, at most 256 KiB). Signed-in users only. Mayday sends the body unchanged to the collector and answers 202; 404 when `MAYDAY_OTEL_BROWSER` is off, 503 when the collector refuses, 413 when too large. |
 | `GET /livez`, `/readyz` | Liveness and readiness probes (also on the management port) |
