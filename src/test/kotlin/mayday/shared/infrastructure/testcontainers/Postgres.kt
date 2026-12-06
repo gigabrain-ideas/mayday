@@ -6,11 +6,12 @@ import mayday.shared.domain.model.Ids
 import org.flywaydb.core.Flyway
 import org.testcontainers.postgresql.PostgreSQLContainer
 import java.sql.DriverManager
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * One PostgreSQL for the whole test run. Each context gets its own schema. The public schema holds pg_trgm, so each test schema finds its
  * operator classes. MAYDAY_TEST_POSTGRES_URL, _USER and _PASSWORD point the tests at a PostgreSQL that runs already (CI starts one for all
- * test workers); else a container starts.
+ * test workers); else a container starts. At the end of the run, each test JVM drops the schemas that it created.
  */
 object Postgres {
     const val IMAGE = "postgres:18-alpine"
@@ -41,6 +42,19 @@ object Postgres {
             }
         }
 
+    private val created = ConcurrentHashMap.newKeySet<String>()
+
+    init {
+        Runtime.getRuntime().addShutdownHook(Thread(::dropCreated))
+    }
+
+    private fun dropCreated() =
+        runCatching {
+            DriverManager.getConnection(jdbcUrl, username, password).use { c ->
+                c.createStatement().use { s -> created.forEach { s.execute("drop schema if exists $it cascade") } }
+            }
+        }
+
     val jdbcUrl: String get() = server.jdbcUrl
     val username: String get() = server.username
     val password: String get() = server.password
@@ -48,6 +62,7 @@ object Postgres {
     /** A new schema name and its JDBC URL. Flyway creates the schema on migrate. */
     fun newSchema(): Pair<String, String> =
         ("t_" + Ids.new().toString().take(12)).let {
+            created += it
             it to
                 "$jdbcUrl${if (jdbcUrl.contains('?')) "&" else "?"}currentSchema=$it,public"
         }

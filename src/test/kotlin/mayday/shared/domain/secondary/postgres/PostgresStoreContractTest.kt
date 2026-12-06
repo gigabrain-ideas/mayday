@@ -29,7 +29,7 @@ class PostgresStoreContractTest
         @Test
         fun `an open alert saved before many teams is still found by its team and fingerprint`() =
             suspendTest {
-                flyway.clean()
+                cleanSchema()
                 Flyway
                     .configure()
                     .configuration(flyway.configuration)
@@ -52,7 +52,7 @@ class PostgresStoreContractTest
         @Test
         fun `a schedule saved before rotations keeps its rotation, period and participants`() =
             suspendTest {
-                flyway.clean()
+                cleanSchema()
                 Flyway
                     .configure()
                     .configuration(flyway.configuration)
@@ -80,4 +80,13 @@ class PostgresStoreContractTest
                     scheduleRepository.get(schedule)!!.rotations,
                 )
             }
+
+        /** Only this test drops and rebuilds its own schema; the application keeps Flyway clean disabled. */
+        private fun cleanSchema() =
+            Flyway
+                .configure()
+                .configuration(flyway.configuration)
+                .cleanDisabled(false)
+                .load()
+                .clean()
     }

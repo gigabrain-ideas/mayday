@@ -45,10 +45,8 @@ class ResetState :
         ctx.getBean(CacheManager::class.java).let { c -> c.cacheNames.forEach { c.getCache(it)?.invalidate() } }
         ctx.getBean(BudgetPause::class.java).end()
         runBlocking { ctx.getBean(EventBus::class.java).publish(DomainEvent(EventBus.RESYNC, null, Instant.now())) }
-        if (store is MemoryStore) {
-            val args: ApplicationArguments = DefaultApplicationArguments()
-            ctx.getBeansOfType(ApplicationRunner::class.java).values.forEach { it.run(args) }
-        }
+        val args: ApplicationArguments = DefaultApplicationArguments()
+        ctx.getBeansOfType(ApplicationRunner::class.java).values.forEach { it.run(args) }
         if (testContext.testClass.declaredFields.any { it.type == Fixture::class.java }) ctx.getBean(Fixture::class.java).seed()
     }
 
