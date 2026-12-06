@@ -5,15 +5,16 @@ import mayday.history.domain.model.ActivityEntry
 import mayday.history.domain.model.ActivityKind
 import mayday.history.domain.model.Subject
 import mayday.history.domain.model.SubjectType
+import mayday.shared.infrastructure.json.Id
 import mayday.shared.infrastructure.json.Ts
 
 @Serializable
 data class ActivityEntryDocument(
-    val id: String,
+    val id: Id,
     /** Journals before alert history hold only this. */
-    val incidentId: String = "",
+    val incidentId: Id? = null,
     val subjectType: SubjectType = SubjectType.INCIDENT,
-    val subjectId: String = "",
+    val subjectId: Id? = null,
     val at: Ts,
     val kind: ActivityKind,
     val actor: ActorDocument,
@@ -39,9 +40,7 @@ fun ActivityEntryDocument.toDomain() =
         subject =
             Subject(
                 subjectType,
-                subjectId.ifEmpty {
-                    incidentId
-                },
+                checkNotNull(subjectId ?: incidentId) { "An activity entry has no subject" },
             ),
         at = at,
         kind = kind,

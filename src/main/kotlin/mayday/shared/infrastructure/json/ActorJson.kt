@@ -9,9 +9,9 @@ data class ActorJson(
     val kind: ActorKind,
     val id: String,
     val name: String,
-    val onBehalfOf: String? = null,
+    val onBehalfOf: OptionalId = null,
 )
 
-fun Actor.toJson() = ActorJson(kind = kind, id = id, name = name, onBehalfOf = onBehalfOf)
+fun Actor.toJson() = ActorJson(kind = kind, id = ref, name = name, onBehalfOf = onBehalfOf)
 
-fun ActorJson.toDomain() = Actor(kind = kind, id = id, name = name, onBehalfOf = onBehalfOf)
+fun ActorJson.toDomain() = Actor.of(kind, id, name, onBehalfOf)

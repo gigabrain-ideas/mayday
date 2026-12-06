@@ -28,6 +28,7 @@ import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
 import mayday.shared.application.grpc.Grpc
 import mayday.shared.application.telemetry.BrowserTraces
+import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Severity
 import mayday.shared.infrastructure.json.JSON
 import mayday.shared.infrastructure.testcontainers.Keycloak
@@ -141,7 +142,7 @@ class HttpEdgesContractTest : ServerContract() {
                 assertFalse("ADMIN" in authStub.whoAmI(Empty.getDefaultInstance(), bearer(exchange())).scopes)
                 assertStatus(io.grpc.Status.Code.PERMISSION_DENIED, "forbidden") { userStub.setAgentAdmin(optIn, bearer(adminToken)) }
 
-                asCaller(principal("admin")) { policyService.set(Scope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, "true", Enforcement.NONE) }
+                asCaller(principal("admin")) { policyService.set(Scope.ORG, null, Keys.AGENT_EXCHANGE_ADMIN, "true", Enforcement.NONE) }
                 assertTrue(authStub.getMe(Empty.getDefaultInstance(), bearer(adminToken)).agentAdminOrgAllowed)
                 val delegated = exchange()
                 assertStatus(io.grpc.Status.Code.PERMISSION_DENIED, "forbidden") { userStub.setAgentAdmin(optIn, bearer(delegated)) }
@@ -149,7 +150,7 @@ class HttpEdgesContractTest : ServerContract() {
                 assertTrue("ADMIN" in authStub.whoAmI(Empty.getDefaultInstance(), bearer(exchange())).scopes)
             } finally {
                 userStub.setAgentAdmin(SetAgentAdminRequest.newBuilder().setAllow(false).build(), bearer(adminToken))
-                asCaller(principal("admin")) { policyService.set(Scope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, "false", Enforcement.NONE) }
+                asCaller(principal("admin")) { policyService.set(Scope.ORG, null, Keys.AGENT_EXCHANGE_ADMIN, "false", Enforcement.NONE) }
             }
         }
 
@@ -174,6 +175,15 @@ class HttpEdgesContractTest : ServerContract() {
             .map {
                 it.jsonObject["name"]!!.jsonPrimitive.content
             }.toSet()
+
+    @Test
+    fun `an MCP tool call with a malformed id is an error that names the argument`() =
+        suspendTest {
+            val call = """{"name":"get_alert","arguments":{"id":"disk-full"}}"""
+            val result = json(mcp(rpc(1, "tools/call", call), bearerHeader(token("viewer")))).jsonObject["result"]!!.jsonObject
+            assertEquals("true", result["isError"]!!.jsonPrimitive.content, result.toString())
+            assertTrue("'id'" in result.toString(), result.toString())
+        }
 
     @Test
     fun `MCP initialize, list and call follow JSON-RPC and RBAC`() =
@@ -211,20 +221,20 @@ class HttpEdgesContractTest : ServerContract() {
 
             val i =
                 asCaller(principal("member")) {
-                    incidentService.declare(NewIncident("MCP ${unique()}", severity = Severity.SEV4, teamIds = listOf("checkout")))
+                    incidentService.declare(NewIncident("MCP ${unique()}", severity = Severity.SEV4, teamIds = listOf(team.id)))
                 }
             val call = rpc(3, "tools/call", """{"name":"add_timeline_entry","arguments":{"ref":"${i.key}","text":"via mcp"}}""")
             val denied = json(mcp(call, member)).jsonObject["result"]!!.jsonObject
             assertEquals("true", denied["isError"]!!.jsonPrimitive.content, "write access is off by default")
-            asCaller(principal("admin")) { policyService.set(Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE) }
+            asCaller(principal("admin")) { policyService.set(Scope.ORG, null, Keys.MCP_WRITE, "true", Enforcement.NONE) }
             try {
                 val ok = json(mcp(call, member)).jsonObject["result"]!!.jsonObject
                 assertEquals("false", ok["isError"]!!.jsonPrimitive.content, ok.toString())
-                assertTrue(asCaller(principal("viewer")) { incidentQueries.timeline(i.key) }.any { it.text == "via mcp" })
+                assertTrue(asCaller(principal("viewer")) { incidentQueries.timeline(i.id) }.any { it.text == "via mcp" })
                 val viewerCall = json(mcp(call, bearerHeader(token("viewer")))).jsonObject
                 assertEquals(-32602, viewerCall["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
             } finally {
-                asCaller(principal("admin")) { policyService.clear(Scope.ORG, "org", Keys.MCP_WRITE) }
+                asCaller(principal("admin")) { policyService.clear(Scope.ORG, null, Keys.MCP_WRITE) }
             }
 
             val read =
@@ -284,14 +294,14 @@ class HttpEdgesContractTest : ServerContract() {
                     .jsonPrimitive.content
             assertTrue(setOf("list_runbooks", "get_runbook").all { it in toolNames(bearerHeader(token("viewer"))) })
             assertTrue("draft_runbook" !in toolNames(bearerHeader(token("viewer"))))
-            asCaller(principal("admin")) { policyService.set(Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE) }
+            asCaller(principal("admin")) { policyService.set(Scope.ORG, null, Keys.MCP_WRITE, "true", Enforcement.NONE) }
             try {
                 val source = "prom-${unique()}"
                 val drafted =
                     call(
                         1,
                         "draft_runbook",
-                        """{"team":"checkout","title":"Disk full","body":"1. Delete old logs.","source":"$source","labels":{"service":"db"},"allowed_tools":["resolve_alert"]}""",
+                        """{"team":"${team.id}","title":"Disk full","body":"1. Delete old logs.","source":"$source","labels":{"service":"db"},"allowed_tools":["resolve_alert"]}""",
                         agentH,
                     )
                 assertEquals("false", drafted["isError"]!!.jsonPrimitive.content, drafted.toString())
@@ -317,7 +327,7 @@ class HttpEdgesContractTest : ServerContract() {
                         .jsonPrimitive.content,
                     text(byLead),
                 )
-                val listed = call(4, "list_runbooks", """{"team":"checkout"}""", bearerHeader(token("viewer")))
+                val listed = call(4, "list_runbooks", """{"team":"${team.id}"}""", bearerHeader(token("viewer")))
                 assertTrue(rbId in text(listed))
 
                 val alert =
@@ -326,7 +336,7 @@ class HttpEdgesContractTest : ServerContract() {
                             AlertSignal(
                                 "Disk ${unique()}",
                                 Severity.SEV4,
-                                "checkout",
+                                listOf("checkout"),
                                 source = source,
                                 labels = mapOf("service" to "db"),
                             ),
@@ -334,10 +344,10 @@ class HttpEdgesContractTest : ServerContract() {
                     }.alert
                 val resolved = JSON.parseToJsonElement(text(call(5, "resolve_alert", """{"id":"${alert.id}"}""", agentH))).jsonObject
                 assertEquals("RESOLVED", resolved["status"]!!.jsonPrimitive.content)
-                assertEquals(agent.agent.id, resolved["resolvedBy"]!!.jsonObject["id"]!!.jsonPrimitive.content)
+                assertEquals(agent.agent.id.toString(), resolved["resolvedBy"]!!.jsonObject["id"]!!.jsonPrimitive.content)
                 assertNull(resolved["resolvedUnderRunbook"], "an agent with no run on the alert does not follow the runbook")
             } finally {
-                asCaller(principal("admin")) { policyService.clear(Scope.ORG, "org", Keys.MCP_WRITE) }
+                asCaller(principal("admin")) { policyService.clear(Scope.ORG, null, Keys.MCP_WRITE) }
             }
         }
 
@@ -513,7 +523,7 @@ class HttpEdgesContractTest : ServerContract() {
                     .jsonPrimitive.content
             val ingest = bearerHeader(scoped("member", TokenScope.ALERTS_INGEST))
             send("POST", "/api/v1/alerts", """{"title":"Disk full","team":"checkout","fingerprint":"$fp","status":"RESOLVED"}""", ingest)
-            assertEquals(AlertStatus.FIRING, asCaller(principal("viewer")) { alertQueries.get(id) }.status)
+            assertEquals(AlertStatus.FIRING, asCaller(principal("viewer")) { alertQueries.get(Ids.of(id)) }.status)
         }
 
     // ---- operations ----

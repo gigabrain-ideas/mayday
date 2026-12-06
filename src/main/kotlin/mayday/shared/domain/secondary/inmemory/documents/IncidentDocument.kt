@@ -4,19 +4,20 @@ import kotlinx.serialization.Serializable
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.shared.domain.model.Severity
+import mayday.shared.infrastructure.json.Id
 import mayday.shared.infrastructure.json.Ts
 
 @Serializable
 data class IncidentDocument(
-    val id: String,
+    val id: Id,
     val number: Long,
     val key: String,
     val title: String,
     val description: String = "",
     val severity: Severity,
     val status: IncidentStatus = IncidentStatus.INVESTIGATING,
-    val teamIds: List<String>,
-    val commanderId: String? = null,
+    val teamIds: List<Id>,
+    val commanderId: Id? = null,
     val impactStartedAt: Ts? = null,
     val impactEndedAt: Ts? = null,
     val discoveredAt: Ts? = null,
@@ -27,7 +28,7 @@ data class IncidentDocument(
     val postmortemDueAt: Ts? = null,
     val postmortem: PostmortemDocument? = null,
     val resolutionNotes: String = "",
-    val alertIds: List<String> = emptyList(),
+    val alertIds: List<Id> = emptyList(),
     val labels: Map<String, String> = emptyMap(),
     val createdBy: ActorDocument,
     val createdAt: Ts,

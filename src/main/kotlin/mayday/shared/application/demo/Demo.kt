@@ -53,6 +53,7 @@ import mayday.shared.domain.secondary.EventBus
 import org.springframework.stereotype.Component
 import java.time.Duration
 import java.time.Instant
+import java.util.UUID
 import kotlin.random.Random
 
 /** Sample data for local trials and screenshots. Runs only when the store has no incidents. */
@@ -75,8 +76,8 @@ class Demo(
         if (incidents.list(IncidentFilter(), null, 1).items.isNotEmpty()) return
         val now = Instant.now()
         val d = directory
-        val payments = d.createProject("Payments", "payments", "Checkout, billing and payment processing")
-        val platform = d.createProject("Platform", "platform", "Shared infrastructure")
+        val payments = d.createProject("Payments", "Checkout, billing and payment processing")
+        val platform = d.createProject("Platform", "Shared infrastructure")
         val checkout = d.createTeam("Checkout", "checkout", payments.id)
         val billing = d.createTeam("Billing", "billing", payments.id)
         val sre = d.createTeam("SRE", "sre", platform.id)
@@ -87,7 +88,7 @@ class Demo(
             email: String,
             name: String,
             role: OrgRole,
-            t: Map<String, TeamRole>,
+            t: Map<UUID, TeamRole>,
         ) = (
             users.byEmail(
                 email,
@@ -119,14 +120,14 @@ class Demo(
             )
         val lee = user("lee@example.com", "Lee Backend", OrgRole.MEMBER, mapOf(checkout.id to TeamRole.MEMBER, sre.id to TeamRole.MEMBER))
         user("vic@example.com", "Vic Viewer", OrgRole.VIEWER, emptyMap())
-        val actorAna = Actor(ActorKind.USER, ana.id, ana.name)
-        val actorAdmin = Actor(ActorKind.USER, admin.id, admin.name)
-        val agent = Actor(ActorKind.AGENT, INTERNAL_AGENT_ID, "Mayday agent", ana.id)
+        val actorAna = Actor.User(ana.id, ana.name)
+        val actorAdmin = Actor.User(admin.id, admin.name)
+        val agent = Actor.Agent(INTERNAL_AGENT_ID, "Mayday agent", ana.id)
 
         settings.save(
             SettingValue(
                 Scope.ORG,
-                "org",
+                null,
                 Keys.POSTMORTEM_MIN_SEVERITY,
                 "SEV2",
                 Enforcement.MINIMUM,
@@ -137,7 +138,7 @@ class Demo(
         settings.save(
             SettingValue(
                 Scope.ORG,
-                "org",
+                null,
                 Keys.AGENT_AUTO_REMEDIATION,
                 "false",
                 Enforcement.LOCKED,
@@ -148,8 +149,8 @@ class Demo(
         settings.save(
             SettingValue(Scope.PROJECT, payments.id, Keys.POSTMORTEM_MIN_SEVERITY, "SEV3", updatedBy = actorAdmin, updatedAt = now),
         )
-        settings.save(SettingValue(Scope.ORG, "org", Keys.MCP_WRITE, "true", updatedBy = actorAdmin, updatedAt = now))
-        events.publish(DomainEvent(PolicyService.SETTING_CHANGED, "demo", now))
+        settings.save(SettingValue(Scope.ORG, null, Keys.MCP_WRITE, "true", updatedBy = actorAdmin, updatedAt = now))
+        events.publish(DomainEvent(PolicyService.SETTING_CHANGED, null, now))
 
         val monday =
             now
@@ -404,7 +405,7 @@ class Demo(
                 7L to
                     (
                         ActivityKind.AGENT to
-                            (Actor(ActorKind.AGENT, INTERNAL_AGENT_ID, "Mayday agent") to "Mayday agent started automatically: Analyze.")
+                            (Actor.Agent(INTERNAL_AGENT_ID, "Mayday agent") to "Mayday agent started automatically: Analyze.")
                     ),
                 9L to (ActivityKind.NOTE to (actorAna to "I am incident commander. Joining the bridge.")),
                 14L to
@@ -417,7 +418,7 @@ class Demo(
                     ),
                 19L to (ActivityKind.STATUS to (actorAna to "Status changed from INVESTIGATING to IDENTIFIED.")),
                 23L to (ActivityKind.NOTE to (actorAna to "Rollback to v2024.11.3 started.")),
-                31L to (ActivityKind.NOTE to (Actor(ActorKind.USER, sam.id, sam.name) to "Error rate is at 0.1%. Monitoring.")),
+                31L to (ActivityKind.NOTE to (Actor.User(sam.id, sam.name) to "Error rate is at 0.1%. Monitoring.")),
             )
         tl.forEach { (m, v) ->
             timeline.append(

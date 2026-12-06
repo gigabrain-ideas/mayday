@@ -3,13 +3,14 @@ package mayday.shared.domain.secondary.inmemory.documents
 import kotlinx.serialization.Serializable
 import mayday.oncall.domain.model.Escalation
 import mayday.oncall.domain.model.EscalationStatus
+import mayday.shared.infrastructure.json.Id
 import mayday.shared.infrastructure.json.Ts
 
 @Serializable
 data class EscalationDocument(
-    val id: String,
-    val teamId: String,
-    val policyId: String,
+    val id: Id,
+    val teamId: Id,
+    val policyId: Id,
     val status: EscalationStatus,
     val level: Int = 0,
     val cycle: Int = 0,

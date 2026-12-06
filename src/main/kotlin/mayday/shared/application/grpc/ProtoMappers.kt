@@ -18,6 +18,7 @@ import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Page
 import mayday.shared.domain.model.Severity
 import mayday.shared.infrastructure.json.toJson
+import java.util.UUID
 import mayday.api.v1.Actor as ActorProto
 import mayday.api.v1.ActorKind as ActorKindProto
 import mayday.api.v1.Alert as AlertProto
@@ -45,23 +46,23 @@ object ProtoMappers {
         ActorProto
             .newBuilder()
             .setKind(actorKinds.getValue(a.kind))
-            .setId(a.id)
+            .setId(a.ref)
             .setName(a.name)
-            .also { b -> a.onBehalfOf?.let { b.setOnBehalfOf(it) } }
+            .also { b -> a.onBehalfOf?.let { b.setOnBehalfOf(it.toString()) } }
             .build()
 
     fun alert(a: Alert): AlertProto {
         val b =
             AlertProto
                 .newBuilder()
-                .setId(a.id)
+                .setId(a.id.toString())
                 .setFingerprint(a.fingerprint)
                 .setSource(a.source)
                 .setTitle(a.title)
                 .setDescription(a.description)
                 .setSeverity(severities.getValue(a.severity))
                 .setStatus(alertStatuses.getValue(a.status))
-                .addAllTeamIds(a.teamIds)
+                .addAllTeamIds(a.teamIds.map(UUID::toString))
                 .putAllLabels(a.labels)
                 .setFirstSeenAt(ts(a.firstSeenAt))
                 .setLastSeenAt(ts(a.lastSeenAt))
@@ -69,11 +70,11 @@ object ProtoMappers {
                 .setVersion(a.version)
         a.externalUrl?.let { b.setExternalUrl(it) }
         a.runbookUrl?.let { b.setRunbookUrl(it) }
-        a.incidentId?.let { b.setIncidentId(it) }
+        a.incidentId?.let { b.setIncidentId(it.toString()) }
         a.acknowledgedBy?.let { b.setAcknowledgedBy(actor(it)) }
         a.resolvedAt?.let { b.setResolvedAt(ts(it)) }
         a.resolvedBy?.let { b.setResolvedBy(actor(it)) }
-        a.resolvedUnderRunbook?.let { b.setResolvedUnderRunbook(it) }
+        a.resolvedUnderRunbook?.let { b.setResolvedUnderRunbook(it.toString()) }
         return b.build()
     }
 
@@ -89,24 +90,24 @@ object ProtoMappers {
         val b =
             IncidentProto
                 .newBuilder()
-                .setId(i.id)
+                .setId(i.id.toString())
                 .setNumber(i.number)
                 .setKey(i.key)
                 .setTitle(i.title)
                 .setDescription(i.description)
                 .setSeverity(severities.getValue(i.severity))
                 .setStatus(incidentStatuses.getValue(i.status))
-                .addAllTeamIds(i.teamIds)
+                .addAllTeamIds(i.teamIds.map(UUID::toString))
                 .setReportedAt(ts(i.reportedAt))
                 .setPostmortemRequired(i.postmortemRequired)
                 .setResolutionNotes(i.resolutionNotes)
-                .addAllAlertIds(i.alertIds)
+                .addAllAlertIds(i.alertIds.map(UUID::toString))
                 .putAllLabels(i.labels)
                 .setCreatedBy(actor(i.createdBy))
                 .setCreatedAt(ts(i.createdAt))
                 .setUpdatedAt(ts(i.updatedAt))
                 .setVersion(i.version)
-        i.commanderId?.let { b.setCommanderId(it) }
+        i.commanderId?.let { b.setCommanderId(it.toString()) }
         i.impactStartedAt?.let { b.setImpactStartedAt(ts(it)) }
         i.impactEndedAt?.let { b.setImpactEndedAt(ts(it)) }
         i.discoveredAt?.let { b.setDiscoveredAt(ts(it)) }
@@ -132,9 +133,9 @@ object ProtoMappers {
             .setType(
                 e.type,
             ).setSubjectId(
-                e.subjectId,
+                e.subjectId?.toString().orEmpty(),
             ).setAt(ts(e.at))
-            .addAllTeamIds(e.teamIds)
+            .addAllTeamIds(e.teamIds.map(UUID::toString))
             .putAllData(e.data)
             .putAllItem(e.item)
             .setTraceparent(e.traceparent)
@@ -162,7 +163,7 @@ object ProtoMappers {
             b.addByTeam(
                 TeamRow
                     .newBuilder()
-                    .setTeamId(t.teamId)
+                    .setTeamId(t.teamId.toString())
                     .setTeamName(t.teamName)
                     .setIncidents(t.incidents)
                     .setOpen(t.open)
@@ -190,7 +191,7 @@ object ProtoMappers {
                     .setTitle(i.title)
                     .setSeverity(severities.getValue(i.severity))
                     .setStatus(i.status.name)
-                    .addAllTeamIds(i.teamIds)
+                    .addAllTeamIds(i.teamIds.map(UUID::toString))
                     .also { ib -> i.durationMinutes?.let { ib.setDurationMinutes(it) } },
             )
         }

@@ -2,12 +2,13 @@ package mayday.shared.domain.secondary.inmemory.documents
 
 import kotlinx.serialization.Serializable
 import mayday.oncall.domain.model.EscalationPolicy
+import mayday.shared.infrastructure.json.Id
 import mayday.shared.infrastructure.json.Ts
 
 @Serializable
 data class EscalationPolicyDocument(
-    val id: String,
-    val teamId: String,
+    val id: Id,
+    val teamId: Id,
     val name: String,
     val description: String = "",
     val levels: List<EscalationLevelDocument>,

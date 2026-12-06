@@ -38,6 +38,7 @@ import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.DomainException
 import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.model.Severity
@@ -45,6 +46,7 @@ import mayday.shared.domain.secondary.inmemory.TestClock
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
+import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -86,9 +88,9 @@ class EscalationTest
                 )
             }
 
-        private fun schedule(id: String) = EscalationTarget(TargetKind.SCHEDULE, id)
+        private fun schedule(id: UUID) = EscalationTarget(TargetKind.SCHEDULE, id)
 
-        private fun user(id: String) = EscalationTarget(TargetKind.USER, id)
+        private fun user(id: UUID) = EscalationTarget(TargetKind.USER, id)
 
         private suspend fun twoLevels(repeat: Int = 0) =
             asCaller(f.lead) {
@@ -110,7 +112,7 @@ class EscalationTest
         private suspend fun fire(
             severity: Severity = Severity.SEV2,
             title: String = "Checkout errors",
-        ) = asCaller(f.admin) { alerts.ingest(AlertSignal(title, severity, "checkout")) }.alert
+        ) = asCaller(f.admin) { alerts.ingest(AlertSignal(title, severity, listOf("checkout"))) }.alert
 
         @Test
         fun `only team owners create and change escalation policies`() =
@@ -123,7 +125,7 @@ class EscalationTest
                     ) { esc.create(EscalationPolicyInput(f.other.id, "Not mine", levels = levels)) }
                 }
                 val p = asCaller(f.lead) { esc.create(EscalationPolicyInput(f.team.id, "Default", levels = levels)) }
-                assertEquals(listOf(p.id), asCaller(f.viewer) { escalationQ.policies("checkout") }.map { it.id })
+                assertEquals(listOf(p.id), asCaller(f.viewer) { escalationQ.policies(f.team.id) }.map { it.id })
                 assertFailsWith<Forbidden> { asCaller(f.member) { esc.delete(p.id) } }
                 val renamed = asCaller(f.admin) { esc.update(p.id, EscalationPolicyInput(name = "Renamed", levels = levels), p.version) }
                 assertEquals(2, renamed.version)
@@ -155,8 +157,8 @@ class EscalationTest
                 bad(listOf(EscalationLevel(31, ok)))
                 bad(List(11) { EscalationLevel(5, ok) })
                 bad(listOf(EscalationLevel(5, ok)), repeat = 10)
-                bad(listOf(EscalationLevel(5, listOf(schedule("missing")))))
-                bad(listOf(EscalationLevel(5, listOf(user("missing")))))
+                bad(listOf(EscalationLevel(5, listOf(schedule(Ids.new())))))
+                bad(listOf(EscalationLevel(5, listOf(user(Ids.new())))))
                 bad(listOf(EscalationLevel(5, ok + ok)))
                 assertFailsWith<Invalid> {
                     asCaller(
@@ -168,7 +170,7 @@ class EscalationTest
         @Test
         fun `an administrator limits the delay that teams can set`() =
             suspendTest {
-                asCaller(f.admin) { f.policy.set(Scope.ORG, "org", Keys.ESCALATION_MAX_ACK_MINUTES, "15", Enforcement.MINIMUM) }
+                asCaller(f.admin) { f.policy.set(Scope.ORG, null, Keys.ESCALATION_MAX_ACK_MINUTES, "15", Enforcement.MINIMUM) }
                 val levels = { m: Int -> listOf(EscalationLevel(m, listOf(user(f.memberUser.id)))) }
                 assertFailsWith<Invalid> { asCaller(f.lead) { esc.create(EscalationPolicyInput(f.team.id, "Slow", levels = levels(20))) } }
                 asCaller(f.lead) { esc.create(EscalationPolicyInput(f.team.id, "Fast", levels = levels(10))) }
@@ -190,11 +192,11 @@ class EscalationTest
 
         private val automaticAgent =
             Principal(
-                Actor(ActorKind.AGENT, "mayday", "Mayday agent"),
+                Actor.Agent(Ids.new(), "Mayday agent"),
                 null,
                 OrgRole.MEMBER,
                 setOf(TokenScope.READ, TokenScope.WRITE),
-                "run-1",
+                Ids.new(),
             )
 
         @Test
@@ -231,11 +233,11 @@ class EscalationTest
                 val alert = fire()
                 val forPerson =
                     Principal(
-                        Actor(ActorKind.AGENT, "mayday", "Mayday agent", onBehalfOf = f.memberUser.id),
+                        Actor.Agent(Ids.new(), "Mayday agent", onBehalfOf = f.memberUser.id),
                         f.memberUser,
                         OrgRole.MEMBER,
                         Principal.DELEGATED,
-                        "run-2",
+                        Ids.new(),
                     )
                 asCaller(forPerson) { alerts.acknowledge(alert.id) }
                 assertEquals(EscalationStatus.ACKNOWLEDGED, asCaller(f.viewer) { escalationQ.escalation(alert.id) }.status)
@@ -250,10 +252,10 @@ class EscalationTest
                         f.member,
                     ) { incidents.declare(NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
                 val alertId = inc.alertIds.single()
-                val byAgent = asCaller(automaticAgent) { incidents.update(inc.key, IncidentPatch(status = IncidentStatus.IDENTIFIED)) }
+                val byAgent = asCaller(automaticAgent) { incidents.update(inc.id, IncidentPatch(status = IncidentStatus.IDENTIFIED)) }
                 assertNull(byAgent.acknowledgedAt, "only a human acknowledges an incident")
                 assertEquals(EscalationStatus.ACTIVE, asCaller(f.viewer) { escalationQ.escalation(alertId) }.status)
-                val byHuman = asCaller(f.member) { incidents.update(inc.key, IncidentPatch(status = IncidentStatus.MONITORING)) }
+                val byHuman = asCaller(f.member) { incidents.update(inc.id, IncidentPatch(status = IncidentStatus.MONITORING)) }
                 assertTrue(byHuman.acknowledgedAt != null)
                 assertEquals(f.memberUser.id, asCaller(f.viewer) { alertsQ.get(alertId) }.acknowledgedBy?.id)
                 assertEquals(EscalationStatus.ACKNOWLEDGED, asCaller(f.viewer) { escalationQ.escalation(alertId) }.status)
@@ -267,10 +269,10 @@ class EscalationTest
                     asCaller(
                         f.member,
                     ) { incidents.declare(NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
-                asCaller(automaticAgent) { incidents.update(inc.key, IncidentPatch(status = IncidentStatus.IDENTIFIED)) }
-                val edited = asCaller(f.member) { incidents.update(inc.key, IncidentPatch(title = "Checkout returns 500")) }
+                asCaller(automaticAgent) { incidents.update(inc.id, IncidentPatch(status = IncidentStatus.IDENTIFIED)) }
+                val edited = asCaller(f.member) { incidents.update(inc.id, IncidentPatch(title = "Checkout returns 500")) }
                 assertNull(edited.acknowledgedAt, "an edit without a status is no acknowledgement")
-                val confirmed = asCaller(f.member) { incidents.update(inc.key, IncidentPatch(status = IncidentStatus.IDENTIFIED)) }
+                val confirmed = asCaller(f.member) { incidents.update(inc.id, IncidentPatch(status = IncidentStatus.IDENTIFIED)) }
                 assertTrue(confirmed.acknowledgedAt != null)
                 assertEquals(EscalationStatus.ACKNOWLEDGED, asCaller(f.viewer) { escalationQ.escalation(inc.alertIds.single()) }.status)
             }
@@ -284,8 +286,8 @@ class EscalationTest
                         f.member,
                     ) { incidents.declare(NewIncident("Payments slow", severity = Severity.SEV2, teamIds = listOf(f.other.id))) }
                 asCaller(automaticAgent) { alerts.acknowledge(inc.alertIds.single()) }
-                asCaller(automaticAgent) { incidents.update(inc.key, IncidentPatch(status = IncidentStatus.IDENTIFIED)) }
-                val next = asCaller(f.member) { incidents.update(inc.key, IncidentPatch(teamIds = listOf(f.other.id, f.team.id))) }
+                asCaller(automaticAgent) { incidents.update(inc.id, IncidentPatch(status = IncidentStatus.IDENTIFIED)) }
+                val next = asCaller(f.member) { incidents.update(inc.id, IncidentPatch(teamIds = listOf(f.other.id, f.team.id))) }
                 assertEquals(2, next.alertIds.size)
                 assertEquals(
                     listOf(f.teamAdminUser.id),
@@ -305,13 +307,13 @@ class EscalationTest
                         f.member,
                     ) { incidents.declare(NewIncident("Checkout returns errors", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
                 val alertId = inc.alertIds.single()
-                asCaller(f.member) { incidents.update(inc.key, IncidentPatch(status = IncidentStatus.IDENTIFIED)) }
+                asCaller(f.member) { incidents.update(inc.id, IncidentPatch(status = IncidentStatus.IDENTIFIED)) }
                 assertEquals(AlertStatus.ACKNOWLEDGED, asCaller(f.viewer) { alertsQ.get(alertId) }.status)
                 assertEquals(EscalationStatus.ACKNOWLEDGED, asCaller(f.viewer) { escalationQ.escalation(alertId) }.status)
                 clock.advance(Duration.ofHours(1))
                 esc.tick()
                 assertEquals(1, f.pager.pages.size)
-                asCaller(f.member) { incidents.update(inc.key, IncidentPatch(status = IncidentStatus.RESOLVED)) }
+                asCaller(f.member) { incidents.update(inc.id, IncidentPatch(status = IncidentStatus.RESOLVED)) }
                 assertEquals(AlertStatus.RESOLVED, asCaller(f.viewer) { alertsQ.get(alertId) }.status)
             }
 
@@ -324,7 +326,7 @@ class EscalationTest
                         f.member,
                     ) { incidents.declare(NewIncident("Payments slow", severity = Severity.SEV2, teamIds = listOf(f.other.id))) }
                 assertTrue(f.pager.pages.isEmpty(), "SRE has no escalation policy")
-                val next = asCaller(f.member) { incidents.update(inc.key, IncidentPatch(teamIds = listOf(f.other.id, f.team.id))) }
+                val next = asCaller(f.member) { incidents.update(inc.id, IncidentPatch(teamIds = listOf(f.other.id, f.team.id))) }
                 assertEquals(EscalationStatus.ACTIVE, asCaller(f.viewer) { escalationQ.escalation(next.alertIds.last()) }.status)
                 assertEquals(
                     listOf(f.teamAdminUser.id),

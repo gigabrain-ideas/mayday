@@ -22,6 +22,7 @@ import java.time.LocalDate
 import java.time.ZoneOffset
 import java.time.temporal.ChronoUnit
 import java.util.PriorityQueue
+import java.util.UUID
 
 @Service
 class ReportService(
@@ -48,10 +49,10 @@ class ReportService(
         var pmRequired = 0
         var pmPublished = 0
         var pmOverdue = 0
-        val teamCount = HashMap<String, Int>()
-        val teamOpen = HashMap<String, Int>()
-        val teamMttr = HashMap<String, Mean>()
-        val teamAlerts = HashMap<String, Int>()
+        val teamCount = HashMap<UUID, Int>()
+        val teamOpen = HashMap<UUID, Int>()
+        val teamMttr = HashMap<UUID, Mean>()
+        val teamAlerts = HashMap<UUID, Int>()
         val days = sortedMapOf<LocalDate, MutableMap<Severity, Int>>()
         val dayAlerts = HashMap<LocalDate, Int>()
         val longest = PriorityQueue<IncidentDuration>(compareBy { it.durationMinutes ?: 0.0 })
@@ -103,7 +104,14 @@ class ReportService(
             (teamCount.keys + teamAlerts.keys + teamIds)
                 .distinct()
                 .map { t ->
-                    TeamStats(t, teams[t]?.name ?: t, teamCount[t] ?: 0, teamOpen[t] ?: 0, teamMttr[t]?.value(), teamAlerts[t] ?: 0)
+                    TeamStats(
+                        t,
+                        teams[t]?.name ?: t.toString(),
+                        teamCount[t] ?: 0,
+                        teamOpen[t] ?: 0,
+                        teamMttr[t]?.value(),
+                        teamAlerts[t] ?: 0,
+                    )
                 }.sortedByDescending { it.incidents }
 
         return Report(

@@ -22,7 +22,7 @@ data class AuditSettings(
                             .getLocalHost()
                             .hostName
                     }.getOrDefault("mayday")
-            return "$host/${Ids.new().takeLast(8)}"
+            return "$host/${Ids.new().toString().takeLast(8)}"
         }
     }
 }

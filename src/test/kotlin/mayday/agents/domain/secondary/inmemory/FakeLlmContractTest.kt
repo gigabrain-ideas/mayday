@@ -127,7 +127,7 @@ class FakeLlmContractTest {
 
             val ok =
                 telemetry.span("POST /analyze") {
-                    asCaller(member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
+                    asCaller(member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.id, null, "") }
                 }
             eventually { runs.get(ok.id)!!.status.terminal }
             assertEquals(RunStatus.SUCCEEDED, runs.get(ok.id)!!.status)
@@ -136,7 +136,7 @@ class FakeLlmContractTest {
             flushed().reset()
             val refused =
                 telemetry.span("POST /analyze") {
-                    asCaller(member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
+                    asCaller(member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.id, null, "") }
                 }
             eventually { runs.get(refused.id)!!.status.terminal }
             eventually { spans().any { it.name.startsWith("invoke_agent") } }

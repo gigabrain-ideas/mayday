@@ -15,7 +15,6 @@ import mayday.agents.domain.secondary.McpServerRepository
 import mayday.agents.domain.secondary.ToolCatalog
 import mayday.agents.infrastructure.ratelimit.DEFAULT_COOLDOWN
 import mayday.organization.domain.model.Principal
-import mayday.organization.domain.model.slugify
 import mayday.shared.domain.secondary.SpanKind
 import mayday.shared.domain.secondary.SpanScope
 import mayday.shared.domain.secondary.Telemetry
@@ -31,6 +30,7 @@ import java.net.http.HttpClient
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.logging.Logger
 
@@ -68,10 +68,10 @@ class McpGateway(
         val names: Map<String, String>,
     )
 
-    private val cache = ConcurrentHashMap<String, Cached>()
-    private val locks = ConcurrentHashMap<String, Mutex>()
-    private val paused = ConcurrentHashMap<String, Instant>()
-    private val failing = ConcurrentHashMap<String, String>()
+    private val cache = ConcurrentHashMap<UUID, Cached>()
+    private val locks = ConcurrentHashMap<UUID, Mutex>()
+    private val paused = ConcurrentHashMap<UUID, Instant>()
+    private val failing = ConcurrentHashMap<UUID, String>()
 
     private suspend fun auth(s: McpServerConfig): Pair<IdentityKey, GatewayAuth?> {
         if (!s.useAgentIdentity) return IdentityKey(false, null, emptyMap(), null) to null
@@ -119,7 +119,7 @@ class McpGateway(
     ): Cached? =
         telemetry.span("mcp tools/list ${s.name}", spanAttributes(s, "tools/list"), SpanKind.CLIENT) { span ->
             try {
-                val prefix = slugify(s.name).replace('-', '_')
+                val prefix = toolPrefix(s.name)
                 val names = HashMap<String, String>()
                 val tools =
                     client.listTools(span).mapNotNull { t ->
@@ -265,3 +265,14 @@ class McpGateway(
             }
     }
 }
+
+private val NOT_TOOL_NAME = Regex("[^a-z0-9]+")
+
+/** The tool name prefix of an MCP server: "GitHub Enterprise" becomes "github_enterprise". */
+private fun toolPrefix(server: String) =
+    server
+        .lowercase()
+        .replace(NOT_TOOL_NAME, "_")
+        .trim('_')
+        .take(63)
+        .ifEmpty { "x" }

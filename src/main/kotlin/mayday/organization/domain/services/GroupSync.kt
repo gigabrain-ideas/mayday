@@ -16,6 +16,7 @@ import mayday.organization.domain.secondary.UserRepository
 import mayday.organization.domain.services.target
 import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Service
+import java.util.UUID
 
 /** Keeps team membership equal to the groups of the identity provider, from sign-in claims and from SCIM. */
 @Service
@@ -67,7 +68,7 @@ class GroupSync(
         name: String,
         members: Set<String>,
         owners: Set<String>,
-    ) = directory.createTeam(name, directory.freeSlug(name), null, "Created from identity provider groups", members, owners).also {
+    ) = directory.createTeam(name, directory.freeAlertLabel(name), null, "Created from identity provider groups", members, owners).also {
         audit.record(
             AuditCategory.IDENTITY,
             "team.created_from_groups",
@@ -127,7 +128,7 @@ class GroupSync(
         fun desired(
             user: User,
             teams: List<Team>,
-        ): Map<String, TeamRole> {
+        ): Map<UUID, TeamRole> {
             val groups = user.groups
             val out = user.teams.toMutableMap()
             for (t in teams) {

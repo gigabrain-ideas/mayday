@@ -4,17 +4,18 @@ import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.Severity
 import java.time.Instant
+import java.util.UUID
 
 data class Incident(
-    val id: String,
+    val id: UUID,
     val number: Long,
     val key: String,
     val title: String,
     val description: String = "",
     val severity: Severity,
     val status: IncidentStatus = IncidentStatus.INVESTIGATING,
-    val teamIds: List<String>,
-    val commanderId: String? = null,
+    val teamIds: List<UUID>,
+    val commanderId: UUID? = null,
     val impactStartedAt: Instant? = null,
     val impactEndedAt: Instant? = null,
     val discoveredAt: Instant? = null,
@@ -25,7 +26,7 @@ data class Incident(
     val postmortemDueAt: Instant? = null,
     val postmortem: Postmortem? = null,
     val resolutionNotes: String = "",
-    val alertIds: List<String> = emptyList(),
+    val alertIds: List<UUID> = emptyList(),
     val labels: Map<String, String> = emptyMap(),
     val createdBy: Actor,
     val createdAt: Instant,

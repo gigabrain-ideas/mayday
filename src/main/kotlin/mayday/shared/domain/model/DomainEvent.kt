@@ -1,12 +1,14 @@
 package mayday.shared.domain.model
 
 import java.time.Instant
+import java.util.UUID
 
 data class DomainEvent(
     val type: String,
-    val subjectId: String,
+    /** The alert, incident, run or other record that changed. Setting events name no record. */
+    val subjectId: UUID?,
     val at: Instant,
-    val teamIds: List<String> = emptyList(),
+    val teamIds: List<UUID> = emptyList(),
     val data: Map<String, String> = emptyMap(),
     /** The changed row as list pages show it ([listItem]), so clients patch their lists instead of reloading them. */
     val item: Map<String, String> = emptyMap(),

@@ -10,6 +10,7 @@ import mayday.organization.domain.services.CanRead
 import mayday.shared.domain.model.NotFound
 import org.springframework.stereotype.Service
 import java.time.Instant
+import java.util.UUID
 
 @Service
 class ScheduleQueryService(
@@ -18,17 +19,17 @@ class ScheduleQueryService(
     private val directory: Organization,
 ) : ScheduleQueries {
     @CanRead
-    override suspend fun schedules(teamId: String?): List<Schedule> {
-        val list = if (teamId.isNullOrBlank()) schedules.list() else schedules.byTeam(directory.team(teamId).id)
+    override suspend fun schedules(teamId: UUID?): List<Schedule> {
+        val list = if (teamId == null) schedules.list() else schedules.byTeam(directory.team(teamId).id)
         return list.sortedWith(compareBy({ it.teamIds.first() }, { it.name.lowercase() }))
     }
 
     @CanRead
-    override suspend fun schedule(id: String): Schedule = schedules.get(id) ?: throw NotFound("Schedule")
+    override suspend fun schedule(id: UUID): Schedule = schedules.get(id) ?: throw NotFound("Schedule")
 
     @CanRead
     override suspend fun overrides(
-        scheduleId: String,
+        scheduleId: UUID,
         from: Instant,
         to: Instant,
     ): List<ScheduleOverride> {

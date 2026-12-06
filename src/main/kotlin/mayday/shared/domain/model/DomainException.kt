@@ -7,7 +7,8 @@ open class DomainException(
 
 class NotFound(
     what: String,
-) : DomainException("not_found", "$what not found")
+    message: String = "$what not found",
+) : DomainException("not_found", message)
 
 class Forbidden(
     message: String = "You do not have permission for this action",

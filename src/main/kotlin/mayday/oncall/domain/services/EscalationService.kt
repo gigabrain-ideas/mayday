@@ -41,6 +41,7 @@ import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.util.UUID
 import java.util.logging.Level
 import java.util.logging.Logger
 
@@ -70,7 +71,7 @@ class EscalationService(
 
     override suspend fun create(input: EscalationPolicyInput): EscalationPolicy {
         val by = caller()
-        val team = directory.team(input.teamId)
+        val team = directory.team(input.teamId ?: throw Invalid("A team is required"))
         requireOwner(by, team)
         val now = clock.instant()
         val p =
@@ -94,7 +95,7 @@ class EscalationService(
     }
 
     override suspend fun update(
-        id: String,
+        id: UUID,
         input: EscalationPolicyInput,
         expectedVersion: Long?,
     ): EscalationPolicy {
@@ -124,7 +125,7 @@ class EscalationService(
         return p
     }
 
-    override suspend fun delete(id: String) {
+    override suspend fun delete(id: UUID) {
         val by = caller()
         val p = policies.get(id) ?: throw NotFound("Escalation policy")
         requireOwner(by, directory.team(p.teamId))
@@ -133,7 +134,7 @@ class EscalationService(
     }
 
     @CanWrite
-    override suspend fun escalateNow(alertId: String): Escalation {
+    override suspend fun escalateNow(alertId: UUID): Escalation {
         val by = caller()
         val alert = alerts.get(alertId)
         if (!alert.waitsForHuman) throw Invalid("Only an alert that waits for a person can be escalated")
@@ -208,7 +209,7 @@ class EscalationService(
         return due.size
     }
 
-    private suspend fun alertOrNull(id: String): Alert? =
+    private suspend fun alertOrNull(id: UUID): Alert? =
         try {
             asCaller(Principal.system) { alerts.get(id) }
         } catch (_: NotFound) {
@@ -252,7 +253,15 @@ class EscalationService(
             if (cycle >= policy.repeat) {
                 val done = cur.copy(status = EscalationStatus.EXHAUSTED, nextAt = null, updatedAt = now, version = cur.version + 1)
                 if (!trySave(done, cur.version)) return null
-                events.publish(DomainEvent("alert.escalation_exhausted", alert.id, now, alert.teamIds, mapOf("policyId" to policy.id)))
+                events.publish(
+                    DomainEvent(
+                        "alert.escalation_exhausted",
+                        alert.id,
+                        now,
+                        alert.teamIds,
+                        mapOf("policyId" to policy.id.toString()),
+                    ),
+                )
                 return done
             }
             level = 0
@@ -329,7 +338,7 @@ class EscalationService(
 
     /** A page is sent at most once. A failed delivery stays on the escalation, so nobody reads "paged" for a page that never arrived. */
     private suspend fun markFailed(
-        alertId: String,
+        alertId: UUID,
         page: EscalationPage,
     ): Escalation? {
         repeat(3) {
@@ -346,7 +355,7 @@ class EscalationService(
         targets: List<EscalationTarget>,
         at: Instant,
     ): List<PageRecipient> {
-        val ids = LinkedHashSet<String>()
+        val ids = LinkedHashSet<UUID>()
         for (t in targets) {
             when (t.kind) {
                 TargetKind.USER -> ids += t.id
@@ -358,7 +367,7 @@ class EscalationService(
     }
 
     private suspend fun stop(
-        alertId: String,
+        alertId: UUID,
         status: EscalationStatus,
     ) {
         repeat(3) {
@@ -386,7 +395,7 @@ class EscalationService(
         }
 
     /** The default policy of the first team of the alert that has one. */
-    private suspend fun defaultPolicy(teamIds: List<String>) =
+    private suspend fun defaultPolicy(teamIds: List<UUID>) =
         teamIds.firstNotNullOfOrNull { t -> policies.byTeam(t).firstOrNull { it.teamDefault && it.levels.isNotEmpty() } }
 
     private suspend fun clearOtherDefaults(p: EscalationPolicy) {
@@ -436,7 +445,7 @@ class EscalationService(
     }
 
     private suspend fun changed(
-        teamId: String,
-        policyId: String,
+        teamId: UUID,
+        policyId: UUID,
     ) = events.publish(DomainEvent("escalation.changed", policyId, clock.instant(), listOf(teamId)))
 }

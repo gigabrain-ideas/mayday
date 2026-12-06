@@ -28,6 +28,7 @@ import mayday.shared.domain.model.Severity
 import mayday.shared.domain.model.Unauthenticated
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
+import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -67,7 +68,7 @@ class PatchApprovalTest
             }
 
         private suspend fun awaitStatus(
-            id: String,
+            id: UUID,
             status: RunStatus,
         ) = eventually(message = "run $id did not reach $status") {
             f.store.runs
@@ -80,7 +81,7 @@ class PatchApprovalTest
             suspendTest {
                 val creds = patchAgent()
                 val i = incident()
-                val run = asCaller(f.member) { invocation.invoke(AgentAction.PATCH, SubjectKind.INCIDENT, i.key, creds.agent.id, "") }
+                val run = asCaller(f.member) { invocation.invoke(AgentAction.PATCH, SubjectKind.INCIDENT, i.id, creds.agent.id, "") }
                 assertTrue(run.requiresApproval)
                 eventually { f.dispatcher.sent.isNotEmpty() }
                 val payload =
@@ -101,7 +102,7 @@ class PatchApprovalTest
                 assertFailsWith<Conflict> { asCaller(agent) { agentRuns.complete(run.id, true, "merged", "") } }
                 assertFailsWith<Conflict> { asCaller(agent) { agentRuns.progress(run.id, "merging") } }
                 assertTrue(
-                    asCaller(f.viewer) { incidentsQ.timeline(i.key) }.any {
+                    asCaller(f.viewer) { incidentsQ.timeline(i.id) }.any {
                         it.text.contains("PR #12 opened") &&
                             it.text.contains("approval")
                     },
@@ -113,7 +114,7 @@ class PatchApprovalTest
             suspendTest {
                 val creds = patchAgent()
                 val run =
-                    asCaller(f.member) { invocation.invoke(AgentAction.PATCH, SubjectKind.INCIDENT, incident().key, creds.agent.id, "") }
+                    asCaller(f.member) { invocation.invoke(AgentAction.PATCH, SubjectKind.INCIDENT, incident().id, creds.agent.id, "") }
                 eventually { f.dispatcher.sent.isNotEmpty() }
                 val agent = identity.agentSignIn(creds.agent)
                 asCaller(agent) { agentRuns.complete(run.id, true, "PR #12 opened", "") }
@@ -128,7 +129,7 @@ class PatchApprovalTest
                 assertNotNull(approved.approvedAt)
                 assertFailsWith<Conflict> { asCaller(f.lead) { agentRuns.approve(run.id) } }
                 assertFailsWith<Conflict> { asCaller(f.lead) { agentRuns.reject(run.id, "too late") } }
-                eventually { f.auditSink.records.any { it.action == "run.approved" && it.target?.id == run.id } }
+                eventually { f.auditSink.records.any { it.action == "run.approved" && it.target?.id == run.id.toString() } }
             }
 
         @Test
@@ -136,7 +137,7 @@ class PatchApprovalTest
             suspendTest {
                 val creds = patchAgent()
                 val i = incident()
-                val run = asCaller(f.member) { invocation.invoke(AgentAction.PATCH, SubjectKind.INCIDENT, i.key, creds.agent.id, "") }
+                val run = asCaller(f.member) { invocation.invoke(AgentAction.PATCH, SubjectKind.INCIDENT, i.id, creds.agent.id, "") }
                 eventually { f.dispatcher.sent.isNotEmpty() }
                 asCaller(identity.agentSignIn(creds.agent)) { agentRuns.complete(run.id, true, "PR #12 opened", "") }
 
@@ -145,12 +146,12 @@ class PatchApprovalTest
                 assertTrue(rejected.status.terminal)
                 assertTrue(rejected.error.contains("Changes the wrong service"))
                 assertTrue(
-                    asCaller(f.viewer) { incidentsQ.timeline(i.key) }.any {
+                    asCaller(f.viewer) { incidentsQ.timeline(i.id) }.any {
                         it.text.contains("rejected") &&
                             it.text.contains("Changes the wrong service")
                     },
                 )
-                eventually { f.auditSink.records.any { it.action == "run.rejected" && it.target?.id == run.id } }
+                eventually { f.auditSink.records.any { it.action == "run.rejected" && it.target?.id == run.id.toString() } }
             }
 
         @Test
@@ -158,7 +159,7 @@ class PatchApprovalTest
             suspendTest {
                 val creds = patchAgent()
                 val run =
-                    asCaller(f.member) { invocation.invoke(AgentAction.PATCH, SubjectKind.INCIDENT, incident().key, creds.agent.id, "") }
+                    asCaller(f.member) { invocation.invoke(AgentAction.PATCH, SubjectKind.INCIDENT, incident().id, creds.agent.id, "") }
                 eventually { f.dispatcher.sent.isNotEmpty() }
                 asCaller(identity.agentSignIn(creds.agent)) { agentRuns.complete(run.id, true, "PR #12 opened", "") }
                 agentRuns.reapStale(java.time.Duration.ZERO)
@@ -171,7 +172,7 @@ class PatchApprovalTest
                 asCaller(f.admin) { f.policy.set(Scope.TEAM, f.team.id, Keys.AGENT_PATCH_APPROVAL, "false", Enforcement.NONE) }
                 val creds = patchAgent()
                 val run =
-                    asCaller(f.member) { invocation.invoke(AgentAction.PATCH, SubjectKind.INCIDENT, incident().key, creds.agent.id, "") }
+                    asCaller(f.member) { invocation.invoke(AgentAction.PATCH, SubjectKind.INCIDENT, incident().id, creds.agent.id, "") }
                 assertFalse(run.requiresApproval)
                 eventually { f.dispatcher.sent.isNotEmpty() }
                 val done = asCaller(identity.agentSignIn(creds.agent)) { agentRuns.complete(run.id, true, "PR #12 merged", "") }
@@ -187,7 +188,7 @@ class PatchApprovalTest
                     asCaller(
                         f.member,
                     ) { incidents.declare(NewIncident("Both", severity = Severity.SEV2, teamIds = listOf(f.team.id, f.other.id))) }
-                val run = asCaller(f.member) { invocation.invoke(AgentAction.PATCH, SubjectKind.INCIDENT, i.key, creds.agent.id, "") }
+                val run = asCaller(f.member) { invocation.invoke(AgentAction.PATCH, SubjectKind.INCIDENT, i.id, creds.agent.id, "") }
                 assertTrue(run.requiresApproval)
             }
 
@@ -206,7 +207,7 @@ class PatchApprovalTest
                         )
                     }
                 val run =
-                    asCaller(f.member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, incident().key, creds.agent.id, "") }
+                    asCaller(f.member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, incident().id, creds.agent.id, "") }
                 assertFalse(run.requiresApproval)
                 eventually { f.dispatcher.sent.isNotEmpty() }
                 val done = asCaller(identity.agentSignIn(creds.agent)) { agentRuns.complete(run.id, true, "Root cause found", "") }
@@ -218,7 +219,7 @@ class PatchApprovalTest
             suspendTest {
                 f.enableLlm()
                 f.llm.answer("Opened PR #7")
-                val run = asCaller(f.member) { invocation.invoke(AgentAction.PATCH, SubjectKind.INCIDENT, incident().key, null, "") }
+                val run = asCaller(f.member) { invocation.invoke(AgentAction.PATCH, SubjectKind.INCIDENT, incident().id, null, "") }
                 awaitStatus(run.id, RunStatus.AWAITING_APPROVAL)
                 val request = f.llm.requests.first()
                 assertTrue(request.system.contains("Do not merge or deploy"), request.system)

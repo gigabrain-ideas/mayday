@@ -63,6 +63,7 @@ import java.net.http.HttpClient
 import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.time.Instant
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -178,7 +179,7 @@ abstract class ServerContract {
     fun seed() =
         runBlocking {
             if (::team.isInitialized) return@runBlocking
-            val project = directoryService.createProject("Payments", "payments")
+            val project = directoryService.createProject("Payments")
             team = directoryService.createTeam("Checkout", "checkout", project.id)
             other = directoryService.createTeam("SRE", "sre", null)
             user("admin@example.com", OrgRole.ADMIN)
@@ -224,7 +225,7 @@ abstract class ServerContract {
     private suspend fun user(
         email: String,
         role: OrgRole,
-        teams: Map<String, TeamRole> = emptyMap(),
+        teams: Map<UUID, TeamRole> = emptyMap(),
     ) {
         val u = User(Ids.new(), email, email.substringBefore('@'), role, teams, createdAt = Instant.now())
         userRepository.save(u)

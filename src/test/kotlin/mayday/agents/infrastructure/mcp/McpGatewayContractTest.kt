@@ -16,6 +16,7 @@ import mayday.agents.domain.secondary.McpServerRepository
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.Principal
 import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.Ids
 import mayday.shared.domain.secondary.SpanKind
 import mayday.shared.domain.secondary.SpanScope
 import mayday.shared.domain.secondary.Telemetry
@@ -202,7 +203,7 @@ class McpGatewayContractTest {
     ) : McpServerRepository {
         val all = servers.associateBy { it.id }.toMutableMap()
 
-        override suspend fun get(id: String) = all[id]
+        override suspend fun get(id: UUID) = all[id]
 
         override suspend fun list() = all.values.toList()
 
@@ -210,7 +211,7 @@ class McpGatewayContractTest {
             all[server.id] = server
         }
 
-        override suspend fun delete(id: String) {
+        override suspend fun delete(id: UUID) {
             all.remove(id)
         }
     }
@@ -288,7 +289,7 @@ class McpGatewayContractTest {
         fake: FakeMcp,
         name: String = "Tools",
         agent: Boolean = true,
-        id: String = name,
+        id: UUID = Ids.new(),
     ) = McpServerConfig(id, name, fake.url, useAgentIdentity = agent, createdAt = Instant.EPOCH)
 
     private val token = RotatingToken()

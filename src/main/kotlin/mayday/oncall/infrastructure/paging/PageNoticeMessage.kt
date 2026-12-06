@@ -3,15 +3,16 @@ package mayday.oncall.infrastructure.paging
 import kotlinx.serialization.Serializable
 import mayday.oncall.domain.model.PageNotice
 import mayday.shared.domain.model.Severity
+import mayday.shared.infrastructure.json.Id
 
 @Serializable
 data class PageNoticeMessage(
-    val alertId: String,
+    val alertId: Id,
     val alertTitle: String,
     val alertUrl: String,
     val severity: Severity,
-    val teamId: String,
-    val policyId: String,
+    val teamId: Id,
+    val policyId: Id,
     val policyName: String,
     val level: Int,
     val cycle: Int,

@@ -3,9 +3,10 @@ package mayday.agents.domain.model
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.TeamRole
 import java.time.Instant
+import java.util.UUID
 
 data class Agent(
-    val id: String,
+    val id: UUID,
     val name: String,
     val description: String = "",
     val kind: AgentKind,
@@ -20,10 +21,10 @@ data class Agent(
     /** The identity provider client of an external agent: its service account acts as the agent. */
     val clientId: String? = null,
     /** The teams that the agent is a member of, with its role in each. */
-    val teams: Map<String, TeamRole> = emptyMap(),
+    val teams: Map<UUID, TeamRole> = emptyMap(),
     val createdAt: Instant,
     val updatedAt: Instant,
 )
 
 /** A fixed uuid for the built-in agent. */
-const val INTERNAL_AGENT_ID = "00000000-0000-0000-0000-000000000001"
+val INTERNAL_AGENT_ID: UUID = UUID.fromString("00000000-0000-0000-0000-000000000001")

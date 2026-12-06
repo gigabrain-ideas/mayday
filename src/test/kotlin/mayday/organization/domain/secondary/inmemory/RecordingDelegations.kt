@@ -22,7 +22,7 @@ class RecordingDelegations : DelegationTokens {
 
     override suspend fun exchange(scopes: Set<TokenScope>): Delegation {
         val id = Ids.new()
-        return Delegation(id, "delegated-$id", null).also { exchanges += Exchange(scopes, it) }
+        return Delegation(id.toString(), "delegated-$id", null).also { exchanges += Exchange(scopes, it) }
     }
 
     override fun issued(jwt: Jwt): Boolean = jwt.getClaimAsString("azp") == CLIENT

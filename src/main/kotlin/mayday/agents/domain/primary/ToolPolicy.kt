@@ -2,6 +2,7 @@ package mayday.agents.domain.primary
 
 import mayday.agents.domain.model.ToolSpec
 import mayday.organization.domain.model.Principal
+import java.util.UUID
 
 /** Who sees and calls which Mayday tool: external agents over MCP, and the built-in agent ([internal]). */
 interface ToolPolicy {
@@ -20,7 +21,7 @@ interface ToolPolicy {
 
     /** External callers change the data of a team only when an administrator turned on MCP write access for it. */
     suspend fun requireWrite(
-        teamIds: List<String>,
+        teamIds: List<UUID>,
         internal: Boolean,
     )
 }

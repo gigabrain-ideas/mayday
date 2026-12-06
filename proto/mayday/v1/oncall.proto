@@ -57,14 +57,14 @@ message Schedules {
 }
 
 message ListSchedulesRequest {
-  // Team id or slug. Unset lists the schedules of all teams.
+  // Team id. Unset lists the schedules of all teams.
   optional string team_id = 1;
 }
 
 message SaveScheduleRequest {
   // Empty on create.
   string id = 1;
-  // Team ids or slugs. Required on create. Empty on update keeps the teams.
+  // Team ids. Required on create. Empty on update keeps the teams.
   repeated string team_ids = 2;
   string name = 3;
   string time_zone = 4;
@@ -126,7 +126,7 @@ message SchedulePeriods {
 }
 
 message GetOnCallRequest {
-  // Team ids or slugs. Empty means all teams.
+  // Team ids. Empty means all teams.
   repeated string team_ids = 1;
   // Default: now.
   optional google.protobuf.Timestamp at = 2;

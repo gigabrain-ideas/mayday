@@ -10,6 +10,7 @@ import mayday.policy.domain.model.Keys
 import mayday.policy.domain.primary.PolicyReader
 import mayday.shared.domain.model.Forbidden
 import org.springframework.stereotype.Service
+import java.util.UUID
 
 @Service
 class ToolPolicyService(
@@ -41,7 +42,7 @@ class ToolPolicyService(
     }
 
     override suspend fun requireWrite(
-        teamIds: List<String>,
+        teamIds: List<UUID>,
         internal: Boolean,
     ) {
         if (!internal && !policy.bool(Keys.MCP_WRITE, teamIds)) {

@@ -16,6 +16,7 @@ import mayday.organization.domain.services.asCaller
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.model.Severity
@@ -38,7 +39,7 @@ class HistoryTest
     ) {
         private suspend fun alert() =
             asCaller(f.member) {
-                alerts.ingest(AlertSignal("Disk ${System.nanoTime()}", Severity.SEV4, "checkout"))
+                alerts.ingest(AlertSignal("Disk ${System.nanoTime()}", Severity.SEV4, listOf("checkout")))
             }.alert
 
         @Test
@@ -67,11 +68,11 @@ class HistoryTest
                 ) { history.report(Subject.alert(a.id), ActivityKind.RUNBOOK_STEP, "Step 1: deleted old logs.", mapOf("step" to "1")) }
                 val agent =
                     Principal(
-                        Actor(ActorKind.AGENT, "bot", "Ops bot", onBehalfOf = f.memberUser.id),
+                        Actor.Agent(Ids.new(), "Ops bot", onBehalfOf = f.memberUser.id),
                         f.memberUser,
                         f.member.role,
                         f.member.scopes,
-                        "run-1",
+                        Ids.new(),
                     )
                 asCaller(agent) { history.report(Subject.alert(a.id), ActivityKind.TOOL_CALL, "Called df -h.", mapOf("tool" to "shell")) }
                 asCaller(agent) { history.report(Subject.alert(a.id), ActivityKind.CODE_RUN, "Ran cleanup.sh: exit 0.") }
@@ -104,7 +105,7 @@ class HistoryTest
                 }
                 assertFailsWith<Invalid> { asCaller(f.member) { history.report(Subject.alert(a.id), ActivityKind.NOTE, " ") } }
                 assertFailsWith<Forbidden> { asCaller(f.viewer) { history.report(Subject.alert(a.id), ActivityKind.NOTE, "Hello") } }
-                assertFailsWith<NotFound> { asCaller(f.member) { history.report(Subject.alert("missing"), ActivityKind.NOTE, "Hello") } }
+                assertFailsWith<NotFound> { asCaller(f.member) { history.report(Subject.alert(Ids.new()), ActivityKind.NOTE, "Hello") } }
             }
 
         @Test
@@ -114,8 +115,8 @@ class HistoryTest
                     asCaller(
                         f.member,
                     ) { incidents.declare(NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
-                asCaller(f.member) { history.report(Subject.incident(i.key), ActivityKind.ANALYSIS, "Card processor timeouts.") }
-                val timeline = asCaller(f.viewer) { incidentsQ.timeline(i.key) }
+                asCaller(f.member) { history.report(Subject.incident(i.id), ActivityKind.ANALYSIS, "Card processor timeouts.") }
+                val timeline = asCaller(f.viewer) { incidentsQ.timeline(i.id) }
                 assertEquals(timeline, asCaller(f.viewer) { history.list(Subject.incident(i.id)) })
                 assertEquals(ActivityKind.STATUS, timeline.first().kind)
                 assertEquals(ActivityKind.ANALYSIS, timeline.last().kind)
@@ -132,13 +133,13 @@ class HistoryTest
                     ) { incidents.declare(NewIncident("Queue stuck", severity = Severity.SEV3, teamIds = listOf(f.team.id))) }
                 eventually {
                     f.auditSink.records.any {
-                        it.category == AuditCategory.ALERT && it.action == "alert.acknowledged" && it.target?.id == a.id &&
-                            it.actor.id == f.memberUser.id &&
-                            f.team.id in it.teams
+                        it.category == AuditCategory.ALERT && it.action == "alert.acknowledged" && it.target?.id == a.id.toString() &&
+                            it.actor.id == f.memberUser.id.toString() &&
+                            f.team.id.toString() in it.teams
                     } &&
                         f.auditSink.records.any {
                             it.category == AuditCategory.INCIDENT && it.action == "incident.status" &&
-                                it.target?.id == i.id
+                                it.target?.id == i.id.toString()
                         }
                 }
                 assertTrue(f.auditSink.records.none { it.category == AuditCategory.ALERT && it.details["text"].orEmpty().length > 500 })

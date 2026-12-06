@@ -160,7 +160,7 @@ class LocalMonitoringContractTest : ServerContract() {
                 send(
                     "POST",
                     "/api/v1/integrations/alertmanager",
-                    grafana("HighHttpErrorRate", team.slug, "More than 5% of HTTP requests fail"),
+                    grafana("HighHttpErrorRate", team.alertLabel, "More than 5% of HTTP requests fail"),
                     alertmanager,
                 )
             assertEquals(200, r.statusCode(), r.body())
@@ -184,7 +184,7 @@ class LocalMonitoringContractTest : ServerContract() {
                     send(
                         "POST",
                         "/api/v1/alerts",
-                        """{"title":"Probe for ${t.slug}","team":"${t.slug}","severity":"SEV3","source":"grafana"}""",
+                        """{"title":"Probe for ${t.alertLabel}","team":"${t.alertLabel}","severity":"SEV3","source":"grafana"}""",
                         alertmanager,
                     )
                 assertEquals(201, r.statusCode(), r.body())

@@ -5,7 +5,7 @@ import mayday.agents.domain.model.McpServerView
 
 @Serializable
 data class McpServerViewJson(
-    val id: String,
+    val id: Id,
     val name: String,
     val url: String,
     val headerName: String,

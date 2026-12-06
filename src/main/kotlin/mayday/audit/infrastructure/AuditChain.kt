@@ -104,7 +104,7 @@ class HashChain(
         val a = entry.by
         val r =
             AuditRecord(
-                id = Ids.new(),
+                id = Ids.new().toString(),
                 time = time,
                 instance = instance,
                 seq = ++seq,
@@ -116,10 +116,10 @@ class HashChain(
                 onBehalfOf = a.onBehalfOf,
                 role = a.role,
                 scopes = a.scopes,
-                runId = a.runId,
+                runId = a.runId?.toString(),
                 credential = a.credential,
                 target = entry.target,
-                teams = entry.teams,
+                teams = entry.teams.map { it.toString() },
                 source = entry.source ?: AuditSource.internal,
                 traceId = traceId,
                 details = entry.details,

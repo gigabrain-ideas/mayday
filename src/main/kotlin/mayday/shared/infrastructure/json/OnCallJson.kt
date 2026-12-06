@@ -5,12 +5,12 @@ import mayday.oncall.domain.model.OnCall
 
 @Serializable
 data class OnCallJson(
-    val scheduleId: String,
+    val scheduleId: Id,
     val scheduleName: String,
-    val teamIds: List<String> = emptyList(),
-    val userId: String? = null,
+    val teamIds: List<Id> = emptyList(),
+    val userId: OptionalId = null,
     val until: Ts? = null,
-    val overrideId: String? = null,
+    val overrideId: OptionalId = null,
 )
 
 fun OnCall.toJson() =

@@ -8,7 +8,7 @@ import mayday.policy.domain.model.SettingValue
 @Serializable
 data class SettingValueJson(
     val scope: Scope,
-    val scopeId: String,
+    val scopeId: OptionalId,
     val key: String,
     val value: String,
     val enforcement: Enforcement = Enforcement.NONE,

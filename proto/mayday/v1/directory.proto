@@ -12,7 +12,8 @@ option java_package = "mayday.api.v1";
 
 message Project {
   string id = 1;
-  string slug = 2;
+  reserved 2;
+  reserved "slug";
   string name = 3;
   string description = 4;
   google.protobuf.Timestamp created_at = 5;
@@ -24,7 +25,8 @@ message Projects {
 
 message Team {
   string id = 1;
-  string slug = 2;
+  // The value of the `team` label that alerts for this team carry, for example "sre".
+  string alert_label = 2;
   string name = 3;
   optional string project_id = 4;
   string description = 5;
@@ -43,7 +45,8 @@ message SaveProjectRequest {
   // Empty on create.
   string id = 1;
   string name = 2;
-  optional string slug = 3;
+  reserved 3;
+  reserved "slug";
   string description = 4;
 }
 
@@ -51,7 +54,8 @@ message SaveTeamRequest {
   // Empty on create.
   string id = 1;
   string name = 2;
-  optional string slug = 3;
+  // On create. Unset makes one from the name.
+  optional string alert_label = 3;
   // On update: unset keeps the project, empty removes it.
   optional string project_id = 4;
   string description = 5;

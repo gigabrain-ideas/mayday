@@ -5,8 +5,8 @@ import mayday.oncall.domain.model.OverrideInput
 
 @Serializable
 data class OverrideInputJson(
-    val scheduleId: String,
-    val userId: String,
+    val scheduleId: Id,
+    val userId: Id,
     val startsAt: Ts,
     val endsAt: Ts,
     val reason: String = "",

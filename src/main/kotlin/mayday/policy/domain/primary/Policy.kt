@@ -9,24 +9,25 @@ import mayday.policy.domain.model.Scope
 import mayday.policy.domain.model.SettingDef
 import mayday.policy.domain.model.SettingValue
 import mayday.shared.domain.model.Severity
+import java.util.UUID
 
 /** The effective settings that other contexts obey. With several teams, the strictest value wins. */
 interface PolicyReader {
-    suspend fun effective(teamIds: List<String>): Map<String, String>
+    suspend fun effective(teamIds: List<UUID>): Map<String, String>
 
     suspend fun bool(
         key: String,
-        teamIds: List<String>,
+        teamIds: List<UUID>,
     ): Boolean
 
     suspend fun int(
         key: String,
-        teamIds: List<String>,
+        teamIds: List<UUID>,
     ): Int
 
     suspend fun severity(
         key: String,
-        teamIds: List<String>,
+        teamIds: List<UUID>,
     ): Severity?
 
     suspend fun string(key: String): String
@@ -38,17 +39,17 @@ interface Policy : PolicyReader {
 
     suspend fun raw(
         scope: Scope,
-        scopeId: String,
+        scopeId: UUID?,
     ): List<SettingValue>
 
     suspend fun effectiveAt(
         scope: Scope,
-        scopeId: String,
+        scopeId: UUID?,
     ): List<EffectiveSetting>
 
     suspend fun set(
         scope: Scope,
-        scopeId: String,
+        scopeId: UUID?,
         key: String,
         value: String,
         enforcement: Enforcement,
@@ -56,13 +57,13 @@ interface Policy : PolicyReader {
 
     suspend fun clear(
         scope: Scope,
-        scopeId: String,
+        scopeId: UUID?,
         key: String,
     )
 
     suspend fun requestChange(
         scope: Scope,
-        scopeId: String,
+        scopeId: UUID?,
         key: String,
         proposed: String,
         reason: String,
@@ -71,7 +72,7 @@ interface Policy : PolicyReader {
     suspend fun changeRequests(status: ChangeRequestStatus?): List<ChangeRequest>
 
     suspend fun decide(
-        id: String,
+        id: UUID,
         approve: Boolean,
         note: String,
     ): ChangeRequest

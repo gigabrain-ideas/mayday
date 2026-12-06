@@ -47,16 +47,16 @@ class AgentIndependenceTest
         fun `alerting and incidents work with no agent configured`() =
             suspendTest {
                 assertFalse(agents.internalReady())
-                val r = asCaller(f.member) { alerts.ingest(AlertSignal("Checkout errors", Severity.SEV1, "checkout")) }
+                val r = asCaller(f.member) { alerts.ingest(AlertSignal("Checkout errors", Severity.SEV1, listOf("checkout"))) }
                 assertNotNull(r.incidentKey, "a SEV1 alert opens an incident without an agent")
-                val inc = asCaller(f.viewer) { incidentsQ.get(r.incidentKey!!) }
-                asCaller(f.member) { incidents.update(inc.key, IncidentPatch(status = IncidentStatus.RESOLVED)) }
-                assertEquals(IncidentStatus.RESOLVED, asCaller(f.viewer) { incidentsQ.get(inc.key) }.status)
+                val inc = asCaller(f.viewer) { incidentsQ.get(r.alert.incidentId!!) }
+                asCaller(f.member) { incidents.update(inc.id, IncidentPatch(status = IncidentStatus.RESOLVED)) }
+                assertEquals(IncidentStatus.RESOLVED, asCaller(f.viewer) { incidentsQ.get(inc.id) }.status)
                 val e =
                     assertFailsWith<Unavailable> {
                         asCaller(
                             f.member,
-                        ) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
+                        ) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.id, null, "") }
                     }
                 assertTrue(e.message!!.contains("Configure"))
                 delay(100)
@@ -73,7 +73,10 @@ class AgentIndependenceTest
             suspendTest {
                 f.enableLlm()
                 f.llm.gate = CompletableDeferred()
-                val r = withTimeout(2000) { asCaller(f.member) { alerts.ingest(AlertSignal("Database down", Severity.SEV1, "checkout")) } }
+                val r =
+                    withTimeout(
+                        2000,
+                    ) { asCaller(f.member) { alerts.ingest(AlertSignal("Database down", Severity.SEV1, listOf("checkout"))) } }
                 assertNotNull(r.incidentKey)
                 eventually { f.llm.requests.isNotEmpty() }
                 val run =
@@ -90,7 +93,7 @@ class AgentIndependenceTest
             suspendTest {
                 f.enableLlm()
                 f.llm.fail(IllegalStateException("gateway down"))
-                val r = asCaller(f.member) { alerts.ingest(AlertSignal("Queue backlog", Severity.SEV1, "checkout")) }
+                val r = asCaller(f.member) { alerts.ingest(AlertSignal("Queue backlog", Severity.SEV1, listOf("checkout"))) }
                 assertNotNull(r.incidentKey)
                 eventually {
                     f.store.runs

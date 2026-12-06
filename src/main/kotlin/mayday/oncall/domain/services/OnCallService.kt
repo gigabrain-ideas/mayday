@@ -31,6 +31,7 @@ import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.util.UUID
 
 private val MAX_WINDOW: Duration = Duration.ofDays(93)
 private val MAX_OVERRIDE: Duration = Duration.ofDays(366)
@@ -77,7 +78,7 @@ class OnCallService(
     }
 
     override suspend fun update(
-        id: String,
+        id: UUID,
         input: ScheduleInput,
         expectedVersion: Long?,
     ): Schedule {
@@ -109,7 +110,7 @@ class OnCallService(
         return s
     }
 
-    override suspend fun delete(id: String) {
+    override suspend fun delete(id: UUID) {
         val by = caller()
         val s = schedules.get(id) ?: throw NotFound("Schedule")
         requireOwner(by, s.teamIds.map { directory.team(it) })
@@ -142,7 +143,7 @@ class OnCallService(
                 input.startsAt,
                 input.endsAt,
                 input.reason.trim().take(500),
-                by.user?.id ?: by.actor.id,
+                by.user?.id ?: by.actor.id ?: throw Forbidden("Only a person or an agent covers a schedule"),
                 clock.instant(),
             )
         overrides.save(o)
@@ -151,7 +152,7 @@ class OnCallService(
     }
 
     @CanWrite
-    override suspend fun deleteOverride(id: String) {
+    override suspend fun deleteOverride(id: UUID) {
         val by = caller()
         val o = overrides.get(id) ?: throw NotFound("Override")
         if (!isLead(by, o.teamIds.map { directory.team(it) }) && by.user?.id != o.userId) {
@@ -163,7 +164,7 @@ class OnCallService(
 
     @CanRead
     override suspend fun periods(
-        scheduleId: String,
+        scheduleId: UUID,
         from: Instant,
         to: Instant,
     ): List<SchedulePeriod> {
@@ -174,7 +175,7 @@ class OnCallService(
 
     @CanRead
     override suspend fun onCall(
-        teamIds: List<String>,
+        teamIds: List<UUID>,
         at: Instant?,
     ): List<OnCall> {
         val t = at ?: clock.instant()
@@ -196,19 +197,19 @@ class OnCallService(
     }
 
     override suspend fun onCallFor(
-        scheduleId: String,
+        scheduleId: UUID,
         at: Instant,
-    ): String? {
+    ): UUID? {
         val s = schedules.get(scheduleId) ?: return null
         return compute(s, at, at.plusSeconds(1)).firstOrNull()?.userId
     }
 
-    override suspend fun exists(scheduleId: String): Boolean = schedules.get(scheduleId) != null
+    override suspend fun exists(scheduleId: UUID): Boolean = schedules.get(scheduleId) != null
 
     /** A person who leaves a team leaves the rotations that no other team of theirs services, and their future overrides there end. */
     override suspend fun membershipRemoved(
-        teamId: String,
-        userId: String,
+        teamId: UUID,
+        userId: UUID,
     ) {
         val now = clock.instant()
         val stays =
@@ -233,7 +234,7 @@ class OnCallService(
             if (o.teamIds.any { it in stays }) continue
             if (o.startsAt >= now) overrides.delete(o.id) else overrides.save(o.copy(endsAt = now))
         }
-        changed(listOf(teamId), "")
+        changed(listOf(teamId), null)
     }
 
     private suspend fun compute(
@@ -295,7 +296,7 @@ class OnCallService(
     }
 
     private suspend fun changed(
-        teamIds: List<String>,
-        scheduleId: String,
+        teamIds: List<UUID>,
+        scheduleId: UUID?,
     ) = events.publish(DomainEvent("oncall.changed", scheduleId, clock.instant(), teamIds))
 }

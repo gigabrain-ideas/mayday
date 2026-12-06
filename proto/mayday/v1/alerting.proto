@@ -55,7 +55,7 @@ message AlertPage {
 message AlertSignal {
   string title = 1;
   Severity severity = 2;
-  // Team id or slug. Use teams for more than one team.
+  // The alert label of a team. Use teams for more than one team.
   string team = 3;
   string source = 4;
   optional string fingerprint = 5;
@@ -63,7 +63,7 @@ message AlertSignal {
   string description = 7;
   map<string, string> labels = 8;
   optional string external_url = 9;
-  // Team ids or slugs, added to team.
+  // More alert labels, added to team.
   repeated string teams = 10;
   // The runbook of the alert rule. Only http and https links are kept.
   optional string runbook_url = 11;
@@ -123,7 +123,7 @@ message AlertDefinitions {
 }
 
 message ListAlertDefinitionsRequest {
-  // Team id or slug. Empty lists every definition.
+  // Team id. Empty lists every definition.
   string team = 1;
 }
 
@@ -131,7 +131,7 @@ message SaveAlertDefinitionRequest {
   // Empty on create.
   string id = 1;
   string name = 2;
-  // Team ids or slugs. Required on create. Empty on update keeps the teams.
+  // Team ids. Required on create. Empty on update keeps the teams.
   repeated string team_ids = 3;
   string source = 4;
   map<string, string> labels = 5;

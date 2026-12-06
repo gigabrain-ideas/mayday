@@ -35,7 +35,7 @@ class TeamMembersTest
                 asCaller(f.lead) { identity.setTeamMember(f.team.id, f.viewerUser.id, TeamRole.MEMBER) }
                 assertEquals(
                     TeamRole.MEMBER,
-                    asCaller(f.viewer) { identity.teamMembers("checkout") }.single { it.actor.id == f.viewerUser.id }.role,
+                    asCaller(f.viewer) { identity.teamMembers(f.team.id) }.single { it.actor.id == f.viewerUser.id }.role,
                 )
                 asCaller(f.lead) { identity.setTeamMember(f.team.id, f.memberUser.id, TeamRole.ADMIN) }
                 assertFailsWith<Forbidden> { asCaller(f.lead) { identity.setTeamMember(f.other.id, f.viewerUser.id, TeamRole.MEMBER) } }

@@ -122,7 +122,7 @@ message ListIncidentsRequest {
   bool open = 1;
   repeated IncidentStatus status = 2;
   repeated Severity severity = 3;
-  // Team ids or slugs.
+  // Team ids.
   repeated string team = 4;
   optional string q = 5;
   google.protobuf.Timestamp from = 6;

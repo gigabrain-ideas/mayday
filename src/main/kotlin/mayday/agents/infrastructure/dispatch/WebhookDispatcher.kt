@@ -64,7 +64,7 @@ class WebhookDispatcher(
                         .header("Content-Type", "application/json")
                         .header("User-Agent", "Mayday-Webhook/1")
                         .header("X-Mayday-Event", payload.event)
-                        .header("X-Mayday-Delivery", payload.run.id)
+                        .header("X-Mayday-Delivery", payload.run.id.toString())
                         .header("X-Mayday-Timestamp", ts)
                         .header("X-Mayday-Signature", "sha256=$sig")
                         .apply { trace.forEach { (k, v) -> header(k, v) } }

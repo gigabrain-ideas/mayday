@@ -1,15 +1,14 @@
 package mayday.organization.domain.secondary
 
 import mayday.organization.domain.model.Project
+import java.util.UUID
 
 interface ProjectRepository {
-    suspend fun get(id: String): Project?
-
-    suspend fun bySlug(slug: String): Project?
+    suspend fun get(id: UUID): Project?
 
     suspend fun list(): List<Project>
 
     suspend fun save(project: Project)
 
-    suspend fun delete(id: String)
+    suspend fun delete(id: UUID)
 }

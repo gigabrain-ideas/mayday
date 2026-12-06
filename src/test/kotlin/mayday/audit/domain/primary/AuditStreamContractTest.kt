@@ -128,7 +128,7 @@ class AuditStreamContractTest
                     SetSettingRequest
                         .newBuilder()
                         .setScope(Scope.SCOPE_TEAM)
-                        .setScopeId(team.id)
+                        .setScopeId(team.id.toString())
                         .setKey(Keys.POSTMORTEM_DUE_DAYS)
                         .setValue(v)
                         .setEnforcement(Enforcement.ENFORCEMENT_NONE)
@@ -136,11 +136,14 @@ class AuditStreamContractTest
                 stub.setSetting(req("5"), auth("lead"))
                 stub.setSetting(req("3"), auth("lead"))
                 val r =
-                    await("setting.set") { it.action == "setting.set" && it.details["value"] == "3" && it.details["scopeId"] == team.id }
+                    await("setting.set") {
+                        it.action == "setting.set" && it.details["value"] == "3" &&
+                            it.details["scopeId"] == team.id.toString()
+                    }
                 assertEquals(AuditCategory.POLICY, r.category)
                 assertEquals("5", r.details["previous"])
                 assertEquals("lead@example.com", r.actor.email)
-                assertEquals(listOf(team.id), r.teams)
+                assertEquals(listOf(team.id.toString()), r.teams)
             }
 
         @Test
@@ -148,7 +151,7 @@ class AuditStreamContractTest
             suspendTest {
                 asCaller(
                     principal("admin"),
-                ) { policyService.set(DomainScope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, "true", DomainEnforcement.NONE) }
+                ) { policyService.set(DomainScope.ORG, null, Keys.AGENT_EXCHANGE_ADMIN, "true", DomainEnforcement.NONE) }
                 UserServiceGrpcKt
                     .UserServiceCoroutineStub(
                         channel,
@@ -157,10 +160,10 @@ class AuditStreamContractTest
                 assertEquals("admin@example.com", r.actor.email)
                 asCaller(
                     principal("admin"),
-                ) { policyService.set(DomainScope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, "false", DomainEnforcement.NONE) }
+                ) { policyService.set(DomainScope.ORG, null, Keys.AGENT_EXCHANGE_ADMIN, "false", DomainEnforcement.NONE) }
                 val cleared = await("agent_admin.cleared") { it.action == "agent_admin.cleared" }
                 assertEquals("system", cleared.actor.type)
-                assertTrue(userOf("admin").id in cleared.details.getValue("users"))
+                assertTrue(userOf("admin").id.toString() in cleared.details.getValue("users"))
             }
 
         @Test
@@ -177,7 +180,7 @@ class AuditStreamContractTest
                             ),
                         )
                     }
-                await("agent.created") { it.action == "agent.created" && it.target?.id == creds.agent.id }
+                await("agent.created") { it.action == "agent.created" && it.target?.id == creds.agent.id.toString() }
                 val delegated = Keycloak.tokenThrough(AGENT_CLIENT, "member")
 
                 val headers = mapOf("Authorization" to "Bearer $delegated", "User-Agent" to "coding-agent/1.0")
@@ -185,17 +188,17 @@ class AuditStreamContractTest
                     send(
                         "POST",
                         "/mcp",
-                        """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_incidents","arguments":{"team":"checkout","title":"secret text"}}}""",
+                        """{"jsonrpc":"2.0","id":1,"method":"tools/call","params":{"name":"list_incidents","arguments":{"team":"${team.id}","title":"secret text"}}}""",
                         headers,
                     )
                 assertEquals(200, ok.statusCode(), ok.body())
-                val call = await("tool call") { it.action == "tool:list_incidents" && it.actor.id == creds.agent.id }
+                val call = await("tool call") { it.action == "tool:list_incidents" && it.actor.id == creds.agent.id.toString() }
                 assertEquals(AuditOutcome.SUCCESS, call.outcome)
                 assertEquals("member@example.com", call.onBehalfOf?.email)
                 assertEquals("access_token", call.credential)
                 assertEquals("mcp", call.source.channel)
                 assertEquals("coding-agent/1.0", call.source.userAgent)
-                assertEquals("checkout", call.details["arg.team"])
+                assertEquals(team.id.toString(), call.details["arg.team"])
                 assertFalse(call.details.values.any { "secret text" in it }, "free text arguments stay out of the stream")
 
                 send(
@@ -204,7 +207,7 @@ class AuditStreamContractTest
                     """{"jsonrpc":"2.0","id":2,"method":"tools/call","params":{"name":"set_user_role","arguments":{"user_id":"u1","role":"ADMIN"}}}""",
                     headers,
                 )
-                val refused = await("refused tool") { it.action == "tool:set_user_role" && it.actor.id == creds.agent.id }
+                val refused = await("refused tool") { it.action == "tool:set_user_role" && it.actor.id == creds.agent.id.toString() }
                 assertEquals(AuditOutcome.DENIED, refused.outcome)
                 assertEquals("not_allowed", refused.reason)
                 assertEquals("member@example.com", refused.onBehalfOf?.email)
@@ -221,15 +224,15 @@ class AuditStreamContractTest
                     }
                 llm.toolCall("get_incident", buildJsonObject { put("ref", JsonPrimitive(inc.key)) })
                 llm.answer("Looked at it.")
-                val run = asCaller(principal("member")) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
-                val started = await("run.started") { it.action == "run.started" && it.target?.id == run.id }
+                val run = asCaller(principal("member")) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.id, null, "") }
+                val started = await("run.started") { it.action == "run.started" && it.target?.id == run.id.toString() }
                 assertEquals("member@example.com", started.actor.email)
-                val tool = await("internal tool call") { it.action == "tool:get_incident" && it.runId == run.id }
+                val tool = await("internal tool call") { it.action == "tool:get_incident" && it.runId == run.id.toString() }
                 assertEquals("internal-agent", tool.source.channel)
                 assertEquals("agent", tool.actor.type)
                 assertEquals("member@example.com", tool.onBehalfOf?.email)
                 assertEquals(inc.key, tool.details["arg.ref"])
-                await("run.succeeded") { it.action == "run.succeeded" && it.target?.id == run.id }
+                await("run.succeeded") { it.action == "run.succeeded" && it.target?.id == run.id.toString() }
             }
 
         @Test

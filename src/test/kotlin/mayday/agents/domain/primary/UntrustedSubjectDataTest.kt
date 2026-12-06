@@ -39,7 +39,7 @@ class UntrustedSubjectDataTest
                 val alert =
                     asCaller(
                         f.member,
-                    ) { alerts.ingest(AlertSignal(payload, Severity.SEV4, "checkout", labels = mapOf("log" to payload))) }.alert
+                    ) { alerts.ingest(AlertSignal(payload, Severity.SEV4, listOf("checkout"), labels = mapOf("log" to payload))) }.alert
                 f.llm.answer("done")
                 f.awaitRun(asCaller(f.member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.ALERT, alert.id, null, "") }.id)
 

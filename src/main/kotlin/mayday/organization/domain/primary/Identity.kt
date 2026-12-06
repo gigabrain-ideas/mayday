@@ -10,10 +10,11 @@ import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.model.User
 import mayday.shared.domain.model.Page
 import org.springframework.security.oauth2.jwt.Jwt
+import java.util.UUID
 
 /** Users, team membership and the principals that requests run as. The identity provider owns credentials. */
 interface Identity {
-    suspend fun user(id: String): User
+    suspend fun user(id: UUID): User
 
     /** Administrators browse the directory. Everyone else finds a person with [query] of at least 2 characters. */
     suspend fun list(
@@ -22,7 +23,7 @@ interface Identity {
         limit: Int,
     ): Page<User>
 
-    suspend fun byIds(ids: Collection<String>): List<User>
+    suspend fun byIds(ids: Collection<UUID>): List<User>
 
     /**
      * The principal of a verified access token. A person's account is found or created. An account found only by email is linked when it
@@ -40,24 +41,24 @@ interface Identity {
     ): User
 
     suspend fun updateUser(
-        id: String,
+        id: UUID,
         name: String? = null,
         role: OrgRole? = null,
-        teamsUpdate: Map<String, TeamRole>? = null,
-        projectAdmin: Set<String>? = null,
+        teamsUpdate: Map<UUID, TeamRole>? = null,
+        projectAdmin: Set<UUID>? = null,
         disabled: Boolean? = null,
     ): User
 
     /** The people and the agents of the team. */
-    suspend fun teamMembers(teamId: String): List<Member>
+    suspend fun teamMembers(teamId: UUID): List<Member>
 
     /**
      * The team lead adds, removes and promotes members: people and agents ([memberId] is a user id or an agent id). [role] null removes the member
      * and returns null. Groups of the identity provider win over manual changes to people.
      */
     suspend fun setTeamMember(
-        teamId: String,
-        memberId: String,
+        teamId: UUID,
+        memberId: UUID,
         role: TeamRole?,
     ): Member?
 
@@ -72,7 +73,7 @@ interface Identity {
      */
     suspend fun delegate(
         agent: AgentIdentity,
-        runId: String,
+        runId: UUID,
         scopes: Set<TokenScope>,
     ): Delegation?
 

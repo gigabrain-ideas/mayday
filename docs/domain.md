@@ -6,6 +6,8 @@ The first principles of the Mayday domain. Each section is a brief: the code of 
 
 An organization has teams and projects. A team works on many projects, and many teams work on one project. Alerts and incidents carry no project.
 
+Each team has an **alert label**, for example `sre`. Monitoring systems put it in the `team` label of an alert. Alert intake is the only use case that finds a team by its alert label. Every other use case names a team by its id. A new team gets an alert label from its name; two teams cannot have the same alert label.
+
 A **member** is a person or an agent in a team. `Member` is an abstract class; the subclass is the role:
 
 - `Responder`: responds to the alerts and incidents of the team and covers schedule periods.
@@ -42,6 +44,7 @@ Positive cases:
 Negative cases:
 
 - A signal with no team is invalid.
+- A signal with an alert label that no team has is refused.
 - A lead of only one of the teams cannot change a shared schedule.
 - A runbook of other teams does not cover the alert.
 
@@ -75,7 +78,7 @@ Monitoring systems send alerts to typed webhooks:
 - `POST /api/v1/integrations/grafana`: the Grafana alerting webhook body. The panel link (or the dashboard link) is the source link. When the alert has no description, `valueString` is the description.
 - `POST /api/v1/integrations/loki/api/v2/alerts`: the Alertmanager API v2 for the Loki ruler. Set the ruler `alertmanager_url` to `/api/v1/integrations/loki`. An end time in the past resolves the alert.
 
-The team comes from `?team=`, the `team` label or an alert definition, in this order. The `runbook_url` annotation becomes the runbook link of the alert. Mayday keeps only `http` and `https` links. When a person opens the link, the alert history gets a "runbook opened" entry.
+The team comes from `?team=`, the `team` label or an alert definition, in this order. `?team=` and the `team` label hold the alert label of a team. An unknown alert label is refused (`not_found`) with the label in the message. The `runbook_url` annotation becomes the runbook link of the alert. Mayday keeps only `http` and `https` links. When a person opens the link, the alert history gets a "runbook opened" entry.
 
 An `AlertDefinition` describes one type of alert:
 

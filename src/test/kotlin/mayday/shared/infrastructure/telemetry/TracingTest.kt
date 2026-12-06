@@ -93,15 +93,15 @@ class TracingTest
         @Test
         fun `alert intake records the outcome and the automatic incident`() =
             suspendTest {
-                asCaller(admin) { alerts.ingest(AlertSignal("DB down", Severity.SEV1, "checkout", source = "prometheus")) }
-                asCaller(admin) { alerts.ingest(AlertSignal("DB down", Severity.SEV1, "checkout", source = "prometheus")) }
+                asCaller(admin) { alerts.ingest(AlertSignal("DB down", Severity.SEV1, listOf("checkout"), source = "prometheus")) }
+                asCaller(admin) { alerts.ingest(AlertSignal("DB down", Severity.SEV1, listOf("checkout"), source = "prometheus")) }
 
                 val ingests = spans().filter { it.name == "alert.ingest" }
                 assertEquals(listOf("created", "deduplicated"), ingests.map { it.str("mayday.alert.outcome") })
                 val first = ingests.first()
                 assertEquals("prometheus", first.str("mayday.alert.source"))
                 assertEquals("SEV1", first.str("mayday.alert.severity"))
-                assertEquals(listOf(team.id), first.attributes.get(AttributeKey.stringArrayKey("mayday.alert.team_ids")))
+                assertEquals(listOf(team.id.toString()), first.attributes.get(AttributeKey.stringArrayKey("mayday.alert.team_ids")))
                 val declare = children(first).single { it.name == "incident.declare" }
                 assertEquals("alert", declare.str("mayday.incident.trigger"))
                 assertEquals(first.str("mayday.incident.key"), declare.str("mayday.incident.key"))
@@ -110,7 +110,7 @@ class TracingTest
         @Test
         fun `agent triggers of an alert are part of the alert trace`() =
             suspendTest {
-                asCaller(admin) { alerts.ingest(AlertSignal("Queue full", Severity.SEV2, "checkout", source = "prometheus")) }
+                asCaller(admin) { alerts.ingest(AlertSignal("Queue full", Severity.SEV2, listOf("checkout"), source = "prometheus")) }
                 eventually { spans().any { it.name == "agent.alert_triggers" } }
                 val ingest = named("alert.ingest")
                 val triggers = named("agent.alert_triggers")
@@ -142,7 +142,7 @@ class TracingTest
                 flushed().reset()
                 val run =
                     telemetry.span("POST /mayday.v1.AgentRunService/TriggerRun", kind = SpanKind.SERVER) {
-                        asCaller(member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
+                        asCaller(member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.id, null, "") }
                     }
                 eventually {
                     f.runs
@@ -164,7 +164,7 @@ class TracingTest
                     asCaller(
                         member,
                     ) { incidents.declare(NewIncident("Checkout slow", severity = Severity.SEV3, teamIds = listOf(team.id))) }
-                asCaller(member) { incidents.update(inc.key, IncidentPatch(status = IncidentStatus.RESOLVED)) }
+                asCaller(member) { incidents.update(inc.id, IncidentPatch(status = IncidentStatus.RESOLVED)) }
                 val update = named("incident.update")
                 assertEquals("INVESTIGATING", update.str("mayday.incident.status.from"))
                 assertEquals("RESOLVED", update.str("mayday.incident.status.to"))
@@ -200,7 +200,7 @@ class TracingTest
                 llm.answer("Summary: the pool is exhausted.")
                 flushed().reset()
 
-                val run = asCaller(member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.key, null, "") }
+                val run = asCaller(member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.id, null, "") }
                 eventually {
                     f.runs
                         .get(run.id)!!
@@ -212,7 +212,7 @@ class TracingTest
 
                 val root = spans().single { it.name.startsWith("invoke_agent") }
                 assertEquals(done.traceId, root.traceId)
-                assertEquals(run.id, root.str("gen_ai.conversation.id"))
+                assertEquals(run.id.toString(), root.str("gen_ai.conversation.id"))
                 assertEquals("invoke_agent", root.str("gen_ai.operation.name"))
                 val kids = children(root)
                 assertEquals(2, kids.count { it.name.startsWith("chat") })
@@ -294,12 +294,12 @@ class TracingTest
             suspendTest {
                 val mcp = McpServer(maydayTools, VERSION, telemetry)
                 val caller = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
-                asCaller(admin) { policy.set(Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE) }
+                asCaller(admin) { policy.set(Scope.ORG, null, Keys.MCP_WRITE, "true", Enforcement.NONE) }
                 val args =
                     buildJsonObject {
                         put("title", "Checkout slow")
                         put("severity", "SEV3")
-                        putJsonArray("teams") { add("checkout") }
+                        putJsonArray("teams") { add(f.team.id.toString()) }
                     }
                 var http = ""
                 telemetry.span("POST /mcp") {

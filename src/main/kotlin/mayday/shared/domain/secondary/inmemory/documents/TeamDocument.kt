@@ -2,14 +2,15 @@ package mayday.shared.domain.secondary.inmemory.documents
 
 import kotlinx.serialization.Serializable
 import mayday.organization.domain.model.Team
+import mayday.shared.infrastructure.json.Id
 import mayday.shared.infrastructure.json.Ts
 
 @Serializable
 data class TeamDocument(
-    val id: String,
-    val slug: String,
+    val id: Id,
+    val alertLabel: String,
     val name: String,
-    val projectId: String? = null,
+    val projectId: Id? = null,
     val description: String = "",
     val createdAt: Ts,
     val memberGroups: Set<String> = emptySet(),
@@ -19,7 +20,7 @@ data class TeamDocument(
 fun Team.toDocument() =
     TeamDocument(
         id = id,
-        slug = slug,
+        alertLabel = alertLabel,
         name = name,
         projectId = projectId,
         description = description,
@@ -31,7 +32,7 @@ fun Team.toDocument() =
 fun TeamDocument.toDomain() =
     Team(
         id = id,
-        slug = slug,
+        alertLabel = alertLabel,
         name = name,
         projectId = projectId,
         description = description,

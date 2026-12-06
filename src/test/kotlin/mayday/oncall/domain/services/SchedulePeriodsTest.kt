@@ -5,30 +5,44 @@ import mayday.oncall.domain.model.PeriodUnit
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleOverride
 import mayday.oncall.domain.model.ScheduleRotation
+import mayday.shared.domain.model.Ids
 import java.time.Duration
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.LocalTime
 import java.time.ZoneId
+import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertNull
 
 class SchedulePeriodsTest {
     private val t0 = Instant.parse("2026-01-05T09:00:00Z")
+    private val idA = Ids.new()
+    private val idB = Ids.new()
+    private val idC = Ids.new()
+    private val idN = Ids.new()
+    private val idO = Ids.new()
+    private val idO1 = Ids.new()
+    private val idO2 = Ids.new()
+    private val idS = Ids.new()
+    private val idT = Ids.new()
+    private val idU = Ids.new()
+    private val idX = Ids.new()
+    private val idY = Ids.new()
 
     private fun rotation(
         unit: PeriodUnit,
         length: Int = 1,
         start: Instant = t0,
-        people: List<String> = listOf("a", "b", "c"),
+        people: List<UUID> = listOf(idA, idB, idC),
         windows: List<DailyWindow> = emptyList(),
     ) = ScheduleRotation("r", start, length, unit, people, windows)
 
     private fun schedule(
         vararg rotations: ScheduleRotation,
         zone: String = "UTC",
-    ) = Schedule("s", listOf("t"), "Primary", zone, rotations.toList(), createdAt = t0, updatedAt = t0)
+    ) = Schedule(idS, listOf(idT), "Primary", zone, rotations.toList(), createdAt = t0, updatedAt = t0)
 
     private fun window(
         from: String,
@@ -45,7 +59,7 @@ class SchedulePeriodsTest {
     @Test
     fun `a weekly rotation hands off every week in participant order and wraps`() {
         val periods = resolve(schedule(rotation(PeriodUnit.WEEKS)), t0, t0.plus(Duration.ofDays(28)))
-        assertEquals(listOf("a", "b", "c", "a"), periods.map { it.userId })
+        assertEquals(listOf(idA, idB, idC, idA), periods.map { it.userId })
         assertEquals(t0.plus(Duration.ofDays(7)), periods[0].endsAt)
         assertEquals(listOf(0, 0, 0, 0), periods.map { it.rotation })
     }
@@ -55,7 +69,7 @@ class SchedulePeriodsTest {
         val periods = resolve(schedule(rotation(PeriodUnit.DAYS)), t0.minus(Duration.ofHours(5)), t0.plus(Duration.ofHours(1)))
         assertNull(periods.first().userId)
         assertEquals(t0, periods.first().endsAt)
-        assertEquals("a", periods.last().userId)
+        assertEquals(idA, periods.last().userId)
     }
 
     @Test
@@ -71,7 +85,7 @@ class SchedulePeriodsTest {
     @Test
     fun `periods of any length in hours hand off on time`() {
         val periods = resolve(schedule(rotation(PeriodUnit.HOURS, 8)), t0, t0.plus(Duration.ofDays(1)))
-        assertEquals(listOf("a", "b", "c"), periods.map { it.userId })
+        assertEquals(listOf(idA, idB, idC), periods.map { it.userId })
         assertEquals(t0.plus(Duration.ofHours(16)), periods[2].startsAt)
     }
 
@@ -80,7 +94,7 @@ class SchedulePeriodsTest {
         val from = t0.plus(Duration.ofDays(15))
         val periods = resolve(schedule(rotation(PeriodUnit.WEEKS, 2)), from, from.plus(Duration.ofHours(1)))
         assertEquals(1, periods.size)
-        assertEquals("b", periods[0].userId)
+        assertEquals(idB, periods[0].userId)
         assertEquals(from, periods[0].startsAt)
     }
 
@@ -89,7 +103,7 @@ class SchedulePeriodsTest {
         val day = Instant.parse("2026-01-05T00:00:00Z")
         val r = rotation(PeriodUnit.WEEKS, start = day, windows = listOf(window("09:00", "12:00"), window("13:00", "17:00")))
         val periods = resolve(schedule(r), day, day.plus(Duration.ofDays(1)))
-        assertEquals(listOf(null, "a", null, "a", null), periods.map { it.userId })
+        assertEquals(listOf(null, idA, null, idA, null), periods.map { it.userId })
         assertEquals(day.plus(Duration.ofHours(13)), periods[3].startsAt)
         assertEquals(day.plus(Duration.ofHours(17)), periods[3].endsAt)
     }
@@ -99,7 +113,7 @@ class SchedulePeriodsTest {
         val day = Instant.parse("2026-01-05T00:00:00Z")
         val r = rotation(PeriodUnit.DAYS, start = day, windows = listOf(window("22:00", "06:00")))
         val periods = resolve(schedule(r), day.plus(Duration.ofHours(12)), day.plus(Duration.ofHours(36)))
-        assertEquals(listOf(null, "a", "b", null), periods.map { it.userId })
+        assertEquals(listOf(null, idA, idB, null), periods.map { it.userId })
         assertEquals(day.plus(Duration.ofHours(22)), periods[1].startsAt)
         assertEquals(day.plus(Duration.ofHours(30)), periods[2].endsAt)
     }
@@ -107,10 +121,10 @@ class SchedulePeriodsTest {
     @Test
     fun `a later rotation wins where its windows overlap an earlier rotation`() {
         val day = Instant.parse("2026-01-05T00:00:00Z")
-        val base = rotation(PeriodUnit.WEEKS, start = day, people = listOf("a"))
-        val nights = rotation(PeriodUnit.WEEKS, start = day, people = listOf("n"), windows = listOf(window("18:00", "08:00")))
+        val base = rotation(PeriodUnit.WEEKS, start = day, people = listOf(idA))
+        val nights = rotation(PeriodUnit.WEEKS, start = day, people = listOf(idN), windows = listOf(window("18:00", "08:00")))
         val periods = resolve(schedule(base, nights), day.plus(Duration.ofHours(12)), day.plus(Duration.ofHours(36)))
-        assertEquals(listOf("a", "n", "a"), periods.map { it.userId })
+        assertEquals(listOf(idA, idN, idA), periods.map { it.userId })
         assertEquals(listOf(0, 1, 0), periods.map { it.rotation })
         assertEquals(day.plus(Duration.ofHours(32)), periods[2].startsAt)
     }
@@ -119,26 +133,26 @@ class SchedulePeriodsTest {
     fun `a later override wins over an earlier one and both cut the rotation`() {
         val o1 =
             ScheduleOverride(
-                "o1",
-                "s",
-                listOf("t"),
-                "x",
+                idO1,
+                idS,
+                listOf(idT),
+                idX,
                 t0.plus(Duration.ofDays(1)),
                 t0.plus(Duration.ofDays(4)),
-                createdBy = "u",
+                createdBy = idU,
                 createdAt = t0,
             )
         val o2 =
             o1.copy(
-                id = "o2",
-                userId = "y",
+                id = idO2,
+                userId = idY,
                 startsAt = t0.plus(Duration.ofDays(2)),
                 endsAt = t0.plus(Duration.ofDays(3)),
                 createdAt = t0.plusSeconds(1),
             )
         val out = resolve(schedule(rotation(PeriodUnit.WEEKS)), t0, t0.plus(Duration.ofDays(7)), listOf(o2, o1))
-        assertEquals(listOf("a", "x", "y", "x", "a"), out.map { it.userId })
-        assertEquals(listOf(null, "o1", "o2", "o1", null), out.map { it.overrideId })
+        assertEquals(listOf(idA, idX, idY, idX, idA), out.map { it.userId })
+        assertEquals(listOf(null, idO1, idO2, idO1, null), out.map { it.overrideId })
         assertEquals(t0, out.first().startsAt)
         assertEquals(t0.plus(Duration.ofDays(7)), out.last().endsAt)
     }
@@ -147,13 +161,13 @@ class SchedulePeriodsTest {
     fun `an override longer than the time span is cut to the span`() {
         val o =
             ScheduleOverride(
-                "o",
-                "s",
-                listOf("t"),
-                "x",
+                idO,
+                idS,
+                listOf(idT),
+                idX,
                 t0.minus(Duration.ofDays(3)),
                 t0.plus(Duration.ofDays(3)),
-                createdBy = "u",
+                createdBy = idU,
                 createdAt = t0,
             )
         val out = resolve(schedule(rotation(PeriodUnit.DAYS)), t0, t0.plus(Duration.ofDays(1)), listOf(o))
@@ -168,16 +182,16 @@ class SchedulePeriodsTest {
         val r = rotation(PeriodUnit.WEEKS, start = day, windows = listOf(window("09:00", "17:00")))
         val o =
             ScheduleOverride(
-                "o",
-                "s",
-                listOf("t"),
-                "x",
+                idO,
+                idS,
+                listOf(idT),
+                idX,
                 day.plus(Duration.ofHours(17)),
                 day.plus(Duration.ofHours(20)),
-                createdBy = "u",
+                createdBy = idU,
                 createdAt = t0,
             )
         val out = resolve(schedule(r), day, day.plus(Duration.ofDays(1)), listOf(o))
-        assertEquals(listOf(null, "a", "x", null), out.map { it.userId })
+        assertEquals(listOf(null, idA, idX, null), out.map { it.userId })
     }
 }

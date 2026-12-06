@@ -21,6 +21,7 @@ import mayday.policy.domain.model.Scope
 import mayday.policy.domain.model.SettingCatalog
 import mayday.policy.domain.model.SettingDef
 import mayday.policy.domain.model.SettingValue
+import mayday.policy.domain.model.settingId
 import mayday.policy.domain.primary.Policy
 import mayday.policy.domain.secondary.ChangeRequestRepository
 import mayday.policy.domain.secondary.OrgSettingListener
@@ -37,6 +38,7 @@ import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.util.UUID
 import java.util.concurrent.atomic.AtomicLong
 import java.util.concurrent.atomic.AtomicReference
 
@@ -85,20 +87,20 @@ class PolicyService(
 
     override suspend fun raw(
         scope: Scope,
-        scopeId: String,
+        scopeId: UUID?,
     ): List<SettingValue> = index().values.filter { it.scope == scope && it.scopeId == scopeId }
 
     override suspend fun effectiveAt(
         scope: Scope,
-        scopeId: String,
+        scopeId: UUID?,
     ): List<EffectiveSetting> {
         val idx = index()
         val levels = chain(scope, scopeId)
         return SettingCatalog.defs.map { def -> SettingRules.resolve(def, levels, idx) }
     }
 
-    override suspend fun effective(teamIds: List<String>): Map<String, String> {
-        if (teamIds.isEmpty()) return effectiveAt(Scope.ORG, ORG_ID).associate { it.key to it.value }
+    override suspend fun effective(teamIds: List<UUID>): Map<String, String> {
+        if (teamIds.isEmpty()) return effectiveAt(Scope.ORG, null).associate { it.key to it.value }
         val perTeam = teamIds.map { t -> effectiveAt(Scope.TEAM, t).associate { it.key to it.value } }
         return SettingCatalog.defs.associate { def ->
             def.key to perTeam.map { it.getValue(def.key) }.reduce { a, b -> SettingRules.stricter(def, a, b) }
@@ -107,24 +109,24 @@ class PolicyService(
 
     override suspend fun bool(
         key: String,
-        teamIds: List<String>,
+        teamIds: List<UUID>,
     ) = effective(teamIds)[key] == "true"
 
     override suspend fun int(
         key: String,
-        teamIds: List<String>,
+        teamIds: List<UUID>,
     ) = effective(teamIds)[key]?.toIntOrNull() ?: SettingCatalog.def(key).default.toInt()
 
     override suspend fun severity(
         key: String,
-        teamIds: List<String>,
+        teamIds: List<UUID>,
     ): Severity? = effective(teamIds)[key]?.takeIf { it != SEVERITY_NONE }?.let { Severity.valueOf(it) }
 
     override suspend fun string(key: String) = effective(emptyList())[key] ?: SettingCatalog.def(key).default
 
     override suspend fun set(
         scope: Scope,
-        scopeId: String,
+        scopeId: UUID?,
         key: String,
         value: String,
         enforcement: Enforcement,
@@ -148,7 +150,7 @@ class PolicyService(
             AuditTarget("setting", sv.id, key),
             buildMap {
                 put("scope", scope.name)
-                put("scopeId", id)
+                put("scopeId", id?.toString() ?: ORG_ID)
                 put("key", key)
                 put("value", normalized)
                 put("enforcement", enforcement.name)
@@ -165,20 +167,20 @@ class PolicyService(
 
     override suspend fun clear(
         scope: Scope,
-        scopeId: String,
+        scopeId: UUID?,
         key: String,
     ) {
         val by = caller()
         SettingCatalog.def(key)
         val id = normalizeScopeId(scope, scopeId)
         requireManage(by, scope, id)
-        val existing = index()["${scope.name}:$id:$key"] ?: return
+        val existing = index()[settingId(scope, id, key)] ?: return
         if (existing.enforcement != Enforcement.NONE &&
             !Access.isAdmin(by)
         ) {
             throw Forbidden("Only administrators can remove an enforced setting")
         }
-        settings.delete(existing.id)
+        settings.delete(existing)
         audit.record(
             AuditCategory.POLICY,
             "setting.removed",
@@ -186,7 +188,7 @@ class PolicyService(
             AuditTarget("setting", existing.id, key),
             mapOf(
                 "scope" to scope.name,
-                "scopeId" to id,
+                "scopeId" to (id?.toString() ?: ORG_ID),
                 "key" to key,
                 "previous" to existing.value,
                 "previousEnforcement" to existing.enforcement.name,
@@ -199,7 +201,7 @@ class PolicyService(
     @CanWrite
     override suspend fun requestChange(
         scope: Scope,
-        scopeId: String,
+        scopeId: UUID?,
         key: String,
         proposed: String,
         reason: String,
@@ -225,7 +227,7 @@ class PolicyService(
             "change_request.created",
             by.audit(),
             AuditTarget("change_request", cr.id, key),
-            mapOf("scope" to scope.name, "scopeId" to id, "key" to key, "proposed" to cr.proposedValue),
+            mapOf("scope" to scope.name, "scopeId" to (id?.toString() ?: ORG_ID), "key" to key, "proposed" to cr.proposedValue),
             teamsOf(scope, id),
         )
         events.publish(DomainEvent("change_request.created", cr.id, clock.instant()))
@@ -236,7 +238,7 @@ class PolicyService(
 
     @IsAdmin
     override suspend fun decide(
-        id: String,
+        id: UUID,
         approve: Boolean,
         note: String,
     ): ChangeRequest {
@@ -273,10 +275,10 @@ class PolicyService(
             AuditTarget("change_request", cr.id, cr.key),
             mapOf(
                 "scope" to cr.scope.name,
-                "scopeId" to cr.scopeId,
+                "scopeId" to (cr.scopeId?.toString() ?: ORG_ID),
                 "key" to cr.key,
                 "proposed" to cr.proposedValue,
-                "requestedBy" to cr.requestedBy.id,
+                "requestedBy" to cr.requestedBy.ref,
             ),
             teamsOf(cr.scope, cr.scopeId),
         )
@@ -287,33 +289,33 @@ class PolicyService(
     /** Every replica drops its cache on the event. Organization listeners react on this instance only. */
     private suspend fun changed(value: SettingValue) {
         generation.incrementAndGet()
-        events.publish(DomainEvent(SETTING_CHANGED, value.id, clock.instant(), data = mapOf("key" to value.key)))
+        events.publish(DomainEvent(SETTING_CHANGED, null, clock.instant(), data = mapOf("key" to value.key, "setting" to value.id)))
         if (value.scope == Scope.ORG) listeners.forEach { it.orgSettingChanged(value.key) }
     }
 
     private suspend fun chain(
         scope: Scope,
-        scopeId: String,
-    ): List<Pair<Scope, String>> =
+        scopeId: UUID?,
+    ): List<Pair<Scope, UUID?>> =
         when (scope) {
             Scope.ORG -> {
-                listOf(Scope.ORG to ORG_ID)
+                listOf(Scope.ORG to null)
             }
 
             Scope.PROJECT -> {
-                listOf(Scope.ORG to ORG_ID, Scope.PROJECT to scopeId)
+                listOf(Scope.ORG to null, Scope.PROJECT to scopeId)
             }
 
             Scope.TEAM -> {
-                val team = directory.teamOrNull(scopeId)
-                listOfNotNull(Scope.ORG to ORG_ID, team?.projectId?.let { Scope.PROJECT to it }, Scope.TEAM to scopeId)
+                val team = scopeId?.let { directory.teamOrNull(it) }
+                listOfNotNull(Scope.ORG to null, team?.projectId?.let { Scope.PROJECT to it }, Scope.TEAM to scopeId)
             }
         }
 
     private fun teamsOf(
         scope: Scope,
-        id: String,
-    ) = if (scope == Scope.TEAM) listOf(id) else emptyList()
+        id: UUID?,
+    ) = if (scope == Scope.TEAM) listOfNotNull(id) else emptyList()
 
     private fun requireScope(
         def: SettingDef,
@@ -324,24 +326,24 @@ class PolicyService(
 
     private suspend fun normalizeScopeId(
         scope: Scope,
-        scopeId: String,
-    ): String =
+        scopeId: UUID?,
+    ): UUID? =
         when (scope) {
-            Scope.ORG -> ORG_ID
-            Scope.PROJECT -> directory.project(scopeId).id
-            Scope.TEAM -> directory.team(scopeId).id
+            Scope.ORG -> null
+            Scope.PROJECT -> directory.project(scopeId ?: throw Invalid("A project id is required")).id
+            Scope.TEAM -> directory.team(scopeId ?: throw Invalid("A team id is required")).id
         }
 
     private suspend fun requireManage(
         by: Principal,
         scope: Scope,
-        scopeId: String,
+        scopeId: UUID?,
     ) {
         val ok =
             when (scope) {
                 Scope.ORG -> Access.isAdmin(by)
-                Scope.PROJECT -> Access.isProjectAdmin(by, scopeId)
-                Scope.TEAM -> Access.isTeamAdmin(by, scopeId, directory.team(scopeId).projectId)
+                Scope.PROJECT -> scopeId != null && Access.isProjectAdmin(by, scopeId)
+                Scope.TEAM -> scopeId != null && Access.isTeamAdmin(by, scopeId, directory.team(scopeId).projectId)
             }
         if (!ok) throw Forbidden("You cannot change settings at this level")
     }

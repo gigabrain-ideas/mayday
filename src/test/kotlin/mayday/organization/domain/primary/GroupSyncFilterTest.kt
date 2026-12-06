@@ -29,7 +29,7 @@ class GroupSyncFilterTest
             suspendTest {
                 val u = identity.upsertSso("idp|u", "u@example.com", "U", setOf("oncall-sre", "all-staff"))
                 val team = directory.teams().single()
-                assertEquals("oncall-sre", team.slug)
+                assertEquals("oncall-sre", team.alertLabel)
                 val same = identity.upsertSso("idp|u", "u@example.com", "U", null)
                 assertEquals(u.teams, same.teams)
             }

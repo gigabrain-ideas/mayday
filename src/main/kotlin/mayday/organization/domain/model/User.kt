@@ -2,14 +2,15 @@ package mayday.organization.domain.model
 
 import mayday.policy.domain.model.Keys
 import java.time.Instant
+import java.util.UUID
 
 data class User(
-    val id: String,
+    val id: UUID,
     val email: String,
     val name: String,
     val orgRole: OrgRole = OrgRole.MEMBER,
-    val teams: Map<String, TeamRole> = emptyMap(),
-    val projectAdmin: Set<String> = emptySet(),
+    val teams: Map<UUID, TeamRole> = emptyMap(),
+    val projectAdmin: Set<UUID> = emptySet(),
     val externalId: String? = null,
     val disabled: Boolean = false,
     val createdAt: Instant,

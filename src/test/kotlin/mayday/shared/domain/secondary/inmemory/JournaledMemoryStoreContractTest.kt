@@ -28,7 +28,7 @@ class JournaledMemoryStoreContractTest : StoreContract() {
             first.teams.save(Team(Ids.new(), "x", "X", createdAt = java.time.Instant.now()))
             first.close()
             val second = MemoryStore(dir)
-            assertEquals("X", second.teams.bySlug("x")!!.name)
+            assertEquals("X", second.teams.byAlertLabel("x")!!.name)
             assertEquals(n1 + 1, second.incidents.nextNumber())
             second.close()
         }

@@ -33,9 +33,9 @@ export function OnCallPage() {
   const { teams, teamName } = useSession();
   const [params, setParams] = useSearchParams();
   const ref = params.get("team") ?? "";
-  const team = teams.find((t) => t.id === ref || t.slug === ref);
+  const team = teams.find((t) => t.id === ref);
   const teamId = team?.id ?? "";
-  const setTeamId = (id: string) => setParams(id ? { team: teams.find((t) => t.id === id)?.slug ?? id } : {}, { replace: true });
+  const setTeamId = (id: string) => setParams(id ? { team: id } : {}, { replace: true });
   const now = useQuery(() => items(rpc.oncall.getOnCall<{ items: OnCall[] }>({ teamIds: teamId ? [teamId] : [] })), [teamId]);
   useLive({ types: ["oncall.changed"] }, (t) => t === "oncall.changed", now.reload, RELOAD_SPREAD);
   return (

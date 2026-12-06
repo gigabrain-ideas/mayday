@@ -2,16 +2,17 @@ package mayday.alerting.domain.model
 
 import mayday.shared.domain.services.Crypto
 import java.time.Instant
+import java.util.UUID
 
 /**
  * The definition of one type of alert: which signals it takes ([source] and [labels]), which teams own them when the signal names no team,
  * and which labels make one alert ([groupBy], the dedup scope). Signals with equal values of the [groupBy] labels are one alert.
  */
 data class AlertDefinition(
-    val id: String,
+    val id: UUID,
     val name: String,
     /** The teams that own the alerts of signals that name no team. At least one. */
-    val teamIds: List<String>,
+    val teamIds: List<UUID>,
     /** Empty takes every source. */
     val source: String = "",
     /** Labels that must all be equal. */
@@ -40,8 +41,8 @@ data class AlertDefinition(
 
 data class AlertDefinitionInput(
     val name: String,
-    /** Team ids or slugs. */
-    val teamIds: List<String>,
+    /** Team ids. */
+    val teamIds: List<UUID>,
     val source: String = "",
     val labels: Map<String, String> = emptyMap(),
     val groupBy: List<String> = emptyList(),

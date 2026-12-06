@@ -6,6 +6,7 @@ import mayday.organization.domain.model.ProvisionedUser
 import mayday.organization.domain.model.Team
 import mayday.organization.domain.model.User
 import mayday.shared.domain.model.Page
+import java.util.UUID
 
 /** SCIM 2.0 provisioning of users and groups (RFC 7644), and the links of teams to identity provider groups. */
 interface Provisioning {
@@ -18,17 +19,17 @@ interface Provisioning {
         count: Int,
     ): Page<User>
 
-    suspend fun user(id: String): User
+    suspend fun user(id: UUID): User
 
     suspend fun createUser(input: ProvisionedUser): User
 
     suspend fun updateUser(
-        id: String,
+        id: UUID,
         input: ProvisionedUser,
     ): User
 
     /** The user stays for the history of incidents. Mayday disables them and removes their SCIM groups. */
-    suspend fun deleteUser(id: String)
+    suspend fun deleteUser(id: UUID)
 
     suspend fun groups(
         attribute: String?,
@@ -37,34 +38,34 @@ interface Provisioning {
         count: Int,
     ): Page<DirectoryGroup>
 
-    suspend fun group(id: String): DirectoryGroup
+    suspend fun group(id: UUID): DirectoryGroup
 
     suspend fun members(group: DirectoryGroup): List<User>
 
     suspend fun createGroup(
         displayName: String,
         externalId: String?,
-        memberIds: Set<String>,
+        memberIds: Set<UUID>,
     ): DirectoryGroup
 
     /** Changes name and externalId. When the key changes, users and team links move to the new key. */
     suspend fun updateGroup(
-        id: String,
+        id: UUID,
         displayName: String,
         externalId: String?,
     ): DirectoryGroup
 
     suspend fun changeMembers(
-        id: String,
-        add: Set<String> = emptySet(),
-        remove: Set<String> = emptySet(),
-        replace: Set<String>? = null,
+        id: UUID,
+        add: Set<UUID> = emptySet(),
+        remove: Set<UUID> = emptySet(),
+        replace: Set<UUID>? = null,
     )
 
-    suspend fun deleteGroup(id: String)
+    suspend fun deleteGroup(id: UUID)
 
     suspend fun linkTeam(
-        teamId: String,
+        teamId: UUID,
         memberGroups: Set<String>,
         ownerGroups: Set<String>,
     ): Team

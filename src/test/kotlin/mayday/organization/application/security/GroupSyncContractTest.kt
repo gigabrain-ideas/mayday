@@ -175,7 +175,7 @@ class GroupSyncContractTest : ServerContract() {
         suspendTest {
             assertNull(userOf("lead").externalId)
             val me = authn.getMe(Empty.getDefaultInstance(), bearer(accessToken("lead")))
-            assertEquals(userOf("lead").id, me.user.id)
+            assertEquals(userOf("lead").id.toString(), me.user.id)
             assertEquals(TeamRole.ADMIN, userRepository.byEmail("lead@example.com")!!.teams[team.id], "the linked account keeps its teams")
         }
 }

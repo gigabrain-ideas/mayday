@@ -49,7 +49,7 @@ message EscalationPolicies {
 }
 
 message ListEscalationPoliciesRequest {
-  // Team id or slug.
+  // Team id.
   string team_id = 1;
 }
 

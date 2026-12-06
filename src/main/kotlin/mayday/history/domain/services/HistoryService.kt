@@ -29,6 +29,7 @@ import mayday.shared.domain.secondary.EventPublisher
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Instant
+import java.util.UUID
 
 @Service
 class HistoryService(
@@ -84,7 +85,7 @@ class HistoryService(
         actor: Actor,
         text: String,
         data: Map<String, String>,
-        teams: List<String>,
+        teams: List<UUID>,
         at: Instant?,
     ): ActivityEntry {
         val entry = ActivityEntry(Ids.new(), subject, at ?: clock.instant(), kind, actor, text, data)
@@ -102,20 +103,20 @@ class HistoryService(
     }
 
     /** The subject with its stored id (an incident ref can be a key or a number) and its teams. */
-    private suspend fun resolve(subject: Subject): Pair<Subject, List<String>> =
+    private suspend fun resolve(subject: Subject): Pair<Subject, List<UUID>> =
         when (subject.type) {
             SubjectType.ALERT -> alerts.get(subject.id).let { subject.copy(id = it.id) to it.teamIds }
             SubjectType.INCIDENT -> incidents.get(subject.id).let { subject.copy(id = it.id) to it.teamIds }
         }
 
     private fun auditActor(actor: Actor): AuditActor =
-        callerOrNull()?.takeIf { it.actor.id == actor.id }?.audit() ?: AuditActor(
+        callerOrNull()?.takeIf { it.actor.ref == actor.ref }?.audit() ?: AuditActor(
             actor =
                 when (actor.kind) {
-                    ActorKind.USER -> AuditParty("user", actor.id, actor.name)
-                    ActorKind.AGENT -> AuditParty("agent", actor.id, actor.name)
+                    ActorKind.USER -> AuditParty("user", actor.ref, actor.name)
+                    ActorKind.AGENT -> AuditParty("agent", actor.ref, actor.name)
                     ActorKind.SYSTEM -> AuditParty.system
-                    ActorKind.INTEGRATION -> AuditParty("integration", actor.id, actor.name)
+                    ActorKind.INTEGRATION -> AuditParty("integration", actor.ref, actor.name)
                 },
             onBehalfOf = actor.onBehalfOf?.let { AuditParty("user", it) },
         )

@@ -106,7 +106,7 @@ message ChangeRequests {
 
 message GetSettingsRequest {
   Scope scope = 1;
-  // Project or team id or slug. Not used for ORG.
+  // Project or team id. Not used for ORG.
   string scope_id = 2;
 }
 

@@ -5,15 +5,16 @@ import mayday.oncall.domain.model.DailyWindow
 import mayday.oncall.domain.model.PeriodUnit
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleRotation
+import mayday.shared.infrastructure.json.Id
 import mayday.shared.infrastructure.json.Ts
 import java.time.LocalTime
 
 @Serializable
 data class ScheduleDocument(
-    val id: String,
+    val id: Id,
     /** Journals before many teams per item hold only this. */
-    val teamId: String = "",
-    val teamIds: List<String> = emptyList(),
+    val teamId: Id? = null,
+    val teamIds: List<Id> = emptyList(),
     val name: String,
     val timeZone: String = "UTC",
     val rotations: List<ScheduleRotationDocument>? = null,
@@ -21,7 +22,7 @@ data class ScheduleDocument(
     val rotationStart: Ts? = null,
     val shiftLength: Int = 1,
     val shiftUnit: PeriodUnit = PeriodUnit.WEEKS,
-    val participants: List<String> = emptyList(),
+    val participants: List<Id> = emptyList(),
     val description: String = "",
     val createdAt: Ts,
     val updatedAt: Ts,
@@ -34,7 +35,7 @@ data class ScheduleRotationDocument(
     val startsAt: Ts,
     val periodLength: Int = 1,
     val periodUnit: PeriodUnit = PeriodUnit.WEEKS,
-    val participants: List<String> = emptyList(),
+    val participants: List<Id> = emptyList(),
     /** Seconds of the day: start and end of each window. */
     val windows: List<List<Int>> = emptyList(),
 )
@@ -67,7 +68,7 @@ fun Schedule.toDocument() =
 fun ScheduleDocument.toDomain() =
     Schedule(
         id = id,
-        teamIds = teamIds.ifEmpty { listOf(teamId) },
+        teamIds = teamIds.ifEmpty { listOfNotNull(teamId) },
         name = name,
         timeZone = timeZone,
         description = description,

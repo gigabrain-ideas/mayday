@@ -4,16 +4,17 @@ import kotlinx.serialization.Serializable
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.User
+import mayday.shared.infrastructure.json.Id
 import mayday.shared.infrastructure.json.Ts
 
 @Serializable
 data class UserDocument(
-    val id: String,
+    val id: Id,
     val email: String,
     val name: String,
     val orgRole: OrgRole = OrgRole.MEMBER,
-    val teams: Map<String, TeamRole> = emptyMap(),
-    val projectAdmin: Set<String> = emptySet(),
+    val teams: Map<Id, TeamRole> = emptyMap(),
+    val projectAdmin: Set<Id> = emptySet(),
     val externalId: String? = null,
     val disabled: Boolean = false,
     val createdAt: Ts,

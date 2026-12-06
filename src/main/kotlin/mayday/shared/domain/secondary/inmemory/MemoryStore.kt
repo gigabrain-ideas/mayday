@@ -71,6 +71,7 @@ import java.nio.file.Path
 import java.nio.file.StandardCopyOption
 import java.nio.file.StandardOpenOption
 import java.time.Instant
+import java.util.UUID
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.ConcurrentSkipListMap
 import java.util.concurrent.CopyOnWriteArrayList
@@ -141,33 +142,43 @@ class Journal(
     }
 }
 
-class Coll<T>(
+class Coll<K : Any, T>(
     val name: String,
     private val ser: DocumentCodec<T, *>,
     private val journal: Journal,
+    private val key: (String) -> K,
 ) {
-    val map = ConcurrentHashMap<String, T>()
+    val map = ConcurrentHashMap<K, T>()
 
     fun put(
-        id: String,
+        id: K,
         v: T,
     ) {
         map[id] = v
-        journal.write(name, id, ser.encodeToElement(v))
+        journal.write(name, id.toString(), ser.encodeToElement(v))
     }
 
-    fun remove(id: String) {
-        if (map.remove(id) != null) journal.write(name, id, null)
+    fun remove(id: K) {
+        if (map.remove(id) != null) journal.write(name, id.toString(), null)
     }
 
     fun load(
         id: String,
         v: JsonElement?,
     ) {
-        if (v == null) map.remove(id) else map[id] = ser.decode(v)
+        val k = key(id)
+        if (v == null) map.remove(k) else map[k] = ser.decode(v)
     }
 
-    fun dump(): Sequence<String> = map.entries.asSequence().map { (id, v) -> Journal.line(name, id, ser.encodeToElement(v)) }
+    fun dump(): Sequence<String> = map.entries.asSequence().map { (id, v) -> Journal.line(name, id.toString(), ser.encodeToElement(v)) }
+
+    companion object {
+        operator fun <T> invoke(
+            name: String,
+            ser: DocumentCodec<T, *>,
+            journal: Journal,
+        ) = Coll(name, ser, journal, UUID::fromString)
+    }
 }
 
 class MemoryStore(
@@ -179,7 +190,7 @@ class MemoryStore(
     private val projectsC = Coll("projects", Documents.project, journal)
     private val teamsC = Coll("teams", Documents.team, journal)
     private val usersC = Coll("users", Documents.user, journal)
-    private val settingsC = Coll("settings", Documents.settingValue, journal)
+    private val settingsC = Coll("settings", Documents.settingValue, journal) { it }
     private val requestsC = Coll("change_requests", Documents.changeRequest, journal)
     private val incidentsC = Coll("incidents", Documents.incident, journal)
 
@@ -189,7 +200,7 @@ class MemoryStore(
     private val agentsC = Coll("agents", Documents.agentConfig, journal)
     private val runsC = Coll("runs", Documents.agentRun, journal)
     private val mcpC = Coll("mcp_servers", Documents.mcpServerConfig, journal)
-    private val configC = Coll("config", Documents.llmConfig, journal)
+    private val configC = Coll("config", Documents.llmConfig, journal) { it }
     private val schedulesC = Coll("schedules", Documents.schedule, journal)
     private val overridesC = Coll("schedule_overrides", Documents.scheduleOverride, journal)
     private val groupsC = Coll("directory_groups", Documents.directoryGroup, journal)
@@ -220,14 +231,14 @@ class MemoryStore(
             definitionsC,
         )
 
-    private val incidentOrder = ConcurrentSkipListMap<Long, String>(reverseOrder())
+    private val incidentOrder = ConcurrentSkipListMap<Long, UUID>(reverseOrder())
     private val counter = AtomicLong(0)
     private val activityBySubject = ConcurrentHashMap<String, CopyOnWriteArrayList<ActivityEntry>>()
-    private val alertOrder = ConcurrentSkipListMap<String, String>(reverseOrder())
-    private val alertByFingerprint = ConcurrentHashMap<String, String>()
-    private val usersByEmail = ConcurrentHashMap<String, String>()
-    private val usersByExternal = ConcurrentHashMap<String, String>()
-    private val alertsByIncident = ConcurrentHashMap<String, ConcurrentSkipListMap<String, String>>()
+    private val alertOrder = ConcurrentSkipListMap<String, UUID>(reverseOrder())
+    private val alertByFingerprint = ConcurrentHashMap<String, UUID>()
+    private val usersByEmail = ConcurrentHashMap<String, UUID>()
+    private val usersByExternal = ConcurrentHashMap<String, UUID>()
+    private val alertsByIncident = ConcurrentHashMap<UUID, ConcurrentSkipListMap<String, UUID>>()
 
     init {
         val byName = all.associateBy { it.name }
@@ -332,15 +343,13 @@ class MemoryStore(
 
     override val projects =
         object : ProjectRepository {
-            override suspend fun get(id: String) = projectsC.map[id]
-
-            override suspend fun bySlug(slug: String) = projectsC.map.values.firstOrNull { it.slug == slug }
+            override suspend fun get(id: UUID) = projectsC.map[id]
 
             override suspend fun list() = projectsC.map.values.let(::ArrayList)
 
             override suspend fun save(project: Project) = projectsC.put(project.id, project)
 
-            override suspend fun delete(id: String) {
+            override suspend fun delete(id: UUID) {
                 keep(
                     teamsC.map.values.any { it.projectId == id } ||
                         requestsC.map.values.any { it.scope == Scope.PROJECT && it.scopeId == id },
@@ -351,15 +360,15 @@ class MemoryStore(
 
     override val teams =
         object : TeamRepository {
-            override suspend fun get(id: String) = teamsC.map[id]
+            override suspend fun get(id: UUID) = teamsC.map[id]
 
-            override suspend fun bySlug(slug: String) = teamsC.map.values.firstOrNull { it.slug == slug }
+            override suspend fun byAlertLabel(label: String) = teamsC.map.values.firstOrNull { it.alertLabel == label }
 
             override suspend fun list() = teamsC.map.values.let(::ArrayList)
 
             override suspend fun save(team: Team) = teamsC.put(team.id, team)
 
-            override suspend fun delete(id: String) {
+            override suspend fun delete(id: UUID) {
                 keep(
                     alertsC.map.values.any { id in it.teamIds } || incidentsC.map.values.any { id in it.teamIds } ||
                         runbooksC.map.values.any { id in it.teamIds } ||
@@ -375,7 +384,7 @@ class MemoryStore(
 
     /** Open, so the Spring cache can proxy it. */
     open inner class Users : UserRepository {
-        override suspend fun get(id: String) = usersC.map[id]
+        override suspend fun get(id: UUID) = usersC.map[id]
 
         override suspend fun byEmail(email: String) = usersByEmail[email.lowercase()]?.let { usersC.map[it] }
 
@@ -385,9 +394,9 @@ class MemoryStore(
 
         override suspend fun withAgentAdmin() = usersC.map.values.filter { it.allowAgentAdmin }
 
-        override suspend fun byTeam(teamId: String) = usersC.map.values.filter { teamId in it.teams }
+        override suspend fun byTeam(teamId: UUID) = usersC.map.values.filter { teamId in it.teams }
 
-        override suspend fun byIds(ids: Collection<String>) = ids.mapNotNull { usersC.map[it] }
+        override suspend fun byIds(ids: Collection<UUID>) = ids.mapNotNull { usersC.map[it] }
 
         override suspend fun withGroups(keys: Set<String>) =
             usersC.map.values.filter { u ->
@@ -427,12 +436,12 @@ class MemoryStore(
 
             override suspend fun save(value: SettingValue) = settingsC.put(value.id, value)
 
-            override suspend fun delete(id: String) = settingsC.remove(id)
+            override suspend fun delete(value: SettingValue) = settingsC.remove(value.id)
         }
 
     override val changeRequests =
         object : ChangeRequestRepository {
-            override suspend fun get(id: String) = requestsC.map[id]
+            override suspend fun get(id: UUID) = requestsC.map[id]
 
             override suspend fun list(status: ChangeRequestStatus?) = requestsC.map.values.filter { status == null || it.status == status }
 
@@ -450,7 +459,7 @@ class MemoryStore(
             return n
         }
 
-        override suspend fun get(id: String) = incidentsC.map[id]?.let(::withAlerts)
+        override suspend fun get(id: UUID) = incidentsC.map[id]?.let(::withAlerts)
 
         override suspend fun byNumber(number: Long) = incidentOrder[number]?.let { incidentsC.map[it] }?.let(::withAlerts)
 
@@ -528,10 +537,10 @@ class MemoryStore(
 
     /** Open, so the Spring cache can proxy it. */
     open inner class Alerts : AlertRepository {
-        override suspend fun get(id: String) = alertsC.map[id]
+        override suspend fun get(id: UUID) = alertsC.map[id]
 
         override suspend fun latestByFingerprint(
-            teamIds: List<String>,
+            teamIds: List<UUID>,
             fingerprint: String,
         ) = alertByFingerprint["${teamIds.sorted()}|$fingerprint"]?.let {
             alertsC.map[it]
@@ -615,7 +624,7 @@ class MemoryStore(
 
     /** Open, so the Spring cache can proxy it. */
     open inner class Agents : AgentRepository {
-        override suspend fun get(id: String) = agentsC.map[id]
+        override suspend fun get(id: UUID) = agentsC.map[id]
 
         override suspend fun list() = agentsC.map.values.let(::ArrayList)
 
@@ -623,7 +632,7 @@ class MemoryStore(
 
         override suspend fun save(agent: Agent) = agentsC.put(agent.id, agent)
 
-        override suspend fun delete(id: String) {
+        override suspend fun delete(id: UUID) {
             keep(runsC.map.values.any { it.agentId == id } || historyActors().any { it.kind == ActorKind.AGENT && it.id == id })
             agentsC.remove(id)
         }
@@ -631,7 +640,7 @@ class MemoryStore(
 
     override val runs =
         object : RunRepository {
-            override suspend fun get(id: String) = runsC.map[id]
+            override suspend fun get(id: UUID) = runsC.map[id]
 
             override suspend fun save(
                 run: AgentRun,
@@ -643,7 +652,7 @@ class MemoryStore(
                 runsC.put(run.id, run)
             }
 
-            override suspend fun bySubject(subjectId: String) = runsC.map.values.filter { it.subjectId == subjectId }
+            override suspend fun bySubject(subjectId: UUID) = runsC.map.values.filter { it.subjectId == subjectId }
 
             override suspend fun recent(limit: Int) =
                 runsC.map.values
@@ -655,7 +664,7 @@ class MemoryStore(
             override suspend fun byDelegation(delegationId: String) = runsC.map.values.firstOrNull { it.delegationId == delegationId }
 
             override suspend fun claim(
-                agentId: String,
+                agentId: UUID,
                 limit: Int,
                 at: Instant,
             ): List<AgentRun> =
@@ -672,24 +681,24 @@ class MemoryStore(
 
     override val mcpServers =
         object : McpServerRepository {
-            override suspend fun get(id: String) = mcpC.map[id]
+            override suspend fun get(id: UUID) = mcpC.map[id]
 
             override suspend fun list() = mcpC.map.values.let(::ArrayList)
 
             override suspend fun save(server: McpServerConfig) = mcpC.put(server.id, server)
 
-            override suspend fun delete(id: String) = mcpC.remove(id)
+            override suspend fun delete(id: UUID) = mcpC.remove(id)
         }
 
     override val schedules =
         object : ScheduleRepository {
-            override suspend fun get(id: String) = schedulesC.map[id]
+            override suspend fun get(id: UUID) = schedulesC.map[id]
 
-            override suspend fun byTeam(teamId: String) = schedulesC.map.values.filter { teamId in it.teamIds }
+            override suspend fun byTeam(teamId: UUID) = schedulesC.map.values.filter { teamId in it.teamIds }
 
             override suspend fun list() = schedulesC.map.values.let(::ArrayList)
 
-            override suspend fun delete(id: String) {
+            override suspend fun delete(id: UUID) {
                 keep(
                     escalationPoliciesC.map.values.any { p ->
                         p.levels.any { l -> l.targets.any { it.kind == TargetKind.SCHEDULE && it.id == id } }
@@ -718,14 +727,14 @@ class MemoryStore(
 
     override val overrides =
         object : OverrideRepository {
-            override suspend fun get(id: String) = overridesC.map[id]
+            override suspend fun get(id: UUID) = overridesC.map[id]
 
             override suspend fun save(override: ScheduleOverride) = overridesC.put(override.id, override)
 
-            override suspend fun delete(id: String) = overridesC.remove(id)
+            override suspend fun delete(id: UUID) = overridesC.remove(id)
 
             override suspend fun overlapping(
-                scheduleId: String,
+                scheduleId: UUID,
                 from: Instant,
                 to: Instant,
             ) = overridesC.map.values
@@ -735,12 +744,12 @@ class MemoryStore(
                 )
 
             override suspend fun endingAfter(
-                teamId: String,
-                userId: String,
+                teamId: UUID,
+                userId: UUID,
                 after: Instant,
             ) = overridesC.map.values.filter { teamId in it.teamIds && it.userId == userId && it.endsAt > after }
 
-            override suspend fun deleteBySchedule(scheduleId: String) =
+            override suspend fun deleteBySchedule(scheduleId: UUID) =
                 overridesC.map.values
                     .filter { it.scheduleId == scheduleId }
                     .forEach { overridesC.remove(it.id) }
@@ -748,11 +757,11 @@ class MemoryStore(
 
     override val escalationPolicies =
         object : EscalationPolicyRepository {
-            override suspend fun get(id: String) = escalationPoliciesC.map[id]
+            override suspend fun get(id: UUID) = escalationPoliciesC.map[id]
 
-            override suspend fun byTeam(teamId: String) = escalationPoliciesC.map.values.filter { it.teamId == teamId }
+            override suspend fun byTeam(teamId: UUID) = escalationPoliciesC.map.values.filter { it.teamId == teamId }
 
-            override suspend fun delete(id: String) {
+            override suspend fun delete(id: UUID) {
                 keep(escalationsC.map.values.any { it.policyId == id })
                 escalationPoliciesC.remove(id)
             }
@@ -774,11 +783,11 @@ class MemoryStore(
 
     override val runbooks =
         object : RunbookRepository {
-            override suspend fun get(id: String) = runbooksC.map[id]
+            override suspend fun get(id: UUID) = runbooksC.map[id]
 
-            override suspend fun byTeam(teamId: String) = runbooksC.map.values.filter { teamId in it.teamIds }
+            override suspend fun byTeam(teamId: UUID) = runbooksC.map.values.filter { teamId in it.teamIds }
 
-            override suspend fun delete(id: String) {
+            override suspend fun delete(id: UUID) {
                 keep(runsC.map.values.any { it.runbookId == id } || alertsC.map.values.any { it.resolvedUnderRunbook == id })
                 runbooksC.remove(id)
             }
@@ -796,11 +805,11 @@ class MemoryStore(
 
     override val alertDefinitions =
         object : AlertDefinitionRepository {
-            override suspend fun get(id: String) = definitionsC.map[id]
+            override suspend fun get(id: UUID) = definitionsC.map[id]
 
             override suspend fun list() = definitionsC.map.values.sortedWith(compareBy({ it.createdAt }, { it.id }))
 
-            override suspend fun delete(id: String) {
+            override suspend fun delete(id: UUID) {
                 definitionsC.remove(id)
             }
 
@@ -821,7 +830,7 @@ class MemoryStore(
 
     override val escalations =
         object : EscalationRepository {
-            override suspend fun get(id: String) = escalationsC.map[id]
+            override suspend fun get(id: UUID) = escalationsC.map[id]
 
             override suspend fun save(
                 escalation: Escalation,
@@ -850,13 +859,13 @@ class MemoryStore(
 
     override val groups =
         object : GroupRepository {
-            override suspend fun get(id: String) = groupsC.map[id]
+            override suspend fun get(id: UUID) = groupsC.map[id]
 
             override suspend fun list() = groupsC.map.values.let(::ArrayList)
 
             override suspend fun save(group: DirectoryGroup) = groupsC.put(group.id, group)
 
-            override suspend fun delete(id: String) = groupsC.remove(id)
+            override suspend fun delete(id: UUID) = groupsC.remove(id)
         }
 
     override val config =

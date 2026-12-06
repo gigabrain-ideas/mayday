@@ -9,12 +9,12 @@ data class NewIncidentJson(
     val title: String,
     val description: String = "",
     val severity: Severity,
-    val teamIds: List<String>,
-    val commanderId: String? = null,
+    val teamIds: List<Id>,
+    val commanderId: OptionalId = null,
     val impactStartedAt: Ts? = null,
     val discoveredAt: Ts? = null,
     val labels: Map<String, String> = emptyMap(),
-    val alertIds: List<String> = emptyList(),
+    val alertIds: List<Id> = emptyList(),
 )
 
 fun NewIncident.toJson() =

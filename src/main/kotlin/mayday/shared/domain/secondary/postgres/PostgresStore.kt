@@ -70,7 +70,6 @@ import mayday.organization.domain.secondary.UserRepository
 import mayday.policy.domain.model.ChangeRequest
 import mayday.policy.domain.model.ChangeRequestStatus
 import mayday.policy.domain.model.Enforcement
-import mayday.policy.domain.model.ORG_ID
 import mayday.policy.domain.model.Scope
 import mayday.policy.domain.model.SettingValue
 import mayday.policy.domain.secondary.ChangeRequestRepository
@@ -81,6 +80,7 @@ import mayday.runbooks.domain.model.RunbookApproval
 import mayday.runbooks.domain.model.RunbookStatus
 import mayday.runbooks.domain.secondary.RunbookRepository
 import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.Page
 import mayday.shared.domain.model.Severity
@@ -140,6 +140,7 @@ import java.time.Duration
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
+import java.util.UUID
 import javax.sql.DataSource
 
 /**
@@ -174,7 +175,9 @@ class PostgresStore(
             try {
                 database.block()
             } catch (e: Exception) {
-                val sql = generateSequence<Throwable>(e) { it.cause }.filterIsInstance<SQLException>().firstOrNull() ?: throw e
+                val sql =
+                    generateSequence<Throwable>(e) { it.cause }.filterIsInstance<SQLException>().firstOrNull()
+                        ?: throw e
                 throw when {
                     sql.sqlState == "23505" -> Conflict(unique)
                     sql.sqlState == "23503" || sql.sqlState == "23001" -> Conflict(foreign)
@@ -190,8 +193,6 @@ class PostgresStore(
             else -> false
         }
 
-    private fun validIds(values: Collection<String>) = values.filter(Uuids::valid).toSet()
-
     private fun <T : BaseTable<*>> Database.upsert(
         table: T,
         vararg keys: Column<*>,
@@ -203,7 +204,7 @@ class PostgresStore(
 
     private fun Database.names(
         refs: Iterable<ActorRef?>,
-        extraAgents: Collection<String> = emptyList(),
+        extraAgents: Collection<UUID> = emptyList(),
     ): Names {
         val users = refs.flatMap { listOfNotNull(it?.userId) }.toSet()
         val agents = refs.mapNotNull { it?.agentId }.toSet() + extraAgents
@@ -229,9 +230,9 @@ class PostgresStore(
 
     private fun Database.versioned(
         table: BaseTable<*>,
-        id: Column<String>,
+        id: Column<UUID>,
         version: Column<Long>,
-        key: String,
+        key: UUID,
         expected: Long?,
         changed: String,
         values: AssignmentsBuilder.() -> Unit,
@@ -264,7 +265,6 @@ class PostgresStore(
     private fun QueryRowSet.project() =
         Project(
             this[ProjectsT.id]!!,
-            this[ProjectsT.slug]!!,
             this[ProjectsT.name]!!,
             this[ProjectsT.description]!!,
             this[ProjectsT.createdAt]!!,
@@ -272,24 +272,11 @@ class PostgresStore(
 
     override val projects =
         object : ProjectRepository {
-            override suspend fun get(id: String) =
-                if (!Uuids.valid(id)) {
-                    null
-                } else {
-                    io {
-                        from(ProjectsT)
-                            .select()
-                            .where { ProjectsT.id eq id }
-                            .map { it.project() }
-                            .firstOrNull()
-                    }
-                }
-
-            override suspend fun bySlug(slug: String) =
+            override suspend fun get(id: UUID) =
                 io {
                     from(ProjectsT)
                         .select()
-                        .where { ProjectsT.slug eq slug }
+                        .where { ProjectsT.id eq id }
                         .map { it.project() }
                         .firstOrNull()
                 }
@@ -297,10 +284,9 @@ class PostgresStore(
             override suspend fun list() = io { from(ProjectsT).select().orderBy(ProjectsT.createdAt.asc()).map { it.project() } }
 
             override suspend fun save(project: Project) {
-                io(unique = "A project with this slug exists.") {
+                io {
                     upsert(ProjectsT, ProjectsT.id) {
                         set(ProjectsT.id, project.id)
-                        set(ProjectsT.slug, project.slug)
                         set(ProjectsT.name, project.name)
                         set(ProjectsT.description, project.description)
                         set(ProjectsT.createdAt, project.createdAt)
@@ -308,8 +294,8 @@ class PostgresStore(
                 }
             }
 
-            override suspend fun delete(id: String) {
-                if (Uuids.valid(id)) io(foreign = IN_USE) { delete(ProjectsT) { it.id eq id } }
+            override suspend fun delete(id: UUID) {
+                io(foreign = IN_USE) { delete(ProjectsT) { it.id eq id } }
             }
         }
 
@@ -332,7 +318,7 @@ class PostgresStore(
             val g = groups[id].orEmpty()
             Team(
                 id,
-                r[TeamsT.slug]!!,
+                r[TeamsT.alertLabel]!!,
                 r[TeamsT.name]!!,
                 r[TeamsT.projectId],
                 r[TeamsT.description]!!,
@@ -345,18 +331,18 @@ class PostgresStore(
 
     override val teams =
         object : TeamRepository {
-            override suspend fun get(id: String) = if (!Uuids.valid(id)) null else io { teams { TeamsT.id eq id }.firstOrNull() }
+            override suspend fun get(id: UUID) = io { teams { TeamsT.id eq id }.firstOrNull() }
 
-            override suspend fun bySlug(slug: String) = io { teams { TeamsT.slug eq slug }.firstOrNull() }
+            override suspend fun byAlertLabel(label: String) = io { teams { TeamsT.alertLabel eq label }.firstOrNull() }
 
             override suspend fun list() = io { teams { TeamsT.id.isNotNull() } }
 
             override suspend fun save(team: Team) {
-                io(unique = "A team with this slug exists.") {
+                io(unique = "Another team has this alert label.") {
                     useTransaction {
                         upsert(TeamsT, TeamsT.id) {
                             set(TeamsT.id, team.id)
-                            set(TeamsT.slug, team.slug)
+                            set(TeamsT.alertLabel, team.alertLabel)
                             set(TeamsT.name, team.name)
                             set(TeamsT.projectId, team.projectId)
                             set(TeamsT.description, team.description)
@@ -379,8 +365,8 @@ class PostgresStore(
                 }
             }
 
-            override suspend fun delete(id: String) {
-                if (Uuids.valid(id)) io(foreign = IN_USE) { delete(TeamsT) { it.id eq id } }
+            override suspend fun delete(id: UUID) {
+                io(foreign = IN_USE) { delete(TeamsT) { it.id eq id } }
             }
         }
 
@@ -398,8 +384,13 @@ class PostgresStore(
             from(UserTeamsT)
                 .select()
                 .where { UserTeamsT.userId inList keys }
-                .map { Triple(it[UserTeamsT.userId]!!, it[UserTeamsT.teamId]!!, TeamRole.valueOf(it[UserTeamsT.role]!!)) }
-                .groupBy { it.first }
+                .map {
+                    Triple(
+                        it[UserTeamsT.userId]!!,
+                        it[UserTeamsT.teamId]!!,
+                        TeamRole.valueOf(it[UserTeamsT.role]!!),
+                    )
+                }.groupBy { it.first }
         val admins =
             from(UserProjectAdminsT)
                 .select()
@@ -444,7 +435,7 @@ class PostgresStore(
 
     /** Open, so the Spring cache can proxy it. */
     open inner class Users : UserRepository {
-        override suspend fun get(id: String) = if (!Uuids.valid(id)) null else io { users({ UsersT.id eq id }).firstOrNull() }
+        override suspend fun get(id: UUID) = io { users({ UsersT.id eq id }).firstOrNull() }
 
         override suspend fun byEmail(email: String) = io { users({ UsersT.email eq email.lowercase() }).firstOrNull() }
 
@@ -454,17 +445,15 @@ class PostgresStore(
 
         override suspend fun withAgentAdmin() = io { users({ UsersT.allowAgentAdmin eq true }) }
 
-        override suspend fun byTeam(teamId: String) =
-            if (!Uuids.valid(teamId)) {
-                emptyList()
-            } else {
-                io {
-                    users({ UsersT.id inList from(UserTeamsT).select(UserTeamsT.userId).where { UserTeamsT.teamId eq teamId } })
-                }
+        override suspend fun byTeam(teamId: UUID) =
+            io {
+                users({
+                    UsersT.id inList from(UserTeamsT).select(UserTeamsT.userId).where { UserTeamsT.teamId eq teamId }
+                })
             }
 
-        override suspend fun byIds(ids: Collection<String>) =
-            validIds(ids).let { valid ->
+        override suspend fun byIds(ids: Collection<UUID>) =
+            ids.toSet().let { valid ->
                 if (valid.isEmpty()) {
                     emptyList()
                 } else {
@@ -580,19 +569,15 @@ class PostgresStore(
 
     override val groups =
         object : GroupRepository {
-            override suspend fun get(id: String) =
-                if (!Uuids.valid(id)) {
-                    null
-                } else {
-                    io {
-                        from(DirectoryGroupsT)
-                            .select()
-                            .where {
-                                DirectoryGroupsT.id eq
-                                    id
-                            }.map { it.group() }
-                            .firstOrNull()
-                    }
+            override suspend fun get(id: UUID) =
+                io {
+                    from(DirectoryGroupsT)
+                        .select()
+                        .where {
+                            DirectoryGroupsT.id eq
+                                id
+                        }.map { it.group() }
+                        .firstOrNull()
                 }
 
             override suspend fun list() =
@@ -610,8 +595,8 @@ class PostgresStore(
                 }
             }
 
-            override suspend fun delete(id: String) {
-                if (Uuids.valid(id)) io { delete(DirectoryGroupsT) { it.id eq id } }
+            override suspend fun delete(id: UUID) {
+                io { delete(DirectoryGroupsT) { it.id eq id } }
             }
         }
 
@@ -619,10 +604,10 @@ class PostgresStore(
 
     private fun scopeId(
         scope: Scope,
-        project: String?,
-        team: String?,
+        project: UUID?,
+        team: UUID?,
     ) = when (scope) {
-        Scope.ORG -> ORG_ID
+        Scope.ORG -> null
         Scope.PROJECT -> project!!
         Scope.TEAM -> team!!
     }
@@ -664,21 +649,17 @@ class PostgresStore(
                 }
             }
 
-            override suspend fun delete(id: String) {
-                val parts = id.split(":", limit = 3)
-                val scope = parts.getOrNull(0)?.let { s -> Scope.entries.firstOrNull { it.name == s } } ?: return
-                val scopeId = parts.getOrNull(1) ?: return
-                val key = parts.getOrNull(2) ?: return
-                if (scope != Scope.ORG && !Uuids.valid(scopeId)) return
+            override suspend fun delete(value: SettingValue) {
+                val scopeId = value.scopeId
                 io {
                     delete(SettingsT) {
                         val owner =
-                            when (scope) {
-                                Scope.ORG -> it.projectId.isNull() and it.teamId.isNull()
-                                Scope.PROJECT -> it.projectId eq scopeId
-                                Scope.TEAM -> it.teamId eq scopeId
+                            when {
+                                scopeId == null -> it.projectId.isNull() and it.teamId.isNull()
+                                value.scope == Scope.PROJECT -> it.projectId eq scopeId
+                                else -> it.teamId eq scopeId
                             }
-                        (it.scope eq scope.name) and owner and (it.key eq key)
+                        (it.scope eq value.scope.name) and owner and (it.key eq value.key)
                     }
                 }
             }
@@ -693,7 +674,15 @@ class PostgresStore(
                         .where(where)
                         .orderBy(ChangeRequestsT.createdAt.asc())
                         .rows(ChangeRequestsT.columns)
-                val names = names(rows.flatMap { listOf(ChangeRequestsT.requestedBy.read(it), ChangeRequestsT.decidedBy.read(it)) })
+                val names =
+                    names(
+                        rows.flatMap {
+                            listOf(
+                                ChangeRequestsT.requestedBy.read(it),
+                                ChangeRequestsT.decidedBy.read(it),
+                            )
+                        },
+                    )
                 return rows.map { r ->
                     val scope = Scope.valueOf(r[ChangeRequestsT.scope]!!)
                     ChangeRequest(
@@ -713,7 +702,7 @@ class PostgresStore(
                 }
             }
 
-            override suspend fun get(id: String) = if (!Uuids.valid(id)) null else io { load { ChangeRequestsT.id eq id }.firstOrNull() }
+            override suspend fun get(id: UUID) = io { load { ChangeRequestsT.id eq id }.firstOrNull() }
 
             override suspend fun list(status: ChangeRequestStatus?) =
                 io {
@@ -791,9 +780,15 @@ class PostgresStore(
                 .where { ActionItemsT.incidentId inList keys }
                 .orderBy(ActionItemsT.ordinal.asc())
                 .map {
-                    it[ActionItemsT.incidentId]!! to ActionItem(it[ActionItemsT.text]!!, it[ActionItemsT.owner]!!, it[ActionItemsT.done]!!)
+                    it[ActionItemsT.incidentId]!! to
+                        ActionItem(
+                            it[ActionItemsT.text]!!,
+                            it[ActionItemsT.owner]!!,
+                            it[ActionItemsT.done]!!,
+                        )
                 }.groupBy({ it.first }, { it.second })
-        val names = names(rows.map { IncidentsT.createdBy.read(it) } + pms.values.map { PostmortemsT.updatedBy.read(it) })
+        val names =
+            names(rows.map { IncidentsT.createdBy.read(it) } + pms.values.map { PostmortemsT.updatedBy.read(it) })
         return rows.map { r ->
             val id = r[IncidentsT.id]!!
             val number = r[IncidentsT.number]!!
@@ -847,10 +842,12 @@ class PostgresStore(
         if (f.statuses.isNotEmpty()) c += IncidentsT.status inList f.statuses.map { it.name }
         if (f.severities.isNotEmpty()) c += IncidentsT.severity inList f.severities.map { it.name }
         if (f.teamIds.isNotEmpty()) {
-            val teams = validIds(f.teamIds).ifEmpty { return null }
+            val teams = f.teamIds.toSet().ifEmpty { return null }
             c +=
                 IncidentsT.id inList
-                from(IncidentTeamsT).selectDistinct(IncidentTeamsT.incidentId).where { IncidentTeamsT.teamId inList teams }
+                from(IncidentTeamsT)
+                    .selectDistinct(IncidentTeamsT.incidentId)
+                    .where { IncidentTeamsT.teamId inList teams }
         }
         f.from?.let { c += IncidentsT.reportedAt greaterEq it }
         f.to?.let { c += IncidentsT.reportedAt less it }
@@ -896,25 +893,26 @@ class PostgresStore(
                 }
             }
 
-        override suspend fun get(id: String) =
-            if (!Uuids.valid(id)) {
-                null
-            } else {
-                io {
-                    incidents(
-                        from(IncidentsT)
-                            .select()
-                            .where {
-                                IncidentsT.id eq
-                                    id
-                            }.rows(IncidentsT.columns),
-                    ).firstOrNull()
-                }
+        override suspend fun get(id: UUID) =
+            io {
+                incidents(
+                    from(IncidentsT)
+                        .select()
+                        .where {
+                            IncidentsT.id eq
+                                id
+                        }.rows(IncidentsT.columns),
+                ).firstOrNull()
             }
 
         override suspend fun byNumber(number: Long) =
             io {
-                incidents(from(IncidentsT).select().where { IncidentsT.number eq number }.rows(IncidentsT.columns)).firstOrNull()
+                incidents(
+                    from(IncidentsT)
+                        .select()
+                        .where { IncidentsT.number eq number }
+                        .rows(IncidentsT.columns),
+                ).firstOrNull()
             }
 
         override suspend fun save(
@@ -1066,43 +1064,39 @@ class PostgresStore(
             }
 
             override suspend fun list(subject: Subject) =
-                if (!Uuids.valid(subject.id)) {
-                    emptyList()
-                } else {
-                    io {
-                        val rows =
-                            from(ActivityT)
+                io {
+                    val rows =
+                        from(ActivityT)
+                            .select()
+                            .where { (ActivityT.subjectType eq subject.type.name) and (ActivityT.subjectId eq subject.id) }
+                            .orderBy(ActivityT.at.asc(), ActivityT.id.asc())
+                            .rows(ActivityT.columns)
+                    val data =
+                        if (rows.isEmpty()) {
+                            emptyMap()
+                        } else {
+                            from(ActivityDataT)
                                 .select()
-                                .where { (ActivityT.subjectType eq subject.type.name) and (ActivityT.subjectId eq subject.id) }
-                                .orderBy(ActivityT.at.asc(), ActivityT.id.asc())
-                                .rows(ActivityT.columns)
-                        val data =
-                            if (rows.isEmpty()) {
-                                emptyMap()
-                            } else {
-                                from(ActivityDataT)
-                                    .select()
-                                    .where {
-                                        ActivityDataT.entryId inList
-                                            rows.map { it[ActivityT.id]!! }
-                                    }.map { it[ActivityDataT.entryId]!! to (it[ActivityDataT.key]!! to it[ActivityDataT.value]!!) }
-                                    .groupBy(
-                                        { it.first },
-                                        { it.second },
-                                    )
-                            }
-                        val names = names(rows.map { ActivityT.actor.read(it) })
-                        rows.map { r ->
-                            ActivityEntry(
-                                r[ActivityT.id]!!,
-                                subject,
-                                r[ActivityT.at]!!,
-                                ActivityKind.valueOf(r[ActivityT.kind]!!),
-                                ActivityT.actor.read(r)!!.actor(names),
-                                r[ActivityT.text]!!,
-                                data[r[ActivityT.id]!!].orEmpty().toMap(),
-                            )
+                                .where {
+                                    ActivityDataT.entryId inList
+                                        rows.map { it[ActivityT.id]!! }
+                                }.map { it[ActivityDataT.entryId]!! to (it[ActivityDataT.key]!! to it[ActivityDataT.value]!!) }
+                                .groupBy(
+                                    { it.first },
+                                    { it.second },
+                                )
                         }
+                    val names = names(rows.map { ActivityT.actor.read(it) })
+                    rows.map { r ->
+                        ActivityEntry(
+                            r[ActivityT.id]!!,
+                            subject,
+                            r[ActivityT.at]!!,
+                            ActivityKind.valueOf(r[ActivityT.kind]!!),
+                            ActivityT.actor.read(r)!!.actor(names),
+                            r[ActivityT.text]!!,
+                            data[r[ActivityT.id]!!].orEmpty().toMap(),
+                        )
                     }
                 }
         }
@@ -1111,7 +1105,7 @@ class PostgresStore(
 
     private fun Database.teamsOf(
         t: TeamLinksT,
-        keys: List<String>,
+        keys: List<UUID>,
     ) = from(t)
         .select()
         .where { t.ownerId inList keys }
@@ -1121,8 +1115,8 @@ class PostgresStore(
 
     private fun Database.linkTeams(
         t: TeamLinksT,
-        id: String,
-        teamIds: List<String>,
+        id: UUID,
+        teamIds: List<UUID>,
     ) {
         delete(t) { it.ownerId eq id }
         if (teamIds.isNotEmpty()) {
@@ -1143,7 +1137,7 @@ class PostgresStore(
 
     private fun linkedTo(
         t: TeamLinksT,
-        teams: Collection<String>,
+        teams: Collection<UUID>,
     ) = db.from(t).selectDistinct(t.ownerId).where { t.teamId inList teams }
 
     // ---- alerts ----
@@ -1190,7 +1184,13 @@ class PostgresStore(
         val c = mutableListOf<ColumnDeclaring<Boolean>>()
         if (f.statuses.isNotEmpty()) c += AlertsT.status inList f.statuses.map { it.name }
         if (f.severities.isNotEmpty()) c += AlertsT.severity inList f.severities.map { it.name }
-        if (f.teamIds.isNotEmpty()) c += AlertsT.id inList linkedTo(AlertTeamsT, validIds(f.teamIds).ifEmpty { return null })
+        if (f.teamIds.isNotEmpty()) {
+            c += AlertsT.id inList
+                linkedTo(
+                    AlertTeamsT,
+                    f.teamIds.toSet().ifEmpty { return null },
+                )
+        }
         f.from?.let { c += AlertsT.firstSeenAt greaterEq it }
         f.to?.let { c += AlertsT.firstSeenAt less it }
         f.query
@@ -1200,25 +1200,18 @@ class PostgresStore(
         return c
     }
 
-    private fun teamKey(teamIds: List<String>) = teamIds.sorted().joinToString(",")
+    private fun teamKey(teamIds: List<UUID>) = teamIds.sorted().joinToString(",")
 
     private val alertRows = Alerts()
     override val alerts: AlertRepository = alertRows
 
     /** Open, so the Spring cache can proxy it. */
     open inner class Alerts : AlertRepository {
-        override suspend fun get(id: String) =
-            if (!Uuids.valid(
-                    id,
-                )
-            ) {
-                null
-            } else {
-                io { alerts(from(AlertsT).select().where { AlertsT.id eq id }.rows(AlertsT.columns)).firstOrNull() }
-            }
+        override suspend fun get(id: UUID) =
+            io { alerts(from(AlertsT).select().where { AlertsT.id eq id }.rows(AlertsT.columns)).firstOrNull() }
 
         override suspend fun latestByFingerprint(
-            teamIds: List<String>,
+            teamIds: List<UUID>,
             fingerprint: String,
         ) = io {
             alerts(
@@ -1238,7 +1231,14 @@ class PostgresStore(
             val a = alert
             io(unique = if (expectedVersion == null) "Alert exists" else "Another alert with this fingerprint is open") {
                 useTransaction {
-                    versioned(AlertsT, AlertsT.id, AlertsT.version, a.id, expectedVersion, "The alert changed. Reload and try again.") {
+                    versioned(
+                        AlertsT,
+                        AlertsT.id,
+                        AlertsT.version,
+                        a.id,
+                        expectedVersion,
+                        "The alert changed. Reload and try again.",
+                    ) {
                         set(AlertsT.id, a.id)
                         set(AlertsT.fingerprint, a.fingerprint)
                         set(AlertsT.source, a.source)
@@ -1283,7 +1283,7 @@ class PostgresStore(
         ): Page<Alert> {
             val c = alertConditions(filter) ?: return Page(emptyList())
             val at = cursor?.let { runCatching { Instant.parse(it.substringBefore('|')) }.getOrNull() }
-            val after = cursor?.substringAfter('|')?.takeIf(Uuids::valid)
+            val after = cursor?.substringAfter('|')?.let { Ids.of(it, "cursor") }
             val all =
                 c +
                     listOfNotNull(
@@ -1326,7 +1326,7 @@ class PostgresStore(
             return io(reportDb) {
                 useTransaction {
                     useConnection { it.createStatement().use { s -> s.execute("set local time zone 'UTC'") } }
-                    val teams = validIds(filter.teamIds)
+                    val teams = filter.teamIds.toSet()
                     from(AlertsT)
                         .innerJoin(AlertTeamsT, on = AlertTeamsT.ownerId eq AlertsT.id)
                         .select(AlertTeamsT.teamId, day, count(), count(AlertsT.incidentId))
@@ -1335,7 +1335,12 @@ class PostgresStore(
                             if (teams.isNotEmpty()) it += AlertTeamsT.teamId inList teams
                         }.groupBy(AlertTeamsT.teamId, day)
                         .map {
-                            AlertCount(it[AlertTeamsT.teamId]!!, it.getObject(2, LocalDate::class.java)!!, it.getInt(3), it.getInt(4))
+                            AlertCount(
+                                it[AlertTeamsT.teamId]!!,
+                                it.getObject(2, LocalDate::class.java)!!,
+                                it.getInt(3),
+                                it.getInt(4),
+                            )
                         }
                 }
             }
@@ -1426,7 +1431,7 @@ class PostgresStore(
 
     /** Open, so the Spring cache can proxy it. */
     open inner class Agents : AgentRepository {
-        override suspend fun get(id: String) = if (!Uuids.valid(id)) null else io { agents { AgentsT.id eq id }.firstOrNull() }
+        override suspend fun get(id: UUID) = io { agents { AgentsT.id eq id }.firstOrNull() }
 
         override suspend fun list() = io { agents { AgentsT.id.isNotNull() } }
 
@@ -1488,7 +1493,8 @@ class PostgresStore(
                             }
                         }
                     }
-                    val teams = a.triggers.flatMapIndexed { n, t -> t.teamIds.mapIndexed { p, team -> Triple(n, p, team) } }
+                    val teams =
+                        a.triggers.flatMapIndexed { n, t -> t.teamIds.mapIndexed { p, team -> Triple(n, p, team) } }
                     if (teams.isNotEmpty()) {
                         batchInsert(AgentTriggerTeamsT) {
                             teams.forEach { (n, p, team) ->
@@ -1505,8 +1511,8 @@ class PostgresStore(
             }
         }
 
-        override suspend fun delete(id: String) {
-            if (Uuids.valid(id)) io(foreign = IN_USE) { delete(AgentsT) { it.id eq id } }
+        override suspend fun delete(id: UUID) {
+            io(foreign = IN_USE) { delete(AgentsT) { it.id eq id } }
         }
     }
 
@@ -1546,7 +1552,11 @@ class PostgresStore(
                     .where { RunbooksT.id inList runbookIds }
                     .associate { it[RunbooksT.id]!! to it[RunbooksT.title]!! }
             }
-        val names = names(rows.flatMap { listOf(RunsT.requestedBy.read(it), RunsT.approvedBy.read(it)) }, rows.map { it[RunsT.agentId]!! })
+        val names =
+            names(
+                rows.flatMap { listOf(RunsT.requestedBy.read(it), RunsT.approvedBy.read(it)) },
+                rows.map { it[RunsT.agentId]!! },
+            )
         return rows.map { r ->
             val kind = SubjectKind.valueOf(r[RunsT.subjectKind]!!)
             val subject = if (kind == SubjectKind.INCIDENT) r[RunsT.subjectIncidentId]!! else r[RunsT.subjectAlertId]!!
@@ -1597,7 +1607,7 @@ class PostgresStore(
             private fun Database.where(condition: () -> ColumnDeclaring<Boolean>) =
                 runs(from(RunsT).select().where(condition).rows(RunsT.columns))
 
-            override suspend fun get(id: String) = if (!Uuids.valid(id)) null else io { where { RunsT.id eq id }.firstOrNull() }
+            override suspend fun get(id: UUID) = io { where { RunsT.id eq id }.firstOrNull() }
 
             override suspend fun save(
                 run: AgentRun,
@@ -1636,13 +1646,9 @@ class PostgresStore(
                 }
             }
 
-            override suspend fun bySubject(subjectId: String) =
-                if (!Uuids.valid(subjectId)) {
-                    emptyList()
-                } else {
-                    io {
-                        where { (RunsT.subjectIncidentId eq subjectId) or (RunsT.subjectAlertId eq subjectId) }
-                    }
+            override suspend fun bySubject(subjectId: UUID) =
+                io {
+                    where { (RunsT.subjectIncidentId eq subjectId) or (RunsT.subjectAlertId eq subjectId) }
                 }
 
             override suspend fun recent(limit: Int) =
@@ -1661,33 +1667,29 @@ class PostgresStore(
             override suspend fun byDelegation(delegationId: String) = io { where { RunsT.delegationId eq delegationId }.firstOrNull() }
 
             override suspend fun claim(
-                agentId: String,
+                agentId: UUID,
                 limit: Int,
                 at: Instant,
             ): List<AgentRun> =
-                if (!Uuids.valid(agentId)) {
-                    emptyList()
-                } else {
-                    io {
-                        useTransaction {
-                            val keys =
-                                from(RunsT)
-                                    .select(RunsT.id)
-                                    .where { (RunsT.agentId eq agentId) and (RunsT.status eq RunStatus.QUEUED.name) }
-                                    .orderBy(
-                                        RunsT.createdAt.asc(),
-                                    ).limit(limit)
-                                    .locking(LockingMode.FOR_UPDATE, wait = LockingWait.SKIP_LOCKED)
-                                    .map { it[RunsT.id]!! }
-                            if (keys.isEmpty()) return@useTransaction emptyList()
-                            update(RunsT) {
-                                set(RunsT.status, RunStatus.DISPATCHED.name)
-                                set(RunsT.startedAt, at)
-                                set(RunsT.version, RunsT.version + 1L)
-                                where { RunsT.id inList keys }
-                            }
-                            where { RunsT.id inList keys }.sortedBy { it.createdAt }
+                io {
+                    useTransaction {
+                        val keys =
+                            from(RunsT)
+                                .select(RunsT.id)
+                                .where { (RunsT.agentId eq agentId) and (RunsT.status eq RunStatus.QUEUED.name) }
+                                .orderBy(
+                                    RunsT.createdAt.asc(),
+                                ).limit(limit)
+                                .locking(LockingMode.FOR_UPDATE, wait = LockingWait.SKIP_LOCKED)
+                                .map { it[RunsT.id]!! }
+                        if (keys.isEmpty()) return@useTransaction emptyList()
+                        update(RunsT) {
+                            set(RunsT.status, RunStatus.DISPATCHED.name)
+                            set(RunsT.startedAt, at)
+                            set(RunsT.version, RunsT.version + 1L)
+                            where { RunsT.id inList keys }
                         }
+                        where { RunsT.id inList keys }.sortedBy { it.createdAt }
                     }
                 }
         }
@@ -1725,7 +1727,7 @@ class PostgresStore(
                 }
             }
 
-            override suspend fun get(id: String) = if (!Uuids.valid(id)) null else io { load { McpServersT.id eq id }.firstOrNull() }
+            override suspend fun get(id: UUID) = io { load { McpServersT.id eq id }.firstOrNull() }
 
             override suspend fun list() = io { load { McpServersT.id.isNotNull() } }
 
@@ -1762,8 +1764,8 @@ class PostgresStore(
                 }
             }
 
-            override suspend fun delete(id: String) {
-                if (Uuids.valid(id)) io(foreign = IN_USE) { delete(McpServersT) { it.id eq id } }
+            override suspend fun delete(id: UUID) {
+                io(foreign = IN_USE) { delete(McpServersT) { it.id eq id } }
             }
         }
 
@@ -1774,7 +1776,11 @@ class PostgresStore(
                     val r = from(LlmConfigT).select().rows(LlmConfigT.columns).firstOrNull() ?: return@io null
                     val params =
                         from(LlmConfigParamsT).select().map {
-                            Triple(it[LlmConfigParamsT.kind]!!, it[LlmConfigParamsT.key]!!, it[LlmConfigParamsT.value]!!)
+                            Triple(
+                                it[LlmConfigParamsT.kind]!!,
+                                it[LlmConfigParamsT.key]!!,
+                                it[LlmConfigParamsT.value]!!,
+                            )
                         }
                     LlmConfig(
                         r[LlmConfigT.provider]!!,
@@ -1828,7 +1834,14 @@ class PostgresStore(
                         }
                         deleteAll(LlmConfigParamsT)
                         val params =
-                            c.tokenParams.map { Triple("TOKEN", it.key, it.value) } + c.headers.map { Triple("HEADER", it.key, it.value) }
+                            c.tokenParams.map { Triple("TOKEN", it.key, it.value) } +
+                                c.headers.map {
+                                    Triple(
+                                        "HEADER",
+                                        it.key,
+                                        it.value,
+                                    )
+                                }
                         if (params.isNotEmpty()) {
                             batchInsert(LlmConfigParamsT) {
                                 params.forEach { (kind, k, v) ->
@@ -1875,7 +1888,10 @@ class PostgresStore(
                 .orderBy(RotationWindowsT.ordinal.asc())
                 .map {
                     (it[RotationWindowsT.scheduleId]!! to it[RotationWindowsT.rotation]!!) to
-                        DailyWindow(minute(it[RotationWindowsT.startMinute]!!), minute(it[RotationWindowsT.endMinute]!!))
+                        DailyWindow(
+                            minute(it[RotationWindowsT.startMinute]!!),
+                            minute(it[RotationWindowsT.endMinute]!!),
+                        )
                 }.groupBy({ it.first }, { it.second })
         val rotations =
             from(RotationsT)
@@ -1912,24 +1928,20 @@ class PostgresStore(
 
     override val schedules =
         object : ScheduleRepository {
-            override suspend fun get(id: String) = if (!Uuids.valid(id)) null else io { schedules { SchedulesT.id eq id }.firstOrNull() }
+            override suspend fun get(id: UUID) = io { schedules { SchedulesT.id eq id }.firstOrNull() }
 
-            override suspend fun byTeam(teamId: String) =
-                if (!Uuids.valid(teamId)) {
-                    emptyList()
-                } else {
-                    io {
-                        schedules {
-                            SchedulesT.id inList
-                                linkedTo(ScheduleTeamsT, listOf(teamId))
-                        }
+            override suspend fun byTeam(teamId: UUID) =
+                io {
+                    schedules {
+                        SchedulesT.id inList
+                            linkedTo(ScheduleTeamsT, listOf(teamId))
                     }
                 }
 
             override suspend fun list() = io { schedules { SchedulesT.id.isNotNull() } }
 
-            override suspend fun delete(id: String) {
-                if (Uuids.valid(id)) io(foreign = IN_USE) { delete(SchedulesT) { it.id eq id } }
+            override suspend fun delete(id: UUID) {
+                io(foreign = IN_USE) { delete(SchedulesT) { it.id eq id } }
             }
 
             override suspend fun save(
@@ -2015,7 +2027,10 @@ class PostgresStore(
                 val rows =
                     from(
                         OverridesT,
-                    ).select().where(where).orderBy(OverridesT.createdAt.asc(), OverridesT.id.asc()).rows(OverridesT.columns)
+                    ).select()
+                        .where(where)
+                        .orderBy(OverridesT.createdAt.asc(), OverridesT.id.asc())
+                        .rows(OverridesT.columns)
                 if (rows.isEmpty()) return emptyList()
                 val teams = teamsOf(ScheduleTeamsT, rows.map { it[OverridesT.scheduleId]!! }.distinct())
                 return rows.map { r ->
@@ -2033,7 +2048,7 @@ class PostgresStore(
                 }
             }
 
-            override suspend fun get(id: String) = if (!Uuids.valid(id)) null else io { load { OverridesT.id eq id }.firstOrNull() }
+            override suspend fun get(id: UUID) = io { load { OverridesT.id eq id }.firstOrNull() }
 
             override suspend fun save(override: ScheduleOverride) {
                 val o = override
@@ -2051,46 +2066,40 @@ class PostgresStore(
                 }
             }
 
-            override suspend fun delete(id: String) {
-                if (Uuids.valid(id)) io { delete(OverridesT) { it.id eq id } }
+            override suspend fun delete(id: UUID) {
+                io { delete(OverridesT) { it.id eq id } }
             }
 
             override suspend fun overlapping(
-                scheduleId: String,
+                scheduleId: UUID,
                 from: Instant,
                 to: Instant,
-            ) = if (!Uuids.valid(scheduleId)) {
-                emptyList()
-            } else {
-                io {
-                    load { (OverridesT.scheduleId eq scheduleId) and (OverridesT.endsAt greater from) and (OverridesT.startsAt less to) }
-                }
+            ) = io {
+                load { (OverridesT.scheduleId eq scheduleId) and (OverridesT.endsAt greater from) and (OverridesT.startsAt less to) }
             }
 
             override suspend fun endingAfter(
-                teamId: String,
-                userId: String,
+                teamId: UUID,
+                userId: UUID,
                 after: Instant,
-            ) = if (!Uuids.valid(teamId) ||
-                !Uuids.valid(userId)
-            ) {
-                emptyList()
-            } else {
-                io {
-                    load {
-                        (OverridesT.scheduleId inList linkedTo(ScheduleTeamsT, listOf(teamId))) and (OverridesT.userId eq userId) and
-                            (OverridesT.endsAt greater after)
-                    }
+            ) = io {
+                load {
+                    (
+                        OverridesT.scheduleId inList
+                            linkedTo(
+                                ScheduleTeamsT,
+                                listOf(teamId),
+                            )
+                    ) and (OverridesT.userId eq userId) and
+                        (OverridesT.endsAt greater after)
                 }
             }
 
-            override suspend fun deleteBySchedule(scheduleId: String) {
-                if (Uuids.valid(scheduleId)) {
-                    io {
-                        delete(OverridesT) {
-                            it.scheduleId eq
-                                scheduleId
-                        }
+            override suspend fun deleteBySchedule(scheduleId: UUID) {
+                io {
+                    delete(OverridesT) {
+                        it.scheduleId eq
+                            scheduleId
                     }
                 }
             }
@@ -2145,13 +2154,12 @@ class PostgresStore(
 
     override val escalationPolicies =
         object : EscalationPolicyRepository {
-            override suspend fun get(id: String) = if (!Uuids.valid(id)) null else io { policies { PoliciesT.id eq id }.firstOrNull() }
+            override suspend fun get(id: UUID) = io { policies { PoliciesT.id eq id }.firstOrNull() }
 
-            override suspend fun byTeam(teamId: String) =
-                if (!Uuids.valid(teamId)) emptyList() else io { policies { PoliciesT.teamId eq teamId } }
+            override suspend fun byTeam(teamId: UUID) = io { policies { PoliciesT.teamId eq teamId } }
 
-            override suspend fun delete(id: String) {
-                if (Uuids.valid(id)) io(foreign = IN_USE) { delete(PoliciesT) { it.id eq id } }
+            override suspend fun delete(id: UUID) {
+                io(foreign = IN_USE) { delete(PoliciesT) { it.id eq id } }
             }
 
             override suspend fun save(
@@ -2194,7 +2202,8 @@ class PostgresStore(
                                 }
                             }
                         }
-                        val targets = p.levels.flatMapIndexed { n, l -> l.targets.mapIndexed { k, t -> Triple(n, k, t) } }
+                        val targets =
+                            p.levels.flatMapIndexed { n, l -> l.targets.mapIndexed { k, t -> Triple(n, k, t) } }
                         if (targets.isNotEmpty()) {
                             batchInsert(TargetsT) {
                                 targets.forEach { (n, k, t) ->
@@ -2312,8 +2321,7 @@ class PostgresStore(
 
     override val escalations =
         object : EscalationRepository {
-            override suspend fun get(id: String) =
-                if (!Uuids.valid(id)) null else io { escalations { EscalationsT.alertId eq id }.firstOrNull() }
+            override suspend fun get(id: UUID) = io { escalations { EscalationsT.alertId eq id }.firstOrNull() }
 
             override suspend fun save(
                 escalation: Escalation,
@@ -2398,7 +2406,15 @@ class PostgresStore(
                 .groupBy({ it.first }, { it.second })
         val teams = teamsOf(RunbookTeamsT, keys)
         val names =
-            names(rows.flatMap { listOf(RunbooksT.approvedBy.read(it), RunbooksT.revokedBy.read(it), RunbooksT.createdBy.read(it)) })
+            names(
+                rows.flatMap {
+                    listOf(
+                        RunbooksT.approvedBy.read(it),
+                        RunbooksT.revokedBy.read(it),
+                        RunbooksT.createdBy.read(it),
+                    )
+                },
+            )
         return rows.map { r ->
             val id = r[RunbooksT.id]!!
             Runbook(
@@ -2429,7 +2445,9 @@ class PostgresStore(
         val rows =
             from(
                 AlertDefinitionsT,
-            ).select().orderBy(AlertDefinitionsT.createdAt.asc(), AlertDefinitionsT.id.asc()).rows(AlertDefinitionsT.columns)
+            ).select()
+                .orderBy(AlertDefinitionsT.createdAt.asc(), AlertDefinitionsT.id.asc())
+                .rows(AlertDefinitionsT.columns)
         if (rows.isEmpty()) return emptyList()
         val keys = rows.map { it[AlertDefinitionsT.id]!! }
         val labels =
@@ -2466,12 +2484,12 @@ class PostgresStore(
 
     override val alertDefinitions =
         object : AlertDefinitionRepository {
-            override suspend fun get(id: String) = if (!Uuids.valid(id)) null else list().firstOrNull { it.id == id }
+            override suspend fun get(id: UUID) = list().firstOrNull { it.id == id }
 
             override suspend fun list() = io { alertDefinitions() }
 
-            override suspend fun delete(id: String) {
-                if (Uuids.valid(id)) io { delete(AlertDefinitionsT) { it.id eq id } }
+            override suspend fun delete(id: UUID) {
+                io { delete(AlertDefinitionsT) { it.id eq id } }
             }
 
             override suspend fun save(
@@ -2531,22 +2549,18 @@ class PostgresStore(
 
     override val runbooks =
         object : RunbookRepository {
-            override suspend fun get(id: String) = if (!Uuids.valid(id)) null else io { runbooks { RunbooksT.id eq id }.firstOrNull() }
+            override suspend fun get(id: UUID) = io { runbooks { RunbooksT.id eq id }.firstOrNull() }
 
-            override suspend fun byTeam(teamId: String) =
-                if (!Uuids.valid(teamId)) {
-                    emptyList()
-                } else {
-                    io {
-                        runbooks {
-                            RunbooksT.id inList
-                                linkedTo(RunbookTeamsT, listOf(teamId))
-                        }
+            override suspend fun byTeam(teamId: UUID) =
+                io {
+                    runbooks {
+                        RunbooksT.id inList
+                            linkedTo(RunbookTeamsT, listOf(teamId))
                     }
                 }
 
-            override suspend fun delete(id: String) {
-                if (Uuids.valid(id)) io(foreign = IN_USE) { delete(RunbooksT) { it.id eq id } }
+            override suspend fun delete(id: UUID) {
+                io(foreign = IN_USE) { delete(RunbooksT) { it.id eq id } }
             }
 
             override suspend fun save(

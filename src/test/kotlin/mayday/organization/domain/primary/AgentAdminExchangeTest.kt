@@ -49,7 +49,7 @@ class AgentAdminExchangeTest
 
         private suspend fun orgAllows(allow: Boolean) =
             asCaller(f.admin) {
-                f.policy.set(Scope.ORG, "org", Keys.AGENT_EXCHANGE_ADMIN, allow.toString(), Enforcement.NONE)
+                f.policy.set(Scope.ORG, null, Keys.AGENT_EXCHANGE_ADMIN, allow.toString(), Enforcement.NONE)
             }
 
         private suspend fun fresh(u: User) = identity.user(u.id)

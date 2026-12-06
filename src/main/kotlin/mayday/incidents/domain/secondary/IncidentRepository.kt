@@ -5,6 +5,7 @@ import mayday.incidents.domain.model.IncidentFilter
 import mayday.shared.domain.model.Page
 import org.springframework.cache.annotation.CacheEvict
 import org.springframework.cache.annotation.Cacheable
+import java.util.UUID
 
 const val INCIDENT_PAGES_CACHE = "incident-pages"
 
@@ -13,7 +14,7 @@ interface IncidentRepository {
     /** Allocate the next monotonic incident number. Never reuses a number. */
     suspend fun nextNumber(): Long
 
-    suspend fun get(id: String): Incident?
+    suspend fun get(id: UUID): Incident?
 
     suspend fun byNumber(number: Long): Incident?
 

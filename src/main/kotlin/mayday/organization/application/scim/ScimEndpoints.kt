@@ -20,6 +20,7 @@ import mayday.organization.domain.model.ProvisionedUser
 import mayday.organization.domain.model.User
 import mayday.organization.domain.primary.Provisioning
 import mayday.shared.domain.model.DomainException
+import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.Unauthenticated
 import mayday.shared.infrastructure.json.JSON
@@ -39,6 +40,7 @@ import org.springframework.web.bind.annotation.RequestHeader
 import org.springframework.web.bind.annotation.RequestMapping
 import org.springframework.web.bind.annotation.RequestParam
 import org.springframework.web.bind.annotation.RestController
+import java.util.UUID
 
 private const val USER = "urn:ietf:params:scim:schemas:core:2.0:User"
 private const val GROUP = "urn:ietf:params:scim:schemas:core:2.0:Group"
@@ -153,7 +155,7 @@ class ScimEndpoints(
     suspend fun getUser(
         @AuthenticationPrincipal a: Principal,
         @PathVariable id: String,
-    ) = scim(a) { p -> ok(user(svc.user(id))) }
+    ) = scim(a) { p -> ok(user(svc.user(Ids.of(id, "user id")))) }
 
     @PostMapping("/Users")
     suspend fun createUser(
@@ -166,7 +168,7 @@ class ScimEndpoints(
         @AuthenticationPrincipal a: Principal,
         @PathVariable id: String,
         @RequestBody(required = false) body: String?,
-    ) = scim(a) { p -> ok(user(svc.updateUser(id, provisioned(body(body))))) }
+    ) = scim(a) { p -> ok(user(svc.updateUser(Ids.of(id, "user id"), provisioned(body(body))))) }
 
     @PatchMapping("/Users/{id}")
     suspend fun patchUser(
@@ -174,9 +176,9 @@ class ScimEndpoints(
         @PathVariable id: String,
         @RequestBody(required = false) body: String?,
     ) = scim(a) { p ->
-        val doc = user(svc.user(id)).toMutableMap()
+        val doc = user(svc.user(Ids.of(id, "user id"))).toMutableMap()
         for (op in operations(body(body))) applyUserOp(doc, op)
-        ok(user(svc.updateUser(id, provisioned(JsonObject(doc)))))
+        ok(user(svc.updateUser(Ids.of(id, "user id"), provisioned(JsonObject(doc)))))
     }
 
     @DeleteMapping("/Users/{id}")
@@ -184,7 +186,7 @@ class ScimEndpoints(
         @AuthenticationPrincipal a: Principal,
         @PathVariable id: String,
     ) = scim(a) { p ->
-        svc.deleteUser(id)
+        svc.deleteUser(Ids.of(id, "user id"))
         ResponseEntity.noContent().build<String>()
     }
 
@@ -209,7 +211,7 @@ class ScimEndpoints(
         @AuthenticationPrincipal a: Principal,
         @PathVariable id: String,
         @RequestParam(required = false) excludedAttributes: String?,
-    ) = scim(a) { p -> ok(group(svc.group(id), withMembers(excludedAttributes))) }
+    ) = scim(a) { p -> ok(group(svc.group(Ids.of(id, "group id")), withMembers(excludedAttributes))) }
 
     @PostMapping("/Groups")
     suspend fun createGroup(
@@ -230,7 +232,7 @@ class ScimEndpoints(
         @RequestBody(required = false) body: String?,
     ) = scim(a) { p ->
         val b = body(body)
-        val g = svc.updateGroup(id, b.str("displayName").orEmpty(), b.str("externalId"))
+        val g = svc.updateGroup(Ids.of(id, "group id"), b.str("displayName").orEmpty(), b.str("externalId"))
         svc.changeMembers(g.id, replace = memberIds(b["members"]))
         ok(group(svc.group(g.id), true))
     }
@@ -241,7 +243,7 @@ class ScimEndpoints(
         @PathVariable id: String,
         @RequestBody(required = false) body: String?,
     ) = scim(a) { p ->
-        var g = svc.group(id)
+        var g = svc.group(Ids.of(id, "group id"))
         for (op in operations(body(body))) {
             val kind = op.str("op")?.lowercase() ?: throw Invalid("Each operation needs 'op'")
             val path = op.str("path")?.trim()
@@ -249,7 +251,7 @@ class ScimEndpoints(
             val member = path?.let { MEMBER_PATH.matchEntire(it) }?.groupValues?.get(1)
             when {
                 member != null && kind == "remove" -> {
-                    svc.changeMembers(g.id, remove = setOf(member))
+                    svc.changeMembers(g.id, remove = setOf(Ids.of(member, "member id")))
                 }
 
                 path.equals("members", true) -> {
@@ -320,7 +322,7 @@ class ScimEndpoints(
         @AuthenticationPrincipal a: Principal,
         @PathVariable id: String,
     ) = scim(a) { p ->
-        svc.deleteGroup(id)
+        svc.deleteGroup(Ids.of(id, "group id"))
         ResponseEntity.noContent().build<String>()
     }
 
@@ -329,7 +331,7 @@ class ScimEndpoints(
     private fun user(u: User) =
         buildJsonObject {
             putJsonArray("schemas") { add(JsonPrimitive(USER)) }
-            put("id", u.id)
+            put("id", u.id.toString())
             u.scimExternalId?.let { put("externalId", it) }
             put("userName", u.email)
             putJsonObject("name") { put("formatted", u.name) }
@@ -364,7 +366,7 @@ class ScimEndpoints(
         members: List<User>?,
     ) = buildJsonObject {
         putJsonArray("schemas") { add(JsonPrimitive(GROUP)) }
-        put("id", g.id)
+        put("id", g.id.toString())
         g.externalId?.let { put("externalId", it) }
         put("displayName", g.displayName)
         if (members != null) {
@@ -372,7 +374,7 @@ class ScimEndpoints(
                 members.forEach { u ->
                     add(
                         buildJsonObject {
-                            put("value", u.id)
+                            put("value", u.id.toString())
                             put("display", u.name)
                             put("\$ref", "$base/Users/${u.id}")
                         },
@@ -485,12 +487,12 @@ class ScimEndpoints(
 
     private fun withMembers(excluded: String?) = excluded?.split(',')?.none { it.trim().equals("members", true) } ?: true
 
-    private fun memberIds(v: JsonElement?): Set<String> =
+    private fun memberIds(v: JsonElement?): Set<UUID> =
         when (v) {
-            is JsonArray -> v.mapNotNull { (it as? JsonObject)?.str("value") }.toSet()
-            is JsonObject -> setOfNotNull(v.str("value"))
-            else -> emptySet()
-        }
+            is JsonArray -> v.mapNotNull { (it as? JsonObject)?.str("value") }
+            is JsonObject -> listOfNotNull(v.str("value"))
+            else -> emptyList()
+        }.map { Ids.of(it, "member id") }.toSet()
 
     private fun operations(b: JsonObject): List<JsonObject> =
         (b["Operations"] ?: b["operations"])?.jsonArray?.map { it.jsonObject } ?: throw Invalid("'Operations' is required")

@@ -20,6 +20,7 @@ import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.core.task.TaskExecutor
 import org.springframework.stereotype.Component
 import java.time.Clock
+import java.util.UUID
 import kotlin.coroutines.EmptyCoroutineContext
 
 /** Executor of the built-in agent runs. Its pool size limits the concurrent LLM conversations. */
@@ -86,7 +87,7 @@ class RunExecutor(
 
     private suspend fun push(
         agent: Agent,
-        runId: String,
+        runId: UUID,
         link: String?,
     ) {
         val run = runs.get(runId) ?: return
@@ -127,7 +128,7 @@ class RunExecutor(
 
     private suspend fun executeInternal(
         agent: Agent,
-        runId: String,
+        runId: UUID,
         link: String?,
     ) {
         val queued = runs.get(runId) ?: return

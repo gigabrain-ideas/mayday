@@ -2,13 +2,16 @@ package mayday.shared.domain.secondary.inmemory.documents
 
 import kotlinx.serialization.Serializable
 import mayday.policy.domain.model.Enforcement
+import mayday.policy.domain.model.ORG_ID
 import mayday.policy.domain.model.Scope
 import mayday.policy.domain.model.SettingValue
 import mayday.shared.infrastructure.json.Ts
+import java.util.UUID
 
 @Serializable
 data class SettingValueDocument(
     val scope: Scope,
+    /** [ORG_ID] for the organization. */
     val scopeId: String,
     val key: String,
     val value: String,
@@ -21,7 +24,7 @@ data class SettingValueDocument(
 fun SettingValue.toDocument() =
     SettingValueDocument(
         scope = scope,
-        scopeId = scopeId,
+        scopeId = scopeId?.toString() ?: ORG_ID,
         key = key,
         value = value,
         enforcement = enforcement,
@@ -33,7 +36,7 @@ fun SettingValue.toDocument() =
 fun SettingValueDocument.toDomain() =
     SettingValue(
         scope = scope,
-        scopeId = scopeId,
+        scopeId = scopeId.takeIf { it != ORG_ID }?.let(UUID::fromString),
         key = key,
         value = value,
         enforcement = enforcement,

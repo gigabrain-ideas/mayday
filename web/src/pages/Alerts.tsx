@@ -21,7 +21,7 @@ export function AlertsPage() {
   const latest = useRef(data);
   latest.current = data;
   const reloadLater = useSpreadReload(reload);
-  const teamIds = teams.filter((t) => team.includes(t.slug) || team.includes(t.id)).map((t) => t.id);
+  const teamIds = teams.filter((t) => team.includes(t.id)).map((t) => t.id);
   // Each alert event carries the row: the list patches itself. It reloads after events were lost or for an event without a row.
   // Escalation events (alert.paged, alert.page_failed, alert.escalation_exhausted) change no column of this list.
   useLive({ types: ["alert.created", "alert.updated"] }, (t) => t === "alert.created" || t === "alert.updated", (e) => {
@@ -41,7 +41,7 @@ export function AlertsPage() {
         <MultiSelect label="Status" value={status} onChange={(v) => set("status", v)}
           options={(["FIRING", "ACKNOWLEDGED", "RESOLVED"] as AlertStatus[]).map((s) => ({ value: s, label: s.charAt(0) + s.slice(1).toLowerCase() }))} />
         <MultiSelect label="Severity" value={severity} onChange={(v) => set("severity", v)} options={SEVERITIES.map((s) => ({ value: s, label: s }))} />
-        <MultiSelect label="Team" value={team} onChange={(v) => set("team", v)} options={teams.map((t) => ({ value: t.slug, label: t.name }))} />
+        <MultiSelect label="Team" value={team} onChange={(v) => set("team", v)} options={teams.map((t) => ({ value: t.id, label: t.name }))} />
       </div>
       <Card>
         {error ? <LoadFailed what="alerts" error={error} onRetry={reload} /> : loading && !data ? <div className="flex justify-center p-10"><Spinner /></div> : !data?.items.length ? (

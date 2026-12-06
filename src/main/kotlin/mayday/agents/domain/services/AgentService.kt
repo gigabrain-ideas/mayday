@@ -32,6 +32,7 @@ import mayday.shared.domain.services.SecretBox
 import mayday.shared.domain.services.isHttpUrl
 import org.springframework.stereotype.Service
 import java.time.Clock
+import java.util.UUID
 
 @Service
 class AgentService(
@@ -64,7 +65,7 @@ class AgentService(
     override suspend fun list(): List<Agent> = agents.list().sortedBy { it.name.lowercase() }.map(::redact)
 
     @CanRead
-    override suspend fun get(id: String) = redact(agents.get(id) ?: throw NotFound("Agent"))
+    override suspend fun get(id: UUID) = redact(agents.get(id) ?: throw NotFound("Agent"))
 
     @IsAdmin
     override suspend fun create(input: AgentInput): AgentCredentials {
@@ -99,7 +100,7 @@ class AgentService(
 
     @IsAdmin
     override suspend fun update(
-        id: String,
+        id: UUID,
         input: AgentInput,
     ): Agent {
         val by = caller()
@@ -137,7 +138,7 @@ class AgentService(
     }
 
     @IsAdmin
-    override suspend fun rotateCredentials(id: String): AgentCredentials {
+    override suspend fun rotateCredentials(id: UUID): AgentCredentials {
         val by = caller()
         val cur = agents.get(id) ?: throw NotFound("Agent")
         if (cur.kind != AgentKind.EXTERNAL) throw Invalid("The built-in agent has no credentials")
@@ -149,7 +150,7 @@ class AgentService(
     }
 
     @IsAdmin
-    override suspend fun delete(id: String) {
+    override suspend fun delete(id: UUID) {
         val by = caller()
         if (id == INTERNAL_AGENT_ID) throw Invalid("Disable the built-in agent instead of deleting it")
         val gone = agents.get(id) ?: throw NotFound("Agent")
@@ -171,7 +172,7 @@ class AgentService(
 
     private suspend fun validate(
         input: AgentInput,
-        id: String?,
+        id: UUID?,
     ) {
         if (input.name.isBlank()) throw Invalid("Name is required")
         if (input.actions.isEmpty()) throw Invalid("Select at least one action")

@@ -13,6 +13,7 @@ import mayday.agents.domain.model.RunTrigger
 import mayday.agents.domain.model.SubjectKind
 import mayday.alerting.domain.model.Alert
 import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Severity
 import mayday.shared.domain.services.Crypto
 import mayday.shared.infrastructure.json.JSON
@@ -30,12 +31,12 @@ class WebhookContractTest {
     private val now = Instant.now()
     private val run =
         AgentRun(
-            "r1",
-            "a1",
+            Ids.new(),
+            Ids.new(),
             "Agent",
             AgentAction.ANALYZE,
             SubjectKind.INCIDENT,
-            "i1",
+            Ids.new(),
             "INC-1",
             trigger = RunTrigger.MANUAL,
             requestedBy = Actor.system,
@@ -44,7 +45,7 @@ class WebhookContractTest {
 
     private fun agent(url: String) =
         Agent(
-            "a1",
+            Ids.new(),
             "Agent",
             kind = AgentKind.EXTERNAL,
             endpointUrl = url,
@@ -54,7 +55,7 @@ class WebhookContractTest {
         )
 
     private val alert =
-        Alert("al1", "fp", "api", "Disk", severity = Severity.SEV4, teamIds = listOf("t1"), firstSeenAt = now, lastSeenAt = now)
+        Alert(Ids.new(), "fp", "api", "Disk", severity = Severity.SEV4, teamIds = listOf(Ids.new()), firstSeenAt = now, lastSeenAt = now)
     private val payload = RunDispatch("agent_run.requested", run, "http://m", "http://m/mcp", "tok", AlertSubject(alert))
 
     private fun hook(
@@ -83,10 +84,10 @@ class WebhookContractTest {
                 assertEquals("sha256=" + Crypto.hmacHex("s3cret", "$ts.$body"), sig)
                 val parsed = JSON.parseToJsonElement(body).jsonObject
                 assertEquals("tok", parsed["delegatedToken"]!!.jsonPrimitive.content)
-                assertEquals("r1", parsed["run"]!!.jsonObject["id"]!!.jsonPrimitive.content)
+                assertEquals(run.id.toString(), parsed["run"]!!.jsonObject["id"]!!.jsonPrimitive.content)
                 assertEquals("alert", parsed["subject"]!!.jsonObject["kind"]!!.jsonPrimitive.content)
                 assertEquals(
-                    "al1",
+                    alert.id.toString(),
                     parsed["subject"]!!
                         .jsonObject["alert"]!!
                         .jsonObject["id"]!!

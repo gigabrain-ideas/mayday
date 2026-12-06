@@ -27,6 +27,7 @@ import mayday.shared.domain.model.Severity
 import mayday.shared.domain.model.Unauthenticated
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
+import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -45,7 +46,7 @@ class DelegationLimitsTest
         private val identity: Identity,
         private val incidents: Incidents,
     ) {
-        private suspend fun patchRunBy(person: Principal): Triple<String, String, Agent> {
+        private suspend fun patchRunBy(person: Principal): Triple<UUID, String, Agent> {
             val creds =
                 asCaller(f.admin) {
                     agents.create(
@@ -61,7 +62,7 @@ class DelegationLimitsTest
                 asCaller(
                     f.member,
                 ) { incidents.declare(NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
-            val run = asCaller(person) { invocation.invoke(AgentAction.PATCH, SubjectKind.INCIDENT, i.key, creds.agent.id, "") }
+            val run = asCaller(person) { invocation.invoke(AgentAction.PATCH, SubjectKind.INCIDENT, i.id, creds.agent.id, "") }
             eventually { f.dispatcher.sent.isNotEmpty() }
             return Triple(
                 run.id,
@@ -87,7 +88,7 @@ class DelegationLimitsTest
                 )
                 val p = identity.delegatedSignIn(f.adminUser, delegation, TokenScope.entries.toSet())
                 assertTrue(p.scopes.all { it == TokenScope.READ || it == TokenScope.WRITE }, "delegated scopes: ${p.scopes}")
-                assertFailsWith<Forbidden> { asCaller(p) { f.policy.set(Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE) } }
+                assertFailsWith<Forbidden> { asCaller(p) { f.policy.set(Scope.ORG, null, Keys.MCP_WRITE, "true", Enforcement.NONE) } }
             }
 
         @Test

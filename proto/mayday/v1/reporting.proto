@@ -9,7 +9,7 @@ option java_multiple_files = true;
 option java_package = "mayday.api.v1";
 
 message ReportRequest {
-  // Team ids or slugs. Empty means all teams.
+  // Team ids. Empty means all teams.
   repeated string team = 1;
   repeated Severity severity = 2;
   // Default: 30 days before "to".

@@ -7,6 +7,7 @@ import mayday.audit.domain.model.AuditOutcome
 import mayday.audit.domain.model.AuditTarget
 import mayday.audit.domain.model.auditContext
 import mayday.audit.domain.primary.AuditTrail
+import java.util.UUID
 
 /** Records with the request source of the current coroutine. */
 suspend fun AuditTrail.record(
@@ -15,7 +16,7 @@ suspend fun AuditTrail.record(
     by: AuditActor,
     target: AuditTarget? = null,
     details: Map<String, String> = emptyMap(),
-    teams: List<String> = emptyList(),
+    teams: List<UUID> = emptyList(),
     outcome: AuditOutcome = AuditOutcome.SUCCESS,
     reason: String? = null,
 ) {

@@ -23,15 +23,15 @@ internal fun AgentRun.target() = AuditTarget("agent_run", id, "$agentName: ${act
 
 internal fun AgentRun.auditDetails() =
     buildMap {
-        put("agent", agentId)
+        put("agent", agentId.toString())
         put("action", action.name)
         put("trigger", trigger.name)
         put("subject", "${subjectKind.name.lowercase()}:$subjectId")
         put("subjectLabel", subjectLabel)
-        onBehalfOf?.let { put("onBehalfOf", it) }
+        onBehalfOf?.let { put("onBehalfOf", it.toString()) }
         if (requiresApproval) put("requiresApproval", "true")
-        approvedBy?.let { put("approvedBy", it.id) }
-        runbookId?.let { put("runbook", it) }
+        approvedBy?.let { put("approvedBy", it.ref) }
+        runbookId?.let { put("runbook", it.toString()) }
     }
 
 internal fun AgentRun.agentActor() =

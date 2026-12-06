@@ -9,42 +9,43 @@ import mayday.oncall.domain.model.SchedulePeriod
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.Team
 import java.time.Instant
+import java.util.UUID
 
 /** On-call schedules, overrides, schedule periods and who is on call. */
 interface OnCallSchedules {
     suspend fun create(input: ScheduleInput): Schedule
 
     suspend fun update(
-        id: String,
+        id: UUID,
         input: ScheduleInput,
         expectedVersion: Long?,
     ): Schedule
 
-    suspend fun delete(id: String)
+    suspend fun delete(id: UUID)
 
     /** Team owners plug in any team member. Team members plug in only themselves. */
     suspend fun createOverride(input: OverrideInput): ScheduleOverride
 
-    suspend fun deleteOverride(id: String)
+    suspend fun deleteOverride(id: UUID)
 
     /** The resolved periods: at most 93 days. */
     suspend fun periods(
-        scheduleId: String,
+        scheduleId: UUID,
         from: Instant,
         to: Instant,
     ): List<SchedulePeriod>
 
     /** Who is on call at [at] for each schedule of the teams. No teams means all teams. */
     suspend fun onCall(
-        teamIds: List<String>,
+        teamIds: List<UUID>,
         at: Instant?,
     ): List<OnCall>
 
     /** The person on call for the schedule at [at], or null. No access check: for other bounded contexts. */
     suspend fun onCallFor(
-        scheduleId: String,
+        scheduleId: UUID,
         at: Instant,
-    ): String?
+    ): UUID?
 
-    suspend fun exists(scheduleId: String): Boolean
+    suspend fun exists(scheduleId: UUID): Boolean
 }

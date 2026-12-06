@@ -7,9 +7,9 @@ import mayday.policy.domain.model.Scope
 
 @Serializable
 data class ChangeRequestJson(
-    val id: String,
+    val id: Id,
     val scope: Scope,
-    val scopeId: String,
+    val scopeId: OptionalId,
     val key: String,
     val proposedValue: String,
     val reason: String,

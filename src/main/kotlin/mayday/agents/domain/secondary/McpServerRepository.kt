@@ -1,13 +1,14 @@
 package mayday.agents.domain.secondary
 
 import mayday.agents.domain.model.McpServerConfig
+import java.util.UUID
 
 interface McpServerRepository {
-    suspend fun get(id: String): McpServerConfig?
+    suspend fun get(id: UUID): McpServerConfig?
 
     suspend fun list(): List<McpServerConfig>
 
     suspend fun save(server: McpServerConfig)
 
-    suspend fun delete(id: String)
+    suspend fun delete(id: UUID)
 }

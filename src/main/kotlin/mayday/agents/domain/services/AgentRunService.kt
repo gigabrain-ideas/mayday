@@ -49,6 +49,7 @@ import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Duration
+import java.util.UUID
 
 @Service
 class AgentRunService(
@@ -63,15 +64,15 @@ class AgentRunService(
 ) : AgentRuns,
     AgentIdentityLookup,
     RunbookCoverage {
-    override suspend fun find(agentId: String): AgentIdentity? = agents.get(agentId)?.identity()
+    override suspend fun find(agentId: UUID): AgentIdentity? = agents.get(agentId)?.identity()
 
     override suspend fun byClientId(clientId: String): AgentIdentity? = agents.byClientId(clientId)?.identity()
 
-    override suspend fun byTeam(teamId: String): List<AgentIdentity> = agents.list().filter { teamId in it.teams }.map { it.identity() }
+    override suspend fun byTeam(teamId: UUID): List<AgentIdentity> = agents.list().filter { teamId in it.teams }.map { it.identity() }
 
     override suspend fun setTeam(
-        agentId: String,
-        teamId: String,
+        agentId: UUID,
+        teamId: UUID,
         role: TeamRole?,
     ): AgentIdentity {
         val a = agents.get(agentId) ?: throw NotFound("Agent")
@@ -90,7 +91,7 @@ class AgentRunService(
     override suspend fun claim(limit: Int): List<ClaimedRun> {
         val by = caller()
         if (!by.isAgent || by.isDelegated) throw Forbidden("Only an agent identity can claim runs")
-        val agent = agents.get(by.actor.id) ?: throw NotFound("Agent")
+        val agent = by.actor.id?.let { agents.get(it) } ?: throw NotFound("Agent")
         return runs.claim(agent.id, limit.coerceIn(1, 50), clock.instant()).map {
             ledger.publish(it)
             audit.record(AuditCategory.AGENT, "run.claimed", by.audit(), it.target(), it.auditDetails())
@@ -100,7 +101,7 @@ class AgentRunService(
     }
 
     override suspend fun complete(
-        runId: String,
+        runId: UUID,
         success: Boolean,
         output: String,
         error: String,
@@ -112,25 +113,25 @@ class AgentRunService(
     }
 
     override suspend fun progress(
-        runId: String,
+        runId: UUID,
         text: String,
     ): AgentRun {
         val by = caller()
         val run = ownActiveRun(by, runId)
         val next = ledger.transition(runId) { it.copy(status = RunStatus.RUNNING, startedAt = it.startedAt ?: clock.instant()) }
-        if (text.isNotBlank()) subjects.note(run, text.trim(), Actor(ActorKind.AGENT, run.agentId, run.agentName, run.onBehalfOf))
+        if (text.isNotBlank()) subjects.note(run, text.trim(), Actor.Agent(run.agentId, run.agentName, run.onBehalfOf))
         return next
     }
 
     @CanWrite
-    override suspend fun cancel(runId: String): AgentRun {
+    override suspend fun cancel(runId: UUID): AgentRun {
         val by = caller()
         val run = runs.get(runId) ?: throw NotFound("Agent run")
         if (run.status.terminal) return run
         return ledger.finish(runId, RunStatus.CANCELLED, run.output, "Cancelled by ${by.actor.name}", by.audit())
     }
 
-    override suspend fun approve(runId: String): AgentRun {
+    override suspend fun approve(runId: UUID): AgentRun {
         val by = caller()
         val run = awaitingDecision(by, runId)
         val done =
@@ -145,7 +146,7 @@ class AgentRunService(
     }
 
     override suspend fun reject(
-        runId: String,
+        runId: UUID,
         reason: String,
     ): AgentRun {
         val by = caller()
@@ -176,7 +177,7 @@ class AgentRunService(
     override suspend fun runbookFor(
         alert: Alert,
         agent: Actor,
-    ): String? {
+    ): UUID? {
         if (!agent.automated) return null
         val candidates = runs.bySubject(alert.id) + (alert.incidentId?.let { runs.bySubject(it) } ?: emptyList())
         return candidates
@@ -187,7 +188,7 @@ class AgentRunService(
 
     private suspend fun ownActiveRun(
         by: Principal,
-        runId: String,
+        runId: UUID,
     ): AgentRun {
         val run = runs.get(runId) ?: throw NotFound("Agent run")
         if (run.agentId != by.actor.id) throw Forbidden("This run belongs to another agent")
@@ -197,7 +198,7 @@ class AgentRunService(
 
     private suspend fun awaitingDecision(
         by: Principal,
-        runId: String,
+        runId: UUID,
     ): AgentRun {
         Access.requireWrite(by)
         if (by.user == null || by.isAgent || by.isDelegated) throw Forbidden("Only a person can approve or reject a patch")

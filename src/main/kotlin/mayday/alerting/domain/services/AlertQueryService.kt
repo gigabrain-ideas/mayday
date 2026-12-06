@@ -8,13 +8,14 @@ import mayday.organization.domain.services.CanRead
 import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.model.Page
 import org.springframework.stereotype.Service
+import java.util.UUID
 
 @Service
 class AlertQueryService(
     private val alerts: AlertRepository,
 ) : AlertQueries {
     @CanRead
-    override suspend fun get(id: String): Alert = alerts.get(id) ?: throw NotFound("Alert")
+    override suspend fun get(id: UUID): Alert = alerts.get(id) ?: throw NotFound("Alert")
 
     @CanRead
     override suspend fun list(

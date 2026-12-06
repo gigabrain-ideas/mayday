@@ -8,8 +8,8 @@ import mayday.history.domain.model.SubjectType
 /** An incident history entry as the incident timeline shows it. */
 @Serializable
 data class TimelineEntryJson(
-    val id: String,
-    val incidentId: String,
+    val id: Id,
+    val incidentId: Id,
     val at: Ts,
     val kind: ActivityKind,
     val actor: ActorJson,
@@ -31,12 +31,12 @@ fun ActivityEntry.toJson() =
 @Serializable
 data class SubjectRefJson(
     val type: SubjectType,
-    val id: String,
+    val id: Id,
 )
 
 @Serializable
 data class ActivityEntryJson(
-    val id: String,
+    val id: Id,
     val subject: SubjectRefJson,
     val at: Ts,
     val kind: ActivityKind,

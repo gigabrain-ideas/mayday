@@ -4,6 +4,7 @@ import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.DomainException
 import mayday.shared.domain.model.Invalid
 import java.time.Instant
+import java.util.UUID
 
 enum class Scope { ORG, PROJECT, TEAM }
 
@@ -182,9 +183,16 @@ object SettingCatalog {
 
 const val ORG_ID = "org"
 
+/** The key of a setting value: one per scope, scope id and setting. */
+fun settingId(
+    scope: Scope,
+    scopeId: UUID?,
+    key: String,
+) = "${scope.name}:${scopeId ?: ORG_ID}:$key"
+
 data class SettingValue(
     val scope: Scope,
-    val scopeId: String,
+    val scopeId: UUID?,
     val key: String,
     val value: String,
     val enforcement: Enforcement = Enforcement.NONE,
@@ -192,15 +200,15 @@ data class SettingValue(
     val updatedBy: Actor,
     val updatedAt: Instant,
 ) {
-    val id: String get() = "${scope.name}:$scopeId:$key"
+    val id: String get() = settingId(scope, scopeId, key)
 }
 
 enum class ChangeRequestStatus { PENDING, APPROVED, REJECTED }
 
 data class ChangeRequest(
-    val id: String,
+    val id: UUID,
     val scope: Scope,
-    val scopeId: String,
+    val scopeId: UUID?,
     val key: String,
     val proposedValue: String,
     val reason: String,

@@ -47,6 +47,7 @@ import org.springframework.context.annotation.Lazy
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.stereotype.Service
 import java.time.Clock
+import java.util.UUID
 
 @Service
 class IdentityService(
@@ -65,7 +66,7 @@ class IdentityService(
     private val bootstrapAdmins = app.adminEmails
     private val groupsClaim = app.groups.claim
 
-    override suspend fun user(id: String): User = users.get(id) ?: throw NotFound("User")
+    override suspend fun user(id: UUID): User = users.get(id) ?: throw NotFound("User")
 
     override suspend fun list(
         query: String?,
@@ -78,7 +79,7 @@ class IdentityService(
         return users.list(q, cursor, limit.coerceIn(1, 500))
     }
 
-    override suspend fun byIds(ids: Collection<String>): List<User> {
+    override suspend fun byIds(ids: Collection<UUID>): List<User> {
         if (ids.size > 500) throw Invalid("At most 500 user ids")
         return users.byIds(ids.toSet())
     }
@@ -86,7 +87,7 @@ class IdentityService(
     override suspend fun signIn(jwt: Jwt): Principal {
         if (jwt.serviceAccount) {
             agentOf(jwt.client)?.let { agent ->
-                return Principal(Actor(ActorKind.AGENT, agent.id, agent.name), null, agent.role, jwt.scopes, agentTeams = agent.teams)
+                return Principal(Actor.Agent(agent.id, agent.name), null, agent.role, jwt.scopes, agentTeams = agent.teams)
             }
         }
         jwt.integrationClient?.let { return Principal.integration(it) }
@@ -94,13 +95,13 @@ class IdentityService(
         val user = account(jwt)
         val agent = agentOf(jwt.client) ?: return principalForUser(user, jwt.scopes)
         val scopes = (if (agentAdminAllowed(user)) jwt.scopes else jwt.scopes - TokenScope.ADMIN) - TokenScope.SCIM
-        return Principal(Actor(ActorKind.AGENT, agent.id, agent.name, onBehalfOf = user.id), user, agent.role, scopes)
+        return Principal(Actor.Agent(agent.id, agent.name, onBehalfOf = user.id), user, agent.role, scopes)
     }
 
     override suspend fun requireActive() {
         val by = caller()
         if (by.user?.let { users.get(it.id) }?.disabled == true) throw Forbidden("This account is disabled")
-        if (by.actor.kind == ActorKind.AGENT && agents.find(by.actor.id)?.enabled == false) throw Unauthenticated("Agent is disabled")
+        if (by.actor is Actor.Agent && agents.find(by.actor.id)?.enabled == false) throw Unauthenticated("Agent is disabled")
     }
 
     private suspend fun agentOf(client: String?): AgentIdentity? {
@@ -119,7 +120,7 @@ class IdentityService(
         if (!run.agent.enabled) throw Unauthenticated("Agent is disabled")
         val agent = run.agent
         return Principal(
-            Actor(ActorKind.AGENT, agent.id, agent.name, onBehalfOf = user.id),
+            Actor.Agent(agent.id, agent.name, onBehalfOf = user.id),
             user,
             agent.role,
             claims.scopes intersect Principal.DELEGATED,
@@ -198,25 +199,25 @@ class IdentityService(
 
     @IsAdmin
     override suspend fun updateUser(
-        id: String,
+        id: UUID,
         name: String?,
         role: OrgRole?,
-        teamsUpdate: Map<String, TeamRole>?,
-        projectAdmin: Set<String>?,
+        teamsUpdate: Map<UUID, TeamRole>?,
+        projectAdmin: Set<UUID>?,
         disabled: Boolean?,
     ): User {
         val by = caller()
         val u = user(id)
         if (teamsUpdate != null) {
             for ((teamId, role) in teamsUpdate) {
-                val t = directory.teamOrNull(teamId)?.takeIf { it.id == teamId } ?: throw Invalid("Unknown team $teamId")
+                val t = directory.teamOrNull(teamId) ?: throw Invalid("Unknown team $teamId")
                 requireManualChange(t, u.teams[teamId], role)
             }
             for ((teamId, role) in u.teams) {
                 if (teamId !in
                     teamsUpdate
                 ) {
-                    directory.teamOrNull(teamId)?.takeIf { it.id == teamId }?.let { requireManualChange(it, role, null) }
+                    directory.teamOrNull(teamId)?.let { requireManualChange(it, role, null) }
                 }
             }
         }
@@ -248,23 +249,23 @@ class IdentityService(
     }
 
     @CanRead
-    override suspend fun teamMembers(teamId: String): List<Member> {
+    override suspend fun teamMembers(teamId: UUID): List<Member> {
         val t = directory.team(teamId)
         val managed = t.membershipManaged || t.ownersManaged
         val people =
             users.byTeam(t.id).map {
-                Member.of(it.teams.getValue(t.id), t.id, Actor(ActorKind.USER, it.id, it.name), it.email, managed, it.disabled)
+                Member.of(it.teams.getValue(t.id), t.id, Actor.User(it.id, it.name), it.email, managed, it.disabled)
             }
         val bots =
             agents.byTeam(t.id).map {
-                Member.of(it.teams.getValue(t.id), t.id, Actor(ActorKind.AGENT, it.id, it.name), disabled = !it.enabled)
+                Member.of(it.teams.getValue(t.id), t.id, Actor.Agent(it.id, it.name), disabled = !it.enabled)
             }
         return (people + bots).sortedBy { it.actor.name.lowercase() }
     }
 
     override suspend fun setTeamMember(
-        teamId: String,
-        memberId: String,
+        teamId: UUID,
+        memberId: UUID,
         role: TeamRole?,
     ): Member? {
         val by = caller()
@@ -273,7 +274,7 @@ class IdentityService(
         val u = users.get(memberId) ?: return setAgentMember(by, t, memberId, role)
         requireManualChange(t, u.teams[t.id], role)
         val updated = u.copy(teams = if (role == null) u.teams - t.id else u.teams + (t.id to role))
-        if (updated == u) return role?.let { Member.of(it, t.id, Actor(ActorKind.USER, u.id, u.name), u.email) }
+        if (updated == u) return role?.let { Member.of(it, t.id, Actor.User(u.id, u.name), u.email) }
         users.save(updated)
         if (role == null && t.id in u.teams) membership.membershipRemoved(t.id, u.id)
         val action =
@@ -288,24 +289,24 @@ class IdentityService(
             by.audit(),
             updated.target(),
             buildMap {
-                put("team", t.id)
+                put("team", t.id.toString())
                 u.teams[t.id]?.let { put("from", it.name) }
                 role?.let { put("to", it.name) }
             },
             listOf(t.id),
         )
-        return role?.let { Member.of(it, t.id, Actor(ActorKind.USER, u.id, u.name), u.email) }
+        return role?.let { Member.of(it, t.id, Actor.User(u.id, u.name), u.email) }
     }
 
     /** Agents join teams by hand only: identity provider groups hold people. */
     private suspend fun setAgentMember(
         by: Principal,
         t: Team,
-        agentId: String,
+        agentId: UUID,
         role: TeamRole?,
     ): Member? {
         val before = agents.find(agentId) ?: throw NotFound("Member")
-        if (before.teams[t.id] == role) return role?.let { Member.of(it, t.id, Actor(ActorKind.AGENT, before.id, before.name)) }
+        if (before.teams[t.id] == role) return role?.let { Member.of(it, t.id, Actor.Agent(before.id, before.name)) }
         val after = agents.setTeam(agentId, t.id, role)
         if (role == null) membership.membershipRemoved(t.id, agentId)
         val action =
@@ -320,13 +321,13 @@ class IdentityService(
             by.audit(),
             AuditTarget("agent", after.id, after.name),
             buildMap {
-                put("team", t.id)
+                put("team", t.id.toString())
                 before.teams[t.id]?.let { put("from", it.name) }
                 role?.let { put("to", it.name) }
             },
             listOf(t.id),
         )
-        return role?.let { Member.of(it, t.id, Actor(ActorKind.AGENT, after.id, after.name)) }
+        return role?.let { Member.of(it, t.id, Actor.Agent(after.id, after.name)) }
     }
 
     private fun requireManualChange(
@@ -348,12 +349,12 @@ class IdentityService(
         scopes: Set<TokenScope>,
     ): Principal {
         if (user.disabled) throw Forbidden("This account is disabled")
-        return Principal(Actor(ActorKind.USER, user.id, user.name), user, null, scopes)
+        return Principal(Actor.User(user.id, user.name), user, null, scopes)
     }
 
     override suspend fun delegate(
         agent: AgentIdentity,
-        runId: String,
+        runId: UUID,
         scopes: Set<TokenScope>,
     ): Delegation? {
         val by = caller()
@@ -383,7 +384,7 @@ class IdentityService(
                 AuditCategory.IDENTITY,
                 "agent_admin.cleared",
                 AuditActor.system,
-                details = mapOf("count" to cleared.size.toString(), "users" to cleared.joinToString(",") { it.id }),
+                details = mapOf("count" to cleared.size.toString(), "users" to cleared.joinToString(",") { it.id.toString() }),
             )
         }
     }

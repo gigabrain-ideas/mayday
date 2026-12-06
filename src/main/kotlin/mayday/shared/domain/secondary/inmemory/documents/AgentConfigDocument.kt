@@ -7,11 +7,12 @@ import mayday.agents.domain.model.AgentKind
 import mayday.agents.domain.model.Delivery
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.TeamRole
+import mayday.shared.infrastructure.json.Id
 import mayday.shared.infrastructure.json.Ts
 
 @Serializable
 data class AgentConfigDocument(
-    val id: String,
+    val id: Id,
     val name: String,
     val description: String = "",
     val kind: AgentKind,
@@ -24,7 +25,7 @@ data class AgentConfigDocument(
     val enabled: Boolean = true,
     val instructions: String = "",
     val clientId: String? = null,
-    val teams: Map<String, TeamRole> = emptyMap(),
+    val teams: Map<Id, TeamRole> = emptyMap(),
     val createdAt: Ts,
     val updatedAt: Ts,
 )

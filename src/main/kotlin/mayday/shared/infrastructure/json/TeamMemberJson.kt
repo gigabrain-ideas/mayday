@@ -17,7 +17,7 @@ data class TeamMemberJson(
 
 fun Member.toJson() =
     TeamMemberJson(
-        userId = actor.id,
+        userId = actor.ref,
         name = actor.name,
         email = email,
         role = role,

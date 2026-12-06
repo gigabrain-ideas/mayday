@@ -175,10 +175,8 @@ function AutonomyBlocked({ setting }: { setting: EffectiveSetting }) {
 /** The stable link of a runbook (for example the runbook_url of an alert rule): opens it in the runbooks of its team. */
 export function RunbookLinkPage() {
   const { id = "" } = useParams();
-  const { teams } = useSession();
   const runbook = useQuery(() => rpc.runbooks.getRunbook<AgentRunbook>({ id }), [id]);
   if (runbook.error) return <Navigate to="/oncall" replace />;
   if (!runbook.data) return <div className="flex justify-center p-8"><Spinner /></div>;
-  const team = teams.find((t) => t.id === runbook.data!.teamIds[0]);
-  return <Navigate to={`/oncall?team=${encodeURIComponent(team?.slug ?? runbook.data.teamIds[0])}&runbook=${encodeURIComponent(id)}`} replace />;
+  return <Navigate to={`/oncall?team=${encodeURIComponent(runbook.data.teamIds[0])}&runbook=${encodeURIComponent(id)}`} replace />;
 }

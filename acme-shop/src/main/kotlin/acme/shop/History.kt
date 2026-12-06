@@ -31,7 +31,7 @@ class History(
 
     private class Team(
         val id: String,
-        val slug: String,
+        val alertLabel: String,
     )
 
     private val titles =
@@ -105,13 +105,13 @@ class History(
                 }
             }
         }
-        val have = teams(c).map { it.slug }.toSet()
+        val have = teams(c).map { it.alertLabel }.toSet()
         return (causes.keys - have).takeIf { it.isNotEmpty() }?.let { "teams ${it.joinToString()}" }
     }
 
     private fun teams(c: Connection): List<Team> =
         c.createStatement().use { st ->
-            st.executeQuery("select id, slug from teams").use { rs ->
+            st.executeQuery("select id, alert_label from teams").use { rs ->
                 buildList { while (rs.next()) add(Team(rs.getString(1), rs.getString(2))) }
             }
         }
@@ -149,7 +149,7 @@ class History(
         c: Connection,
         now: Instant,
     ): Result {
-        val team = teams(c).associateBy { it.slug }
+        val team = teams(c).associateBy { it.alertLabel }
         val admin =
             c.prepareStatement("select id from users where email = ?").use { st ->
                 st.setString(1, "admin@example.com")
@@ -167,7 +167,7 @@ class History(
 
         fun alertRow(
             id: String,
-            slug: String,
+            alertLabel: String,
             service: String,
             rule: String,
             severity: String,
@@ -189,7 +189,7 @@ class History(
                 "$rule on $service",
                 "Rule $rule fired for $service.",
                 severity,
-                team.getValue(slug).id.replace("-", ""),
+                team.getValue(alertLabel).id.replace("-", ""),
                 incidentId,
                 from,
                 to,
@@ -202,7 +202,7 @@ class History(
                 c,
                 "insert into alert_teams (alert_id, team_id, ordinal) values (?::uuid, ?::uuid, 0) on conflict do nothing",
                 id,
-                team.getValue(slug).id,
+                team.getValue(alertLabel).id,
             )
             labels(c, "alert_labels", "alert_id", id, mapOf("app" to "acme-shop", "service" to service, "alertname" to rule))
             alerts++
@@ -231,14 +231,15 @@ class History(
         val history =
             (0 until 30)
                 .map { i ->
-                    val (title, slug) = titles[i % titles.size]
-                    Triple(title, slug, severities[rnd.nextInt(severities.size)]) to now.minus(Duration.ofHours(rnd.nextLong(8, 24 * 60)))
+                    val (title, alertLabel) = titles[i % titles.size]
+                    Triple(title, alertLabel, severities[rnd.nextInt(severities.size)]) to
+                        now.minus(Duration.ofHours(rnd.nextLong(8, 24 * 60)))
                 }.sortedBy { it.second }
         for ((index, entry) in history.withIndex()) {
             val (t, start) = entry
-            val (title, slug, severity) = t
+            val (title, alertLabel, severity) = t
             val id = stableId("incident:$index")
-            val (service, rule) = causes.getValue(slug).let { it[rnd.nextInt(it.size)] }
+            val (service, rule) = causes.getValue(alertLabel).let { it[rnd.nextInt(it.size)] }
             val discovered = start.plus(Duration.ofMinutes(rnd.nextLong(1, 20)))
             val reported = discovered.plus(Duration.ofMinutes(rnd.nextLong(1, 8)))
             val ack = reported.plus(Duration.ofMinutes(rnd.nextLong(1, 12)))
@@ -281,7 +282,7 @@ class History(
                 c,
                 "insert into incident_teams (incident_id, team_id, ordinal) values (?::uuid, ?::uuid, 0) on conflict do nothing",
                 id,
-                team.getValue(slug).id,
+                team.getValue(alertLabel).id,
             )
             labels(c, "incident_labels", "incident_id", id, mapOf("app" to "acme-shop", "service" to service))
             if (published) {
@@ -302,13 +303,13 @@ class History(
                     "insert into postmortem_action_items (incident_id, ordinal, text, owner, done) values (?::uuid, 0, ?, ?, false) on conflict do nothing",
                     id,
                     "Add a canary stage for $service",
-                    "Team $slug",
+                    "Team $alertLabel",
                 )
             }
             repeat(rnd.nextInt(1, 4)) { k ->
                 alertRow(
                     stableId("incident:$index:alert:$k"),
-                    slug,
+                    alertLabel,
                     service,
                     if (k ==
                         0
@@ -331,12 +332,12 @@ class History(
             incidents++
         }
         repeat(120) { i ->
-            val slug = causes.keys.elementAt(rnd.nextInt(causes.size))
-            val (service, rule) = causes.getValue(slug).let { it[rnd.nextInt(it.size)] }
+            val alertLabel = causes.keys.elementAt(rnd.nextInt(causes.size))
+            val (service, rule) = causes.getValue(alertLabel).let { it[rnd.nextInt(it.size)] }
             val from = now.minus(Duration.ofMinutes(rnd.nextLong(30, 60L * 24 * 60)))
             alertRow(
                 stableId("noise:$i"),
-                slug,
+                alertLabel,
                 service,
                 rule,
                 listOf("SEV3", "SEV4", "SEV4", "SEV5")[rnd.nextInt(4)],

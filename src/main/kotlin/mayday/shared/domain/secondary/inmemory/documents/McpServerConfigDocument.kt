@@ -2,11 +2,12 @@ package mayday.shared.domain.secondary.inmemory.documents
 
 import kotlinx.serialization.Serializable
 import mayday.agents.domain.model.McpServerConfig
+import mayday.shared.infrastructure.json.Id
 import mayday.shared.infrastructure.json.Ts
 
 @Serializable
 data class McpServerConfigDocument(
-    val id: String,
+    val id: Id,
     val name: String,
     val url: String,
     val headerName: String = "Authorization",

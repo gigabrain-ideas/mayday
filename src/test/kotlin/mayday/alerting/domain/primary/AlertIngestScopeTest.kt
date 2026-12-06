@@ -32,7 +32,7 @@ class AlertIngestScopeTest
             suspendTest {
                 val p = identity.signInAs(f.memberUser, setOf(TokenScope.ALERTS_INGEST))
                 assertFalse(f.memberUser.teams.containsKey(f.other.id))
-                asCaller(p) { alerts.ingest(AlertSignal("Own team", Severity.SEV3, "checkout")) }
-                assertFailsWith<Forbidden> { asCaller(p) { alerts.ingest(AlertSignal("Fake SEV1", Severity.SEV1, "sre")) } }
+                asCaller(p) { alerts.ingest(AlertSignal("Own team", Severity.SEV3, listOf("checkout"))) }
+                assertFailsWith<Forbidden> { asCaller(p) { alerts.ingest(AlertSignal("Fake SEV1", Severity.SEV1, listOf("sre"))) } }
             }
     }

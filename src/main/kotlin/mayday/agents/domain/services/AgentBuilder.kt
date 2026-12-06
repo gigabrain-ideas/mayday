@@ -81,7 +81,7 @@ class AgentBuilder(
             if (runbook !=
                 null
             ) {
-                append("\n\nApproved runbook \"${runbook.title}\" for the alert with id ${run.alertId.orEmpty()}:\n${runbook.body}")
+                append("\n\nApproved runbook \"${runbook.title}\" for the alert with id ${run.alertId}:\n${runbook.body}")
             }
         }
 
@@ -90,7 +90,7 @@ class AgentBuilder(
         run: AgentRun,
     ): Principal {
         val user = run.onBehalfOf?.let { runCatching { identity.user(it) }.getOrNull() }
-        val actor = Actor(ActorKind.AGENT, agent.id, agent.name, onBehalfOf = user?.id)
+        val actor = Actor.Agent(agent.id, agent.name, onBehalfOf = user?.id)
         val scopes = if (user != null) Principal.DELEGATED else agent.role.agentScopes()
         return Principal(actor, user, agent.role, scopes, run.id)
     }

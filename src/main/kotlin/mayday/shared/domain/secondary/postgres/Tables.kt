@@ -2,7 +2,6 @@ package mayday.shared.domain.secondary.postgres
 
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
-import mayday.shared.domain.model.Invalid
 import org.ktorm.dsl.AssignmentsBuilder
 import org.ktorm.dsl.Query
 import org.ktorm.dsl.QueryRowSet
@@ -20,34 +19,20 @@ import java.sql.ResultSet
 import java.sql.Types
 import java.util.UUID
 
-/** Domain ids are canonical uuid strings; the database keeps them as uuid. */
-object Uuids {
-    private fun parse(id: String): UUID? =
-        try {
-            UUID.fromString(id)
-        } catch (e: IllegalArgumentException) {
-            null
-        }
-
-    fun valid(id: String) = parse(id) != null
-
-    fun of(id: String): UUID = parse(id) ?: throw Invalid("Unknown id '$id'")
-}
-
-object IdSqlType : SqlType<String>(Types.OTHER, "uuid") {
+object IdSqlType : SqlType<UUID>(Types.OTHER, "uuid") {
     override fun doSetParameter(
         ps: PreparedStatement,
         index: Int,
-        parameter: String,
-    ) = ps.setObject(index, Uuids.of(parameter))
+        parameter: UUID,
+    ) = ps.setObject(index, parameter)
 
     override fun doGetResult(
         rs: ResultSet,
         index: Int,
-    ): String? = rs.getObject(index, UUID::class.java)?.toString()
+    ): UUID? = rs.getObject(index, UUID::class.java)
 }
 
-fun BaseTable<*>.id(name: String): Column<String> = registerColumn(name, IdSqlType)
+fun BaseTable<*>.id(name: String): Column<UUID> = registerColumn(name, IdSqlType)
 
 /** The values of one row. Ktorm moves one cursor over all rows, so a row is copied before the next is read. */
 class Row(
@@ -89,41 +74,41 @@ class ActorColumns(
 
 data class ActorRef(
     val kind: ActorKind,
-    val userId: String?,
-    val agentId: String?,
+    val userId: UUID?,
+    val agentId: UUID?,
     val ref: String?,
     val name: String?,
-    val onBehalfOf: String?,
+    val onBehalfOf: UUID?,
 ) {
     fun actor(names: Names) =
         when (kind) {
-            ActorKind.USER -> Actor(kind, userId!!, names.users[userId].orEmpty(), onBehalfOf)
-            ActorKind.AGENT -> Actor(kind, agentId!!, names.agents[agentId].orEmpty(), onBehalfOf)
-            ActorKind.SYSTEM, ActorKind.INTEGRATION -> Actor(kind, ref!!, name!!, onBehalfOf)
+            ActorKind.USER -> Actor.User(userId!!, names.users[userId].orEmpty())
+            ActorKind.AGENT -> Actor.Agent(agentId!!, names.agents[agentId].orEmpty(), onBehalfOf)
+            ActorKind.SYSTEM -> Actor.System(ref!!, name!!)
+            ActorKind.INTEGRATION -> Actor.Integration(ref!!, name!!)
         }
 }
 
 class Names(
-    val users: Map<String, String>,
-    val agents: Map<String, String>,
+    val users: Map<UUID, String>,
+    val agents: Map<UUID, String>,
 )
 
 fun AssignmentsBuilder.set(
     a: ActorColumns,
     actor: Actor?,
 ) {
-    val own = actor?.takeIf { it.kind == ActorKind.SYSTEM || it.kind == ActorKind.INTEGRATION }
+    val own = actor?.takeIf { it is Actor.System || it is Actor.Integration }
     set(a.kind, actor?.kind?.name)
-    set(a.userId, actor?.takeIf { it.kind == ActorKind.USER }?.id)
-    set(a.agentId, actor?.takeIf { it.kind == ActorKind.AGENT }?.id)
-    set(a.ref, own?.id)
+    set(a.userId, (actor as? Actor.User)?.id)
+    set(a.agentId, (actor as? Actor.Agent)?.id)
+    set(a.ref, own?.ref)
     set(a.name, own?.name)
     set(a.onBehalfOf, actor?.onBehalfOf)
 }
 
 object ProjectsT : Rows("projects") {
     val id = id("id")
-    val slug = varchar("slug")
     val name = varchar("name")
     val description = varchar("description")
     val createdAt = timestamp("created_at")
@@ -131,7 +116,7 @@ object ProjectsT : Rows("projects") {
 
 object TeamsT : Rows("teams") {
     val id = id("id")
-    val slug = varchar("slug")
+    val alertLabel = varchar("alert_label")
     val name = varchar("name")
     val projectId = id("project_id")
     val description = varchar("description")

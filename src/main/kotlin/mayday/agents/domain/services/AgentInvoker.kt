@@ -44,6 +44,7 @@ import mayday.shared.domain.services.SecretBox
 import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Service
 import java.time.Clock
+import java.util.UUID
 
 /** Invokes agents: a person for an action, or an alert through the triggers of the agents. */
 @Service
@@ -66,15 +67,15 @@ class AgentInvoker(
     override suspend fun invoke(
         action: AgentAction,
         subjectKind: SubjectKind,
-        subjectRef: String,
-        agentId: String?,
+        subjectId: UUID,
+        agentId: UUID?,
         prompt: String,
     ): AgentRun {
         val by = caller()
         val user = by.user ?: throw Forbidden("Only a person can invoke an agent")
         if (by.isDelegated) throw Forbidden("An agent cannot invoke another agent")
         val agent =
-            if (agentId.isNullOrBlank()) {
+            if (agentId == null) {
                 configs.eligible(action).firstOrNull()?.let { agents.get(it.id) }
                     ?: throw Unavailable(
                         "No agent can ${action.label.lowercase()}. ${llm.unavailable()?.let {
@@ -87,7 +88,7 @@ class AgentInvoker(
         if (!agent.enabled) throw Conflict("${agent.name} is disabled")
         if (action !in agent.actions) throw Invalid("${agent.name} does not support '${action.label}'")
         if (agent.kind == AgentKind.INTERNAL) llm.unavailable()?.let { throw Unavailable("${agent.name} cannot start: $it") }
-        val subject = subjects.of(subjectKind, subjectRef)
+        val subject = subjects.of(subjectKind, subjectId)
         val run =
             AgentRun(
                 id = Ids.new(),
@@ -173,7 +174,7 @@ class AgentInvoker(
             )
         runs.save(run, null)
         audit.record(AuditCategory.AGENT, "run.started", AuditActor.system, run.target(), run.auditDetails(), alert.teamIds)
-        val agentActor = Actor(ActorKind.AGENT, agent.id, agent.name)
+        val agentActor = Actor.Agent(agent.id, agent.name)
         subjects.note(run, "${agent.name} started automatically: ${t.action.label}.", agentActor)
         if (runbook !=
             null

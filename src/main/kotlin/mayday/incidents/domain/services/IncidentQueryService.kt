@@ -11,15 +11,7 @@ import mayday.organization.domain.services.CanRead
 import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.model.Page
 import org.springframework.stereotype.Service
-
-private val KEY = Regex("^([A-Za-z0-9]+)-(\\d+)$")
-
-/** The incident of an id, a key (INC-42) or a number (42). */
-internal suspend fun IncidentRepository.byRef(ref: String): Incident {
-    KEY.matchEntire(ref)?.let { return byNumber(it.groupValues[2].toLong()) ?: throw NotFound("Incident") }
-    ref.toLongOrNull()?.let { return byNumber(it) ?: throw NotFound("Incident") }
-    return get(ref) ?: throw NotFound("Incident")
-}
+import java.util.UUID
 
 @Service
 class IncidentQueryService(
@@ -27,7 +19,10 @@ class IncidentQueryService(
     private val timeline: ActivityRepository,
 ) : IncidentQueries {
     @CanRead
-    override suspend fun get(ref: String): Incident = incidents.byRef(ref)
+    override suspend fun get(id: UUID): Incident = incidents.get(id) ?: throw NotFound("Incident")
+
+    @CanRead
+    override suspend fun byNumber(number: Long): Incident = incidents.byNumber(number) ?: throw NotFound("Incident")
 
     @CanRead
     override suspend fun list(
@@ -37,5 +32,5 @@ class IncidentQueryService(
     ): Page<Incident> = incidents.list(filter, cursor, limit.coerceIn(1, 200))
 
     @CanRead
-    override suspend fun timeline(ref: String): List<ActivityEntry> = timeline.list(Subject.incident(incidents.byRef(ref).id))
+    override suspend fun timeline(id: UUID): List<ActivityEntry> = timeline.list(Subject.incident(get(id).id))
 }

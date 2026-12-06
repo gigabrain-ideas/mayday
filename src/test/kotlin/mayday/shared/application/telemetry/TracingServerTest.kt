@@ -99,11 +99,23 @@ class TracingServerTest {
 
     @Autowired private lateinit var context: ApplicationContext
 
+    private val teamId by lazy {
+        runBlocking {
+            (
+                directory.teams().firstOrNull { it.alertLabel == "checkout" } ?: directory.createTeam(
+                    "Checkout",
+                    "checkout",
+                    null,
+                )
+            ).id
+        }
+    }
+
     private val token by lazy {
         runBlocking {
-            if (directory.teamOrNull("checkout") == null) directory.createTeam("Checkout", "checkout", null)
+            teamId
             val u = User(Ids.new(), "admin@example.com", "admin", OrgRole.ADMIN, createdAt = Instant.now()).also { users.save(it) }
-            asCaller(identity.principalForUser(u)) { policy.set(Scope.ORG, "org", Keys.MCP_WRITE, "true", Enforcement.NONE) }
+            asCaller(identity.principalForUser(u)) { policy.set(Scope.ORG, null, Keys.MCP_WRITE, "true", Enforcement.NONE) }
             Keycloak.token("admin")
         }
     }
@@ -156,7 +168,7 @@ class TracingServerTest {
             val body =
                 """{"jsonrpc":"2.0","id":7,"method":"tools/call",
                 |"params":{"name":"create_incident","arguments":{"title":"MCP traced","severity":"SEV4",
-                |"teams":["checkout"]}}}
+                |"teams":["$teamId"]}}}
                 """.trimMargin()
             val r =
                 withContext(Dispatchers.IO) {
@@ -196,7 +208,7 @@ class TracingServerTest {
                         .setTitle(
                             "Traced",
                         ).setSeverity(SeverityProto.SEVERITY_SEV4)
-                        .addTeamIds("checkout")
+                        .addTeamIds(teamId.toString())
                         .build(),
                     headers,
                 )
@@ -221,7 +233,7 @@ class TracingServerTest {
                     .setTitle(
                         "Traced web",
                     ).setSeverity(SeverityProto.SEVERITY_SEV4)
-                    .addTeamIds("checkout")
+                    .addTeamIds(teamId.toString())
                     .build()
                     .toByteArray()
             val body =

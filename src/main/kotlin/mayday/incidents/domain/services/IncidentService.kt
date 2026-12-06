@@ -39,6 +39,7 @@ import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.util.UUID
 
 @Service
 class IncidentService(
@@ -51,7 +52,7 @@ class IncidentService(
     private val telemetry: Telemetry,
     @Lazy private val alerts: IncidentAlerts,
 ) : Incidents {
-    private suspend fun get(ref: String): Incident = incidents.byRef(ref)
+    private suspend fun get(id: UUID): Incident = incidents.get(id) ?: throw NotFound("Incident")
 
     @CanWrite
     override suspend fun declare(input: NewIncident): Incident =
@@ -119,28 +120,28 @@ class IncidentService(
         val raised = if (raiseAlerts) runCatching { alerts.raiseFor(draft) }.getOrDefault(emptyList()) else emptyList()
         val incident = draft.copy(alertIds = linked + raised.map { it.alertId })
         record(incident, ActivityKind.STATUS, actor, "Incident declared as ${incident.severity} with status ${incident.status}.")
-        raised.forEach { record(incident, ActivityKind.ALERT, Actor.system, it.note, null, mapOf("alertId" to it.alertId)) }
+        raised.forEach { record(incident, ActivityKind.ALERT, Actor.system, it.note, null, mapOf("alertId" to it.alertId.toString())) }
         publish("incident.created", incident)
         if (raised.isNotEmpty()) runCatching { alerts.raised(incident, raised.map { it.alertId }) }
         return incident
     }
 
     override suspend fun update(
-        ref: String,
+        id: UUID,
         patch: IncidentPatch,
     ): Incident =
         telemetry.span("incident.update", mapOf("mayday.actor.kind" to caller().actor.kind.name)) { span ->
-            update(caller(), ref, patch, span)
+            update(caller(), id, patch, span)
         }
 
     private suspend fun update(
         by: Principal,
-        ref: String,
+        id: UUID,
         patch: IncidentPatch,
         span: SpanScope,
     ): Incident {
         Access.requireWrite(by)
-        val cur = get(ref)
+        val cur = get(id)
         span.set("mayday.incident.id", cur.id)
         span.set("mayday.incident.key", cur.key)
         val now = clock.instant()
@@ -251,7 +252,7 @@ class IncidentService(
                 if (next.commanderId != cur.commanderId) add("commander")
             }
         if (fields.isNotEmpty()) record(next, ActivityKind.FIELD, by.actor, "Updated ${fields.joinToString(", ")}.")
-        raised.forEach { record(next, ActivityKind.ALERT, Actor.system, it.note, null, mapOf("alertId" to it.alertId)) }
+        raised.forEach { record(next, ActivityKind.ALERT, Actor.system, it.note, null, mapOf("alertId" to it.alertId.toString())) }
         publish("incident.updated", next)
         if (raised.isNotEmpty()) runCatching { alerts.raised(next, raised.map { it.alertId }) }
         if (next.status != cur.status ||
@@ -264,7 +265,7 @@ class IncidentService(
 
     @CanWrite
     override suspend fun addEntry(
-        ref: String,
+        id: UUID,
         text: String,
         kind: ActivityKind,
         at: Instant?,
@@ -272,7 +273,7 @@ class IncidentService(
     ): ActivityEntry {
         val by = caller()
         if (text.isBlank()) throw Invalid("Text is required")
-        val inc = get(ref)
+        val inc = get(id)
         val effectiveKind = if (by.isAgent && kind == ActivityKind.NOTE) ActivityKind.AGENT else kind
         val e = record(inc, effectiveKind, by.actor, text.trim(), at, data)
         publish("incident.timeline", inc)
@@ -280,7 +281,7 @@ class IncidentService(
     }
 
     override suspend fun systemEntry(
-        incidentId: String,
+        incidentId: UUID,
         kind: ActivityKind,
         actor: Actor,
         text: String,
@@ -292,8 +293,8 @@ class IncidentService(
     }
 
     override suspend fun linkAlert(
-        incidentId: String,
-        alertId: String,
+        incidentId: UUID,
+        alertId: UUID,
     ) {
         val cur = incidents.get(incidentId) ?: return
         if (alertId in cur.alertIds) return
@@ -304,11 +305,11 @@ class IncidentService(
 
     @CanWrite
     override suspend fun savePostmortem(
-        ref: String,
+        id: UUID,
         pm: Postmortem,
     ): Incident {
         val by = caller()
-        val cur = get(ref)
+        val cur = get(id)
         val next =
             cur.copy(
                 postmortem = pm.copy(updatedBy = by.actor, updatedAt = clock.instant()),
@@ -324,11 +325,11 @@ class IncidentService(
 
     @CanWrite
     override suspend fun saveResolution(
-        ref: String,
+        id: UUID,
         notes: String,
     ): Incident {
         val by = caller()
-        val cur = get(ref)
+        val cur = get(id)
         val next = cur.copy(resolutionNotes = notes, updatedAt = clock.instant(), version = cur.version + 1)
         incidents.save(next, cur.version)
         if (cur.resolutionNotes.isBlank() && notes.isNotBlank()) {
@@ -340,7 +341,7 @@ class IncidentService(
 
     private suspend fun postmortemRequired(
         severity: Severity,
-        teams: List<String>,
+        teams: List<UUID>,
     ): Boolean {
         val min = policy.severity(Keys.POSTMORTEM_MIN_SEVERITY, teams) ?: return false
         return severity.atLeast(min)
@@ -371,14 +372,14 @@ class IncidentService(
                 emptyMap()
             } else {
                 mayday.shared.domain.model.listItem(
-                    "id" to inc.id,
+                    "id" to inc.id.toString(),
                     "key" to inc.key,
                     "number" to inc.number.toString(),
                     "title" to inc.title,
                     "severity" to inc.severity.name,
                     "status" to inc.status.name,
                     "teamIds" to inc.teamIds.joinToString(","),
-                    "commanderId" to inc.commanderId,
+                    "commanderId" to inc.commanderId?.toString(),
                     "reportedAt" to inc.reportedAt.toString(),
                     "impactStartedAt" to inc.impactStartedAt?.toString(),
                     "resolvedAt" to inc.resolvedAt?.toString(),

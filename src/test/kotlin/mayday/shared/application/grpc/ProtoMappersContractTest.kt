@@ -27,6 +27,7 @@ import mayday.shared.infrastructure.json.JSON
 import mayday.shared.infrastructure.json.toJson
 import java.time.Instant
 import java.time.LocalDate
+import java.util.UUID
 import kotlin.random.Random
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -41,6 +42,7 @@ import mayday.api.v1.Severity as SeverityProto
  */
 class ProtoMappersContractTest {
     private val r = Random(7)
+    private val team = UUID(0, 1)
 
     private fun s() = List(r.nextInt(0, 12)) { "abcdé xyz-_/".random(r) }.joinToString("")
 
@@ -53,27 +55,28 @@ class ProtoMappersContractTest {
 
     private fun labels() = List(r.nextInt(0, 4)) { "k${r.nextInt(100)}" to s() }.toMap()
 
-    private fun actor(full: Boolean = false) =
-        Actor(
-            ActorKind.entries.random(r),
-            s() + "id",
-            if (full) "n" + s() else s(),
-            maybe(full) {
-                s() +
-                    "u"
-            },
-        )
+    private fun uid() = UUID(r.nextLong(), r.nextLong())
+
+    private fun actor(full: Boolean = false): Actor {
+        val name = if (full) "n" + s() else s()
+        return when (if (full) ActorKind.AGENT else ActorKind.entries.random(r)) {
+            ActorKind.USER -> Actor.User(uid(), name)
+            ActorKind.AGENT -> Actor.Agent(uid(), name, maybe(full) { uid() })
+            ActorKind.SYSTEM -> Actor.System(s(), name)
+            ActorKind.INTEGRATION -> Actor.Integration(s(), name)
+        }
+    }
 
     private fun alert(full: Boolean = false) =
         Alert(
-            id = s() + "a",
+            id = uid(),
             fingerprint = s() + "f",
             source = s() + "s",
             title = s() + "t",
             description = if (full) "d" + s() else s(),
             severity = Severity.entries.random(r),
             status = AlertStatus.entries.random(r),
-            teamIds = listOf(s() + "team"),
+            teamIds = listOf(uid()),
             labels = if (full) labels() + ("k" to "v") else labels(),
             externalUrl = maybe(full) { "https://x/" + s() },
             runbookUrl =
@@ -81,14 +84,14 @@ class ProtoMappersContractTest {
                     "https://rb/" +
                         s()
                 },
-            incidentId = maybe(full) { s() + "i" },
+            incidentId = maybe(full) { uid() },
             firstSeenAt = t(),
             lastSeenAt = t(),
             count = r.nextLong(1, 1_000),
             acknowledgedBy = maybe(full) { actor(full) },
             resolvedAt = maybe(full) { t() },
             resolvedBy = maybe(full) { actor(full) },
-            resolvedUnderRunbook = maybe(full) { s() + "rb" },
+            resolvedUnderRunbook = maybe(full) { uid() },
             version = r.nextLong(1, 100),
         )
 
@@ -102,15 +105,15 @@ class ProtoMappersContractTest {
         impactStart: Instant?,
         impactEnd: Instant?,
     ) = Incident(
-        id = s() + "i",
+        id = uid(),
         number = r.nextLong(1, 100_000),
         key = "INC-" + r.nextInt(1, 999),
         title = "t" + s(),
         description = if (full) "d" + s() else s(),
         severity = Severity.entries.random(r),
         status = IncidentStatus.entries.random(r),
-        teamIds = List(r.nextInt(1, 4)) { s() + "team" },
-        commanderId = maybe(full) { s() + "c" },
+        teamIds = List(r.nextInt(1, 4)) { uid() },
+        commanderId = maybe(full) { uid() },
         impactStartedAt = impactStart,
         impactEndedAt = impactEnd,
         discoveredAt = maybe(full) { t() },
@@ -121,7 +124,7 @@ class ProtoMappersContractTest {
         postmortemDueAt = maybe(full) { t() },
         postmortem = maybe(full) { Postmortem(summary = s(), rootCause = s()) },
         resolutionNotes = if (full) "n" + s() else s(),
-        alertIds = List(if (full) 2 else r.nextInt(0, 3)) { s() + "a" },
+        alertIds = List(if (full) 2 else r.nextInt(0, 3)) { uid() },
         labels = if (full) labels() + ("k" to "v") else labels(),
         createdBy = actor(full),
         createdAt = t(),
@@ -132,9 +135,9 @@ class ProtoMappersContractTest {
     private fun event(full: Boolean = false) =
         DomainEvent(
             "t" + s(),
-            s() + "s",
+            uid(),
             t(),
-            List(if (full) 2 else r.nextInt(0, 3)) { s() + "team" },
+            List(if (full) 2 else r.nextInt(0, 3)) { uid() },
             if (full) labels() + ("k" to "v") else labels(),
             if (full) labels() + ("id" to "x") else labels(),
             if (full) "00-" + "a".repeat(32) + "-" + "b".repeat(16) + "-01" else "",
@@ -179,9 +182,9 @@ class ProtoMappersContractTest {
             val json =
                 buildJsonObject {
                     put("type", e.type)
-                    put("subjectId", e.subjectId)
+                    put("subjectId", e.subjectId?.toString())
                     put("at", JSON.encodeToJsonElement(InstantSerializer, e.at))
-                    put("teamIds", JSON.encodeToJsonElement(e.teamIds))
+                    put("teamIds", JSON.encodeToJsonElement(e.teamIds.map { it.toString() }))
                     put("data", JSON.encodeToJsonElement(e.data))
                     put("item", JSON.encodeToJsonElement(e.item))
                     put("traceparent", e.traceparent)
@@ -191,7 +194,7 @@ class ProtoMappersContractTest {
 
     private fun report() =
         Report(
-            ReportQuery(listOf("t1"), Instant.EPOCH, Instant.EPOCH.plusSeconds(86_400), listOf(Severity.SEV1)),
+            ReportQuery(listOf(team), Instant.EPOCH, Instant.EPOCH.plusSeconds(86_400), listOf(Severity.SEV1)),
             5,
             2,
             3,
@@ -204,9 +207,9 @@ class ProtoMappersContractTest {
             2,
             1,
             1,
-            listOf(TeamStats("t1", "Checkout", 5, 2, 12.25, 10)),
+            listOf(TeamStats(team, "Checkout", 5, 2, 12.25, 10)),
             listOf(DayStats(LocalDate.of(2026, 1, 2), mapOf(Severity.SEV1 to 1), 3)),
-            listOf(IncidentDuration("INC-1", "Down", Severity.SEV1, IncidentStatus.RESOLVED, 90.0, listOf("t1"))),
+            listOf(IncidentDuration("INC-1", "Down", Severity.SEV1, IncidentStatus.RESOLVED, 90.0, listOf(team))),
         )
 
     @Test
@@ -228,12 +231,15 @@ class ProtoMappersContractTest {
         )
         assertEquals(listOf(1.5, 30.0, 2.0), listOf(p.mttaMinutes, p.mttrMinutes, p.mttdMinutes))
         with(p.byTeamList.single()) {
-            assertEquals(listOf("t1", "Checkout", 5, 2, 12.25, 10), listOf(teamId, teamName, incidents, open, mttrMinutes, alerts))
+            assertEquals(
+                listOf(team.toString(), "Checkout", 5, 2, 12.25, 10),
+                listOf(teamId, teamName, incidents, open, mttrMinutes, alerts),
+            )
         }
         with(p.byDayList.single()) { assertEquals(listOf("2026-01-02", mapOf("SEV1" to 1), 3), listOf(day, bySeverityMap, alerts)) }
         with(p.longestList.single()) {
             assertEquals(
-                listOf("INC-1", "Down", SeverityProto.SEVERITY_SEV1, "RESOLVED", 90.0, listOf("t1")),
+                listOf("INC-1", "Down", SeverityProto.SEVERITY_SEV1, "RESOLVED", 90.0, listOf(team.toString())),
                 listOf(key, title, severity, status, durationMinutes, teamIdsList),
             )
         }

@@ -46,7 +46,7 @@ public class LoadGen {
     static final String ITEM = "\u0000item";
 
     // ---------- shared catalog learned from responses (bounded) ----------
-    static volatile String[] incidentKeys = new String[0], incidentIds = new String[0], alertIds = new String[0], firingAlertIds = new String[0], teamIds = new String[0], teamSlugs = new String[0];
+    static volatile String[] incidentKeys = new String[0], incidentIds = new String[0], alertIds = new String[0], firingAlertIds = new String[0], teamIds = new String[0], teamAlertLabels = new String[0];
     static volatile String jsPath, cssPath, fontPath, reportsChunk, indexLastModified;
 
     // ---------- statistics ----------
@@ -210,12 +210,12 @@ public class LoadGen {
     }
     static void learnTeams(byte[] teams) {
         if (teams == null) return;
-        List<String> ids = new ArrayList<>(), slugs = new ArrayList<>();
+        List<String> ids = new ArrayList<>(), alertLabels = new ArrayList<>();
         parse(teams, 0, teams.length, (f, wt, v, b, o, l) -> {
             if (f != 1 || wt != 2) return;
-            parse(b, o, l, (f2, wt2, v2, b2, o2, l2) -> { if (f2 == 1) ids.add(str(b2, o2, l2)); else if (f2 == 2) slugs.add(str(b2, o2, l2)); });
+            parse(b, o, l, (f2, wt2, v2, b2, o2, l2) -> { if (f2 == 1) ids.add(str(b2, o2, l2)); else if (f2 == 2) alertLabels.add(str(b2, o2, l2)); });
         });
-        if (!ids.isEmpty()) { teamIds = ids.toArray(String[]::new); teamSlugs = slugs.toArray(String[]::new); }
+        if (!ids.isEmpty()) { teamIds = ids.toArray(String[]::new); teamAlertLabels = alertLabels.toArray(String[]::new); }
     }
     /** Returns {alertIds..} of an Incident or the incident_id / policy_id field of an Alert / Escalation. */
     static List<String> strings(byte[] msg, int field) {
@@ -547,7 +547,7 @@ public class LoadGen {
         while (!stopping) {
             sleepUntilStop((long) (-60_000 / alertsPerMin * Math.log(1 - r.nextDouble())));
             if (stopping) break;
-            String team = teamSlugs.length == 0 ? "sre" : pick(teamSlugs, r);
+            String team = teamAlertLabels.length == 0 ? "sre" : pick(teamAlertLabels, r);
             int fp = r.nextInt(fingerprints);
             boolean resolve = r.nextDouble() < 0.35;
             String json = "{\"title\":\"Load alert " + fp + "\",\"team\":\"" + team + "\",\"severity\":\"" + sev[r.nextInt(sev.length)] + "\",\"source\":\"loadgen\",\"fingerprint\":\"lg-" + runId + "-" + fp + "\""

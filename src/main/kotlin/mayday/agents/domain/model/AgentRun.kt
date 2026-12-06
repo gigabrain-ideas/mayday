@@ -2,19 +2,20 @@ package mayday.agents.domain.model
 
 import mayday.shared.domain.model.Actor
 import java.time.Instant
+import java.util.UUID
 
 data class AgentRun(
-    val id: String,
-    val agentId: String,
+    val id: UUID,
+    val agentId: UUID,
     val agentName: String,
     val action: AgentAction,
     val subjectKind: SubjectKind,
-    val subjectId: String,
+    val subjectId: UUID,
     val subjectLabel: String,
     val status: RunStatus = RunStatus.QUEUED,
     val trigger: RunTrigger,
     val requestedBy: Actor,
-    val onBehalfOf: String? = null,
+    val onBehalfOf: UUID? = null,
     val prompt: String = "",
     val output: String = "",
     val error: String = "",
@@ -27,9 +28,9 @@ data class AgentRun(
     val approvedBy: Actor? = null,
     val approvedAt: Instant? = null,
     /** The alert that started an automatic run. */
-    val alertId: String? = null,
+    val alertId: UUID? = null,
     /** The approved runbook that an automatic run follows. */
-    val runbookId: String? = null,
+    val runbookId: UUID? = null,
     val runbookTitle: String = "",
     /** When the run raised its alert to a person: it failed, or it left the runbook. */
     val raisedAt: Instant? = null,

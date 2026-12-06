@@ -65,14 +65,14 @@ message AgentRunbooks {
 }
 
 message ListRunbooksRequest {
-  // Team id or slug.
+  // Team id.
   string team_id = 1;
 }
 
 message SaveAgentRunbookRequest {
   // Empty on create.
   string id = 1;
-  // Team ids or slugs. Required on create. Empty on update keeps the teams.
+  // Team ids. Required on create. Empty on update keeps the teams.
   repeated string team_ids = 2;
   string title = 3;
   string body = 4;
@@ -80,7 +80,7 @@ message SaveAgentRunbookRequest {
   repeated string allowed_tools = 6;
   // On update: the version you read. A different current version is a conflict.
   optional int64 version = 7;
-  // Team id or slug of a runbook team that the caller belongs to. Empty: the first runbook team of the caller.
+  // Team id of a runbook team that the caller belongs to. Empty: the first runbook team of the caller.
   string proposing_team = 8;
 }
 

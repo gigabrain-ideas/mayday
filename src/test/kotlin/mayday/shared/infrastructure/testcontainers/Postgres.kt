@@ -26,7 +26,7 @@ object Postgres {
 
     /** A new schema name and its JDBC URL. Flyway creates the schema on migrate. */
     fun newSchema(): Pair<String, String> =
-        ("t_" + Ids.new().take(12)).let {
+        ("t_" + Ids.new().toString().take(12)).let {
             it to
                 "$jdbcUrl${if (jdbcUrl.contains('?')) "&" else "?"}currentSchema=$it,public"
         }
