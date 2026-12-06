@@ -98,6 +98,8 @@ val e2e by tasks.registering(Test::class) {
     testClassesDirs = sourceSets.test.get().output.classesDirs
     classpath = sourceSets.test.get().runtimeClasspath
     useJUnitPlatform { includeTags("e2e") }
+    // One test class per worker: each worker runs its own server and browser.
+    maxParallelForks = (providers.gradleProperty("e2eForks").orNull?.toInt() ?: 4).coerceAtLeast(1)
     systemProperty("mayday.e2e.web-dir", file("web/dist").absolutePath)
     systemProperty("mayday.e2e.artifacts", layout.buildDirectory.dir("e2e").get().asFile.absolutePath)
     outputs.upToDateWhen { false }

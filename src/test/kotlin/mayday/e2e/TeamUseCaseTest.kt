@@ -1,0 +1,142 @@
+package mayday.e2e
+
+import com.microsoft.playwright.Locator
+import com.microsoft.playwright.Page
+import com.microsoft.playwright.options.AriaRole
+import kotlinx.coroutines.runBlocking
+import mayday.incidents.domain.model.NewIncident
+import mayday.oncall.domain.model.ScheduleInput
+import mayday.oncall.domain.model.ScheduleRotation
+import mayday.organization.domain.model.TeamRole
+import mayday.organization.domain.model.User
+import mayday.organization.domain.services.asCaller
+import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.Severity
+import org.springframework.test.context.TestPropertySource
+import java.time.Instant
+import java.time.temporal.ChronoUnit
+import java.util.concurrent.CopyOnWriteArrayList
+import kotlin.test.Test
+import kotlin.test.assertEquals
+
+/** Administrators set up projects, teams and people, and everyone sees who is on call. See docs/testing.md#use-case-tests. */
+@TestPropertySource(properties = ["mayday.test.context=e2e-teams"])
+class TeamUseCaseTest : BrowserContract() {
+    @Test
+    fun `1 an administrator creates a team with no people`() {
+        signIn()
+        val name = unique("Payments API")
+        createTeam(name)
+
+        openOnCall(name)
+        assertThat(card("Members").getByText("No members")).isVisible()
+    }
+
+    @Test
+    fun `2 an administrator creates a team with three people`() {
+        signIn()
+        val people = List(3) { unique("responder${it + 1}").replace(' ', '-') + "@example.com" }
+        page.navigate("/settings/users")
+        for (email in people) {
+            page.getByPlaceholder("email@company.com").fill(email)
+            button("Add user").click()
+            assertThat(page.getByRole(AriaRole.CELL, Page.GetByRoleOptions().setName(email))).isVisible()
+        }
+        val name = unique("Search")
+        createTeam(name)
+
+        openOnCall(name)
+        val members = card("Members")
+        for (email in people) {
+            members.getByRole(AriaRole.COMBOBOX, Locator.GetByRoleOptions().setName("Add member")).fill(email)
+            members.getByRole(AriaRole.OPTION, Locator.GetByRoleOptions().setName("${email.substringBefore('@')} · $email")).click()
+            assertThat(members.getByText(email, Locator.GetByTextOptions().setExact(true))).isVisible()
+        }
+        assertThat(members.getByRole(AriaRole.COMBOBOX, Locator.GetByRoleOptions().setName(Regex("^Role of ").toPattern()))).hasCount(3)
+    }
+
+    @Test
+    fun `6 the on-call page shows who is on call in every team`() {
+        signIn()
+        val sre = userOf("admin")
+        runBlocking {
+            val admin = principal("admin")
+            asCaller(admin) { identityService.setTeamMember(other.id, sre.id, TeamRole.MEMBER) }
+            val start = Instant.now().minus(1, ChronoUnit.HOURS)
+            asCaller(admin) {
+                onCallService.create(
+                    ScheduleInput(
+                        listOf(team.id),
+                        unique("Checkout primary"),
+                        rotations = listOf(ScheduleRotation(startsAt = start, participants = listOf(userOf("lead").id))),
+                    ),
+                )
+            }
+            asCaller(admin) {
+                onCallService.create(
+                    ScheduleInput(
+                        listOf(other.id),
+                        unique("SRE primary"),
+                        rotations = listOf(ScheduleRotation(startsAt = start, participants = listOf(sre.id))),
+                    ),
+                )
+            }
+        }
+        page.navigate("/oncall")
+
+        assertThat(page.getByRole(AriaRole.COMBOBOX, Page.GetByRoleOptions().setName("Team"))).hasValue("")
+        assertThat(nowCard("Checkout · Checkout primary")).containsText("lead")
+        assertThat(nowCard("SRE · SRE primary")).containsText("Admin Example")
+    }
+
+    @Test
+    fun `9 a person past the first 500 users shows by name and can join a team`() {
+        val late = unique("zzz-late").replace(' ', '-') + "@example.com"
+        val title = unique("Payments time out")
+        runBlocking {
+            repeat(501) {
+                userRepository.save(
+                    User(Ids.new(), "zz-bulk-${unique("$it").replace(' ', '-')}@example.com", "Bulk $it", createdAt = Instant.now()),
+                )
+            }
+            val person = User(Ids.new(), late, "Zed Late", createdAt = Instant.now())
+            userRepository.save(person)
+            asCaller(principal("admin")) {
+                incidentService.declare(
+                    NewIncident(title, severity = Severity.SEV3, teamIds = listOf(team.id), commanderId = person.id),
+                )
+            }
+        }
+        signIn()
+        page.navigate("/incidents")
+        assertThat(page.getByRole(AriaRole.ROW).filter(Locator.FilterOptions().setHasText(title))).containsText("Zed Late")
+
+        openOnCall("Checkout")
+        val members = card("Members")
+        members.getByRole(AriaRole.COMBOBOX, Locator.GetByRoleOptions().setName("Add member")).fill("zzz-late")
+        members.getByRole(AriaRole.OPTION, Locator.GetByRoleOptions().setName("Zed Late · $late")).click()
+        assertThat(members.getByText(late, Locator.GetByTextOptions().setExact(true))).isVisible()
+    }
+
+    @Test
+    fun `16 an administrator deletes a project and the browser asks before it closes the tab while the delete waits for undo`() {
+        signIn()
+        page.navigate("/settings/directory")
+        val name = unique("Legacy billing")
+        page.getByPlaceholder("New project name").fill(name)
+        card("Projects").getByRole(AriaRole.BUTTON, Locator.GetByRoleOptions().setName("Add")).click()
+        val row = card("Projects").locator("div.px-4").filter(Locator.FilterOptions().setHasText(name))
+        row.getByRole(AriaRole.BUTTON, Locator.GetByRoleOptions().setName("Delete project")).click()
+        assertThat(button("Undo")).isVisible()
+        val dialogs = CopyOnWriteArrayList<String>()
+        page.onDialog {
+            dialogs += it.type()
+            it.dismiss()
+        }
+
+        page.close(Page.CloseOptions().setRunBeforeUnload(true))
+        // A dismissed dialog keeps the page open. With no dialog the page closes and the wait fails.
+        page.waitForCondition { dialogs.isNotEmpty() }
+        assertEquals(listOf("beforeunload"), dialogs.toList())
+    }
+}
