@@ -16,6 +16,7 @@ import mayday.ServerContract
 import mayday.agents.domain.model.BudgetDepletedError
 import mayday.agents.domain.model.INTERNAL_AGENT_ID
 import mayday.agents.infrastructure.llm.BudgetExhausted
+import mayday.alerting.domain.secondary.AlertRepository
 import mayday.api.v1.ActionItem
 import mayday.api.v1.ActorKind
 import mayday.api.v1.AddTimelineEntryRequest
@@ -124,6 +125,7 @@ import mayday.shared.application.http.HttpErrors
 import mayday.shared.domain.model.Ids
 import mayday.shared.infrastructure.testcontainers.Keycloak
 import mayday.suspendTest
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource
 import java.time.Duration
 import java.time.Instant
@@ -133,7 +135,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import mayday.alerting.domain.model.AlertStatus as DomainAlertStatus
 import mayday.organization.domain.model.TokenScope as DomainTokenScope
+import mayday.shared.domain.model.Actor as DomainActor
 
 /** Native gRPC contract: status codes, trailers and payloads that clients and agents rely on. */
 @TestPropertySource(
@@ -144,6 +148,7 @@ import mayday.organization.domain.model.TokenScope as DomainTokenScope
     ],
 )
 class GrpcContractTest : ServerContract() {
+    @Autowired private lateinit var alertRepository: AlertRepository
     private val empty = Empty.getDefaultInstance()
     private val authn by lazy { AuthServiceGrpcKt.AuthServiceCoroutineStub(channel) }
     private val users by lazy { UserServiceGrpcKt.UserServiceCoroutineStub(channel) }
@@ -581,6 +586,62 @@ class GrpcContractTest : ServerContract() {
             assertEquals(resolved, alerts.getAlert(id(first.alert.id), auth("viewer")))
             assertStatus(Status.Code.PERMISSION_DENIED, "forbidden") { alerts.acknowledgeAlert(id(first.alert.id), auth("viewer")) }
             assertStatus(Status.Code.NOT_FOUND, "not_found") { alerts.getAlert(id(Ids.new().toString()), auth("viewer")) }
+        }
+
+    @Test
+    fun `a severe alert answers with its incident key, and an agent resolve reads with the agent, the runbook and the run trace`() =
+        suspendTest {
+            val severe =
+                alerts.ingestAlert(
+                    AlertSignal
+                        .newBuilder()
+                        .setTitle("Payments down ${unique()}")
+                        .setSeverity(Severity.SEVERITY_SEV1)
+                        .setTeam("checkout")
+                        .build(),
+                    auth("member"),
+                )
+            assertTrue(severe.hasIncidentKey())
+            assertEquals(severe.incidentKey, incidents.getIncident(ref(severe.incidentKey), auth("viewer")).key)
+
+            val creds =
+                agents.createAgent(
+                    agentInput("Resolver ${unique()}", Delivery.DELIVERY_PULL, AgentAction.AGENT_ACTION_ANALYZE),
+                    auth("admin"),
+                )
+            val run =
+                runs.startRun(
+                    StartRunRequest
+                        .newBuilder()
+                        .setSubjectKind(SubjectKind.SUBJECT_KIND_ALERT)
+                        .setSubjectRef(severe.alert.id)
+                        .setAction(AgentAction.AGENT_ACTION_ANALYZE)
+                        .setAgentId(creds.agent.id)
+                        .build(),
+                    auth("member"),
+                )
+            val trace = "4bf92f3577b34da6a3ce929d0e0e4736"
+            val storedRun = runRepository.get(Ids.of(run.id))!!
+            runRepository.save(storedRun.copy(traceId = trace, version = storedRun.version + 1), storedRun.version)
+            val runbook = Ids.new()
+            val stored = alertRepository.get(Ids.of(severe.alert.id))!!
+            alertRepository.save(
+                stored.copy(
+                    status = DomainAlertStatus.RESOLVED,
+                    resolvedAt = Instant.now(),
+                    resolvedBy = DomainActor.Agent(Ids.of(creds.agent.id), creds.agent.name),
+                    resolvedUnderRunbook = runbook,
+                    version = stored.version + 1,
+                ),
+                stored.version,
+            )
+
+            val read = alerts.getAlert(id(severe.alert.id), auth("viewer"))
+            assertEquals(AlertStatus.ALERT_STATUS_RESOLVED, read.status)
+            assertEquals(ActorKind.ACTOR_KIND_AGENT, read.resolvedBy.kind)
+            assertEquals(creds.agent.id, read.resolvedBy.id)
+            assertEquals(runbook.toString(), read.resolvedUnderRunbook)
+            assertEquals(trace, runs.getRun(id(run.id), auth("viewer")).traceId)
         }
 
     @Test
