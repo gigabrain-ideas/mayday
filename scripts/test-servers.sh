@@ -18,9 +18,9 @@ start() {
 keycloak=$(image Keycloak)
 postgres=$(image Postgres)
 realm=$(cksum < src/test/resources/keycloak/mayday-realm.json | cut -d' ' -f1)
-start mayday-test-keycloak "$keycloak-$realm" -p 127.0.0.1:58180:8080 \
+start mayday-test-keycloak "$keycloak-$realm" -p 127.0.0.1:8180:8080 \
   -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
   -v "$PWD/src/test/resources/keycloak:/opt/keycloak/data/import:ro" "$keycloak" start-dev --import-realm
-start mayday-test-postgres "$postgres" -p 127.0.0.1:55432:5432 \
+start mayday-test-postgres "$postgres" -p 127.0.0.1:5432:5432 \
   -e POSTGRES_USER=mayday -e POSTGRES_PASSWORD=mayday -e POSTGRES_DB=mayday \
   "$postgres" -c fsync=off -c max_connections=500

@@ -36,8 +36,8 @@ jobs:
             browser: true
     # One Keycloak and one PostgreSQL for all test workers. They start while Gradle compiles; the tests wait until they answer.
     env:
-      MAYDAY_TEST_KEYCLOAK_URL: http://localhost:58180
-      MAYDAY_TEST_POSTGRES_URL: jdbc:postgresql://localhost:55432/mayday
+      MAYDAY_TEST_KEYCLOAK_URL: http://localhost:8180
+      MAYDAY_TEST_POSTGRES_URL: jdbc:postgresql://localhost:5432/mayday
       MAYDAY_TEST_POSTGRES_USER: mayday
       MAYDAY_TEST_POSTGRES_PASSWORD: mayday
     steps:

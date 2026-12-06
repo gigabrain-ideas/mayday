@@ -42,7 +42,7 @@ else
 endif
 
 # One Keycloak and one PostgreSQL for all test processes (scripts/test-servers.sh). They stay up for the next run.
-TEST_SERVERS = MAYDAY_TEST_KEYCLOAK_URL=http://localhost:58180 MAYDAY_TEST_POSTGRES_URL=jdbc:postgresql://localhost:55432/mayday \
+TEST_SERVERS = MAYDAY_TEST_KEYCLOAK_URL=http://localhost:8180 MAYDAY_TEST_POSTGRES_URL=jdbc:postgresql://localhost:5432/mayday \
 	MAYDAY_TEST_POSTGRES_USER=mayday MAYDAY_TEST_POSTGRES_PASSWORD=mayday
 
 # Contract and domain tests and the browser use-case tests run at the same time, after one compile.
