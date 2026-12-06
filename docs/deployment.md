@@ -178,7 +178,7 @@ With Docker only:
 make up
 ```
 
-Both open http://localhost:8080 with sample data and email sign-in.
+Both open http://localhost:8080 with sample data. Sign in as `admin` with the password `admin-password`. All users: [demo.md](demo.md#users).
 
 The local database keeps its data between runs. When Flyway reports a changed or missing migration (for example after the first migration changed before a release), remove the demo data and start again:
 

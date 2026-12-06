@@ -48,13 +48,20 @@ If the agent's gateway budget runs out during step 3, the run fails once with "H
 
 ## Install and run
 
-### Try it (Docker)
+### Local demo
+
+Needs Docker. Start Mayday with sample data, Keycloak, the monitoring stack and Acme Shop, a demo application that breaks on request:
 
 ```bash
 make up
 ```
 
-Open http://localhost:8080 and sign in as `admin@example.com` (sample data and email sign-in are on in this setup).
+1. Open http://localhost:8080 and sign in as `admin`, password `admin-password`. The other users are `ana`, `sam`, `lee` and `vic`, each with the password `<user>-password`.
+2. Open the Acme Shop control page at http://localhost:8090 and start "Payment provider outage". Alerts arrive in Mayday and open incidents in seconds.
+3. Open an incident: the agent analysis is on the timeline. The alert links to the failing request in Grafana at http://localhost:3000.
+4. Stop with `make down`. To start again with fresh sample data: `docker compose down -v`.
+
+Users and their roles, the sample data, all scenarios and what to show: [docs/demo.md](docs/demo.md).
 
 | Port | Serves |
 |---|---|
@@ -71,7 +78,7 @@ The monitoring stack (one `grafana/otel-lgtm` container: Grafana, Prometheus, Te
 ### Run locally with traces, metrics and logs
 
 1. Start Mayday, PostgreSQL and the monitoring stack: `make up`.
-2. Open http://localhost:8080 and sign in as `admin@example.com`.
+2. Open http://localhost:8080 and sign in as `admin` with the password `admin-password`.
 3. Open an incident and click **Analyze**. The agent uses a fake LLM: it answers one fixed text after 800 ms, at no cost and with no API key.
 4. Open Grafana at http://localhost:3000 (no sign-in). The home dashboard is "Mayday performance". Click a dot on a latency graph to open the trace of that request.
 5. Find traces in **Explore → Tempo** with TraceQL, for example `{ span.mayday.incident.key = "INC-48" }` (all that people and agents did on one incident) or `{ name =~ "invoke_agent.*" }` (agent runs). One trace shows the click in the browser, the page, the API calls, the server spans and the agent run.
