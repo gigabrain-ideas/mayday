@@ -9,14 +9,15 @@ import io.opentelemetry.sdk.trace.data.SpanData
 import io.opentelemetry.sdk.trace.export.SimpleSpanProcessor
 import io.opentelemetry.sdk.trace.samplers.Sampler
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitCancellation
 import kotlinx.coroutines.cancelAndJoin
 import kotlinx.coroutines.coroutineScope
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
+import kotlinx.coroutines.yield
 import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.secondary.inmemory.InProcessEventBus
@@ -60,10 +61,10 @@ class TelemetryContractTest {
     fun `child spans nest across suspension and dispatcher switches`() =
         suspendTest {
             telemetry.span("parent") {
-                delay(5)
-                withContext(Dispatchers.IO) { telemetry.span("io child") { delay(5) } }
+                yield()
+                withContext(Dispatchers.IO) { telemetry.span("io child") { yield() } }
                 withContext(Dispatchers.Default) {
-                    delay(5)
+                    yield()
                     telemetry.span("default child") { }
                 }
                 coroutineScope { launch { telemetry.span("launched child") { } } }
@@ -78,19 +79,23 @@ class TelemetryContractTest {
     @Test
     fun `parallel spans do not leak into each other`() =
         suspendTest {
+            val aOpen = CompletableDeferred<Unit>()
+            val bOpen = CompletableDeferred<Unit>()
             telemetry.span("root") {
                 coroutineScope {
                     val a =
                         async(Dispatchers.Default) {
                             telemetry.span("a") {
-                                delay(20)
+                                aOpen.complete(Unit)
+                                bOpen.await()
                                 telemetry.span("a1") { }
                             }
                         }
                     val b =
                         async(Dispatchers.Default) {
                             telemetry.span("b") {
-                                delay(10)
+                                bOpen.complete(Unit)
+                                aOpen.await()
                                 telemetry.span("b1") { }
                             }
                         }
@@ -156,8 +161,15 @@ class TelemetryContractTest {
     @Test
     fun `cancellation is not an error`() =
         suspendTest {
-            val job = launch(Dispatchers.Default) { telemetry.span("cancelled") { awaitCancellation() } }
-            delay(50)
+            val started = CompletableDeferred<Unit>()
+            val job =
+                launch(Dispatchers.Default) {
+                    telemetry.span("cancelled") {
+                        started.complete(Unit)
+                        awaitCancellation()
+                    }
+                }
+            started.await()
             job.cancelAndJoin()
             val s = span("cancelled")
             assertEquals(StatusCode.UNSET, s.status.statusCode)
@@ -267,7 +279,7 @@ class TelemetryContractTest {
                 telemetry.span("request") {
                     background
                         .launch(telemetry.propagate()) {
-                            delay(5)
+                            yield()
                             telemetry.span("background") { }
                         }.join()
                     background.launch { telemetry.span("detached") { } }.join()

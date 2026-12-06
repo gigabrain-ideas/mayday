@@ -1,6 +1,5 @@
 package mayday.agents.domain.primary
 
-import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonArray
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.buildJsonObject
@@ -344,13 +343,13 @@ class AgentTest
                     }
                 asCaller(f.member) { alerts.ingest(AlertSignal("Errors", Severity.SEV2, listOf("checkout"))) }
                 eventually { asCaller(f.viewer) { agentRunsQ.recentRuns(10) }.any { it.agentId == creds.agent.id } }
-                delay(100)
+                f.awaitBackground()
                 val runs = asCaller(f.viewer) { agentRunsQ.recentRuns(10) }.filter { it.agentId == creds.agent.id }
                 assertEquals(listOf(AgentAction.ANALYZE), runs.map { it.action }, "remediation is off by default")
                 assertNull(runs.single().onBehalfOf)
                 asCaller(f.admin) { f.policy.set(Scope.ORG, null, Keys.AGENT_AUTO_ANALYSIS, "false", Enforcement.NONE) }
                 asCaller(f.member) { alerts.ingest(AlertSignal("Other errors", Severity.SEV2, listOf("checkout"))) }
-                delay(200)
+                f.awaitBackground()
                 assertEquals(1, asCaller(f.viewer) { agentRunsQ.recentRuns(10) }.count { it.agentId == creds.agent.id })
             }
 
@@ -432,7 +431,7 @@ class AgentTest
                 asCaller(f.member) { alerts.ingest(AlertSignal("Other team", Severity.SEV1, listOf("sre"))) }
                 asCaller(f.member) { alerts.ingest(AlertSignal("Major", Severity.SEV2, listOf("checkout"))) }
                 eventually { asCaller(f.viewer) { agentRunsQ.recentRuns(10) }.any { it.agentId == agent.id } }
-                delay(200)
+                f.awaitBackground()
                 assertEquals(
                     1,
                     asCaller(f.viewer) { agentRunsQ.recentRuns(10) }.count { it.agentId == agent.id },

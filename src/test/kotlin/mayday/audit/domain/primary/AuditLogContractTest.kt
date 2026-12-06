@@ -1,5 +1,6 @@
 package mayday.audit.domain.primary
 
+import mayday.Gate
 import mayday.audit.application.cli.AuditVerify
 import mayday.audit.domain.model.AuditActor
 import mayday.audit.domain.model.AuditCategory
@@ -146,12 +147,12 @@ class AuditLogContractTest {
         val sink = RecordingSink()
         val log = log(sink, settings = AuditSettings(capacity = 4, instance = "i/3"))
         assertTrue(log.flush())
-        val gate = CountDownLatch(1)
-        log.hold = gate
-        Thread.sleep(300)
+        val gate = Gate()
+        log.beforeTake = gate::pass
+        gate.awaitWaiting()
         repeat(20) { log.emit(entry("e$it")) }
-        log.hold = null
-        gate.countDown()
+        log.beforeTake = null
+        gate.open()
         assertTrue(log.flush())
         assertEquals(16, log.stats().dropped)
         val reported = sink.records.filter { it.action == "audit.dropped" }
@@ -166,14 +167,14 @@ class AuditLogContractTest {
         val sink = RecordingSink()
         val log = log(sink, settings = AuditSettings(capacity = 4, instance = "i/5"))
         assertTrue(log.flush())
-        val gate = CountDownLatch(1)
-        log.hold = gate
-        Thread.sleep(300)
+        val gate = Gate()
+        log.beforeTake = gate::pass
+        gate.awaitWaiting()
         repeat(20) { log.emit(entry("read$it", read = true)) }
         log.emit(entry("denied", AuditOutcome.DENIED, read = true))
         repeat(3) { log.emit(entry("write$it")) }
-        log.hold = null
-        gate.countDown()
+        log.beforeTake = null
+        gate.open()
         assertTrue(log.flush())
         val actions = sink.records.map { it.action }
         assertEquals(listOf("denied", "write0", "write1", "write2"), actions.filter { it == "denied" || it.startsWith("write") })

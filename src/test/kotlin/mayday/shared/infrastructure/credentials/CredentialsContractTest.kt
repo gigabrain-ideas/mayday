@@ -3,6 +3,7 @@ package mayday.shared.infrastructure.credentials
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import mayday.Gate
 import mayday.agents.domain.model.ClientAuth
 import mayday.agents.domain.model.CredentialMode
 import mayday.agents.domain.model.CredentialSpec
@@ -271,9 +272,13 @@ class CredentialsContractTest {
     @Test
     fun `concurrent callers cause one fetch`() =
         suspendTest {
-            tokens.delayMs = 200
+            val gate = Gate()
+            tokens.gate = gate
             val provider = credentials.create(secretSpec())
-            val results = (1..1000).map { async(Dispatchers.Default) { provider.token() } }.awaitAll()
+            val callers = (1..1000).map { async(Dispatchers.Default) { provider.token() } }
+            gate.awaitWaiting()
+            gate.open()
+            val results = callers.awaitAll()
             assertEquals(setOf("t1"), results.toSet())
             assertEquals(1, tokens.calls.get())
             assertEquals("t1", provider.token())

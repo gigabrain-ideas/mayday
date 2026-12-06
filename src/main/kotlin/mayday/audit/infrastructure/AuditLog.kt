@@ -60,8 +60,11 @@ class AuditLog(
 
     @Volatile private var running = true
 
-    /** Test seam: while set, the writer waits before it takes records from the queue. */
-    @Volatile internal var hold: java.util.concurrent.CountDownLatch? = null
+    /** Test seam: the writer calls it before it takes records from the queue. */
+    @Volatile internal var beforeTake: (() -> Unit)? = null
+
+    /** The writer and the sink workers notify it after each change of [unhanded] or a sink buffer, so [flush] wakes at once. */
+    private val progress = Object()
     private val writer =
         Thread(::writeLoop, "mayday-audit").apply {
             isDaemon = true
@@ -94,6 +97,7 @@ class AuditLog(
         } else {
             unhanded.decrementAndGet()
             (if (read) readsDropped else securityDropped).incrementAndGet()
+            progressed()
         }
     }
 
@@ -110,13 +114,18 @@ class AuditLog(
 
     /** Waits until every accepted record reached every sink or [timeoutMs] passed. Returns true when all were delivered. */
     fun flush(timeoutMs: Long = 10_000): Boolean {
-        val end = System.currentTimeMillis() + timeoutMs
-        while (System.currentTimeMillis() < end) {
-            if (unhanded.get() == 0L && workers.all { it.idle }) return true
-            Thread.sleep(2)
+        val end = System.nanoTime() + TimeUnit.MILLISECONDS.toNanos(timeoutMs)
+        synchronized(progress) {
+            while (unhanded.get() != 0L || !workers.all { it.idle }) {
+                val left = end - System.nanoTime()
+                if (left <= 0) return false
+                TimeUnit.NANOSECONDS.timedWait(progress, left)
+            }
         }
-        return false
+        return true
     }
+
+    private fun progressed() = synchronized(progress) { progress.notifyAll() }
 
     override fun close() {
         if (!running) return
@@ -131,7 +140,7 @@ class AuditLog(
         val batch = ArrayList<Pending>(settings.batchSize)
         while (running || security.isNotEmpty() || readLane.isNotEmpty()) {
             try {
-                hold?.await()
+                beforeTake?.invoke()
                 if (security.isEmpty() && readLane.isEmpty()) wake.tryAcquire(200, TimeUnit.MILLISECONDS)
                 wake.drainPermits()
                 security.drainTo(batch, settings.batchSize)
@@ -175,6 +184,7 @@ class AuditLog(
             } finally {
                 unhanded.addAndGet(-batch.size.toLong())
                 batch.clear()
+                progressed()
             }
         }
     }
@@ -195,6 +205,9 @@ class AuditLog(
         @Volatile private var writing = false
 
         @Volatile private var alive = true
+
+        /** Counted down on [stop], so a retry wait ends at once. */
+        private val stopped = java.util.concurrent.CountDownLatch(1)
         private val thread =
             Thread(::loop, "mayday-audit-${sink.name}").apply {
                 isDaemon = true
@@ -219,6 +232,7 @@ class AuditLog(
 
         fun stop() {
             alive = false
+            stopped.countDown()
             thread.interrupt()
         }
 
@@ -247,9 +261,13 @@ class AuditLog(
                             lost.addAndGet(b.size.toLong())
                             break
                         }
-                        try {
-                            Thread.sleep(backoff(attempt++))
-                        } catch (_: InterruptedException) {
+                        val stopping =
+                            try {
+                                stopped.await(backoff(attempt++), TimeUnit.MILLISECONDS)
+                            } catch (_: InterruptedException) {
+                                true
+                            }
+                        if (stopping) {
                             lost.addAndGet(b.size.toLong())
                             break
                         }
@@ -257,6 +275,7 @@ class AuditLog(
                 }
                 synchronized(this) { pending.addAndGet(-b.size.toLong()) }
                 writing = false
+                progressed()
             }
         }
 

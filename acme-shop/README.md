@@ -49,7 +49,7 @@ flowchart LR
   The rules are editable in Grafana (no provenance). Alerts reach Mayday through Grafana's notification policy.
 - **Metrics** reach the stack through a generic container label (`dev.local.metrics.port: "8090"`); the stack has no shop-specific config.
 - **History** (`acme-shop history`) writes Mayday's normalized tables with plain SQL. Every reference points to an existing row (the demo teams and the demo admin). Mayday does not take in past data, so the shop does not use Mayday's API for it.
-  - It waits up to 3 minutes for Mayday's schema and the teams of Mayday's demo data (checkout, billing, sre, identity), because Mayday creates them when it starts.
+  - It needs Mayday's schema and the teams of Mayday's demo data (checkout, billing, sre, identity). Mayday creates them before it reports ready, so compose starts `acme-history` when Mayday is healthy.
   - Idempotent: fixed ids, all rows in one transaction. When its first incident is there, it writes nothing.
   - Content: 30 closed incidents (1 to 3 resolved alerts each from Grafana, Sentry or CloudWatch, a timeline, postmortems for some SEV1 and SEV2), and 120 resolved alerts without an incident. Incident numbers come from Mayday's sequence.
   - `HistoryContractTest` reads the rows back with Mayday's own store adapter and report service; a change of Mayday's schema fails this build.
@@ -119,7 +119,7 @@ Tests (needs Docker for PostgreSQL): `./gradlew -p acme-shop test`. Image: `dock
 ## Negative use cases
 
 - Mayday is not up: sends fail and the log on the control page shows the HTTP error; the shop's metrics still reach Grafana.
-- Mayday runs without demo data (`MAYDAY_DEMO=false`): the teams are missing, the history waits 3 minutes and exits with "teams … missing", and Mayday refuses alerts for unknown teams (`invalid`).
+- Mayday runs without demo data (`MAYDAY_DEMO=false`): the teams are missing, the history exits at once with "teams … missing", and Mayday refuses alerts for unknown teams (`invalid`).
 - The history is there: `acme-history` writes nothing.
 - Grafana is not reachable: the shop retries for 5 minutes and logs the failure; scenarios with the direct path still work.
 - A benchmark runs: demo load answers 409.

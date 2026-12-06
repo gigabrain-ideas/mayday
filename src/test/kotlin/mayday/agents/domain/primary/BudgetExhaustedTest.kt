@@ -1,6 +1,5 @@
 package mayday.agents.domain.primary
 
-import kotlinx.coroutines.delay
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -111,7 +110,7 @@ class BudgetExhaustedTest
                         ) { alerts.ingest(AlertSignal("Storm $it", Severity.SEV2, listOf("checkout"))) }
                     }
                 assertTrue(storm.all { it.incidentKey != null }, "every alert still opens its incident")
-                delay(200)
+                f.awaitBackground()
                 assertEquals(
                     1,
                     f.store.runs

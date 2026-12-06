@@ -3,7 +3,6 @@ package mayday
 import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter
 import kotlinx.coroutines.runBlocking
 import mayday.agents.domain.secondary.inmemory.ScriptedLlm
-import mayday.agents.domain.services.AGENT_RUN_EXECUTOR
 import mayday.agents.domain.services.BudgetPause
 import mayday.audit.infrastructure.AuditLog
 import mayday.shared.domain.model.DomainEvent
@@ -14,9 +13,7 @@ import org.springframework.boot.ApplicationArguments
 import org.springframework.boot.ApplicationRunner
 import org.springframework.boot.DefaultApplicationArguments
 import org.springframework.cache.CacheManager
-import org.springframework.context.ApplicationContext
 import org.springframework.core.Ordered
-import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 import org.springframework.test.context.TestContext
 import org.springframework.test.context.TestExecutionListener
 import java.time.Instant
@@ -39,7 +36,7 @@ class ResetState :
     override fun beforeTestMethod(testContext: TestContext) {
         val ctx = testContext.applicationContext
         ctx.getBeanProvider(ScriptedLlm::class.java).ifAvailable { it.gate?.complete(Unit) }
-        awaitIdleRuns(ctx)
+        ctx.getBeanProvider(BackgroundWork::class.java).ifAvailable { runBlocking { it.awaitIdle() } }
         ctx.getBeanProvider(AuditLog::class.java).ifAvailable { it.flush() }
         ctx.getBeansOfType(Resettable::class.java).values.forEach { it.reset() }
         ctx.getBeanProvider(InMemorySpanExporter::class.java).ifAvailable { it.reset() }
@@ -53,16 +50,6 @@ class ResetState :
             ctx.getBeansOfType(ApplicationRunner::class.java).values.forEach { it.run(args) }
         }
         if (testContext.testClass.declaredFields.any { it.type == Fixture::class.java }) ctx.getBean(Fixture::class.java).seed()
-    }
-
-    private fun awaitIdleRuns(ctx: ApplicationContext) {
-        val pool = ctx.getBean(AGENT_RUN_EXECUTOR, ThreadPoolTaskExecutor::class.java).threadPoolExecutor
-        runBlocking {
-            eventually(
-                10_000,
-                "agent runs of the previous test did not finish",
-            ) { pool.activeCount == 0 && pool.queue.isEmpty() }
-        }
     }
 
     private fun truncate(dataSource: DataSource) =

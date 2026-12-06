@@ -168,9 +168,9 @@ class HistoryContractTest {
         }
 
     @Test
-    fun `without Mayday's schema and demo teams the writer waits, then names what is missing`() {
+    fun `without Mayday's schema and demo teams the writer stops and names what is missing`() {
         val url = freshDatabase()
-        val e = assertFailsWith<IllegalStateException> { history(url).write(wait = Duration.ofSeconds(1)) }
+        val e = assertFailsWith<IllegalStateException> { history(url).write() }
         assertTrue(e.message!!.contains("table teams"), e.message)
         DriverManager.getConnection(url, db.username, db.password).use { c ->
             assertFalse(

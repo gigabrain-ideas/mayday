@@ -41,6 +41,7 @@ import org.springframework.test.context.TestExecutionListeners
     TestClock::class,
     RecordingDelegations::class,
     Fixture::class,
+    BackgroundWork::class,
 )
 @TestExecutionListeners(listeners = [ResetState::class], mergeMode = TestExecutionListeners.MergeMode.MERGE_WITH_DEFAULTS)
 annotation class ComponentTest
