@@ -172,8 +172,7 @@ class UseCaseTest
 
             assertThat(page.getByRole(AriaRole.COMBOBOX, Page.GetByRoleOptions().setName("Team"))).hasValue("")
             assertThat(nowCard("Checkout · Checkout primary")).containsText("lead")
-            val nameFromSignIn = runBlocking { userRepository.get(sre.id)!!.name }
-            assertThat(nowCard("SRE · SRE primary")).containsText(nameFromSignIn)
+            assertThat(nowCard("SRE · SRE primary")).containsText("Admin Example")
         }
 
         @Test

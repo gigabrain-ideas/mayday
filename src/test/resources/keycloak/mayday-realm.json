@@ -453,6 +453,7 @@
   },
   {
    "clientId": "mayday-web",
+   "description": "The mayday-web client of local/keycloak/mayday-realm.json. Change both. Here any localhost port and origin, because the test front-end gets a random port.",
    "enabled": true,
    "publicClient": true,
    "standardFlowEnabled": true,
@@ -461,8 +462,8 @@
     "http://localhost*"
    ],
    "webOrigins": [
-        "*"
-      ],
+    "*"
+   ],
    "attributes": {
     "pkce.code.challenge.method": "S256",
     "post.logout.redirect.uris": "+"
