@@ -85,6 +85,7 @@ tasks.jar { enabled = false }
 
 tasks.test {
     useJUnitPlatform { excludeTags("e2e") }
+    maxParallelForks = (providers.gradleProperty("testForks").orNull?.toInt() ?: (Runtime.getRuntime().availableProcessors() / 2)).coerceAtLeast(1)
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
 

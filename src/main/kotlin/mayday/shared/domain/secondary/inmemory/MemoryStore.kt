@@ -266,6 +266,15 @@ class MemoryStore(
         journal.close()
     }
 
+    /** Empties the memory, like TRUNCATE on PostgreSQL. The journal keeps its lines. */
+    internal fun clear() {
+        all.forEach { it.map.clear() }
+        listOf(incidentOrder, activityBySubject, alertOrder, alertByFingerprint, usersByEmail, usersByExternal, alertsByIncident).forEach {
+            it.clear()
+        }
+        counter.set(0)
+    }
+
     private fun alertKey(a: Alert) = "${a.firstSeenAt}|${a.id}"
 
     private fun indexAlert(

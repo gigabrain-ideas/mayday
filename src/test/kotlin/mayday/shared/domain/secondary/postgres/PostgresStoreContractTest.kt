@@ -19,7 +19,7 @@ import javax.sql.DataSource
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** One context for the class: each test starts on a cleaned and migrated database with empty caches. */
+/** One context for the class: each test starts on emptied tables, restarted sequences and empty caches. */
 @ComponentTest
 @PostgresTest
 @DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
@@ -34,8 +34,16 @@ class PostgresStoreContractTest
     ) : StoreContract() {
         @BeforeEach
         fun emptyDatabase() {
-            flyway.clean()
-            flyway.migrate()
+            dataSource.connection.use { c ->
+                c.createStatement().use { s ->
+                    val tables = ArrayList<String>()
+                    s.executeQuery(TABLES).use { while (it.next()) tables += it.getString(1) }
+                    val sequences = ArrayList<String>()
+                    s.executeQuery(SEQUENCES).use { while (it.next()) sequences += it.getString(1) }
+                    s.execute("truncate ${tables.joinToString()} restart identity cascade")
+                    sequences.forEach { s.execute("alter sequence $it restart") }
+                }
+            }
             caches.cacheNames.forEach { caches.getCache(it)?.invalidate() }
         }
 
@@ -93,4 +101,12 @@ class PostgresStoreContractTest
                     scheduleRepository.get(schedule)!!.rotations,
                 )
             }
+
+        private companion object {
+            const val TABLES =
+                "select quote_ident(table_name) from information_schema.tables " +
+                    "where table_schema = current_schema() and table_type = 'BASE TABLE' and table_name <> 'flyway_schema_history'"
+            const val SEQUENCES =
+                "select quote_ident(sequence_name) from information_schema.sequences where sequence_schema = current_schema()"
+        }
     }

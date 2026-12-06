@@ -23,6 +23,7 @@ import org.springframework.test.annotation.DirtiesContext
         "mayday.audit.sinks=none",
         "spring.grpc.server.port=0",
         "spring.grpc.server.address=127.0.0.1",
+        "spring.main.lazy-initialization=true",
     ],
 )
 @Import(
