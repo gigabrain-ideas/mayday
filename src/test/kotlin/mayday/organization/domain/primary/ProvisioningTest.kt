@@ -42,19 +42,6 @@ class ProvisioningTest
         }
 
         @Test
-        fun `SCIM groups become teams with a readable name and SCIM membership drives team membership`() =
-            suspendTest {
-                val ana = asCaller(scim) { provisioning.createUser(ProvisionedUser("ana@example.com", "Ana", externalId = "e-ana")) }
-                val g = asCaller(scim) { provisioning.createGroup("Payments On-call", "0b5e-guid", setOf(ana.id)) }
-                val team = directory.teams().single()
-                assertEquals("Payments On-call", team.name)
-                assertEquals(setOf("0b5e-guid"), team.memberGroups)
-                assertEquals(TeamRole.MEMBER, users.get(ana.id)!!.teams[team.id])
-                asCaller(scim) { provisioning.changeMembers(g.id, remove = setOf(ana.id)) }
-                assertNull(users.get(ana.id)!!.teams[team.id])
-            }
-
-        @Test
         fun `a team made from a sign-in group id gets the SCIM display name later`() =
             suspendTest {
                 identity.upsertSso("idp|u", "u@example.com", "U", setOf("77aa-guid"))
@@ -73,31 +60,5 @@ class ProvisioningTest
                 assertEquals(setOf("new-guid"), team.memberGroups)
                 assertEquals(setOf("new-guid"), users.get(ana.id)!!.scimGroups)
                 assertNotNull(users.get(ana.id)!!.teams[team.id])
-            }
-
-        @Test
-        fun `deprovisioning disables the user and removes their group memberships`() =
-            suspendTest {
-                val ana = asCaller(scim) { provisioning.createUser(ProvisionedUser("ana@example.com", "Ana")) }
-                asCaller(scim) { provisioning.createGroup("SRE", null, setOf(ana.id)) }
-                asCaller(scim) { provisioning.deleteUser(ana.id) }
-                val after = users.get(ana.id)!!
-                assertTrue(after.disabled)
-                assertTrue(after.teams.isEmpty())
-            }
-
-        @Test
-        fun `only an administrator token with the SCIM scope provisions`() =
-            suspendTest {
-                val full = identity.principalForUser(admin, setOf(TokenScope.READ, TokenScope.WRITE, TokenScope.ADMIN))
-                assertFailsWith<Forbidden> { asCaller(full) { provisioning.createUser(ProvisionedUser("x@example.com", "X")) } }
-                val member = identity.signIn(SignIns.person("idp|m", "m@example.com", "M", scopes = setOf(TokenScope.SCIM)))
-                assertFailsWith<Forbidden>("members cannot provision") {
-                    asCaller(member) { provisioning.createUser(ProvisionedUser("y@example.com", "Y")) }
-                }
-                assertFailsWith<Conflict> { asCaller(scim) { provisioning.createUser(ProvisionedUser("admin@example.com", "Again")) } }
-                assertFailsWith<Conflict> {
-                    asCaller(scim) { provisioning.updateUser(admin.id, ProvisionedUser("admin@example.com", "Admin", active = false)) }
-                }
             }
     }

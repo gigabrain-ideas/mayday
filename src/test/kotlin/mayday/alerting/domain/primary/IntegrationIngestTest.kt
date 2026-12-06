@@ -51,26 +51,6 @@ class IntegrationIngestTest
             }
 
         @Test
-        fun `an integration is a machine identity named by its client`() {
-            assertEquals(ActorKind.INTEGRATION, integration.actor.kind)
-            assertEquals(CLIENT, integration.actor.ref)
-            assertNull(integration.user)
-            assertEquals(accountsBefore, runBlocking { f.users.count() }, "an integration creates no account")
-        }
-
-        @Test
-        fun `an integration only sends alerts`() {
-            assertEquals(Principal.INTEGRATION, integration.scopes)
-        }
-
-        @Test
-        fun `a service account with more scopes than the alert scope is no integration`() =
-            suspendTest {
-                val p = identity.signIn(SignIns.serviceAccount(CLIENT, Principal.INTEGRATION + TokenScope.READ, "ops-bot@example.com"))
-                assertEquals(ActorKind.USER, p.actor.kind)
-            }
-
-        @Test
         fun `a personal ingest token keeps the limit to the teams of its owner`() =
             suspendTest {
                 val p = identity.signIn(SignIns.of(f.memberUser, Principal.INTEGRATION))

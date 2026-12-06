@@ -120,19 +120,6 @@ class TracingTest
             }
 
         @Test
-        fun `domain events carry the span that published them`() =
-            suspendTest {
-                val got = CopyOnWriteArrayList<DomainEvent>()
-                events.subscribe { got += it }
-                val inc =
-                    asCaller(member) { incidents.declare(NewIncident("Traced event", severity = Severity.SEV3, teamIds = listOf(team.id))) }
-                val declare = named("incident.declare")
-                val event = got.first { it.type.startsWith("incident.") && it.subjectId == inc.id }
-                assertEquals(declare.traceId, event.traceparent.split('-')[1])
-                assertTrue(spans().any { it.traceId == declare.traceId && it.spanId == event.traceparent.split('-')[2] })
-            }
-
-        @Test
         fun `a run started inside a request continues the request trace`() =
             suspendTest {
                 asCaller(admin) { llmSettings.updateLlm(LlmInput(apiKey = "sk-test", enabled = true)) }

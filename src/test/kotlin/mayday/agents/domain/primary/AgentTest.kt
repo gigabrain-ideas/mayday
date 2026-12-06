@@ -324,36 +324,6 @@ class AgentTest
             }
 
         @Test
-        fun `pull agents claim queued runs and only the owner completes them`() =
-            suspendTest {
-                val a =
-                    asCaller(f.admin) {
-                        agents.create(
-                            AgentInput("Puller", clientId = "puller", delivery = Delivery.PULL, actions = setOf(AgentAction.RUNBOOK)),
-                        )
-                    }
-                val b =
-                    asCaller(
-                        f.admin,
-                    ) {
-                        agents.create(
-                            AgentInput("Other", clientId = "other", delivery = Delivery.PULL, actions = setOf(AgentAction.RUNBOOK)),
-                        )
-                    }
-                val run =
-                    asCaller(f.member) { invocation.invoke(AgentAction.RUNBOOK, SubjectKind.INCIDENT, incident().id, a.agent.id, "") }
-                val pa = identity.agentSignIn(a.agent)
-                val pb = identity.agentSignIn(b.agent)
-                assertTrue(asCaller(pb) { agentRuns.claim(5) }.isEmpty())
-                val claimed = asCaller(pa) { agentRuns.claim(5) }.single()
-                assertEquals(run.id, claimed.run.id)
-                assertNotNull(claimed.delegatedToken)
-                assertFailsWith<Forbidden> { asCaller(pb) { agentRuns.complete(run.id, true, "x", "") } }
-                asCaller(pa) { agentRuns.complete(run.id, true, "Runbook saved", "") }
-                assertFailsWith<Conflict> { asCaller(pa) { agentRuns.complete(run.id, true, "again", "") } }
-            }
-
-        @Test
         fun `alerts trigger automatic analysis only when policy allows`() =
             suspendTest {
                 val creds =

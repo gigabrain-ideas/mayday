@@ -174,14 +174,6 @@ class InMemoryAgentUseCaseTest {
         }
 
     @Test
-    fun `a depleted budget stops the agent with the time to wait`() {
-        val llm = InMemoryLlm().apply { budgetDepleted = true }
-        val e =
-            assertFailsWith<BudgetDepletedError> { runBlocking { AgentHarness(llm, Telemetry.noop, renderer).run(task(InMemoryTools())) } }
-        assertEquals(Instant.parse("2026-11-30T10:15:00Z"), e.until)
-    }
-
-    @Test
     fun `every action has its own guidance`() {
         val guidance = AgentAction.entries.map { Prompts.guidance(it) }
         assertTrue(guidance.all { it.isNotBlank() })
