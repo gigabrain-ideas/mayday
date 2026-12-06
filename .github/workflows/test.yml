@@ -30,7 +30,7 @@ jobs:
             reports: build/reports/tests/test
             artifact: test-reports
           - name: Browser use-case tests
-            task: playwrightInstall e2e
+            task: e2e
             reports: build/e2e
             artifact: e2e-traces
             browser: true
@@ -50,11 +50,14 @@ jobs:
             echo "$v"
           }
           keycloak=$(image Keycloak); postgres=$(image Postgres); gateway=$(image Gateway); frontend=$(image Frontend)
-          docker run -d --name keycloak -p 8180:8080 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
-            -v "$PWD/src/test/resources/keycloak:/opt/keycloak/data/import:ro" "$keycloak" start-dev --import-realm
-          docker run -d --name postgres -p 5432:5432 -e POSTGRES_USER=mayday -e POSTGRES_PASSWORD=mayday -e POSTGRES_DB=mayday \
-            "$postgres" -c fsync=off -c max_connections=500
-          (docker pull -q "$gateway" && docker pull -q "$frontend") > "$RUNNER_TEMP/pull.log" 2>&1 &
+          # In the background: the pulls overlap the Java and Gradle setup, and the tests wait until the servers answer.
+          {
+            docker run -d --name keycloak -p 8180:8080 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
+              -v "$PWD/src/test/resources/keycloak:/opt/keycloak/data/import:ro" "$keycloak" start-dev --import-realm
+            docker run -d --name postgres -p 5432:5432 -e POSTGRES_USER=mayday -e POSTGRES_PASSWORD=mayday -e POSTGRES_DB=mayday \
+              "$postgres" -c fsync=off -c max_connections=500
+            docker pull -q "$gateway" && docker pull -q "$frontend"
+          } > "$RUNNER_TEMP/pull.log" 2>&1 &
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
@@ -69,16 +72,20 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
+      # The browser leg builds the web interface while Gradle compiles and installs Chromium.
       - if: matrix.browser
-        name: Build the web interface
-        run: make web
+        name: Compile, build the web interface and install the browser
+        run: |
+          make web > "$RUNNER_TEMP/web.log" 2>&1 & web=$!
+          ./gradlew testClasses playwrightInstall
+          wait $web || { cat "$RUNNER_TEMP/web.log"; exit 1; }
       - name: ${{ matrix.name }}
-        run: ./gradlew --no-daemon ${{ matrix.task }}
+        run: ./gradlew ${{ matrix.task }}
       - if: failure()
-        name: Logs of Keycloak, PostgreSQL and the image pull
+        name: Logs of Keycloak, PostgreSQL and the container start
         run: |
           for c in keycloak postgres; do echo "::group::$c"; docker logs --tail 300 "$c" 2>&1; echo "::endgroup::"; done
-          echo "::group::image pull"; cat "$RUNNER_TEMP/pull.log"; echo "::endgroup::"
+          echo "::group::container start"; cat "$RUNNER_TEMP/pull.log"; echo "::endgroup::"
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
