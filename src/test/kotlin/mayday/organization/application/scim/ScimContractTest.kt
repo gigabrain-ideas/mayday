@@ -21,7 +21,9 @@ import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 /** SCIM 2.0 contract with the request shapes that Microsoft Entra ID and Okta send. */
-@TestPropertySource(properties = ["mayday.test.context=scim-contract", "mayday.groups.auto-create=true"])
+@TestPropertySource(
+    properties = ["mayday.test.context=identity-provisioning", "mayday.groups.auto-create=true", "mayday.groups.owner-suffix=-owners"],
+)
 class ScimContractTest : ServerContract() {
     private val scimToken by lazy { scoped("admin", TokenScope.SCIM) }
 
