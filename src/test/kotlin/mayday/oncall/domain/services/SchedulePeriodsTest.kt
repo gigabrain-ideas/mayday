@@ -194,4 +194,26 @@ class SchedulePeriodsTest {
         val out = resolve(schedule(r), day, day.plus(Duration.ofDays(1)), listOf(o))
         assertEquals(listOf(null, idA, idX, null), out.map { it.userId })
     }
+
+    @Test
+    fun `the person on the night shift is on call after midnight`() {
+        val day = Instant.parse("2026-01-06T00:00:00Z")
+        val r = rotation(PeriodUnit.WEEKS, start = day.minus(Duration.ofDays(1)), windows = listOf(window("22:00", "06:00")))
+        val out = resolve(schedule(r), day.plus(Duration.ofHours(2)), day.plus(Duration.ofHours(3)))
+        assertEquals(listOf(idA), out.map { it.userId })
+    }
+
+    @Test
+    fun `after the clocks go back the handoff stays at nine in the morning local time`() {
+        val zone = ZoneId.of("Europe/Berlin")
+        val start = LocalDateTime.parse("2026-10-22T09:00").atZone(zone).toInstant()
+        val beforeHandoff = LocalDateTime.parse("2026-10-26T08:30").atZone(zone).toInstant()
+        val out =
+            resolve(
+                schedule(rotation(PeriodUnit.DAYS, start = start), zone = "Europe/Berlin"),
+                beforeHandoff,
+                beforeHandoff.plus(Duration.ofMinutes(10)),
+            )
+        assertEquals(listOf(idA), out.map { it.userId })
+    }
 }

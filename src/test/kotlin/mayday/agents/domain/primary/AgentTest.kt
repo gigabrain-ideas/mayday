@@ -46,8 +46,10 @@ import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Severity
 import mayday.shared.domain.model.Unavailable
+import mayday.shared.domain.secondary.inmemory.TestClock
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
+import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -72,7 +74,17 @@ class AgentTest
         private val runbookQueries: RunbookQueries,
         private val maydayTools: MaydayTools,
         private val tools: ToolCatalog,
+        private val clock: TestClock,
     ) {
+        private suspend fun puller(
+            enabled: Boolean = true,
+            triggers: List<AgentTrigger> = emptyList(),
+        ) = asCaller(f.admin) {
+            agents.create(
+                AgentInput("Puller", clientId = "puller", delivery = Delivery.PULL, enabled = enabled, triggers = triggers),
+            )
+        }.agent
+
         private suspend fun incident() =
             asCaller(f.member) {
                 incidents.declare(NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
@@ -407,5 +419,77 @@ class AgentTest
                         .system
                         .contains("ASD-STE100"),
                 )
+            }
+
+        @Test
+        fun `an agent that acts for a person cannot start another agent`() =
+            suspendTest {
+                val agent = puller()
+                val forPerson =
+                    Principal(
+                        Actor.Agent(Ids.new(), "Fixer", onBehalfOf = f.memberUser.id),
+                        f.memberUser,
+                        OrgRole.MEMBER,
+                        Principal.DELEGATED,
+                        Ids.new(),
+                    )
+                val i = incident()
+                assertFailsWith<Forbidden> {
+                    asCaller(
+                        forPerson,
+                    ) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, i.id, agent.id, "") }
+                }
+                assertTrue(asCaller(f.viewer) { agentRunsQ.recentRuns(10) }.none { it.agentId == agent.id })
+            }
+
+        @Test
+        fun `an administrator disables an agent and nobody can start it`() =
+            suspendTest {
+                val agent = puller(enabled = false)
+                val i = incident()
+                assertFailsWith<Conflict> {
+                    asCaller(
+                        f.member,
+                    ) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, i.id, agent.id, "") }
+                }
+            }
+
+        @Test
+        fun `a trigger fires only for its teams and from its severity`() =
+            suspendTest {
+                val agent = puller(triggers = listOf(AgentTrigger(minSeverity = Severity.SEV2, teamIds = listOf(f.team.id))))
+                asCaller(f.member) { alerts.ingest(AlertSignal("Minor", Severity.SEV3, listOf("checkout"))) }
+                asCaller(f.member) { alerts.ingest(AlertSignal("Other team", Severity.SEV1, listOf("sre"))) }
+                asCaller(f.member) { alerts.ingest(AlertSignal("Major", Severity.SEV2, listOf("checkout"))) }
+                eventually { asCaller(f.viewer) { agentRunsQ.recentRuns(10) }.any { it.agentId == agent.id } }
+                delay(200)
+                assertEquals(
+                    1,
+                    asCaller(f.viewer) { agentRunsQ.recentRuns(10) }.count { it.agentId == agent.id },
+                    "only the major alert of the team starts a run",
+                )
+            }
+
+        @Test
+        fun `the built-in agent that keeps calling tools stops after 24 steps and says so`() =
+            suspendTest {
+                f.enableLlm()
+                repeat(30) { f.llm.toolCall("no_such_tool", buildJsonObject {}) }
+                val run = asCaller(f.member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, incident().id, null, "") }
+                val done = f.awaitRun(run.id)
+                assertEquals(24, f.llm.requests.size)
+                assertEquals("Stopped after 24 steps.", done.output)
+            }
+
+        @Test
+        fun `a run that reports nothing in time fails and a new run goes on`() =
+            suspendTest {
+                val agent = puller()
+                val old = asCaller(f.member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, incident().id, agent.id, "") }
+                clock.advance(Duration.ofMinutes(31))
+                val fresh = asCaller(f.member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, incident().id, agent.id, "") }
+                agentRuns.reapStale(Duration.ofMinutes(30))
+                assertEquals(RunStatus.FAILED, asCaller(f.viewer) { agentRunsQ.run(old.id) }.status)
+                assertEquals(RunStatus.QUEUED, asCaller(f.viewer) { agentRunsQ.run(fresh.id) }.status)
             }
     }

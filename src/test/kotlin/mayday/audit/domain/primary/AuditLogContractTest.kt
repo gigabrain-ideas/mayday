@@ -79,6 +79,58 @@ class AuditLogContractTest {
     }
 
     @Test
+    fun `an auditor detects a change to any field of a record`() {
+        val sink = RecordingSink()
+        log(sink).apply {
+            repeat(3) { emit(entry("a$it")) }
+            flush()
+            close()
+        }
+        val lines = sink.lines.toList()
+        val original = JSON.decodeFromString(AuditRecordLine.serializer(), lines[2]).toDomain()
+        val tampers: Map<String, (AuditRecord) -> AuditRecord> =
+            mapOf(
+                "action" to { it.copy(action = "x") },
+                "outcome" to { it.copy(outcome = AuditOutcome.DENIED) },
+                "reason" to { it.copy(reason = "x") },
+                "actor name" to { it.copy(actor = it.actor.copy(name = "Mallory")) },
+                "actor id" to { it.copy(actor = it.actor.copy(id = "x")) },
+                "role" to { it.copy(role = "MEMBER") },
+                "scopes" to { it.copy(scopes = listOf("admin")) },
+                "teams" to { it.copy(teams = listOf("x")) },
+                "details" to { it.copy(details = mapOf("k" to "v")) },
+                "time" to { it.copy(time = it.time.plusSeconds(1)) },
+            )
+        tampers.forEach { (field, tamper) ->
+            val changed =
+                lines.toMutableList().also {
+                    it[2] =
+                        JSON.encodeToString(
+                            AuditRecordLine.serializer(),
+                            tamper(original).toLine(),
+                        )
+                }
+            assertFalse(AuditChain.verify(changed.asSequence(), key).ok, "a change of the $field is detected")
+        }
+    }
+
+    @Test
+    fun `an auditor detects a record that the key holder signed again with a wrong link`() {
+        val sink = RecordingSink()
+        log(sink).apply {
+            repeat(3) { emit(entry("a$it")) }
+            flush()
+            close()
+        }
+        val lines = sink.lines.toMutableList()
+        val r = JSON.decodeFromString(AuditRecordLine.serializer(), lines[2]).toDomain().copy(prev = "0".repeat(64))
+        lines[2] = JSON.encodeToString(AuditRecordLine.serializer(), r.copy(hash = AuditChain.hash(key, r)).toLine())
+        val report = AuditChain.verify(lines.asSequence(), key)
+        assertFalse(report.ok)
+        assertTrue(report.problems.any { it.seq == r.seq })
+    }
+
+    @Test
     fun `allowed reads follow the reads switch, denied reads are always recorded`() {
         val sink = RecordingSink()
         val log = log(sink, settings = AuditSettings(reads = false, instance = "i/2"))

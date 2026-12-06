@@ -2,6 +2,7 @@ package mayday.shared.application.grpc
 
 import com.google.protobuf.Empty
 import io.grpc.Status
+import io.grpc.StatusException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.filter
@@ -2352,6 +2353,24 @@ class GrpcContractTest : ServerContract() {
             val e = ended.await().exceptionOrNull()
             assertTrue(e is io.grpc.StatusException && e.status.code == Status.Code.PERMISSION_DENIED, "stream ended with $e")
             assertTrue((System.nanoTime() - start) / 1_000_000 < 2_000, "the stream outlived the account")
+        }
+
+    @Test
+    fun `the stream of a person whose token expires ends at the next ping`() =
+        suspendTest {
+            val secret = Keycloak.shortToken("ben")
+            val first = CompletableDeferred<Unit>()
+            val ended =
+                async {
+                    runCatching {
+                        withTimeout(
+                            15_000,
+                        ) { events.subscribe(SubscribeRequest.getDefaultInstance(), bearer(secret)).collect { first.complete(Unit) } }
+                    }
+                }
+            withTimeout(3_000) { first.await() }
+            val e = ended.await().exceptionOrNull()
+            assertTrue(e is StatusException && e.status.code == Status.Code.UNAUTHENTICATED, "stream ended with $e")
         }
 
     @Test

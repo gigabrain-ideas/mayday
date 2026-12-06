@@ -452,6 +452,23 @@
    ]
   },
   {
+   "clientId": "mayday-test-short",
+   "enabled": true,
+   "publicClient": true,
+   "directAccessGrantsEnabled": true,
+   "standardFlowEnabled": false,
+   "attributes": {
+    "access.token.lifespan": "4"
+   },
+   "defaultClientScopes": [
+    "basic",
+    "email",
+    "profile",
+    "groups",
+    "mayday.read"
+   ]
+  },
+  {
    "clientId": "alertmanager",
    "enabled": true,
    "publicClient": false,

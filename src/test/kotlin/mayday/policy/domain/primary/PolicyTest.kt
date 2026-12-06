@@ -5,6 +5,9 @@ import mayday.Fixture
 import mayday.agents.domain.secondary.ToolCatalog
 import mayday.alerting.domain.primary.Alerts
 import mayday.incidents.domain.primary.Incidents
+import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.TokenScope
+import mayday.organization.domain.model.User
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.services.asCaller
 import mayday.policy.domain.model.Enforcement
@@ -13,9 +16,12 @@ import mayday.policy.domain.model.Scope
 import mayday.policy.domain.model.SettingLocked
 import mayday.shared.application.mcp.MaydayTools
 import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
+import java.time.Instant
+import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -112,5 +118,72 @@ class PolicyTest
                 asCaller(f.admin) { policy.set(Scope.PROJECT, f.project.id, Keys.POSTMORTEM_DUE_DAYS, "3", Enforcement.NONE) }
                 assertEquals("3", policy.effective(listOf(f.team.id))[Keys.POSTMORTEM_DUE_DAYS])
                 assertEquals("7", policy.effective(listOf(f.other.id))[Keys.POSTMORTEM_DUE_DAYS])
+            }
+
+        @Test
+        fun `a team lead with a read-only token changes no team setting`() =
+            suspendTest {
+                val readOnly = f.identity.principalForUser(f.teamAdminUser, setOf(TokenScope.READ))
+                assertFailsWith<Forbidden> {
+                    asCaller(readOnly) { policy.set(Scope.TEAM, f.team.id, Keys.POSTMORTEM_DUE_DAYS, "5", Enforcement.NONE) }
+                }
+                assertEquals("7", policy.effective(listOf(f.team.id))[Keys.POSTMORTEM_DUE_DAYS])
+            }
+
+        @Test
+        fun `a project admin manages the teams of that project only`() =
+            suspendTest {
+                val elsewhere = asCaller(f.admin) { f.directory.createProject("Elsewhere") }
+
+                suspend fun admin(project: UUID) =
+                    User(
+                        Ids.new(),
+                        "pa-$project@example.com",
+                        "pa",
+                        OrgRole.MEMBER,
+                        projectAdmin = setOf(project),
+                        createdAt = Instant.now(),
+                    ).also { f.users.save(it) }
+                        .let(f::signedIn)
+                assertFailsWith<Forbidden> {
+                    asCaller(admin(elsewhere.id)) { policy.set(Scope.TEAM, f.team.id, Keys.POSTMORTEM_DUE_DAYS, "5", Enforcement.NONE) }
+                }
+                asCaller(admin(f.project.id)) { policy.set(Scope.TEAM, f.team.id, Keys.POSTMORTEM_DUE_DAYS, "5", Enforcement.NONE) }
+                assertEquals("5", policy.effective(listOf(f.team.id))[Keys.POSTMORTEM_DUE_DAYS])
+            }
+
+        @Test
+        fun `only an administrator removes an enforced setting`() =
+            suspendTest {
+                asCaller(f.admin) { policy.set(Scope.TEAM, f.team.id, Keys.POSTMORTEM_DUE_DAYS, "3", Enforcement.LOCKED) }
+                assertFailsWith<Forbidden> { asCaller(f.lead) { policy.clear(Scope.TEAM, f.team.id, Keys.POSTMORTEM_DUE_DAYS) } }
+                assertEquals("3", policy.effective(listOf(f.team.id))[Keys.POSTMORTEM_DUE_DAYS])
+                asCaller(f.admin) { policy.clear(Scope.TEAM, f.team.id, Keys.POSTMORTEM_DUE_DAYS) }
+                assertEquals("7", policy.effective(listOf(f.team.id))[Keys.POSTMORTEM_DUE_DAYS])
+            }
+
+        @Test
+        fun `a change request is decided once and an approved exception goes below the minimum`() =
+            suspendTest {
+                asCaller(f.admin) { policy.set(Scope.ORG, null, Keys.POSTMORTEM_MIN_SEVERITY, "SEV2", Enforcement.MINIMUM) }
+                val cr =
+                    asCaller(f.lead) { policy.requestChange(Scope.TEAM, f.team.id, Keys.POSTMORTEM_MIN_SEVERITY, "SEV1", "Only outages") }
+                asCaller(f.admin) { policy.decide(cr.id, true, "OK") }
+                assertFailsWith<Invalid> { asCaller(f.admin) { policy.decide(cr.id, false, "Changed my mind") } }
+                assertEquals("SEV1", policy.effective(listOf(f.team.id))[Keys.POSTMORTEM_MIN_SEVERITY])
+                assertEquals("SEV2", policy.effective(listOf(f.other.id))[Keys.POSTMORTEM_MIN_SEVERITY])
+            }
+
+        @Test
+        fun `the minimum keeps agent writes off for each team and for an alert of two teams`() =
+            suspendTest {
+                asCaller(f.admin) { policy.set(Scope.ORG, null, Keys.MCP_WRITE, "false", Enforcement.MINIMUM) }
+                assertFailsWith<SettingLocked> {
+                    asCaller(f.lead) { policy.set(Scope.TEAM, f.team.id, Keys.MCP_WRITE, "true", Enforcement.NONE) }
+                }
+                asCaller(f.admin) { policy.clear(Scope.ORG, null, Keys.MCP_WRITE) }
+                asCaller(f.admin) { policy.set(Scope.TEAM, f.team.id, Keys.MCP_WRITE, "true", Enforcement.NONE) }
+                assertEquals("true", policy.effective(listOf(f.team.id))[Keys.MCP_WRITE])
+                assertEquals("false", policy.effective(listOf(f.team.id, f.other.id))[Keys.MCP_WRITE])
             }
     }

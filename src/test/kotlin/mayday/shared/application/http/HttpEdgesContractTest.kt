@@ -93,6 +93,12 @@ class HttpEdgesContractTest : ServerContract() {
         assertEquals("POST", get.headers().firstValue("Allow").get())
     }
 
+    @Test
+    fun `a valid token that the identity provider issued for another application signs nobody in`() {
+        val elsewhere = bearerHeader(Keycloak.token("member", scopes = emptyList()))
+        assertError(send("POST", "/api/v1/alerts", """{"title":"x","team":"checkout"}""", elsewhere), 401, "unauthenticated")
+    }
+
     // ---- agents acting for a person ----
 
     @Test

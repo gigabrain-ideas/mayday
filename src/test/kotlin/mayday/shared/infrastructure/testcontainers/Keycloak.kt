@@ -52,6 +52,18 @@ object Keycloak {
             )
         }
 
+    /** A read token of a realm user that expires 4 seconds after it is issued. */
+    fun shortToken(username: String): String =
+        grant(
+            listOf(
+                "grant_type" to "password",
+                "client_id" to "$TEST_CLIENT-short",
+                "username" to username,
+                "password" to "$username-password",
+                "scope" to "openid",
+            ),
+        )
+
     /** The token of a person who signs in through a confidential client, for example an agent that acts for the person. */
     fun tokenThrough(
         client: String,
