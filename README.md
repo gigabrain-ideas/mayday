@@ -119,7 +119,7 @@ Needs Java 21+, Node.js 22+ and Docker (the Makefile also builds with Docker whe
 make demo
 ```
 
-`make test` also needs Docker. It starts one PostgreSQL database and one Keycloak identity provider for all test processes and keeps them for the next run. `make down` removes them.
+`make test` also needs Docker. It starts one PostgreSQL database and one Keycloak identity provider for all test processes and removes them when the run ends.
 
 ```bash
 make test
