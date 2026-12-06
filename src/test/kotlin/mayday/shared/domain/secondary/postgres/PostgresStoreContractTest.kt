@@ -10,43 +10,22 @@ import mayday.shared.domain.secondary.StoreContract
 import mayday.shared.infrastructure.testcontainers.PostgresTest
 import mayday.suspendTest
 import org.flywaydb.core.Flyway
-import org.junit.jupiter.api.BeforeEach
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.cache.CacheManager
-import org.springframework.test.annotation.DirtiesContext
 import java.time.Instant
 import javax.sql.DataSource
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** One context for the class: each test starts on emptied tables, restarted sequences and empty caches. */
 @ComponentTest
 @PostgresTest
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class PostgresStoreContractTest
     @Autowired
     constructor(
         private val flyway: Flyway,
-        private val caches: CacheManager,
         private val dataSource: DataSource,
         private val scheduleRepository: ScheduleRepository,
         private val alertRepository: AlertRepository,
     ) : StoreContract() {
-        @BeforeEach
-        fun emptyDatabase() {
-            dataSource.connection.use { c ->
-                c.createStatement().use { s ->
-                    val tables = ArrayList<String>()
-                    s.executeQuery(TABLES).use { while (it.next()) tables += it.getString(1) }
-                    val sequences = ArrayList<String>()
-                    s.executeQuery(SEQUENCES).use { while (it.next()) sequences += it.getString(1) }
-                    s.execute("truncate ${tables.joinToString()} restart identity cascade")
-                    sequences.forEach { s.execute("alter sequence $it restart") }
-                }
-            }
-            caches.cacheNames.forEach { caches.getCache(it)?.invalidate() }
-        }
-
         @Test
         fun `an open alert saved before many teams is still found by its team and fingerprint`() =
             suspendTest {
@@ -101,12 +80,4 @@ class PostgresStoreContractTest
                     scheduleRepository.get(schedule)!!.rotations,
                 )
             }
-
-        private companion object {
-            const val TABLES =
-                "select quote_ident(table_name) from information_schema.tables " +
-                    "where table_schema = current_schema() and table_type = 'BASE TABLE' and table_name <> 'flyway_schema_history'"
-            const val SEQUENCES =
-                "select quote_ident(sequence_name) from information_schema.sequences where sequence_schema = current_schema()"
-        }
     }

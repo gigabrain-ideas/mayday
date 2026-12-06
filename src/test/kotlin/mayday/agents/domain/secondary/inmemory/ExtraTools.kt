@@ -1,6 +1,7 @@
 package mayday.agents.domain.secondary.inmemory
 
 import kotlinx.serialization.json.JsonObject
+import mayday.Resettable
 import mayday.agents.domain.model.ToolOutcome
 import mayday.agents.domain.model.ToolSpec
 import mayday.agents.domain.secondary.ToolCatalog
@@ -15,10 +16,14 @@ import java.util.concurrent.CopyOnWriteArrayList
 @TestComponent
 @Fallback
 @Order(Ordered.LOWEST_PRECEDENCE)
-class ExtraTools : ToolCatalog {
+class ExtraTools :
+    ToolCatalog,
+    Resettable {
     private val catalogs = CopyOnWriteArrayList<ToolCatalog>()
 
     fun add(catalog: ToolCatalog) = catalogs.add(catalog)
+
+    override fun reset() = catalogs.clear()
 
     override suspend fun tools(
         principal: Principal,

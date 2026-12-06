@@ -9,9 +9,13 @@ import mayday.organization.domain.secondary.inmemory.RecordingDelegations
 import mayday.shared.domain.secondary.inmemory.TestClock
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.context.annotation.Import
-import org.springframework.test.annotation.DirtiesContext
+import org.springframework.test.context.TestExecutionListeners
 
-/** A test of the Spring Boot application without servers, over the memory store and the in-memory infrastructure. Each test gets a fresh context. */
+/**
+ * A test of the Spring Boot application without servers, over the memory store and the in-memory infrastructure.
+ * Classes with the same configuration share one cached context. [ResetState] gives each test the state of a new context.
+ * The scheduled jobs do not run: tests call the escalation tick and the run reaper themselves.
+ */
 @Target(AnnotationTarget.CLASS)
 @Retention(AnnotationRetention.RUNTIME)
 @SpringBootTest(
@@ -24,6 +28,8 @@ import org.springframework.test.annotation.DirtiesContext
         "spring.grpc.server.port=0",
         "spring.grpc.server.address=127.0.0.1",
         "spring.main.lazy-initialization=true",
+        "mayday.escalation.tick-interval=1d",
+        "mayday.agents.reap-interval=1d",
     ],
 )
 @Import(
@@ -36,5 +42,5 @@ import org.springframework.test.annotation.DirtiesContext
     RecordingDelegations::class,
     Fixture::class,
 )
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_EACH_TEST_METHOD)
+@TestExecutionListeners(listeners = [ResetState::class], mergeMode = TestExecutionListeners.MergeMode.MERGE_WITH_DEFAULTS)
 annotation class ComponentTest

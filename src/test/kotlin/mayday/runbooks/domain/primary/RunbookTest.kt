@@ -597,7 +597,7 @@ class RunbookTest
                         .recipients
                         .map { it.id },
                 )
-                assertTrue(f.auditSink.records.any { it.action == "run.raised_to_human" })
+                eventually { f.auditSink.records.any { it.action == "run.raised_to_human" } }
             }
 
         @Test
