@@ -187,6 +187,28 @@ class AuditLogContractTest {
     }
 
     @Test
+    fun `a flush gives up after its timeout while a sink holds a batch, and succeeds when the sink answers`() {
+        val sink = RecordingSink()
+        val gate = Gate()
+        val slow =
+            object : AuditSink {
+                override val name = "slow"
+
+                override fun write(batch: AuditBatch) {
+                    gate.pass()
+                    sink.write(batch)
+                }
+            }
+        val log = log(slow)
+        log.emit(entry("e1"))
+        gate.awaitWaiting()
+        assertFalse(log.flush(50))
+        gate.open()
+        assertTrue(log.flush())
+        assertEquals(listOf("audit.started", "e1"), sink.records.map { it.action })
+    }
+
+    @Test
     fun `a failing sink is retried and does not hold up the other sinks`() {
         val good = RecordingSink()
         val attempts = AtomicInteger()
