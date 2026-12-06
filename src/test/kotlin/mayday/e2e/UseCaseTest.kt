@@ -6,6 +6,7 @@ import com.microsoft.playwright.options.AriaRole
 import com.microsoft.playwright.options.RequestOptions
 import com.microsoft.playwright.options.SelectOption
 import kotlinx.coroutines.runBlocking
+import mayday.Gate
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentRun
 import mayday.agents.domain.model.INTERNAL_AGENT_ID
@@ -42,6 +43,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource
 import java.time.Instant
 import java.time.temporal.ChronoUnit
+import java.util.concurrent.CompletableFuture
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -381,14 +383,23 @@ class UseCaseTest
                 val escalation = card("Escalation")
                 assertThat(escalation.getByText("Level 1", Locator.GetByTextOptions().setExact(true))).isVisible()
                 pager.fail = true
-                pager.delayMs = 1500
-                runBlocking { asCaller(principal("admin")) { esc.escalateNow(alert.id) } }
+                val gate = Gate()
+                pager.gate = gate
+                val escalated = CompletableFuture.runAsync { runBlocking { asCaller(principal("admin")) { esc.escalateNow(alert.id) } } }
+                gate.awaitWaiting()
+                gate.open()
+                escalated.join()
 
                 assertThat(escalation.getByText("Not delivered")).isVisible()
             } finally {
                 pager.fail = false
-                pager.delayMs = 0
-                runBlocking { asCaller(principal("admin")) { esc.delete(policy.id) } }
+                pager.gate = null
+                // History keeps the policy that paged, so the test only stops it being the team default.
+                runBlocking {
+                    asCaller(principal("admin")) {
+                        esc.update(policy.id, EscalationPolicyInput(name = policy.name, levels = policy.levels, teamDefault = false), null)
+                    }
+                }
             }
         }
 
