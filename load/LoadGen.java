@@ -37,6 +37,8 @@ public class LoadGen {
 
     static final long T0 = System.nanoTime();
     static volatile boolean stopping;
+    /** Counted down when the run ends: every wait of the generator ends at its deadline or at once on stop. */
+    static final CountDownLatch STOP = new CountDownLatch(1);
     static HttpClient[] clients;
     static final ExecutorService VT = Executors.newVirtualThreadPerTaskExecutor();
     static final Random SEEDS = new Random(42);
@@ -560,10 +562,10 @@ public class LoadGen {
 
     // ---------- helpers ----------
     static void sleepUntilStop(long ms) {
-        long end = System.currentTimeMillis() + ms;
-        try { while (!stopping) { long left = end - System.currentTimeMillis(); if (left <= 0) return; Thread.sleep(Math.min(left, 500)); } }
+        try { STOP.await(ms, TimeUnit.MILLISECONDS); }
         catch (InterruptedException e) { Thread.currentThread().interrupt(); }
     }
+    static void waitUntil(long deadlineMillis) { sleepUntilStop(deadlineMillis - System.currentTimeMillis()); }
     static void join(List<? extends Future<?>> fs) { for (Future<?> f : fs) try { f.get(); } catch (Exception ignored) {} }
 
     static void discoverAssets() throws Exception {
@@ -756,29 +758,28 @@ public class LoadGen {
         Thread.ofVirtual().start(LoadGen::intake);
         long start = System.currentTimeMillis();
         for (int i = 0; i < users; i++) {
-            long due = start + (long) i * rampSec * 1000L / Math.max(1, users);
-            long wait = due - System.currentTimeMillis();
-            if (wait > 0) Thread.sleep(wait);
+            waitUntil(start + (long) i * rampSec * 1000L / Math.max(1, users));
             User u = new User(i);
             VT.submit(u::run);
             USERS.add(u);
         }
         long rampEnd = start + rampSec * 1000L, end = rampEnd + durationSec * 1000L;
-        while (System.currentTimeMillis() < rampEnd) Thread.sleep(200);
+        waitUntil(rampEnd);
         PHASE = "steady";
         long burstStart = burstN > 0 ? rampEnd + 1000L * (burstAt >= 0 ? burstAt : durationSec / 2) : Long.MAX_VALUE;
-        while (System.currentTimeMillis() < Math.min(end, burstStart)) Thread.sleep(200);
+        waitUntil(Math.min(end, burstStart));
         snapshot("steady");
         if (burstStart < end) {
             PHASE = "burst";
             System.out.println("burst: " + burstN + " alerts in 10 s");
             Thread.ofVirtual().start(() -> burst(burstN));
             long recovery = burstStart + 60_000L;
-            while (System.currentTimeMillis() < Math.min(end, recovery)) Thread.sleep(200);
+            waitUntil(Math.min(end, recovery));
             PHASE = "recovery";
-            while (System.currentTimeMillis() < end) Thread.sleep(200);
+            waitUntil(end);
         }
         stopping = true;
+        STOP.countDown();
         for (User u : USERS) { try { if (u.stream != null) u.stream.close(); } catch (Exception ignored) {} }
         VT.shutdown();
         VT.awaitTermination(40, TimeUnit.SECONDS);

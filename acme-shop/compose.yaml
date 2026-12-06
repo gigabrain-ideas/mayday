@@ -7,11 +7,14 @@ x-acme-image: &acme-image
   image: acme-shop:local
 
 services:
-  # Writes the shop's past incidents and alerts directly into Mayday's PostgreSQL, once (idempotent), when Mayday is up.
+  # Writes the shop's past incidents and alerts directly into Mayday's PostgreSQL, once (idempotent), when Mayday is healthy.
   acme-history:
     <<: *acme-image
     command: ["history"]
     restart: "no"
+    depends_on:
+      mayday:
+        condition: service_healthy
     env_file: ../local/local.env
     environment:
       ACME_DATABASE_URL: ${ACME_DATABASE_URL:-postgresql://postgres:5432/mayday}

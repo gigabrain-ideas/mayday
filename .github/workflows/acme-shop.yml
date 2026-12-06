@@ -30,9 +30,18 @@ jobs:
           java-version: 25
       - uses: gradle/actions/setup-gradle@v6
       - name: Acme Shop tests
-        run: ./gradlew --no-daemon -p acme-shop test
+        run: ./gradlew -p acme-shop test
+      # The layers come from the GitHub Actions cache (free for public repositories, evicted at 10 GB).
+      - uses: docker/setup-buildx-action@v4
       - name: Image builds
-        run: docker build -f acme-shop/Dockerfile -t acme-shop:ci .
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          file: acme-shop/Dockerfile
+          tags: acme-shop:ci
+          push: false
+          cache-from: type=gha,scope=acme-shop
+          cache-to: type=gha,scope=acme-shop,mode=max
       - if: failure()
         uses: actions/upload-artifact@v7
         with:

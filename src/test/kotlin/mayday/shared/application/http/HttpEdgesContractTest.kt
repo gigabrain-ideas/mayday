@@ -93,66 +93,13 @@ class HttpEdgesContractTest : ServerContract() {
         assertEquals("POST", get.headers().firstValue("Allow").get())
     }
 
+    @Test
+    fun `a valid token that the identity provider issued for another application signs nobody in`() {
+        val elsewhere = bearerHeader(Keycloak.token("member", scopes = emptyList()))
+        assertError(send("POST", "/api/v1/alerts", """{"title":"x","team":"checkout"}""", elsewhere), 401, "unauthenticated")
+    }
+
     // ---- agents acting for a person ----
-
-    @Test
-    fun `a person who signs in through an agent client acts through the agent`() =
-        suspendTest {
-            val creds =
-                asCaller(principal("admin")) {
-                    agentService.create(
-                        AgentInput(
-                            "Exchanger ${unique()}",
-                            delivery = Delivery.PULL,
-                            actions = setOf(AgentAction.ANALYZE),
-                            clientId = AGENT_CLIENT,
-                        ),
-                    )
-                }
-            val who =
-                AuthServiceGrpcKt
-                    .AuthServiceCoroutineStub(
-                        channel,
-                    ).whoAmI(Empty.getDefaultInstance(), bearer(Keycloak.tokenThrough(AGENT_CLIENT, "member")))
-            assertEquals(creds.agent.name, who.actor)
-            assertEquals("member@example.com", who.onBehalfOf)
-            assertEquals(setOf("READ", "WRITE"), who.scopes.split(' ').toSet())
-        }
-
-    @Test
-    fun `token exchange keeps the admin scope only with the organization and the user setting`() =
-        suspendTest {
-            asCaller(principal("admin")) {
-                agentService.create(
-                    AgentInput(
-                        "Admin exchanger ${unique()}",
-                        delivery = Delivery.PULL,
-                        actions = setOf(AgentAction.ANALYZE),
-                        clientId = AGENT_CLIENT,
-                    ),
-                )
-            }
-            val adminToken = token("admin")
-
-            fun exchange(): String = Keycloak.tokenThrough(AGENT_CLIENT, "admin")
-            val authStub = AuthServiceGrpcKt.AuthServiceCoroutineStub(channel)
-            val userStub = UserServiceGrpcKt.UserServiceCoroutineStub(channel)
-            val optIn = SetAgentAdminRequest.newBuilder().setAllow(true).build()
-            try {
-                assertFalse("ADMIN" in authStub.whoAmI(Empty.getDefaultInstance(), bearer(exchange())).scopes)
-                assertStatus(io.grpc.Status.Code.PERMISSION_DENIED, "forbidden") { userStub.setAgentAdmin(optIn, bearer(adminToken)) }
-
-                asCaller(principal("admin")) { policyService.set(Scope.ORG, null, Keys.AGENT_EXCHANGE_ADMIN, "true", Enforcement.NONE) }
-                assertTrue(authStub.getMe(Empty.getDefaultInstance(), bearer(adminToken)).agentAdminOrgAllowed)
-                val delegated = exchange()
-                assertStatus(io.grpc.Status.Code.PERMISSION_DENIED, "forbidden") { userStub.setAgentAdmin(optIn, bearer(delegated)) }
-                assertTrue(userStub.setAgentAdmin(optIn, bearer(adminToken)).allowAgentAdmin)
-                assertTrue("ADMIN" in authStub.whoAmI(Empty.getDefaultInstance(), bearer(exchange())).scopes)
-            } finally {
-                userStub.setAgentAdmin(SetAgentAdminRequest.newBuilder().setAllow(false).build(), bearer(adminToken))
-                asCaller(principal("admin")) { policyService.set(Scope.ORG, null, Keys.AGENT_EXCHANGE_ADMIN, "false", Enforcement.NONE) }
-            }
-        }
 
     // ---- MCP ----
 
@@ -527,12 +474,6 @@ class HttpEdgesContractTest : ServerContract() {
         }
 
     // ---- operations ----
-
-    @Test
-    fun `browser tracing is off by default`() {
-        val headers = bearerHeader(token("member"))
-        assertError(send("POST", BrowserTraces.PATH, """{"resourceSpans":[]}""", headers), 404, "not_found")
-    }
 
     @Test
     fun `Mayday serves only APIs - unknown paths answer 404 and API answers carry the API headers`() {

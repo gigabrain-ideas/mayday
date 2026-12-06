@@ -16,10 +16,27 @@ On design matters that are not defined, first consult PRODUCT, then [Ztyle](http
 - Keep the README.md on the top level short, up to date and start with the WHY of the product with its benefits, followed by an example workflow involving incident management with an agent, screenshots from the interface, and then installation / deployment instructions.
 - Mermaid for diagrams.
 - hexagonal architecture so the domain can be reconfigured and/or extended.
-- contract tests for testing. Always.
-- bugs must be confirmed by providing hard evidence. No hard evidence (eg. a test that fails) = no bug.
 - Each section / domain must be fully documented in a concise manner as a sort of product brief (including positive and negative use-cases), so that the section can be completely deleted (as code) and regenerated / written anew with all the gained knowledge only using the product brief.
 - Keep documentation up to date. If some 2 sources disagree, complete all the work you can complete before raising it; never forget to raise the question so disagreement is curbed early on.
+
+## Tests
+
+- Write contract tests. Always.
+- A bug needs hard evidence: a test that fails. No failing test, no bug.
+- Test the use cases: the business rules that a person or an agent uses. Do not test the code structure.
+- The test suite is the manual of the product. A person who reads only the tests must learn what Mayday does and what it can do. Write each test so that you can show it to that person.
+- Give each test a name that tells the use case: who does what, and what happens. Example: "a team lead revokes the runbook while the agent works and the agent cannot resolve the alert".
+- Test each rule once, at the right level. The domain test checks the rule. The gRPC, HTTP, MCP and SCIM tests check mapping, status codes and access, and nothing more.
+- A test must fail when its rule breaks. Before you keep a new test, break the line that it protects (flip a condition, move a limit, remove a call). Make sure that the test fails. Then undo the change.
+- Test both sides of a limit: the last value that passes and the first value that fails. Check the result value. "No exception", "not null" or a count alone is not enough.
+- Each guard has a test: access, scope, limit, validation, escaping. A guard with no test is a bug.
+- Do not test configuration values, the framework, constants, test doubles or fixtures.
+- Test each production adapter against a real server or a local fake server. A recording test double does not test the adapter.
+- Do not use `@DirtiesContext`. The test context resets its state before each test. When you add state, add it to the reset.
+- Do not add a context configuration for one test class. Put pure logic in a plain test class with no Spring.
+- Do not use `Thread.sleep`. Use `eventually`.
+- Test classes run in parallel processes. Do not change shared state that another test class reads, for example the Keycloak realm.
+- Before you remove a test, show that other tests cover the same lines.
 
 ## Customer-facing pages (landing page in `site/`)
 

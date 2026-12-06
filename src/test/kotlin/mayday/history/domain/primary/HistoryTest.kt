@@ -20,11 +20,14 @@ import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.model.Severity
+import mayday.shared.domain.secondary.inmemory.TestClock
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
+import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertFalse
 import kotlin.test.assertTrue
 
 @ComponentTest
@@ -32,6 +35,7 @@ class HistoryTest
     @Autowired
     constructor(
         private val f: Fixture,
+        private val clock: TestClock,
         private val history: History,
         private val alerts: Alerts,
         private val incidents: Incidents,
@@ -106,6 +110,35 @@ class HistoryTest
                 assertFailsWith<Invalid> { asCaller(f.member) { history.report(Subject.alert(a.id), ActivityKind.NOTE, " ") } }
                 assertFailsWith<Forbidden> { asCaller(f.viewer) { history.report(Subject.alert(a.id), ActivityKind.NOTE, "Hello") } }
                 assertFailsWith<NotFound> { asCaller(f.member) { history.report(Subject.alert(Ids.new()), ActivityKind.NOTE, "Hello") } }
+            }
+
+        @Test
+        fun `a report dated in the future is recorded at the time it arrives`() =
+            suspendTest {
+                val a = alert()
+                val before = clock.instant()
+                val e =
+                    asCaller(f.member) {
+                        history.report(Subject.alert(a.id), ActivityKind.NOTE, "From the future.", at = before.plus(Duration.ofDays(1)))
+                    }
+                assertFalse(e.at.isAfter(clock.instant()))
+                val past = before.minus(Duration.ofHours(1))
+                assertEquals(past, asCaller(f.member) { history.report(Subject.alert(a.id), ActivityKind.NOTE, "Earlier.", at = past) }.at)
+            }
+
+        @Test
+        fun `a report longer than 20000 characters is refused`() =
+            suspendTest {
+                val a = alert()
+                asCaller(f.member) { history.report(Subject.alert(a.id), ActivityKind.NOTE, "x".repeat(20_000)) }
+                assertFailsWith<Invalid> {
+                    asCaller(
+                        f.member,
+                    ) { history.report(Subject.alert(a.id), ActivityKind.NOTE, "x".repeat(20_001)) }
+                }
+                assertFailsWith<Invalid> {
+                    asCaller(f.member) { history.report(Subject.alert(a.id), ActivityKind.NOTE, "x", mapOf("k" to "x".repeat(20_000))) }
+                }
             }
 
         @Test

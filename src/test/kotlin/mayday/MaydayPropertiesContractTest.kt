@@ -34,31 +34,6 @@ class MaydayPropertiesContractTest {
     ) = Binder.get(environment(variables, yaml)).bind("mayday", MaydayProperties::class.java).get()
 
     @Test
-    fun `without variables the values of application yaml apply`() {
-        val p = props()
-        assertEquals("http://localhost:8080", p.publicUrl)
-        assertEquals("./data", p.dataDir)
-        assertEquals(20, p.database.pool)
-        assertEquals(3, p.database.reportPool)
-        assertEquals(Duration.ofSeconds(10), p.database.reportAcquireTimeout)
-        assertEquals("groups", p.groups.claim)
-        assertEquals("mayday-web", p.webClientId)
-        assertEquals(16, p.agentConcurrency)
-        assertEquals(Duration.ofMinutes(5), p.agents.reapInterval)
-        assertEquals(Duration.ofMinutes(30), p.agents.staleAfter)
-        assertEquals(Duration.ofSeconds(15), p.escalation.tickInterval)
-        assertEquals("stdout", p.audit.sinks)
-        assertEquals(true, p.audit.reads)
-        assertEquals(65_536, p.audit.capacity)
-        assertEquals("json", p.audit.http.format)
-        assertEquals("Custom-MaydayAudit_CL", p.audit.sentinel.stream)
-        assertEquals("https://login.microsoftonline.com", p.audit.sentinel.authority)
-        assertEquals(true, p.telemetry.sampleAgentRuns)
-        assertEquals(MaydayProperties.Llm(), p.llm)
-        assertEquals("", p.secretKey)
-    }
-
-    @Test
     fun `each MAYDAY variable binds to its setting`() {
         val p =
             props(

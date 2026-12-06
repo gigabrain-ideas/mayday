@@ -16,7 +16,8 @@ import kotlin.random.Random
  *
  * Idempotent: every row has a fixed id ([stableId]) and all rows go in one transaction. When the first incident of the history is
  * there, the history is complete and nothing is written. Needs Mayday's schema and the teams of Mayday's demo data
- * (checkout, billing, sre, identity); it waits for them, because Mayday creates them when it starts.
+ * (checkout, billing, sre, identity). Mayday creates them before it reports ready, so the compose file starts the writer when Mayday is
+ * healthy. Without them the writer stops and names what is missing.
  */
 class History(
     private val connection: () -> Connection,
@@ -57,22 +58,10 @@ class History(
     private val sources = listOf("grafana", "grafana", "grafana", "sentry", "cloudwatch")
     private val severities = listOf("SEV1", "SEV2", "SEV2", "SEV3", "SEV3", "SEV3", "SEV4")
 
-    /** Waits up to [wait] for Mayday's schema and teams, then writes the history unless it is there. */
-    fun write(
-        wait: Duration = Duration.ofMinutes(3),
-        now: Instant = Instant.now().truncatedTo(ChronoUnit.SECONDS),
-    ): Result {
-        val deadline = System.nanoTime() + wait.toNanos()
-        while (true) {
-            val missing = runCatching { connection().use { missing(it) } }.getOrElse { "database: ${it.message}" }
-            if (missing == null) break
-            if (System.nanoTime() >
-                deadline
-            ) {
-                throw IllegalStateException("Mayday is not ready: $missing. Start Mayday with MAYDAY_DEMO=true first.")
-            }
-            Thread.sleep(2000)
-        }
+    /** Writes the history unless it is there. Mayday's schema and demo teams must exist. */
+    fun write(now: Instant = Instant.now().truncatedTo(ChronoUnit.SECONDS)): Result {
+        val missing = runCatching { connection().use { missing(it) } }.getOrElse { "database: ${it.message}" }
+        check(missing == null) { "Mayday is not ready: $missing. Start Mayday with MAYDAY_DEMO=true first." }
         connection().use { c ->
             c.autoCommit = false
             try {

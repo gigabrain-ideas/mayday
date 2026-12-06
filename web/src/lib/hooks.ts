@@ -34,7 +34,8 @@ function wanted() {
 
 /**
  * Keeps one stream with the filter the listeners need. When the filter changes (a page opens or closes), a new stream opens first and
- * the old one closes after the new one is connected, so no event is lost in between. Only a reconnect after a lost stream is a resync.
+ * the old one closes after the new one is connected. Each listener that joined before the stream connected, also on the first stream
+ * of a page load, reloads once after it connects: a change between its load and the connect has no event on the stream.
  */
 function syncLive() {
   window.clearTimeout(syncTimer);
@@ -44,14 +45,14 @@ function syncLive() {
     if (stream?.key === key) return;
     const previous = stream;
     const ctl = new AbortController();
-    // Listeners that joined since the previous stream started may have missed an event before this stream was connected.
-    const newcomers = [...entries].filter((e) => !previous?.members.has(e));
-    stream = { ctl, key, members: new Set(entries) };
+    const current = { ctl, key, members: new Set<Entry>() };
+    stream = current;
     run(filter, ctl, () => {
-      if (!previous) return;
-      previous.ctl.abort();
+      previous?.ctl.abort();
       const caughtUp: LiveEvent = { type: "live.connected", subjectId: "", teamIds: [], data: {} };
-      newcomers.forEach((e) => entries.has(e) && e.listener(caughtUp));
+      const missed = [...entries].filter((e) => !previous?.members.has(e));
+      current.members = new Set(entries);
+      missed.forEach((e) => e.listener(caughtUp));
     });
   }, 50);
 }

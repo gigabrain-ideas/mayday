@@ -7,6 +7,8 @@ import kotlin.test.assertFailsWith
 import kotlin.test.assertTrue
 
 class IdsTest {
+    private fun millis(id: UUID) = id.mostSignificantBits ushr 16
+
     @Test
     fun `a new id is a version 7 uuid`() {
         val id = Ids.new()
@@ -17,8 +19,7 @@ class IdsTest {
     @Test
     fun `ids sort by creation time`() {
         val first = Ids.new()
-        Thread.sleep(2)
-        val second = Ids.new()
+        val second = generateSequence { Ids.new() }.first { millis(it) > millis(first) }
         assertEquals(listOf(first, second), listOf(second, first).sortedBy { it.toString() })
     }
 

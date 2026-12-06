@@ -3,6 +3,10 @@ import com.microsoft.playwright.options.LoadState;
 import java.nio.file.*;
 import java.util.*;
 import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.Semaphore;
+import java.util.concurrent.TimeUnit;
 import java.util.concurrent.atomic.AtomicInteger;
 
 /**
@@ -27,6 +31,10 @@ public class BrowserProbe {
         }
         Path csv = Path.of(out);
         if (!Files.exists(csv)) Files.writeString(csv, "epochMs,cache,ttfbMs,dclMs,listVisibleMs,loadMs,requests,bytes,grpcCalls,getMe,listIncidents,countAlerts,subscribe\n");
+        // A timer gives one permit for each interval; the samples stay on this thread, because Playwright objects are bound to it.
+        Semaphore tick = new Semaphore(0);
+        ScheduledExecutorService timer = Executors.newSingleThreadScheduledExecutor(Thread.ofPlatform().daemon().factory());
+        timer.scheduleAtFixedRate(tick::release, every, every, TimeUnit.SECONDS);
         try (Playwright pw = Playwright.create(); Browser browser = pw.chromium().launch(new BrowserType.LaunchOptions().setHeadless(true))) {
             for (int s = 0; s < samples; s++) {
                 long started = System.currentTimeMillis();
@@ -43,9 +51,13 @@ public class BrowserProbe {
                         sample(cold.newPage(), base, "warm", settle, csv);
                     }
                 }
-                long wait = started + every * 1000L - System.currentTimeMillis();
-                if (s < samples - 1 && wait > 0) Thread.sleep(wait);
+                if (s < samples - 1) {
+                    tick.acquire();
+                    tick.drainPermits();
+                }
             }
+        } finally {
+            timer.shutdownNow();
         }
     }
 

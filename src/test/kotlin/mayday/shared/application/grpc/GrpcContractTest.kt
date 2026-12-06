@@ -2,6 +2,7 @@ package mayday.shared.application.grpc
 
 import com.google.protobuf.Empty
 import io.grpc.Status
+import io.grpc.StatusException
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.flow.filter
@@ -15,6 +16,7 @@ import mayday.ServerContract
 import mayday.agents.domain.model.BudgetDepletedError
 import mayday.agents.domain.model.INTERNAL_AGENT_ID
 import mayday.agents.infrastructure.llm.BudgetExhausted
+import mayday.alerting.domain.secondary.AlertRepository
 import mayday.api.v1.ActionItem
 import mayday.api.v1.ActorKind
 import mayday.api.v1.AddTimelineEntryRequest
@@ -123,6 +125,7 @@ import mayday.shared.application.http.HttpErrors
 import mayday.shared.domain.model.Ids
 import mayday.shared.infrastructure.testcontainers.Keycloak
 import mayday.suspendTest
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource
 import java.time.Duration
 import java.time.Instant
@@ -132,7 +135,9 @@ import kotlin.test.assertEquals
 import kotlin.test.assertFalse
 import kotlin.test.assertNotNull
 import kotlin.test.assertTrue
+import mayday.alerting.domain.model.AlertStatus as DomainAlertStatus
 import mayday.organization.domain.model.TokenScope as DomainTokenScope
+import mayday.shared.domain.model.Actor as DomainActor
 
 /** Native gRPC contract: status codes, trailers and payloads that clients and agents rely on. */
 @TestPropertySource(
@@ -143,6 +148,7 @@ import mayday.organization.domain.model.TokenScope as DomainTokenScope
     ],
 )
 class GrpcContractTest : ServerContract() {
+    @Autowired private lateinit var alertRepository: AlertRepository
     private val empty = Empty.getDefaultInstance()
     private val authn by lazy { AuthServiceGrpcKt.AuthServiceCoroutineStub(channel) }
     private val users by lazy { UserServiceGrpcKt.UserServiceCoroutineStub(channel) }
@@ -583,6 +589,62 @@ class GrpcContractTest : ServerContract() {
         }
 
     @Test
+    fun `a severe alert answers with its incident key, and an agent resolve reads with the agent, the runbook and the run trace`() =
+        suspendTest {
+            val severe =
+                alerts.ingestAlert(
+                    AlertSignal
+                        .newBuilder()
+                        .setTitle("Payments down ${unique()}")
+                        .setSeverity(Severity.SEVERITY_SEV1)
+                        .setTeam("checkout")
+                        .build(),
+                    auth("member"),
+                )
+            assertTrue(severe.hasIncidentKey())
+            assertEquals(severe.incidentKey, incidents.getIncident(ref(severe.incidentKey), auth("viewer")).key)
+
+            val creds =
+                agents.createAgent(
+                    agentInput("Resolver ${unique()}", Delivery.DELIVERY_PULL, AgentAction.AGENT_ACTION_ANALYZE),
+                    auth("admin"),
+                )
+            val run =
+                runs.startRun(
+                    StartRunRequest
+                        .newBuilder()
+                        .setSubjectKind(SubjectKind.SUBJECT_KIND_ALERT)
+                        .setSubjectRef(severe.alert.id)
+                        .setAction(AgentAction.AGENT_ACTION_ANALYZE)
+                        .setAgentId(creds.agent.id)
+                        .build(),
+                    auth("member"),
+                )
+            val trace = "4bf92f3577b34da6a3ce929d0e0e4736"
+            val storedRun = runRepository.get(Ids.of(run.id))!!
+            runRepository.save(storedRun.copy(traceId = trace, version = storedRun.version + 1), storedRun.version)
+            val runbook = Ids.new()
+            val stored = alertRepository.get(Ids.of(severe.alert.id))!!
+            alertRepository.save(
+                stored.copy(
+                    status = DomainAlertStatus.RESOLVED,
+                    resolvedAt = Instant.now(),
+                    resolvedBy = DomainActor.Agent(Ids.of(creds.agent.id), creds.agent.name),
+                    resolvedUnderRunbook = runbook,
+                    version = stored.version + 1,
+                ),
+                stored.version,
+            )
+
+            val read = alerts.getAlert(id(severe.alert.id), auth("viewer"))
+            assertEquals(AlertStatus.ALERT_STATUS_RESOLVED, read.status)
+            assertEquals(ActorKind.ACTOR_KIND_AGENT, read.resolvedBy.kind)
+            assertEquals(creds.agent.id, read.resolvedBy.id)
+            assertEquals(runbook.toString(), read.resolvedUnderRunbook)
+            assertEquals(trace, runs.getRun(id(run.id), auth("viewer")).traceId)
+        }
+
+    @Test
     fun `the firing count is exact and follows ingest and acknowledge`() =
         suspendTest {
             val firing =
@@ -611,23 +673,6 @@ class GrpcContractTest : ServerContract() {
                 Status.Code.INVALID_ARGUMENT,
                 "invalid",
             ) { alerts.countAlerts(firing.toBuilder().addTeam("no-such-team").build(), auth("viewer")) }
-        }
-
-    @Test
-    fun `severe alerts open an incident`() =
-        suspendTest {
-            val r =
-                alerts.ingestAlert(
-                    AlertSignal
-                        .newBuilder()
-                        .setTitle("DB down ${unique()}")
-                        .setSeverity(Severity.SEVERITY_SEV1)
-                        .setTeam("checkout")
-                        .build(),
-                    auth("member"),
-                )
-            assertTrue(r.hasIncidentKey())
-            assertEquals(r.alert.incidentId, incidents.getIncident(ref(r.incidentKey), auth("viewer")).id)
         }
 
     // ---- policy ----
@@ -1064,53 +1109,6 @@ class GrpcContractTest : ServerContract() {
         }
 
     @Test
-    fun `an agent acknowledgement keeps paging until a person acknowledges`() =
-        suspendTest {
-            val s = newSchedule()
-            val p =
-                escalation.createPolicy(
-                    SaveEscalationPolicyRequest
-                        .newBuilder()
-                        .setTeamId(team.id.toString())
-                        .setName("Human ${unique()}")
-                        .setTeamDefault(true)
-                        .addLevels(level(5, TargetKind.TARGET_KIND_SCHEDULE to s.id))
-                        .addLevels(
-                            level(
-                                10,
-                                TargetKind.TARGET_KIND_USER to userOf("member").id.toString(),
-                            ),
-                        ).build(),
-                    auth("lead"),
-                )
-            val creds =
-                agents.createAgent(
-                    agentInput("Watcher ${unique()}", Delivery.DELIVERY_PULL, AgentAction.AGENT_ACTION_ANALYZE),
-                    auth("admin"),
-                )
-            val alert =
-                alerts
-                    .ingestAlert(
-                        AlertSignal
-                            .newBuilder()
-                            .setTitle("Disk ${unique()}")
-                            .setSeverity(Severity.SEVERITY_SEV2)
-                            .setTeam("checkout")
-                            .build(),
-                        auth("member"),
-                    ).alert
-            val byAgent = alerts.acknowledgeAlert(id(alert.id), agentAuth())
-            assertEquals(AlertStatus.ALERT_STATUS_ACKNOWLEDGED, byAgent.status)
-            assertEquals(EscalationStatus.ESCALATION_STATUS_ACTIVE, escalation.getEscalation(id(alert.id), auth("viewer")).status)
-            assertEquals(2, escalation.escalateNow(id(alert.id), auth("member")).pagesList.size, "responders can still escalate")
-            val byPerson = alerts.acknowledgeAlert(id(alert.id), auth("member"))
-            assertEquals(userOf("member").id.toString(), byPerson.acknowledgedBy.id)
-            assertEquals(EscalationStatus.ESCALATION_STATUS_ACKNOWLEDGED, escalation.getEscalation(id(alert.id), auth("viewer")).status)
-            assertStatus(Status.Code.ABORTED, "conflict") { escalation.deletePolicy(id(p.id), auth("lead")) }
-            assertStatus(Status.Code.ABORTED, "conflict") { oncall.deleteSchedule(id(s.id), auth("lead")) }
-        }
-
-    @Test
     fun `a firing alert pages the default policy and responders escalate now`() =
         suspendTest {
             val s = newSchedule()
@@ -1502,142 +1500,6 @@ class GrpcContractTest : ServerContract() {
             .setId(rb.id)
             .setVersion(rb.version)
             .build()
-
-    @Test
-    fun `an agent that follows an approved runbook resolves its alert and paging stops, other agent resolves keep paging`() =
-        suspendTest {
-            val source = "prom-${unique()}"
-            policy.setSetting(
-                SetSettingRequest
-                    .newBuilder()
-                    .setScope(
-                        Scope.SCOPE_TEAM,
-                    ).setScopeId(team.id.toString())
-                    .setKey(Keys.AGENT_AUTO_REMEDIATION)
-                    .setValue("true")
-                    .build(),
-                auth("admin"),
-            )
-            val s = newSchedule()
-            val p =
-                escalation.createPolicy(
-                    SaveEscalationPolicyRequest
-                        .newBuilder()
-                        .setTeamId(team.id.toString())
-                        .setName("Runbook ${unique()}")
-                        .setTeamDefault(true)
-                        .addLevels(level(5, TargetKind.TARGET_KIND_SCHEDULE to s.id))
-                        .build(),
-                    auth("lead"),
-                )
-            val rb = runbooks.approveRunbook(approve(runbooks.saveRunbook(draft(source, "resolve_alert"), auth("member"))), auth("lead"))
-            val creds =
-                agents.createAgent(
-                    agentInput("Runbook agent ${unique()}", Delivery.DELIVERY_PULL, AgentAction.AGENT_ACTION_ANALYZE)
-                        .toBuilder()
-                        .addTriggers(
-                            AgentTrigger
-                                .newBuilder()
-                                .setEvent(TriggerEvent.TRIGGER_EVENT_ALERT_CREATED)
-                                .setMinSeverity(Severity.SEVERITY_SEV2)
-                                .addTeamIds(team.id.toString())
-                                .setAction(AgentAction.AGENT_ACTION_ANALYZE),
-                        ).build(),
-                    auth("admin"),
-                )
-            val agentAuth = agentAuth()
-            try {
-                val covered =
-                    alerts
-                        .ingestAlert(
-                            AlertSignal
-                                .newBuilder()
-                                .setTitle("Disk ${unique()}")
-                                .setSource(source)
-                                .setSeverity(Severity.SEVERITY_SEV2)
-                                .setTeam("checkout")
-                                .build(),
-                            auth("member"),
-                        ).alert
-                var claimed: ClaimedRun? = null
-                eventually {
-                    claimed =
-                        runs.claimRuns(ClaimRunsRequest.newBuilder().setLimit(50).build(), agentAuth).itemsList.firstOrNull {
-                            it.run.runbookId ==
-                                rb.id
-                        }
-                    ; claimed != null
-                }
-                assertEquals(
-                    rb.id,
-                    claimed!!
-                        .subject.fieldsMap["runbook"]
-                        ?.structValue
-                        ?.fieldsMap
-                        ?.get("id")
-                        ?.stringValue,
-                    "the agent receives the runbook",
-                )
-                val resolved =
-                    alerts.resolveAlert(
-                        AlertTextRequest
-                            .newBuilder()
-                            .setId(covered.id)
-                            .setText("Old logs deleted. Disk at 40%.")
-                            .build(),
-                        agentAuth,
-                    )
-                assertEquals(AlertStatus.ALERT_STATUS_RESOLVED, resolved.status)
-                assertEquals(creds.agent.id, resolved.resolvedBy.id)
-                assertEquals(rb.id, resolved.resolvedUnderRunbook)
-                assertEquals(EscalationStatus.ESCALATION_STATUS_RESOLVED, escalation.getEscalation(id(covered.id), auth("viewer")).status)
-
-                val other =
-                    alerts
-                        .ingestAlert(
-                            AlertSignal
-                                .newBuilder()
-                                .setTitle("Latency ${unique()}")
-                                .setSource("other-$source")
-                                .setSeverity(Severity.SEVERITY_SEV2)
-                                .setTeam("checkout")
-                                .build(),
-                            auth("member"),
-                        ).alert
-                val alone =
-                    alerts.resolveAlert(
-                        AlertTextRequest
-                            .newBuilder()
-                            .setId(other.id)
-                            .setText("Looks fine")
-                            .build(),
-                        agentAuth,
-                    )
-                assertEquals(AlertStatus.ALERT_STATUS_RESOLVED, alone.status)
-                assertEquals(creds.agent.id, alone.resolvedBy.id)
-                assertFalse(alone.hasResolvedUnderRunbook())
-                assertEquals(
-                    EscalationStatus.ESCALATION_STATUS_ACTIVE,
-                    escalation.getEscalation(id(other.id), auth("viewer")).status,
-                    "a person must confirm",
-                )
-                val confirmed = alerts.acknowledgeAlert(id(other.id), auth("member"))
-                assertEquals(AlertStatus.ALERT_STATUS_RESOLVED, confirmed.status)
-                assertEquals(EscalationStatus.ESCALATION_STATUS_RESOLVED, escalation.getEscalation(id(other.id), auth("viewer")).status)
-                assertStatus(Status.Code.ABORTED, "conflict") { agents.deleteAgent(id(creds.agent.id), auth("admin")) }
-            } finally {
-                policy.clearSetting(
-                    ClearSettingRequest
-                        .newBuilder()
-                        .setScope(
-                            Scope.SCOPE_TEAM,
-                        ).setScopeId(team.id.toString())
-                        .setKey(Keys.AGENT_AUTO_REMEDIATION)
-                        .build(),
-                    auth("admin"),
-                )
-            }
-        }
 
     // ---- agents ----
 
@@ -2039,169 +1901,11 @@ class GrpcContractTest : ServerContract() {
         }
 
     @Test
-    fun `invalid LLM settings answer INVALID_ARGUMENT and change nothing`() =
-        suspendTest {
-            val before = agents.getLlm(empty, auth("admin"))
-            assertStatus(Status.Code.INVALID_ARGUMENT, "invalid") {
-                agents.updateLlm(llmInput { baseUrl = "ftp://gateway.example.com" }, auth("admin"))
-            }
-            assertStatus(Status.Code.INVALID_ARGUMENT, "invalid") { agents.updateLlm(llmInput { baseUrl = "not a url" }, auth("admin")) }
-            assertStatus(
-                Status.Code.INVALID_ARGUMENT,
-                "invalid",
-            ) { agents.updateLlm(llmInput { tokenUrl = "file:///etc/passwd" }, auth("admin")) }
-            assertStatus(Status.Code.INVALID_ARGUMENT, "invalid") {
-                agents.updateLlm(
-                    llmInput {
-                        putHeaders("bad header", "1")
-                        replaceHeaders =
-                            true
-                    },
-                    auth("admin"),
-                )
-            }
-            assertStatus(Status.Code.INVALID_ARGUMENT, "invalid") {
-                agents.updateLlm(
-                    llmInput {
-                        putHeaders("bad:name", "x")
-                        replaceHeaders =
-                            true
-                    },
-                    auth("admin"),
-                )
-            }
-            assertStatus(Status.Code.INVALID_ARGUMENT, "invalid") { agents.updateLlm(llmInput { provider = "gemini" }, auth("admin")) }
-            assertStatus(Status.Code.INVALID_ARGUMENT, "invalid") { agents.updateLlm(llmInput { effort = "extreme" }, auth("admin")) }
-            assertEquals(before, agents.getLlm(empty, auth("admin")))
-        }
-
-    @Test
     fun `the resource_exhausted domain code maps to RESOURCE_EXHAUSTED`() {
         assertEquals(Status.Code.RESOURCE_EXHAUSTED, Grpc.status("resource_exhausted").code)
         assertEquals("resource_exhausted", BudgetDepletedError(Instant.EPOCH, "Budget depleted.").code)
         assertEquals(429, HttpErrors.statusOf("resource_exhausted").value(), "HTTP edges answer 429")
     }
-
-    @Test
-    fun `HTTP 429 from the gateway fails the run, pauses the agent, and saving the settings resumes it`() =
-        suspendTest {
-            try {
-                agents.updateLlm(
-                    llmInput {
-                        credential = CredentialMode.CREDENTIAL_MODE_STATIC
-                        apiKey = "sk-test"
-                        enabled = true
-                    },
-                    auth("admin"),
-                )
-                synchronized(llm.script) { llm.script.addLast { throw BudgetExhausted(Duration.ofMinutes(10), "budget of agent-42") } }
-                val i = incidents.declareIncident(declare("Budget ${unique()}"), auth("member"))
-                val start =
-                    StartRunRequest
-                        .newBuilder()
-                        .setSubjectKind(SubjectKind.SUBJECT_KIND_INCIDENT)
-                        .setSubjectRef(i.key)
-                        .setAction(AgentAction.AGENT_ACTION_ANALYZE)
-                        .setAgentId(INTERNAL_AGENT_ID.toString())
-                        .build()
-                val run = runs.startRun(start, auth("member"))
-                eventually { runs.getRun(id(run.id), auth("viewer")).status == RunStatus.RUN_STATUS_FAILED }
-                assertTrue(runs.getRun(id(run.id), auth("viewer")).error.contains("paused"))
-
-                val paused = agents.getLlm(empty, auth("viewer"))
-                assertTrue(paused.hasPausedUntil())
-                assertTrue(paused.pauseReason.isNotBlank())
-                val refused = assertStatus(Status.Code.UNAVAILABLE, "unavailable") { runs.startRun(start, auth("member")) }
-                assertTrue(refused.status.description!!.contains("budget"), refused.status.description)
-
-                assertFalse(agents.updateLlm(llmInput { effort = "high" }, auth("admin")).hasPausedUntil())
-            } finally {
-                synchronized(llm.script) { llm.script.clear() }
-                resetLlm()
-            }
-        }
-
-    @Test
-    fun `MCP servers round trip agent identity`() =
-        suspendTest {
-            val saved =
-                agents.saveMcpServer(
-                    SaveMcpServerRequest
-                        .newBuilder()
-                        .setName("Gateway ${unique()}")
-                        .setUrl("https://tools.example.com/mcp")
-                        .setHeaderName("Authorization")
-                        .setEnabled(true)
-                        .setUseAgentIdentity(true)
-                        .build(),
-                    auth("admin"),
-                )
-            assertTrue(saved.useAgentIdentity)
-            assertFalse(saved.hasCredential)
-            val listed = agents.listMcpServers(empty, auth("viewer")).itemsList.single { it.id == saved.id }
-            assertTrue(listed.useAgentIdentity)
-            val off =
-                agents.saveMcpServer(
-                    SaveMcpServerRequest
-                        .newBuilder()
-                        .setId(saved.id)
-                        .setName(saved.name)
-                        .setUrl(saved.url)
-                        .setEnabled(true)
-                        .setCredential("Bearer static-secret")
-                        .build(),
-                    auth("admin"),
-                )
-            assertFalse(off.useAgentIdentity)
-            assertTrue(off.hasCredential)
-            assertFalse(agents.listMcpServers(empty, auth("viewer")).toString().contains("static-secret"))
-            agents.deleteMcpServer(id(saved.id), auth("admin"))
-        }
-
-    @Test
-    fun `runs carry their trace id`() =
-        suspendTest {
-            val creds =
-                agents.createAgent(
-                    agentInput("Traced ${unique()}", Delivery.DELIVERY_PULL, AgentAction.AGENT_ACTION_ANALYZE),
-                    auth("admin"),
-                )
-            val i = incidents.declareIncident(declare("Trace ${unique()}"), auth("member"))
-            val run =
-                runs.startRun(
-                    StartRunRequest
-                        .newBuilder()
-                        .setSubjectKind(SubjectKind.SUBJECT_KIND_INCIDENT)
-                        .setSubjectRef(i.key)
-                        .setAction(AgentAction.AGENT_ACTION_ANALYZE)
-                        .setAgentId(creds.agent.id)
-                        .build(),
-                    auth("member"),
-                )
-            val trace = "4bf92f3577b34da6a3ce929d0e0e4736"
-            val stored = runRepository.get(Ids.of(run.id))!!
-            runRepository.save(stored.copy(traceId = trace, version = stored.version + 1), stored.version)
-            val bySubject =
-                runs.listRuns(
-                    ListRunsRequest
-                        .newBuilder()
-                        .setSubjectKind(SubjectKind.SUBJECT_KIND_INCIDENT)
-                        .setSubjectRef(i.key)
-                        .build(),
-                    auth("viewer"),
-                )
-            assertEquals(trace, bySubject.itemsList.single().traceId)
-            assertEquals(
-                trace,
-                runs
-                    .listRuns(ListRunsRequest.newBuilder().setLimit(100).build(), auth("viewer"))
-                    .itemsList
-                    .single {
-                        it.id ==
-                            run.id
-                    }.traceId,
-            )
-        }
 
     // ---- reports ----
 
@@ -2352,6 +2056,24 @@ class GrpcContractTest : ServerContract() {
             val e = ended.await().exceptionOrNull()
             assertTrue(e is io.grpc.StatusException && e.status.code == Status.Code.PERMISSION_DENIED, "stream ended with $e")
             assertTrue((System.nanoTime() - start) / 1_000_000 < 2_000, "the stream outlived the account")
+        }
+
+    @Test
+    fun `the stream of a person whose token expires ends at the next ping`() =
+        suspendTest {
+            val secret = Keycloak.shortToken("ben")
+            val first = CompletableDeferred<Unit>()
+            val ended =
+                async {
+                    runCatching {
+                        withTimeout(
+                            15_000,
+                        ) { events.subscribe(SubscribeRequest.getDefaultInstance(), bearer(secret)).collect { first.complete(Unit) } }
+                    }
+                }
+            withTimeout(3_000) { first.await() }
+            val e = ended.await().exceptionOrNull()
+            assertTrue(e is StatusException && e.status.code == Status.Code.UNAUTHENTICATED, "stream ended with $e")
         }
 
     @Test

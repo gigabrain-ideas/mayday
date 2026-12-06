@@ -28,6 +28,7 @@ import mayday.oncall.domain.primary.ScheduleQueries
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.TokenScope
+import mayday.organization.domain.model.User
 import mayday.organization.domain.services.asCaller
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
@@ -46,6 +47,7 @@ import mayday.shared.domain.secondary.inmemory.TestClock
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
+import java.time.Instant
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -165,6 +167,61 @@ class EscalationTest
                         f.lead,
                     ) { esc.create(EscalationPolicyInput(f.team.id, " ", levels = listOf(EscalationLevel(5, ok)))) }
                 }
+            }
+
+        @Test
+        fun `a team lead builds a policy of 10 levels with 10 targets each that pages after 1 minute`() =
+            suspendTest {
+                val people =
+                    List(11) { n ->
+                        User(Ids.new(), "p$n@example.com", "p$n", OrgRole.MEMBER, createdAt = Instant.now()).also { f.users.save(it) }
+                    }.map { user(it.id) }
+
+                suspend fun create(levels: List<EscalationLevel>) =
+                    asCaller(f.lead) { esc.create(EscalationPolicyInput(f.team.id, "Wide", levels = levels)) }
+                assertEquals(10, create(List(10) { EscalationLevel(1, people.take(10)) }).levels.size)
+                assertFailsWith<Invalid> { create(List(11) { EscalationLevel(1, people.take(1)) }) }
+                assertFailsWith<Invalid> { create(listOf(EscalationLevel(1, people))) }
+            }
+
+        @Test
+        fun `a person who was disabled gets no page from an escalation level`() =
+            suspendTest {
+                val levels = listOf(EscalationLevel(5, listOf(user(f.memberUser.id), user(f.teamAdminUser.id))))
+                asCaller(f.lead) { esc.create(EscalationPolicyInput(f.team.id, "Default", levels = levels, teamDefault = true)) }
+                asCaller(f.admin) { f.identity.updateUser(f.memberUser.id, disabled = true) }
+                assertFailsWith<Invalid> {
+                    asCaller(
+                        f.lead,
+                    ) {
+                        esc.create(
+                            EscalationPolicyInput(f.team.id, "New", levels = listOf(EscalationLevel(5, listOf(user(f.memberUser.id))))),
+                        )
+                    }
+                }
+                fire()
+                assertEquals(
+                    listOf(f.teamAdminUser.id),
+                    f.pager.pages
+                        .single()
+                        .recipients
+                        .map { it.id },
+                )
+            }
+
+        @Test
+        fun `an alert that fires again while paging goes on keeps its escalation level`() =
+            suspendTest {
+                twoLevels()
+                val alert = fire()
+                clock.advance(Duration.ofMinutes(5))
+                esc.tick()
+                asCaller(automaticAgent) { alerts.resolve(alert.id) }
+                assertEquals(EscalationStatus.ACTIVE, asCaller(f.viewer) { escalationQ.escalation(alert.id) }.status)
+                clock.advance(Duration.ofMinutes(1))
+                fire()
+                assertEquals(listOf(1, 2), asCaller(f.viewer) { escalationQ.escalation(alert.id) }.pages.map { it.level })
+                assertEquals(2, f.pager.pages.size)
             }
 
         @Test

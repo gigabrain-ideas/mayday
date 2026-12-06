@@ -1,6 +1,7 @@
 package mayday.shared.infrastructure.credentials
 
 import com.sun.net.httpserver.HttpServer
+import mayday.Gate
 import java.net.InetSocketAddress
 import java.net.URLDecoder
 import java.util.concurrent.ConcurrentLinkedQueue
@@ -20,7 +21,8 @@ class FakeTokenServer : AutoCloseable {
 
     @Volatile var metadata: (String) -> String? = { null }
 
-    @Volatile var delayMs = 0L
+    /** While set, a token call waits until the test opens the gate. */
+    @Volatile var gate: Gate? = null
 
     @Volatile var respond: (Int) -> Pair<Int, String> = { n -> 200 to """{"access_token":"t$n","token_type":"Bearer","expires_in":3600}""" }
 
@@ -46,7 +48,7 @@ class FakeTokenServer : AutoCloseable {
                             val (k, v) = it.split('=', limit = 2)
                             URLDecoder.decode(k, Charsets.UTF_8) to URLDecoder.decode(v, Charsets.UTF_8)
                         }
-                    if (delayMs > 0) Thread.sleep(delayMs)
+                    gate?.pass()
                     val (status, body) = respond(n)
                     val bytes = body.toByteArray()
                     ex.responseHeaders["Content-Type"] = listOf("application/json")

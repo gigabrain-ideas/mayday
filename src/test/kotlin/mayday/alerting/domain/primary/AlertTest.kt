@@ -1,5 +1,7 @@
 package mayday.alerting.domain.primary
 
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
 import mayday.ComponentTest
 import mayday.Fixture
 import mayday.agents.domain.secondary.ToolCatalog
@@ -18,6 +20,9 @@ import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.primary.signInAs
 import mayday.organization.domain.services.asCaller
+import mayday.policy.domain.model.Enforcement
+import mayday.policy.domain.model.Keys
+import mayday.policy.domain.model.Scope
 import mayday.shared.application.mcp.MaydayTools
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.DomainEvent
@@ -25,12 +30,15 @@ import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.ITEM_MAX_BYTES
 import mayday.shared.domain.model.ITEM_TITLE_CHARS
 import mayday.shared.domain.model.Severity
+import mayday.shared.domain.secondary.inmemory.TestClock
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
+import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
 import kotlin.test.assertFalse
+import kotlin.test.assertNotEquals
 import kotlin.test.assertNotNull
 import kotlin.test.assertNull
 import kotlin.test.assertTrue
@@ -40,6 +48,7 @@ class AlertTest
     @Autowired
     constructor(
         private val f: Fixture,
+        private val clock: TestClock,
         private val alerts: Alerts,
         private val alertsQ: AlertQueries,
         private val identity: Identity,
@@ -144,6 +153,94 @@ class AlertTest
                 val again = asCaller(f.member) { svc.ingest(AlertSignal("Flappy", Severity.SEV3, listOf("checkout"), fingerprint = "fp1")) }
                 assertEquals(a.id, again.alert.id)
                 assertEquals(AlertStatus.FIRING, again.alert.status)
+            }
+
+        @Test
+        fun `an alert that fires again more than an hour after its resolve opens a new alert`() =
+            suspendTest {
+                val signal = AlertSignal("Flappy", Severity.SEV3, listOf("checkout"), fingerprint = "fp1")
+                val first = asCaller(f.member) { svc.ingest(signal) }.alert
+                asCaller(f.member) { svc.ingest(signal.copy(status = AlertStatus.RESOLVED)) }
+                clock.advance(Duration.ofMinutes(61))
+                val again = asCaller(f.member) { svc.ingest(signal) }
+                assertTrue(again.created)
+                assertNotEquals(first.id, again.alert.id)
+            }
+
+        @Test
+        fun `a repeat at a lower severity keeps the alert severe and a repeat at a higher severity raises it`() =
+            suspendTest {
+                val signal = AlertSignal("Latency", Severity.SEV3, listOf("checkout"), fingerprint = "lat")
+                asCaller(f.member) { svc.ingest(signal) }
+                assertEquals(Severity.SEV3, asCaller(f.member) { svc.ingest(signal.copy(severity = Severity.SEV4)) }.alert.severity)
+                assertEquals(Severity.SEV2, asCaller(f.member) { svc.ingest(signal.copy(severity = Severity.SEV2)) }.alert.severity)
+            }
+
+        @Test
+        fun `a monitoring system that sends the same labels in another order makes one alert`() =
+            suspendTest {
+                val first =
+                    asCaller(f.member) {
+                        svc.ingest(
+                            AlertSignal(
+                                "CPU",
+                                Severity.SEV3,
+                                listOf("checkout"),
+                                labels =
+                                    linkedMapOf(
+                                        "host" to "db-1",
+                                        "dc" to "fra",
+                                    ),
+                            ),
+                        )
+                    }.alert
+                val again =
+                    asCaller(f.member) {
+                        svc.ingest(
+                            AlertSignal(
+                                "CPU",
+                                Severity.SEV3,
+                                listOf("checkout"),
+                                labels =
+                                    linkedMapOf(
+                                        "dc" to "fra",
+                                        "host" to "db-1",
+                                    ),
+                            ),
+                        )
+                    }
+                assertEquals(first.id, again.alert.id)
+                assertEquals(2, again.alert.count)
+            }
+
+        @Test
+        fun `a repeat with a script link keeps the web link of the runbook`() =
+            suspendTest {
+                val signal =
+                    AlertSignal(
+                        "Disk",
+                        Severity.SEV3,
+                        listOf("checkout"),
+                        fingerprint = "disk",
+                        runbookUrl = "https://wiki.example.com/disk",
+                    )
+                asCaller(f.member) { svc.ingest(signal) }
+                val again = asCaller(f.member) { svc.ingest(signal.copy(runbookUrl = "javascript:alert(1)")) }.alert
+                assertEquals("https://wiki.example.com/disk", again.runbookUrl)
+            }
+
+        @Test
+        fun `an MCP client acknowledges and resolves an alert only after an administrator turns on MCP writes`() =
+            suspendTest {
+                val a = asCaller(f.member) { svc.ingest(AlertSignal("Queue lag", Severity.SEV3, listOf("checkout"))) }.alert
+                val args = buildJsonObject { put("id", a.id.toString()) }
+                for (tool in listOf("acknowledge_alert", "resolve_alert")) {
+                    assertEquals("forbidden", maydayTools.call(f.member, tool, args, internal = false).code, tool)
+                }
+                assertEquals(AlertStatus.FIRING, asCaller(f.member) { alertsQ.get(a.id) }.status)
+                asCaller(f.admin) { f.policy.set(Scope.ORG, null, Keys.MCP_WRITE, "true", Enforcement.NONE) }
+                assertFalse(maydayTools.call(f.member, "acknowledge_alert", args, internal = false).isError)
+                assertEquals(AlertStatus.ACKNOWLEDGED, asCaller(f.member) { alertsQ.get(a.id) }.status)
             }
 
         @Test

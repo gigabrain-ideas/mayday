@@ -50,14 +50,33 @@ class Fixture(
     val auditSink: RecordingSink,
     val extraTools: ExtraTools,
     val delegations: RecordingDelegations,
-) {
-    val project =
-        runBlocking {
-            agents.ensureInternalAgent()
-            directory.createProject("Payments")
-        }
-    val team = runBlocking { directory.createTeam("Checkout", "checkout", project.id) }
-    val other = runBlocking { directory.createTeam("SRE", "sre", null) }
+    private val background: BackgroundWork,
+) : Resettable {
+    private inner class Seed {
+        val project =
+            runBlocking {
+                agents.ensureInternalAgent()
+                directory.createProject("Payments")
+            }
+        val team = runBlocking { directory.createTeam("Checkout", "checkout", project.id) }
+        val other = runBlocking { directory.createTeam("SRE", "sre", null) }
+        val adminUser = user("admin@example.com", OrgRole.ADMIN)
+        val teamAdminUser = user("lead@example.com", OrgRole.MEMBER, mapOf(team.id to TeamRole.ADMIN))
+        val memberUser = user("member@example.com", OrgRole.MEMBER, mapOf(team.id to TeamRole.MEMBER))
+        val viewerUser = user("viewer@example.com", OrgRole.VIEWER)
+    }
+
+    @Volatile private var seed: Seed? = null
+    private val seeded: Seed get() = seed ?: synchronized(this) { seed ?: Seed().also { seed = it } }
+
+    /** The next access seeds again. [ResetState] calls it before each test, after it empties the store. */
+    override fun reset() {
+        seed = null
+    }
+
+    fun seed() {
+        seeded
+    }
 
     private fun user(
         email: String,
@@ -67,10 +86,13 @@ class Fixture(
         runBlocking { users.save(it) }
     }
 
-    val adminUser = user("admin@example.com", OrgRole.ADMIN)
-    val teamAdminUser = user("lead@example.com", OrgRole.MEMBER, mapOf(team.id to TeamRole.ADMIN))
-    val memberUser = user("member@example.com", OrgRole.MEMBER, mapOf(team.id to TeamRole.MEMBER))
-    val viewerUser = user("viewer@example.com", OrgRole.VIEWER)
+    val project get() = seeded.project
+    val team get() = seeded.team
+    val other get() = seeded.other
+    val adminUser get() = seeded.adminUser
+    val teamAdminUser get() = seeded.teamAdminUser
+    val memberUser get() = seeded.memberUser
+    val viewerUser get() = seeded.viewerUser
 
     val admin: Principal get() = signedIn(adminUser)
     val lead: Principal get() = signedIn(teamAdminUser)
@@ -87,6 +109,10 @@ class Fixture(
         timeoutMs: Long = 5000,
     ): AgentRun {
         eventually(timeoutMs, "run $id did not finish") { runs.get(id)!!.status.terminal }
+        background.awaitIdle(timeoutMs)
         return runs.get(id)!!
     }
+
+    /** Returns when the alert triggers, push deliveries and agent runs that the test started are done. */
+    suspend fun awaitBackground() = background.awaitIdle()
 }

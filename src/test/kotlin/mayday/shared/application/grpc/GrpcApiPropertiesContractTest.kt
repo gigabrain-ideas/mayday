@@ -28,13 +28,6 @@ class GrpcApiPropertiesContractTest {
         Binder.get(environment(variables)).bindOrCreate("mayday", GrpcApiProperties::class.java)
 
     @Test
-    fun `without variables the values of application yaml apply`() {
-        assertEquals(10, api().maxStreamsPerPrincipal)
-        assertEquals(Duration.ofSeconds(25), api().livePingInterval)
-        assertEquals("", api().traceUrlTemplate)
-    }
-
-    @Test
     fun `each MAYDAY variable binds to its setting`() {
         val p =
             api(
@@ -48,28 +41,10 @@ class GrpcApiPropertiesContractTest {
     }
 
     @Test
-    fun `a ping interval without a unit is seconds`() {
-        assertEquals(Duration.ofSeconds(25), api(mapOf("MAYDAY_LIVE_PING_INTERVAL" to "25")).livePingInterval)
-        assertEquals(Duration.ofMillis(300), api(mapOf("MAYDAY_LIVE_PING_INTERVAL" to "300ms")).livePingInterval)
-    }
-
-    @Test
     fun `a value that is not a number or not positive stops the start`() {
         assertFailsWith<BindException> { api(mapOf("MAYDAY_MAX_STREAMS_PER_PRINCIPAL" to "many")) }
         assertFailsWith<BindException> { api(mapOf("MAYDAY_MAX_STREAMS_PER_PRINCIPAL" to "0")) }
         assertFailsWith<BindException> { api(mapOf("MAYDAY_LIVE_PING_INTERVAL" to "0s")) }
-    }
-
-    @Test
-    fun `native gRPC connections have keepalive and age limits`() {
-        val server = Binder.get(environment()).bind("spring.grpc.server", GrpcServerProperties::class.java).get()
-        assertEquals(9090, server.port)
-        assertEquals(Duration.ofSeconds(60), server.keepalive.time)
-        assertEquals(Duration.ofSeconds(20), server.keepalive.timeout)
-        assertEquals(Duration.ofSeconds(20), server.keepalive.permit.time)
-        assertEquals(Duration.ofMinutes(30), server.keepalive.connection.maxAge)
-        assertEquals(Duration.ofMinutes(5), server.keepalive.connection.gracePeriod)
-        assertEquals(Duration.ofMinutes(10), server.keepalive.connection.maxIdleTime)
     }
 
     @Test

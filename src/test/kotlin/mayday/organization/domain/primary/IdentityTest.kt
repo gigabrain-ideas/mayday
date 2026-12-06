@@ -15,6 +15,7 @@ import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.services.asCaller
 import mayday.shared.application.mcp.MaydayTools
 import mayday.shared.domain.model.ActorKind
+import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Unauthenticated
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
@@ -91,5 +92,19 @@ class IdentityTest
                     )
                 }
                 assertFailsWith<Unauthenticated> { identity.agentSignIn(creds.agent) }
+            }
+
+        @Test
+        fun `an administrator keeps their own administrator access and another administrator removes it`() =
+            suspendTest {
+                val id = f.adminUser.id
+                assertFailsWith<Conflict> { asCaller(f.admin) { identity.updateUser(id, role = OrgRole.MEMBER) } }
+                assertFailsWith<Conflict> { asCaller(f.admin) { identity.updateUser(id, disabled = true) } }
+                assertEquals("New name", asCaller(f.admin) { identity.updateUser(id, name = "New name") }.name)
+                val second = asCaller(f.admin) { identity.createUser("second-admin@example.com", "Second", OrgRole.ADMIN) }
+                assertEquals(
+                    OrgRole.MEMBER,
+                    asCaller(identity.principalForUser(second)) { identity.updateUser(id, role = OrgRole.MEMBER) }.orgRole,
+                )
             }
     }

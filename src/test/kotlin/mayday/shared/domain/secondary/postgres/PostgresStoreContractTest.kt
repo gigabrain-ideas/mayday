@@ -10,39 +10,26 @@ import mayday.shared.domain.secondary.StoreContract
 import mayday.shared.infrastructure.testcontainers.PostgresTest
 import mayday.suspendTest
 import org.flywaydb.core.Flyway
-import org.junit.jupiter.api.BeforeEach
 import org.springframework.beans.factory.annotation.Autowired
-import org.springframework.cache.CacheManager
-import org.springframework.test.annotation.DirtiesContext
 import java.time.Instant
 import javax.sql.DataSource
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** One context for the class: each test starts on a cleaned and migrated database with empty caches. */
 @ComponentTest
 @PostgresTest
-@DirtiesContext(classMode = DirtiesContext.ClassMode.AFTER_CLASS)
 class PostgresStoreContractTest
     @Autowired
     constructor(
         private val flyway: Flyway,
-        private val caches: CacheManager,
         private val dataSource: DataSource,
         private val scheduleRepository: ScheduleRepository,
         private val alertRepository: AlertRepository,
     ) : StoreContract() {
-        @BeforeEach
-        fun emptyDatabase() {
-            flyway.clean()
-            flyway.migrate()
-            caches.cacheNames.forEach { caches.getCache(it)?.invalidate() }
-        }
-
         @Test
         fun `an open alert saved before many teams is still found by its team and fingerprint`() =
             suspendTest {
-                flyway.clean()
+                cleanSchema()
                 Flyway
                     .configure()
                     .configuration(flyway.configuration)
@@ -65,7 +52,7 @@ class PostgresStoreContractTest
         @Test
         fun `a schedule saved before rotations keeps its rotation, period and participants`() =
             suspendTest {
-                flyway.clean()
+                cleanSchema()
                 Flyway
                     .configure()
                     .configuration(flyway.configuration)
@@ -93,4 +80,13 @@ class PostgresStoreContractTest
                     scheduleRepository.get(schedule)!!.rotations,
                 )
             }
+
+        /** Only this test drops and rebuilds its own schema; the application keeps Flyway clean disabled. */
+        private fun cleanSchema() =
+            Flyway
+                .configure()
+                .configuration(flyway.configuration)
+                .cleanDisabled(false)
+                .load()
+                .clean()
     }

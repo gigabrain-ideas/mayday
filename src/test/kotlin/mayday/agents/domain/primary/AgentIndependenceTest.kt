@@ -1,7 +1,6 @@
 package mayday.agents.domain.primary
 
 import kotlinx.coroutines.CompletableDeferred
-import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeout
 import mayday.ComponentTest
 import mayday.Fixture
@@ -59,7 +58,7 @@ class AgentIndependenceTest
                         ) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.id, null, "") }
                     }
                 assertTrue(e.message!!.contains("Configure"))
-                delay(100)
+                f.awaitBackground()
                 assertTrue(
                     f.store.runs
                         .recent(10)

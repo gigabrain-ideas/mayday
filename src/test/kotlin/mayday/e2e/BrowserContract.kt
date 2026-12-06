@@ -101,11 +101,17 @@ abstract class BrowserContract : ServerContract() {
 
     protected fun assertThat(page: Page) = PlaywrightAssertions.assertThat(page)
 
-    /** Signs in with the development sign-in form. */
-    protected fun signIn(email: String = "admin@example.com") {
+    /**
+     * Signs in like a person: the Sign in button leads to the Keycloak login page, which returns to the incidents.
+     * The login form is found by the field names that Keycloak reads and the id of its submit button, which stay the same in each theme
+     * and language. The password of each test realm user is "<username>-password".
+     */
+    protected fun signIn(username: String = "admin") {
         page.navigate("/")
-        page.locator("input[type=email]").fill(email)
-        button("Continue").click()
+        button("Sign in").click()
+        page.locator("input[name=username]").fill(username)
+        page.locator("input[name=password]").fill("$username-password")
+        page.locator("#kc-login").click()
         assertThat(page.getByRole(AriaRole.HEADING, Page.GetByRoleOptions().setName("Incidents"))).isVisible()
     }
 

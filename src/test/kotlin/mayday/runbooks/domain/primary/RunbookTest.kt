@@ -1,5 +1,6 @@
 package mayday.runbooks.domain.primary
 
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import mayday.ComponentTest
@@ -171,36 +172,39 @@ class RunbookTest
         ) { alerts.ingest(AlertSignal("Disk 95% on db-1", severity, listOf("checkout"), source = source, labels = labels)) }.alert
 
         /** The built-in agent calls [tool] on the alert that the incident in its subject data links. */
-        private fun ScriptedLlm.callOnSubjectAlert(tool: String) =
-            synchronized(script) {
-                script.addLast { req ->
-                    val data =
-                        req.messages
-                            .first()
-                            .blocks
-                            .filterIsInstance<LlmBlock.Text>()
-                            .last()
-                            .text
-                    val id =
-                        Regex("\"alertIds\":\\[\"([0-9a-f-]+)\"").find(data)?.groupValues?.get(1)
-                            ?: Regex("\"alert\":\\{\"id\":\"([0-9a-f-]+)\"").find(data)!!.groupValues[1]
-                    LlmResponse(
-                        LlmMessage(
-                            LlmRole.ASSISTANT,
-                            listOf(
-                                LlmBlock.ToolUse(
-                                    Ids.new().toString(),
-                                    tool,
-                                    buildJsonObject {
-                                        put("id", id)
-                                    },
-                                ),
+        private fun ScriptedLlm.callOnSubjectAlert(
+            tool: String,
+            before: suspend () -> Unit = {},
+        ) = synchronized(script) {
+            script.addLast { req ->
+                runBlocking { before() }
+                val data =
+                    req.messages
+                        .first()
+                        .blocks
+                        .filterIsInstance<LlmBlock.Text>()
+                        .last()
+                        .text
+                val id =
+                    Regex("\"alertIds\":\\[\"([0-9a-f-]+)\"").find(data)?.groupValues?.get(1)
+                        ?: Regex("\"alert\":\\{\"id\":\"([0-9a-f-]+)\"").find(data)!!.groupValues[1]
+                LlmResponse(
+                    LlmMessage(
+                        LlmRole.ASSISTANT,
+                        listOf(
+                            LlmBlock.ToolUse(
+                                Ids.new().toString(),
+                                tool,
+                                buildJsonObject {
+                                    put("id", id)
+                                },
                             ),
                         ),
-                        StopReason.TOOL_USE,
-                    )
-                }
+                    ),
+                    StopReason.TOOL_USE,
+                )
             }
+        }
 
         private suspend fun autoRun(): AgentRun {
             eventually { asCaller(f.viewer) { agentRunsQ.recentRuns(10) }.any { it.agentId == INTERNAL_AGENT_ID && it.status.terminal } }
@@ -597,7 +601,24 @@ class RunbookTest
                         .recipients
                         .map { it.id },
                 )
-                assertTrue(f.auditSink.records.any { it.action == "run.raised_to_human" })
+                eventually { f.auditSink.records.any { it.action == "run.raised_to_human" } }
+            }
+
+        @Test
+        fun `a team lead revokes the runbook while the agent works and the agent cannot resolve the alert`() =
+            suspendTest {
+                policy()
+                autonomy()
+                val rb = approved()
+                f.enableLlm()
+                f.llm.callOnSubjectAlert("resolve_alert") { asCaller(f.lead) { runbooks.revoke(rb.id) } }
+                f.llm.answer("stopped")
+                val alert = fire()
+                val run = autoRun()
+                assertNotNull(run.raisedAt)
+                assertEquals(AlertStatus.FIRING, asCaller(f.viewer) { alertsQ.get(alert.id) }.status)
+                assertTrue(history(alert.id).any { it.text.startsWith("Raised to a person") && "revoked" in it.text })
+                assertEquals(EscalationStatus.ACTIVE, asCaller(f.viewer) { escalationQ.escalation(alert.id) }.status)
             }
 
         @Test

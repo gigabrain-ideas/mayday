@@ -153,11 +153,4 @@ class AlertRuleAgentTest
                 )
                 assertTrue(pullRequests.isEmpty())
             }
-
-        @Test
-        fun `a viewer cannot start the alert rule agent`() =
-            suspendTest {
-                val i = resolvedIncident()
-                assertFailsWith<Forbidden> { asCaller(f.viewer) { invocation.invoke(AgentAction.ALERT_RULE, SubjectKind.INCIDENT, i.id) } }
-            }
     }

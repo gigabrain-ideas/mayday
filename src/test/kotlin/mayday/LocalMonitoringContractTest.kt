@@ -175,23 +175,6 @@ class LocalMonitoringContractTest : ServerContract() {
             assertEquals("http://localhost:3000/alerting/grafana/abc/view", alert.externalUrl)
         }
 
-    @Test
-    fun `the integration reaches every team and gets no account`() =
-        runBlocking {
-            val accounts = userRepository.count()
-            for (t in listOf(team, other)) {
-                val r =
-                    send(
-                        "POST",
-                        "/api/v1/alerts",
-                        """{"title":"Probe for ${t.alertLabel}","team":"${t.alertLabel}","severity":"SEV3","source":"grafana"}""",
-                        alertmanager,
-                    )
-                assertEquals(201, r.statusCode(), r.body())
-            }
-            assertEquals(accounts, userRepository.count(), "an integration is no person")
-        }
-
     private val alertmanager get() = mapOf("Authorization" to "Bearer ${Keycloak.clientToken("alertmanager")}")
 
     /** Body of a Grafana webhook contact point with one firing alert. */

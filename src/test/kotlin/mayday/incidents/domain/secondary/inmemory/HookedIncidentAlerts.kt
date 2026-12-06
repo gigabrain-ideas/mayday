@@ -1,5 +1,6 @@
 package mayday.incidents.domain.secondary.inmemory
 
+import mayday.Resettable
 import mayday.alerting.domain.services.AlertService
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.secondary.IncidentAlerts
@@ -14,8 +15,13 @@ import java.util.UUID
 @Primary
 class HookedIncidentAlerts(
     @Lazy private val real: AlertService,
-) : IncidentAlerts by real {
+) : IncidentAlerts by real,
+    Resettable {
     var afterAddedTeams: suspend () -> Unit = {}
+
+    override fun reset() {
+        afterAddedTeams = {}
+    }
 
     override suspend fun raiseForAddedTeams(
         incident: Incident,

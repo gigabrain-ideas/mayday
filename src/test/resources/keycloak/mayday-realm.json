@@ -452,6 +452,50 @@
    ]
   },
   {
+   "clientId": "mayday-web",
+   "description": "The mayday-web client of local/keycloak/mayday-realm.json. Change both. Here any localhost port and origin, because the test front-end gets a random port.",
+   "enabled": true,
+   "publicClient": true,
+   "standardFlowEnabled": true,
+   "directAccessGrantsEnabled": false,
+   "redirectUris": [
+    "http://localhost*"
+   ],
+   "webOrigins": [
+    "*"
+   ],
+   "attributes": {
+    "pkce.code.challenge.method": "S256",
+    "post.logout.redirect.uris": "+"
+   },
+   "defaultClientScopes": [
+    "basic",
+    "email",
+    "profile",
+    "groups",
+    "mayday.read",
+    "mayday.write",
+    "mayday.admin"
+   ]
+  },
+  {
+   "clientId": "mayday-test-short",
+   "enabled": true,
+   "publicClient": true,
+   "directAccessGrantsEnabled": true,
+   "standardFlowEnabled": false,
+   "attributes": {
+    "access.token.lifespan": "4"
+   },
+   "defaultClientScopes": [
+    "basic",
+    "email",
+    "profile",
+    "groups",
+    "mayday.read"
+   ]
+  },
+  {
    "clientId": "alertmanager",
    "enabled": true,
    "publicClient": false,

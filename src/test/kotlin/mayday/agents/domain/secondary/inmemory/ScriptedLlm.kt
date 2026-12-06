@@ -1,5 +1,6 @@
 package mayday.agents.domain.secondary.inmemory
 
+import mayday.Resettable
 import mayday.agents.domain.model.LlmBlock
 import mayday.agents.domain.model.LlmConfig
 import mayday.agents.domain.model.LlmMessage
@@ -21,7 +22,8 @@ import java.util.concurrent.CopyOnWriteArrayList
 @Primary
 class ScriptedLlm :
     LlmClient,
-    LlmClientFactory {
+    LlmClientFactory,
+    Resettable {
     val requests = CopyOnWriteArrayList<LlmRequest>()
     val script = ArrayDeque<(LlmRequest) -> LlmResponse>()
     val auths = CopyOnWriteArrayList<GatewayAuth>()
@@ -48,6 +50,13 @@ class ScriptedLlm :
         script.addLast {
             LlmResponse(LlmMessage(LlmRole.ASSISTANT, listOf(LlmBlock.ToolUse(Ids.new().toString(), name, input))), StopReason.TOOL_USE)
         }
+    }
+
+    override fun reset() {
+        requests.clear()
+        synchronized(script) { script.clear() }
+        auths.clear()
+        gate = null
     }
 
     fun answer(t: String) = synchronized(script) { script.addLast { text(t) } }

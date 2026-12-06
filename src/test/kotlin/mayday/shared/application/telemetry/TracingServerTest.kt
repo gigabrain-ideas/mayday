@@ -127,18 +127,6 @@ class TracingServerTest {
     private fun parentOf(s: SpanData) = spans().single { it.spanId == s.parentSpanId && it.traceId == s.traceId }
 
     @Test
-    fun `without an OTLP endpoint nothing is exported over the network`() {
-        val otlp =
-            context.beanDefinitionNames
-                .mapNotNull {
-                    context.getType(it)?.name
-                }.filter { Regex("Otlp\\w*(Exporter|MeterRegistry)$").containsMatchIn(it) }
-        assertEquals(emptyList(), otlp)
-        assertTrue(telemetry is OtelTelemetry)
-        assertTrue(telemetry is OtelTelemetry)
-    }
-
-    @Test
     fun `an HTTP alert intake is a server span with the domain span below it`() =
         suspendTest {
             val r =

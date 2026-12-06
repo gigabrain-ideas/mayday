@@ -8,6 +8,7 @@ import mayday.oncall.domain.model.ScheduleInput
 import mayday.oncall.domain.model.ScheduleRotation
 import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.oncall.domain.primary.ScheduleQueries
+import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.services.asCaller
 import mayday.shared.domain.model.Conflict
@@ -195,6 +196,39 @@ class OnCallTest
                 asCaller(f.lead) { identity.setTeamMember(f.team.id, f.memberUser.id, null) }
                 assertEquals(listOf(f.teamAdminUser.id), asCaller(f.viewer) { onCallQ.schedule(s.id) }.participants.toList())
                 assertTrue(asCaller(f.viewer) { onCallQ.overrides(s.id, now, now.plus(Duration.ofDays(30))) }.isEmpty())
+            }
+
+        @Test
+        fun `a person who leaves the team during their override stays in the past part of it`() =
+            suspendTest {
+                val s = schedule()
+                val start = now.minus(Duration.ofHours(1))
+                asCaller(f.lead) { oncall.createOverride(OverrideInput(s.id, f.memberUser.id, start, now.plus(Duration.ofDays(1)))) }
+                asCaller(f.lead) { identity.setTeamMember(f.team.id, f.memberUser.id, null) }
+                val kept = asCaller(f.viewer) { onCallQ.overrides(s.id, start, now.plus(Duration.ofDays(2))) }.single()
+                assertEquals(start, kept.startsAt)
+                assertTrue(kept.endsAt < now.plus(Duration.ofHours(2)), "the override ends when the person leaves")
+            }
+
+        @Test
+        fun `a person who leaves one team of a shared schedule stays on call for the other team`() =
+            suspendTest {
+                asCaller(f.admin) { identity.setTeamMember(f.other.id, f.memberUser.id, TeamRole.MEMBER) }
+                val s =
+                    asCaller(f.admin) {
+                        oncall.create(
+                            ScheduleInput(listOf(f.team.id, f.other.id), "Shared", "UTC", rotation(f.teamAdminUser.id, f.memberUser.id)),
+                        )
+                    }
+                val o =
+                    asCaller(f.admin) {
+                        oncall.createOverride(
+                            OverrideInput(s.id, f.memberUser.id, now.plus(Duration.ofDays(1)), now.plus(Duration.ofDays(2))),
+                        )
+                    }
+                asCaller(f.lead) { identity.setTeamMember(f.team.id, f.memberUser.id, null) }
+                assertTrue(f.memberUser.id in asCaller(f.viewer) { onCallQ.schedule(s.id) }.participants)
+                assertEquals(listOf(o.id), asCaller(f.viewer) { onCallQ.overrides(s.id, now, now.plus(Duration.ofDays(30))) }.map { it.id })
             }
 
         @Test

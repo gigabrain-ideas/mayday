@@ -17,26 +17,84 @@ concurrency:
 
 jobs:
   test:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
+    # The contract and domain tests and the browser use-case tests run on two runners at the same time.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Contract and domain tests
+            task: test -PtestForks=4
+            reports: build/reports/tests/test
+            artifact: test-reports
+          - name: Browser use-case tests
+            task: e2e
+            reports: build/e2e
+            artifact: e2e-traces
+            browser: true
+    # One Keycloak and one PostgreSQL for all test workers. They start while Gradle compiles; the tests wait until they answer.
+    env:
+      MAYDAY_TEST_KEYCLOAK_URL: http://localhost:8180
+      MAYDAY_TEST_POSTGRES_URL: jdbc:postgresql://localhost:5432/mayday
+      MAYDAY_TEST_POSTGRES_USER: mayday
+      MAYDAY_TEST_POSTGRES_PASSWORD: mayday
     steps:
       - uses: actions/checkout@v7
+      - name: Start Keycloak and PostgreSQL, pull the other test images
+        run: |
+          image() {
+            v=$(grep -ho 'IMAGE = "[^"]*"' "src/test/kotlin/mayday/shared/infrastructure/testcontainers/$1.kt" | cut -d'"' -f2)
+            [ -n "$v" ] || { echo "::error::$1.kt has no IMAGE constant"; exit 1; }
+            echo "$v"
+          }
+          keycloak=$(image Keycloak); postgres=$(image Postgres); gateway=$(image Gateway); frontend=$(image Frontend)
+          # In the background: the pulls overlap the Java and Gradle setup, and the tests wait until the servers answer.
+          {
+            docker run -d --name keycloak -p 8180:8080 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
+              -v "$PWD/src/test/resources/keycloak:/opt/keycloak/data/import:ro" "$keycloak" start-dev --import-realm
+            docker run -d --name postgres -p 5432:5432 -e POSTGRES_USER=mayday -e POSTGRES_PASSWORD=mayday -e POSTGRES_DB=mayday \
+              "$postgres" -c fsync=off -c max_connections=500
+            docker pull -q "$gateway" && docker pull -q "$frontend"
+          } > "$RUNNER_TEMP/pull.log" 2>&1 &
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 25
+      # Only main writes the Gradle cache; of the two legs, only the contract-test leg, which compiles everything.
       - uses: gradle/actions/setup-gradle@v6
-      - name: Contract and domain tests
-        run: ./gradlew --no-daemon test
+        with:
+          cache-read-only: ${{ matrix.browser == true }}
+      - if: matrix.browser
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      # The browser leg builds the web interface while Gradle compiles and installs Chromium.
+      - if: matrix.browser
+        name: Compile, build the web interface and install the browser
+        run: |
+          make web > "$RUNNER_TEMP/web.log" 2>&1 & web=$!
+          ./gradlew testClasses playwrightInstall
+          wait $web || { cat "$RUNNER_TEMP/web.log"; exit 1; }
+      - name: ${{ matrix.name }}
+        run: ./gradlew ${{ matrix.task }}
+      - if: failure()
+        name: Logs of Keycloak, PostgreSQL and the container start
+        run: |
+          for c in keycloak postgres; do echo "::group::$c"; docker logs --tail 300 "$c" 2>&1; echo "::endgroup::"; done
+          echo "::group::container start"; cat "$RUNNER_TEMP/pull.log"; echo "::endgroup::"
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: test-reports
-          path: build/reports/tests/test
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.reports }}
 
   lint:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 1
     env:
       KTLINT_VERSION: 1.8.0
     steps:
