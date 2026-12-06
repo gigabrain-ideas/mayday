@@ -17,8 +17,23 @@ concurrency:
 
 jobs:
   test:
+    name: ${{ matrix.name }}
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    # The contract and domain tests and the browser use-case tests run on two runners at the same time.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - name: Contract and domain tests
+            task: test -PtestForks=4
+            reports: build/reports/tests/test
+            artifact: test-reports
+          - name: Browser use-case tests
+            task: playwrightInstall e2e
+            reports: build/e2e
+            artifact: e2e-traces
+            browser: true
     # One Keycloak and one PostgreSQL for all test workers. They start while Gradle compiles; the tests wait until they answer.
     env:
       MAYDAY_TEST_KEYCLOAK_URL: http://localhost:8180
@@ -39,14 +54,26 @@ jobs:
         with:
           distribution: temurin
           java-version: 25
+      # Only main writes the Gradle cache; of the two legs, only the contract-test leg, which compiles everything.
       - uses: gradle/actions/setup-gradle@v6
-      - name: Contract and domain tests
-        run: ./gradlew --no-daemon test -PtestForks=4
+        with:
+          cache-read-only: ${{ matrix.browser == true }}
+      - if: matrix.browser
+        uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+          cache-dependency-path: web/package-lock.json
+      - if: matrix.browser
+        name: Build the web interface
+        run: make web
+      - name: ${{ matrix.name }}
+        run: ./gradlew --no-daemon ${{ matrix.task }}
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
-          name: test-reports
-          path: build/reports/tests/test
+          name: ${{ matrix.artifact }}
+          path: ${{ matrix.reports }}
 
   lint:
     runs-on: ubuntu-latest

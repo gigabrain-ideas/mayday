@@ -25,16 +25,20 @@ else
 	$(GRADLE_DOCKER) bootJar
 endif
 
+# Contract and domain tests and the browser use-case tests run at the same time, after one compile.
 test:
 ifdef HAVE_JAVA
-	$(GRADLE) test
+	$(MAKE) --no-print-directory web
+	$(GRADLE) -q testClasses
+	$(GRADLE) test & unit=$$!; $(E2E_ENV) $(GRADLE) e2e; e2e=$$?; wait $$unit && exit $$e2e
 else
 	docker run --rm -v "$(CURDIR)":/src -v mayday-gradle:/home/gradle/.gradle -v /var/run/docker.sock:/var/run/docker.sock -e TESTCONTAINERS_HOST_OVERRIDE=host.docker.internal --add-host=host.docker.internal:host-gateway -w /src gradle:9-jdk25 gradle --no-daemon test
 endif
 
 # Browser use-case tests (Playwright). Headless; `make e2e HEADED=1` shows the browser, SLOWMO=<ms> sets the delay per action.
+E2E_ENV = MAYDAY_E2E_HEADED=$(if $(filter 1 true yes,$(HEADED)),true,false) MAYDAY_E2E_SLOWMO=$(SLOWMO)
 e2e: web
-	MAYDAY_E2E_HEADED=$(if $(filter 1 true yes,$(HEADED)),true,false) MAYDAY_E2E_SLOWMO=$(SLOWMO) $(GRADLE) e2e
+	$(E2E_ENV) $(GRADLE) e2e
 
 # Mayday on the host listens on 8082; Envoy serves the web interface (front-end container) at http://localhost:8080.
 run: build gateway
