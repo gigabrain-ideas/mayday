@@ -85,6 +85,8 @@ tasks.jar { enabled = false }
 
 tasks.test {
     useJUnitPlatform { excludeTags("e2e") }
+    // Each worker keeps its cached Spring contexts (up to 32). 512m, the default, runs out with 2 workers.
+    maxHeapSize = "1g"
     maxParallelForks = (providers.gradleProperty("testForks").orNull?.toInt() ?: (Runtime.getRuntime().availableProcessors() / 2)).coerceAtLeast(1)
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }

@@ -18,16 +18,30 @@ concurrency:
 jobs:
   test:
     runs-on: ubuntu-latest
-    timeout-minutes: 30
+    timeout-minutes: 10
+    # One Keycloak and one PostgreSQL for all test workers. They start while Gradle compiles; the tests wait until they answer.
+    env:
+      MAYDAY_TEST_KEYCLOAK_URL: http://localhost:8180
+      MAYDAY_TEST_POSTGRES_URL: jdbc:postgresql://localhost:5432/mayday
+      MAYDAY_TEST_POSTGRES_USER: mayday
+      MAYDAY_TEST_POSTGRES_PASSWORD: mayday
     steps:
       - uses: actions/checkout@v7
+      - name: Start Keycloak and PostgreSQL, pull the other test images
+        run: |
+          image() { grep -ho 'IMAGE = "[^"]*"' "src/test/kotlin/mayday/shared/infrastructure/testcontainers/$1.kt" | cut -d'"' -f2; }
+          docker run -d --name keycloak -p 8180:8080 -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin \
+            -v "$PWD/src/test/resources/keycloak:/opt/keycloak/data/import:ro" "$(image Keycloak)" start-dev --import-realm
+          docker run -d --name postgres -p 5432:5432 -e POSTGRES_USER=mayday -e POSTGRES_PASSWORD=mayday -e POSTGRES_DB=mayday \
+            "$(image Postgres)" -c fsync=off -c max_connections=500
+          (docker pull -q "$(image Gateway)" && docker pull -q "$(image Frontend)") > /dev/null &
       - uses: actions/setup-java@v6
         with:
           distribution: temurin
           java-version: 25
       - uses: gradle/actions/setup-gradle@v6
       - name: Contract and domain tests
-        run: ./gradlew --no-daemon test
+        run: ./gradlew --no-daemon test -PtestForks=4
       - if: failure()
         uses: actions/upload-artifact@v7
         with:
@@ -36,7 +50,7 @@ jobs:
 
   lint:
     runs-on: ubuntu-latest
-    timeout-minutes: 10
+    timeout-minutes: 1
     env:
       KTLINT_VERSION: 1.8.0
     steps:

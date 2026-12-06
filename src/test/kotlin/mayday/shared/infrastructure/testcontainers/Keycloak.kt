@@ -1,8 +1,10 @@
 package mayday.shared.infrastructure.testcontainers
 
 import dasniko.testcontainers.keycloak.KeycloakContainer
+import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import mayday.eventually
 import mayday.shared.infrastructure.json.JSON
 import java.net.URI
 import java.net.URLEncoder
@@ -11,7 +13,10 @@ import java.net.http.HttpRequest
 import java.net.http.HttpResponse
 import java.util.concurrent.ConcurrentHashMap
 
-/** One Keycloak for the whole test run, with the realm of src/test/resources/keycloak. Tokens come from the real token endpoint. */
+/**
+ * One Keycloak for the whole test run, with the realm of src/test/resources/keycloak. Tokens come from the real token endpoint.
+ * MAYDAY_TEST_KEYCLOAK_URL points the tests at a Keycloak that runs already (CI starts one for all test workers); else a container starts.
+ */
 object Keycloak {
     const val IMAGE = "quay.io/keycloak/keycloak:26.8.2"
     const val REALM = "mayday"
@@ -21,13 +26,21 @@ object Keycloak {
     /** Public client of the tests for the password grant. */
     const val TEST_CLIENT = "mayday-test"
 
-    val container: KeycloakContainer by lazy {
-        KeycloakContainer(
-            IMAGE,
-        ).withRealmImportFile("/keycloak/mayday-realm.json").also { it.start() }
+    private val url: String by lazy {
+        System.getenv("MAYDAY_TEST_KEYCLOAK_URL")?.takeIf { it.isNotBlank() }?.also { awaitRealm(it) }
+            ?: KeycloakContainer(IMAGE).withRealmImportFile("/keycloak/mayday-realm.json").also { it.start() }.authServerUrl
     }
 
-    val issuer: String get() = "${container.authServerUrl.trimEnd('/')}/realms/$REALM"
+    private fun awaitRealm(url: String) {
+        val realm = HttpRequest.newBuilder(URI("${url.trimEnd('/')}/realms/$REALM")).build()
+        runBlocking {
+            eventually(180_000, "Keycloak at $url has no realm $REALM after 3 minutes") {
+                runCatching { http.send(realm, HttpResponse.BodyHandlers.discarding()).statusCode() }.getOrNull() == 200
+            }
+        }
+    }
+
+    val issuer: String get() = "${url.trimEnd('/')}/realms/$REALM"
     val tokenUri: String get() = "$issuer/protocol/openid-connect/token"
 
     private val http = HttpClient.newHttpClient()
