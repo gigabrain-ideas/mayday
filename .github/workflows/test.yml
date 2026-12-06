@@ -30,7 +30,7 @@ jobs:
             reports: build/reports/tests/test
             artifact: test-reports
           - name: Browser use-case tests
-            task: e2e
+            task: e2e -Pe2eForks=2
             reports: build/e2e
             artifact: e2e-traces
             browser: true
