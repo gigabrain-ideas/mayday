@@ -42,6 +42,13 @@ jobs:
       MAYDAY_TEST_POSTGRES_PASSWORD: mayday
     steps:
       - uses: actions/checkout@v7
+      # The headless tests need only the Chromium headless shell. It and its system packages install while Java, Gradle and the web build set up.
+      - if: matrix.browser
+        name: Install Chromium in the background
+        run: |
+          v=$(grep -o 'com.microsoft.playwright:playwright:[0-9.]*' build.gradle.kts | cut -d: -f3)
+          [ -n "$v" ] || { echo "::error::build.gradle.kts has no Playwright version"; exit 1; }
+          { npx -y "playwright@$v" install --with-deps --only-shell chromium; echo $? > "$RUNNER_TEMP/chromium.rc"; } > "$RUNNER_TEMP/chromium.log" 2>&1 &
       # The same servers as `make test`. In the background: they start while Java and Gradle set up; the tests wait until they answer.
       - name: Start Keycloak and PostgreSQL, pull the other test images
         run: |
@@ -63,13 +70,15 @@ jobs:
           node-version: 24
           cache: npm
           cache-dependency-path: web/package-lock.json
-      # The browser leg builds the web interface while Gradle compiles and installs Chromium.
+      # The browser leg builds the web interface while Gradle compiles, then waits for Chromium.
       - if: matrix.browser
-        name: Compile, build the web interface and install the browser
+        name: Compile, build the web interface and wait for Chromium
         run: |
           make web > "$RUNNER_TEMP/web.log" 2>&1 & web=$!
-          ./gradlew testClasses playwrightInstall
+          ./gradlew testClasses
           wait $web || { cat "$RUNNER_TEMP/web.log"; exit 1; }
+          until [ -f "$RUNNER_TEMP/chromium.rc" ]; do sleep 1; done
+          [ "$(cat "$RUNNER_TEMP/chromium.rc")" = 0 ] || { cat "$RUNNER_TEMP/chromium.log"; exit 1; }
       - name: ${{ matrix.name }}
         run: ./gradlew ${{ matrix.task }}
       - if: failure()
