@@ -20,11 +20,8 @@ import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.StopReason
 import mayday.agents.domain.model.SubjectKind
 import mayday.agents.domain.primary.AgentInvocation
-import mayday.agents.domain.primary.AgentRuns
 import mayday.agents.domain.primary.LlmSettings
-import mayday.agents.domain.secondary.RunRepository
 import mayday.agents.infrastructure.llm.BudgetExhausted
-import mayday.eventually
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.primary.Incidents
 import mayday.organization.domain.services.asCaller
@@ -99,10 +96,6 @@ class FakeLlmContractTest {
 
     @Autowired private lateinit var telemetry: Telemetry
 
-    @Autowired private lateinit var runs: RunRepository
-
-    @Autowired private lateinit var agentRuns: AgentRuns
-
     @Autowired private lateinit var invocation: AgentInvocation
 
     @Autowired private lateinit var llmSettings: LlmSettings
@@ -129,8 +122,7 @@ class FakeLlmContractTest {
                 telemetry.span("POST /analyze") {
                     asCaller(member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.id, null, "") }
                 }
-            eventually { runs.get(ok.id)!!.status.terminal }
-            assertEquals(RunStatus.SUCCEEDED, runs.get(ok.id)!!.status)
+            assertEquals(RunStatus.SUCCEEDED, f.awaitRun(ok.id).status)
 
             f.llm.fail(assertFailsWith<BudgetExhausted> { FakeLlm(FakeLlm.Mode.BUDGET_EXHAUSTED).complete(request) })
             flushed().reset()
@@ -138,9 +130,7 @@ class FakeLlmContractTest {
                 telemetry.span("POST /analyze") {
                     asCaller(member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, inc.id, null, "") }
                 }
-            eventually { runs.get(refused.id)!!.status.terminal }
-            eventually { spans().any { it.name.startsWith("invoke_agent") } }
-            val done = runs.get(refused.id)!!
+            val done = f.awaitRun(refused.id)
             assertEquals(RunStatus.FAILED, done.status)
 
             val request = spans().single { it.name == "POST /analyze" }
