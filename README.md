@@ -119,13 +119,13 @@ Needs Java 21+, Node.js 22+ and Docker (the Makefile also builds with Docker whe
 make demo
 ```
 
-`make test` also needs Docker: the contract tests start a disposable PostgreSQL database and a Keycloak identity provider with Testcontainers.
+`make test` also needs Docker. It starts one PostgreSQL database and one Keycloak identity provider for all test processes and keeps them for the next run. `make down` removes them.
 
 ```bash
 make test
 ```
 
-`make e2e` runs the use-case tests in a browser (headless). `make e2e HEADED=1` shows the browser so you can watch each step. See [docs/testing.md](docs/testing.md#use-case-tests).
+`make e2e` runs the use-case tests in a browser (headless). `make e2e HEADED=1` shows the browser so you can watch each step.
 
 ```bash
 make e2e HEADED=1

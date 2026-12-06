@@ -9,6 +9,7 @@ import com.microsoft.playwright.Playwright
 import com.microsoft.playwright.Tracing
 import com.microsoft.playwright.assertions.PlaywrightAssertions
 import com.microsoft.playwright.options.AriaRole
+import com.microsoft.playwright.options.SelectOption
 import mayday.ServerContract
 import mayday.shared.infrastructure.testcontainers.Gateway
 import org.junit.jupiter.api.AfterAll
@@ -130,4 +131,47 @@ abstract class BrowserContract : ServerContract() {
             )
 
     protected fun unique(prefix: String) = "$prefix ${System.nanoTime().toString().takeLast(6)}"
+
+    protected fun createTeam(name: String) {
+        page.navigate("/settings/directory")
+        page.getByPlaceholder("New team name").fill(name)
+        card("Teams").getByRole(AriaRole.BUTTON, Locator.GetByRoleOptions().setName("Add")).click()
+        assertThat(card("Teams").getByText(name, Locator.GetByTextOptions().setExact(true))).isVisible()
+    }
+
+    protected fun openOnCall(team: String) {
+        page.navigate("/oncall")
+        page.getByRole(AriaRole.COMBOBOX, Page.GetByRoleOptions().setName("Team")).selectOption(SelectOption().setLabel(team))
+        assertThat(card("Members")).isVisible()
+    }
+
+    protected fun declareIncident(
+        title: String,
+        team: String,
+    ) {
+        page.navigate("/incidents")
+        button("Declare incident").click()
+        page.getByPlaceholder("Checkout returns errors").fill(title)
+        button("Teams").click()
+        page.getByRole(AriaRole.MENUITEMCHECKBOX, Page.GetByRoleOptions().setName(team)).click()
+        page.keyboard().press("Escape")
+        button("Declare", exact = true).click()
+        assertThat(page.getByRole(AriaRole.HEADING, Page.GetByRoleOptions().setName(title))).isVisible()
+    }
+
+    protected fun detailRow(
+        details: Locator,
+        label: String,
+    ): Locator =
+        details
+            .locator(
+                "div.flex",
+            ).filter(
+                Locator.FilterOptions().setHas(
+                    page.locator("span.eyebrow").getByText(label, Locator.GetByTextOptions().setExact(true)),
+                ),
+            )
+
+    protected fun nowCard(eyebrow: String): Locator =
+        page.locator("section div.rounded-2xl").filter(Locator.FilterOptions().setHasText(eyebrow))
 }

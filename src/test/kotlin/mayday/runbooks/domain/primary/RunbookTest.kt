@@ -1,5 +1,6 @@
 package mayday.runbooks.domain.primary
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
@@ -586,8 +587,10 @@ class RunbookTest
                 f.enableLlm()
                 f.llm.callOnSubjectAlert("acknowledge_alert")
                 f.llm.answer("stopped")
+                f.llm.gate = CompletableDeferred()
                 val alert = fire()
                 assertTrue(f.pager.pages.isEmpty(), "a SEV2 does not page with page_min_severity SEV1")
+                f.llm.gate!!.complete(Unit)
                 val run = autoRun()
                 assertNotNull(run.raisedAt)
                 val after = asCaller(f.viewer) { alertsQ.get(alert.id) }
