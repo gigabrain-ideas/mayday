@@ -2,6 +2,7 @@ package mayday.e2e
 
 import com.microsoft.playwright.Locator
 import com.microsoft.playwright.Page
+import com.microsoft.playwright.Route
 import com.microsoft.playwright.options.AriaRole
 import com.microsoft.playwright.options.RequestOptions
 import com.microsoft.playwright.options.SelectOption
@@ -355,7 +356,7 @@ class UseCaseTest
         }
 
         @Test
-        fun `12 an open alert page marks a page that the pager did not deliver`() {
+        fun `12 an open alert page marks a failed page, also one that fails before the live stream of the page connects`() {
             val esc = escalationService
             val policy =
                 runBlocking {
@@ -378,11 +379,16 @@ class UseCaseTest
                         ) { alertService.ingest(AlertSignal(unique("Payments 500s"), Severity.SEV2, listOf("checkout"))) }.alert
                     }
                 signIn()
+                val connecting = CopyOnWriteArrayList<Route>()
+                page.route("**/mayday.v1.EventService/Subscribe") { connecting += it }
                 page.navigate("/alerts/${alert.id}")
                 val escalation = card("Escalation")
                 assertThat(escalation.getByText("Level 1", Locator.GetByTextOptions().setExact(true))).isVisible()
+                page.waitForCondition { connecting.isNotEmpty() }
                 pager.fail = true
                 runBlocking { asCaller(principal("admin")) { esc.escalateNow(alert.id) } }
+                page.unroute("**/mayday.v1.EventService/Subscribe")
+                connecting.forEach { it.resume() }
 
                 assertThat(escalation.getByText("Not delivered")).isVisible()
             } finally {
