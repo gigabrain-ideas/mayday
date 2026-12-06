@@ -6,7 +6,6 @@ import com.microsoft.playwright.options.AriaRole
 import com.microsoft.playwright.options.RequestOptions
 import com.microsoft.playwright.options.SelectOption
 import kotlinx.coroutines.runBlocking
-import mayday.Gate
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentRun
 import mayday.agents.domain.model.INTERNAL_AGENT_ID
@@ -43,7 +42,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource
 import java.time.Instant
 import java.time.temporal.ChronoUnit
-import java.util.concurrent.CompletableFuture
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -139,11 +138,12 @@ class UseCaseTest
 
             card("Alerts").getByRole(AriaRole.LINK).click()
             assertThat(page.getByRole(AriaRole.BUTTON, Page.GetByRoleOptions().setName("Acknowledge"))).hasCount(0)
-            assertThat(card("Updates")).containsText("Acknowledged.")
+            assertThat(card("History")).containsText("Acknowledged.")
         }
 
         @Test
         fun `6 the on-call page shows who is on call in every team`() {
+            signIn()
             val sre = userOf("admin")
             runBlocking {
                 val admin = principal("admin")
@@ -168,12 +168,12 @@ class UseCaseTest
                     )
                 }
             }
-            signIn()
             page.navigate("/oncall")
 
             assertThat(page.getByRole(AriaRole.COMBOBOX, Page.GetByRoleOptions().setName("Team"))).hasValue("")
             assertThat(nowCard("Checkout · Checkout primary")).containsText("lead")
-            assertThat(nowCard("SRE · SRE primary")).containsText("admin")
+            val nameFromSignIn = runBlocking { userRepository.get(sre.id)!!.name }
+            assertThat(nowCard("SRE · SRE primary")).containsText(nameFromSignIn)
         }
 
         @Test
@@ -253,8 +253,8 @@ class UseCaseTest
                         runRepository.save(
                             AgentRun(
                                 Ids.new(),
-                                INTERNAL_AGENT_ID,
-                                "Mayday agent",
+                                agent.id,
+                                agent.name,
                                 AgentAction.ANALYZE,
                                 SubjectKind.ALERT,
                                 covered.id,
@@ -283,7 +283,7 @@ class UseCaseTest
                 assertThat(waiting).isVisible()
                 button("Acknowledge").click()
                 assertThat(waiting).hasCount(0)
-                assertThat(card("Updates")).containsText("Acknowledged.")
+                assertThat(card("History")).containsText("Acknowledged.")
             } finally {
                 runBlocking { asCaller(principal("admin")) { policyService.clear(Scope.TEAM, team.id, Keys.AGENT_AUTO_REMEDIATION) } }
             }
@@ -383,17 +383,11 @@ class UseCaseTest
                 val escalation = card("Escalation")
                 assertThat(escalation.getByText("Level 1", Locator.GetByTextOptions().setExact(true))).isVisible()
                 pager.fail = true
-                val gate = Gate()
-                pager.gate = gate
-                val escalated = CompletableFuture.runAsync { runBlocking { asCaller(principal("admin")) { esc.escalateNow(alert.id) } } }
-                gate.awaitWaiting()
-                gate.open()
-                escalated.join()
+                runBlocking { asCaller(principal("admin")) { esc.escalateNow(alert.id) } }
 
                 assertThat(escalation.getByText("Not delivered")).isVisible()
             } finally {
                 pager.fail = false
-                pager.gate = null
                 // History keeps the policy that paged, so the test only stops it being the team default.
                 runBlocking {
                     asCaller(principal("admin")) {
@@ -446,7 +440,7 @@ class UseCaseTest
                         .setStatus(503),
                 )
             }
-            val text = page.getByPlaceholder("Add an update")
+            val text = page.getByPlaceholder("Add a note")
             text.fill("Restarted cache-2. Misses drop.")
             button("Post").click()
 
@@ -484,24 +478,24 @@ class UseCaseTest
         }
 
         @Test
-        fun `16 the browser asks before it closes a tab with a revoke that waits for undo`() {
+        fun `16 an administrator deletes a project and the browser asks before it closes the tab while the delete waits for undo`() {
             signIn()
-            page.navigate("/settings/tokens")
-            val name = unique("leaked-ci")
-            page.getByPlaceholder("Prometheus Alertmanager").fill(name)
-            button("Create token").click()
-            val row = page.locator("div.px-4").filter(Locator.FilterOptions().setHasText(name))
-            row.getByRole(AriaRole.BUTTON, Locator.GetByRoleOptions().setName("Revoke")).click()
+            page.navigate("/settings/directory")
+            val name = unique("Legacy billing")
+            page.getByPlaceholder("New project name").fill(name)
+            card("Projects").getByRole(AriaRole.BUTTON, Locator.GetByRoleOptions().setName("Add")).click()
+            val row = card("Projects").locator("div.px-4").filter(Locator.FilterOptions().setHasText(name))
+            row.getByRole(AriaRole.BUTTON, Locator.GetByRoleOptions().setName("Delete project")).click()
             assertThat(button("Undo")).isVisible()
-            val dialogs = java.util.concurrent.CopyOnWriteArrayList<String>()
+            val dialogs = CopyOnWriteArrayList<String>()
             page.onDialog {
                 dialogs += it.type()
                 it.dismiss()
             }
 
             page.close(Page.CloseOptions().setRunBeforeUnload(true))
-            // Playwright delivers the dialog event while it waits; without a dialog the page is gone.
-            runCatching { page.waitForTimeout(500.0) }
+            // A dismissed dialog keeps the page open. With no dialog the page closes and the wait fails.
+            page.waitForCondition { dialogs.isNotEmpty() }
             assertEquals(listOf("beforeunload"), dialogs.toList())
         }
 
@@ -509,7 +503,7 @@ class UseCaseTest
         fun `17 a custom report covers whole days in the time zone of the browser`() {
             useTimeZone("America/New_York")
             signIn()
-            val requests = java.util.concurrent.CopyOnWriteArrayList<ReportRequest>()
+            val requests = CopyOnWriteArrayList<ReportRequest>()
             page.onRequest { r ->
                 if (r.url().endsWith("/GetReport")) {
                     r.postDataBuffer()?.let {
