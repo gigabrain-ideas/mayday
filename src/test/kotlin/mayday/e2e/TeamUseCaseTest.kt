@@ -19,7 +19,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** Administrators set up projects, teams and people, and everyone sees who is on call. See docs/testing.md#use-case-tests. */
+/** Administrators set up projects, teams and people, and everyone sees who is on call. */
 @TestPropertySource(properties = ["mayday.test.context=e2e-teams"])
 class TeamUseCaseTest : BrowserContract() {
     @Test

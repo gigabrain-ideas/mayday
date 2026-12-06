@@ -21,7 +21,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** Responders declare, acknowledge and update incidents, and the pages stay correct when a load or a live reload fails. See docs/testing.md#use-case-tests. */
+/** Responders declare, acknowledge and update incidents, and the pages stay correct when a load or a live reload fails. */
 @TestPropertySource(properties = ["mayday.test.context=e2e-incidents"])
 class IncidentUseCaseTest : BrowserContract() {
     @Test

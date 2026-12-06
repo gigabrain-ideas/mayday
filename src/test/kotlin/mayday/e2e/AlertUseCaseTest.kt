@@ -21,7 +21,7 @@ import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** Monitoring tools raise alerts, and the alert pages and lists follow them live. See docs/testing.md#use-case-tests. */
+/** Monitoring tools raise alerts, and the alert pages and lists follow them live. */
 @TestPropertySource(properties = ["mayday.test.context=e2e-alerts"])
 class AlertUseCaseTest
     @Autowired

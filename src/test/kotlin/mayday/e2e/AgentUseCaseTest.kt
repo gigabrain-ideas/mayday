@@ -26,7 +26,7 @@ import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
-/** Agents acknowledge and close alerts within the rules that people set, and people confirm the rest. See docs/testing.md#use-case-tests. */
+/** Agents acknowledge and close alerts within the rules that people set, and people confirm the rest. */
 @TestPropertySource(properties = ["mayday.test.context=e2e-agents"])
 class AgentUseCaseTest : BrowserContract() {
     @Test
