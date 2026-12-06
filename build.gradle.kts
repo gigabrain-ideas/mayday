@@ -103,17 +103,8 @@ val e2e by tasks.registering(Test::class) {
     systemProperty("mayday.e2e.web-dir", file("web/dist").absolutePath)
     systemProperty("mayday.e2e.artifacts", layout.buildDirectory.dir("e2e").get().asFile.absolutePath)
     outputs.upToDateWhen { false }
-    // CI installs Chromium with playwrightInstall; without this the driver downloads every browser on its first start.
+    // CI installs the Chromium headless shell before the tests; without this the driver downloads every browser on its first start.
     if (providers.environmentVariable("CI").isPresent) environment("PLAYWRIGHT_SKIP_BROWSER_DOWNLOAD", "1")
     doFirst { delete(layout.buildDirectory.dir("e2e")) }
     testLogging { events("passed", "failed", "skipped"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
-
-// Chromium of the Playwright version above, with its system packages (CI). Locally the first e2e run downloads it.
-val playwrightInstall by tasks.registering(JavaExec::class) {
-    description = "Installs the Playwright browser and the system packages it needs."
-    classpath = sourceSets.test.get().runtimeClasspath
-    mainClass = "com.microsoft.playwright.CLI"
-    args("install", "--with-deps", "chromium")
-}
-e2e { mustRunAfter(playwrightInstall) }
