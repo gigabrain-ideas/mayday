@@ -9,6 +9,7 @@ import mayday.agents.domain.secondary.RunRepository
 import mayday.agents.domain.secondary.inmemory.ExtraTools
 import mayday.agents.domain.secondary.inmemory.RecordingDispatcher
 import mayday.agents.domain.secondary.inmemory.ScriptedLlm
+import mayday.agents.domain.services.AGENT_RUN_EXECUTOR
 import mayday.audit.domain.secondary.inmemory.RecordingSink
 import mayday.oncall.domain.secondary.inmemory.RecordingPager
 import mayday.organization.domain.model.OrgRole
@@ -24,8 +25,10 @@ import mayday.policy.domain.services.PolicyService
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.secondary.EventBus
 import mayday.shared.domain.secondary.Store
+import org.springframework.beans.factory.annotation.Qualifier
 import org.springframework.boot.test.context.TestComponent
 import org.springframework.context.annotation.Lazy
+import org.springframework.scheduling.concurrent.ThreadPoolTaskExecutor
 import java.time.Clock
 import java.time.Instant
 import java.util.UUID
@@ -50,6 +53,7 @@ class Fixture(
     val auditSink: RecordingSink,
     val extraTools: ExtraTools,
     val delegations: RecordingDelegations,
+    @Qualifier(AGENT_RUN_EXECUTOR) private val runPool: ThreadPoolTaskExecutor,
 ) : Resettable {
     private inner class Seed {
         val project =
@@ -108,6 +112,7 @@ class Fixture(
         timeoutMs: Long = 5000,
     ): AgentRun {
         eventually(timeoutMs, "run $id did not finish") { runs.get(id)!!.status.terminal }
+        eventually(timeoutMs, "run $id did not write its result") { runPool.activeCount == 0 }
         return runs.get(id)!!
     }
 }
