@@ -66,6 +66,8 @@ stateDiagram-v2
 | A person started it | The rights of that person, with the scopes `mayday.read` and `mayday.write` only |
 | An alert started it | The role of the agent and its role in each of its teams |
 
+A run can wait before it starts. Mayday reads the agent when the work starts, so the run uses the current role, teams, endpoint and secret of the agent. When the agent is then disabled, the run fails with that reason and the built-in agent makes no LLM call.
+
 `Identity.principalForRun` builds the identity of the built-in agent. The run fails when its person is disabled or unknown when the agent starts: the agent never uses its own rights instead.
 
 ## Positive use cases

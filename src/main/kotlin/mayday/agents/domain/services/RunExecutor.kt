@@ -11,6 +11,7 @@ import mayday.agents.domain.model.Delivery
 import mayday.agents.domain.model.RunDispatch
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.secondary.AgentDispatcher
+import mayday.agents.domain.secondary.AgentRepository
 import mayday.agents.domain.secondary.RunRepository
 import mayday.shared.domain.secondary.SpanKind
 import mayday.shared.domain.secondary.SpanScope
@@ -34,6 +35,7 @@ private const val LINK = Telemetry.LINK
 /** Works on runs after the caller returns: the built-in agent runs its task, a push agent gets its task delivered. */
 @Component
 class RunExecutor(
+    private val agents: AgentRepository,
     private val runs: RunRepository,
     private val ledger: RunLedger,
     private val builder: AgentBuilder,
@@ -47,15 +49,20 @@ class RunExecutor(
     @Qualifier(AGENT_TASK_EXECUTOR) private val tasks: TaskExecutor,
 ) {
     /** A pull agent claims the run itself. */
-    suspend fun start(
-        agent: Agent,
-        run: AgentRun,
-    ) {
+    suspend fun start(run: AgentRun) {
         ledger.publish(run)
+        val agent = agentFor(run) ?: return
         when {
-            agent.kind == AgentKind.INTERNAL -> detach(internalRuns) { link -> executeInternal(agent, run.id, link) }
-            agent.delivery == Delivery.PUSH -> detach(tasks) { link -> push(agent, run.id, link) }
+            agent.kind == AgentKind.INTERNAL -> detach(internalRuns) { link -> executeInternal(run.id, link) }
+            agent.delivery == Delivery.PUSH -> detach(tasks) { link -> push(run.id, link) }
         }
+    }
+
+    /** The agent as it is now, because a run can wait. Null when the agent is disabled: the run then fails. */
+    private suspend fun agentFor(run: AgentRun): Agent? {
+        agents.get(run.agentId)?.takeIf { it.enabled }?.let { return it }
+        ledger.finish(run.id, RunStatus.FAILED, "", "${run.agentName} is disabled")
+        return null
     }
 
     /** Runs [work] in a span of its own after the caller returns. */
@@ -84,11 +91,11 @@ class RunExecutor(
     }
 
     private suspend fun push(
-        agent: Agent,
         runId: UUID,
         link: String?,
     ) {
         val run = runs.get(runId)?.takeIf { it.status.active } ?: return
+        val agent = agentFor(run)?.takeIf { it.delivery == Delivery.PUSH } ?: return
         telemetry.span(
             "agent.dispatch ${agent.name}",
             attributes(agent, run) + (LINK to link),
@@ -126,11 +133,11 @@ class RunExecutor(
     }
 
     private suspend fun executeInternal(
-        agent: Agent,
         runId: UUID,
         link: String?,
     ) {
         val queued = runs.get(runId) ?: return
+        val agent = agentFor(queued) ?: return
         telemetry.span(
             "invoke_agent ${agent.name}",
             attributes(agent, queued) + mapOf("gen_ai.operation.name" to "invoke_agent", LINK to link),

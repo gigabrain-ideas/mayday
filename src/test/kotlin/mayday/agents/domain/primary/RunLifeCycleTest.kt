@@ -149,7 +149,7 @@ class RunLifeCycleTest
                 val cancelled = template.copy(id = UUID.randomUUID(), status = RunStatus.CANCELLED, version = 1)
                 f.runs.save(cancelled, null)
 
-                executor.start(agent, cancelled)
+                executor.start(cancelled)
                 f.awaitBackground()
 
                 assertTrue(f.dispatcher.sent.isEmpty())

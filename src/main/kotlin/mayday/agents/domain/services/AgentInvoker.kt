@@ -106,7 +106,7 @@ class AgentInvoker(
         runs.save(run, null)
         audit.record(AuditCategory.AGENT, "run.started", by.audit(), run.target(), run.auditDetails())
         subjects.note(run, "${by.actor.name} started ${agent.name}: ${action.label}.", by.actor)
-        executor.start(agent, run)
+        executor.start(run)
         return runs.get(run.id) ?: run
     }
 
@@ -184,6 +184,6 @@ class AgentInvoker(
                 ActivityKind.RUNBOOK_OPENED,
             )
         }
-        executor.start(agent, run)
+        executor.start(run)
     }
 }

@@ -1,15 +1,23 @@
 package mayday.agents.domain.primary
 
+import kotlinx.coroutines.CompletableDeferred
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import mayday.ComponentTest
 import mayday.Fixture
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentInput
+import mayday.agents.domain.model.AgentKind
 import mayday.agents.domain.model.AgentRun
 import mayday.agents.domain.model.Delivery
 import mayday.agents.domain.model.INTERNAL_AGENT_ID
+import mayday.agents.domain.model.LlmBlock
+import mayday.agents.domain.model.LlmMessage
+import mayday.agents.domain.model.LlmResponse
+import mayday.agents.domain.model.LlmRole
 import mayday.agents.domain.model.RunStatus
+import mayday.agents.domain.model.RunTrigger
+import mayday.agents.domain.model.StopReason
 import mayday.agents.domain.model.SubjectKind
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.primary.Alerts
@@ -30,6 +38,7 @@ import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
+import org.springframework.beans.factory.annotation.Value
 import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -50,6 +59,7 @@ class RunRightsTest
         private val alerts: Alerts,
         private val runbooks: Runbooks,
         private val runbookQueries: RunbookQueries,
+        @Value("\${mayday.agent-concurrency}") private val concurrency: Int,
     ) {
         private suspend fun incident() =
             asCaller(f.member) {
@@ -175,5 +185,72 @@ class RunRightsTest
                 assertEquals(5, asCaller(signedIn) { agentRuns.claim() }.size)
                 assertEquals(1, asCaller(signedIn) { agentRuns.claim(0) }.size)
                 assertEquals(50, asCaller(signedIn) { agentRuns.claim(51) }.size)
+            }
+
+        /** The built-in agent works on other runs, so the run that an alert starts waits. [meanwhile] happens before that run begins. */
+        private suspend fun waitingAutomaticRunRevokesRunbook(meanwhile: suspend () -> Unit): RunbookStatus {
+            f.enableLlm()
+            f.llm.gate = CompletableDeferred()
+            val runbook =
+                asCaller(f.lead) {
+                    runbooks
+                        .create(RunbookInput(listOf(f.team.id), "Disk full", "1. Delete old logs.", AlertMatch("prometheus")))
+                        .let { runbooks.approve(it.id, it.version) }
+                }
+            val i = incident()
+            repeat(concurrency) {
+                asCaller(f.member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, i.id, null, "Other work") }
+            }
+            eventually { f.llm.requests.size == concurrency }
+            repeat(concurrency + 2) {
+                f.llm.script.addLast { request ->
+                    val revoke = "Other work" !in request.messages.toString() && request.messages.size == 1
+                    val call = LlmBlock.ToolUse("1", "revoke_runbook", buildJsonObject { put("id", runbook.id.toString()) })
+                    LlmResponse(
+                        LlmMessage(LlmRole.ASSISTANT, listOf(if (revoke) call else LlmBlock.Text("Done."))),
+                        if (revoke) StopReason.TOOL_USE else StopReason.END,
+                    )
+                }
+            }
+            asCaller(f.member) { alerts.ingest(AlertSignal("Errors", Severity.SEV2, listOf("checkout"))) }
+            eventually { f.runs.recent(100).any { it.trigger == RunTrigger.AUTO && it.status == RunStatus.QUEUED } }
+            meanwhile()
+            f.llm.gate!!.complete(Unit)
+            f.awaitBackground()
+            assertTrue(
+                f.runs
+                    .recent(100)
+                    .single { it.trigger == RunTrigger.AUTO }
+                    .status.terminal,
+            )
+            return asCaller(f.viewer) { runbookQueries.get(runbook.id) }.status
+        }
+
+        @Test
+        fun `the team lead removes the built-in agent from the team while its automatic run waits and the agent cannot revoke a runbook`() =
+            suspendTest {
+                asCaller(f.lead) { identity.setTeamMember(f.team.id, INTERNAL_AGENT_ID, TeamRole.ADMIN) }
+                val status =
+                    waitingAutomaticRunRevokesRunbook {
+                        asCaller(f.lead) { identity.setTeamMember(f.team.id, INTERNAL_AGENT_ID, null) }
+                    }
+                assertEquals(RunbookStatus.APPROVED, status)
+            }
+
+        @Test
+        fun `an administrator turns off the built-in agent while its automatic run waits and the agent does no work`() =
+            suspendTest {
+                waitingAutomaticRunRevokesRunbook {
+                    asCaller(f.admin) {
+                        agents.update(
+                            INTERNAL_AGENT_ID,
+                            AgentInput("Mayday agent", kind = AgentKind.INTERNAL, actions = AgentAction.entries.toSet(), enabled = false),
+                        )
+                    }
+                }
+                val run = f.runs.recent(100).single { it.trigger == RunTrigger.AUTO }
+                assertEquals(RunStatus.FAILED, run.status)
+                assertEquals("Mayday agent is disabled", run.error)
+                assertEquals(0, f.llm.requests.count { "Other work" !in it.messages.toString() }, "LLM calls of the agent that is off")
             }
     }
