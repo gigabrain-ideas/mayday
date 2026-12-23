@@ -520,10 +520,12 @@ class HttpEdgesContractTest : ServerContract() {
         suspendTest {
             val h = bearerHeader(scoped("admin", TokenScope.ALERTS_INGEST))
             val fp = "am-${unique()}"
-            val body = """{"alerts":[{"status":"firing","fingerprint":"$fp","labels":{"alertname":"Blank","team":"checkout"}}]}"""
+            val body =
+                """{"alerts":[{"status":"firing","fingerprint":"$fp","labels":{"alertname":"Blank","team":"checkout","severity":"odd"}}]}"""
             val r = send("POST", "/api/v1/integrations/alertmanager?team=", body, h)
             assertEquals(200, r.statusCode(), r.body())
             val alert = asCaller(principal("viewer")) { alertQueries.list(AlertFilter(), null, 200) }.items.single { it.fingerprint == fp }
             assertEquals(listOf(team.id), alert.teamIds)
+            assertEquals(Severity.SEV3, alert.severity, "an unknown severity word gets the default")
         }
 }
