@@ -10,6 +10,7 @@ import mayday.agents.domain.model.LlmBlock
 import mayday.agents.domain.model.LlmInput
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.SubjectKind
+import mayday.agents.domain.model.ToolAccess
 import mayday.agents.domain.model.ToolOutcome
 import mayday.agents.domain.model.ToolSpec
 import mayday.agents.domain.primary.AgentInvocation
@@ -151,7 +152,7 @@ class BudgetExhaustedTest
                         override suspend fun tools(
                             principal: Principal,
                             internal: Boolean,
-                        ) = listOf(ToolSpec("gw__query", "Query metrics", buildJsonObject { put("type", "object") }))
+                        ) = listOf(ToolSpec("gw__query", "Query metrics", buildJsonObject { put("type", "object") }, ToolAccess.REMOTE))
 
                         override suspend fun call(
                             principal: Principal,

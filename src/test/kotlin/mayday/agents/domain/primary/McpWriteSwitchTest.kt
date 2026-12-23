@@ -6,7 +6,6 @@ import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import mayday.ComponentTest
 import mayday.Fixture
-import mayday.agents.domain.secondary.ToolCatalog
 import mayday.alerting.domain.model.AlertFilter
 import mayday.alerting.domain.primary.AlertQueries
 import mayday.incidents.domain.model.NewIncident
@@ -30,7 +29,7 @@ class McpWriteSwitchTest
     @Autowired
     constructor(
         private val f: Fixture,
-        private val tools: ToolCatalog,
+        private val tools: ToolCalls,
         private val incidents: Incidents,
         private val incidentQueries: IncidentQueries,
         private val alertQueries: AlertQueries,

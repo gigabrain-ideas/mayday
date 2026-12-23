@@ -13,19 +13,17 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
-import mayday.agents.domain.secondary.ToolCatalog
-import mayday.agents.domain.services.AuditedTools
-import mayday.audit.domain.primary.AuditTrail
+import mayday.agents.domain.model.ToolAccess
+import mayday.agents.domain.primary.ToolCalls
 import mayday.organization.domain.model.Principal
 import mayday.shared.domain.secondary.SpanScope
 import mayday.shared.domain.secondary.Telemetry
 
 /** MCP server (JSON-RPC 2.0). Transport independent: the HTTP adapter feeds it request bodies. */
 class McpServer(
-    private val catalog: ToolCatalog,
+    private val tools: ToolCalls,
     private val version: String,
     private val telemetry: Telemetry = Telemetry.noop,
-    private val audit: AuditTrail = AuditTrail.none,
 ) {
     companion object {
         const val PROTOCOL = "2025-11-25"
@@ -113,19 +111,19 @@ class McpServer(
             }
 
             "tools/list" -> {
-                val tools = catalog.tools(principal, internal = false)
+                val visible = tools.tools(principal, internal = false)
                 result(
                     id,
                     buildJsonObject {
                         putJsonArray("tools") {
-                            tools.forEach { t ->
+                            visible.forEach { t ->
                                 add(
                                     buildJsonObject {
                                         put("name", t.name)
                                         put("description", t.description)
                                         put("inputSchema", t.inputSchema)
                                         putJsonObject("annotations") {
-                                            put("readOnlyHint", !t.write)
+                                            put("readOnlyHint", t.access == ToolAccess.READ)
                                             put("destructiveHint", false)
                                         }
                                     },
@@ -166,11 +164,8 @@ class McpServer(
         span: SpanScope,
     ): JsonObject {
         if (telemetry.captureContent) span.set("gen_ai.tool.call.arguments", args.toString().take(8000))
-        if (catalog.tools(principal, internal = false).none { it.name == name }) {
-            AuditedTools.refused(audit, principal, name, args)
-            return error(id, -32602, "Unknown tool or not allowed: $name")
-        }
-        val out = catalog.call(principal, name, args, internal = false)
+        val out = tools.call(principal, name, args, internal = false)
+        if (!out.visible) return error(id, -32602, "Unknown tool or not allowed: $name")
         if (out.isError) {
             span.fail(out.content.take(500))
             span.set("error.type", out.content.substringBefore(':').takeIf { ERROR_CODE.matches(it) } ?: "tool_error")

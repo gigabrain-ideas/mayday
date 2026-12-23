@@ -9,6 +9,7 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import mayday.agents.domain.model.AuthStyle
 import mayday.agents.domain.model.McpServerConfig
+import mayday.agents.domain.model.ToolAccess
 import mayday.agents.domain.model.ToolOutcome
 import mayday.agents.domain.model.ToolSpec
 import mayday.agents.domain.secondary.McpServerRepository
@@ -22,7 +23,6 @@ import mayday.shared.domain.services.SecretBox
 import mayday.shared.infrastructure.credentials.CredentialProvider
 import mayday.shared.infrastructure.credentials.GatewayAuth
 import mayday.shared.infrastructure.credentials.GatewayIdentity
-import org.springframework.context.annotation.Fallback
 import org.springframework.core.annotation.Order
 import org.springframework.stereotype.Component
 import java.net.URI
@@ -41,7 +41,6 @@ import java.util.logging.Logger
  * to the model unchanged. Error messages are never parsed. HTTP 429 pauses the server.
  */
 @Component
-@Fallback
 @Order(2)
 class McpGateway(
     private val servers: McpServerRepository,
@@ -131,6 +130,7 @@ class McpGateway(
                             exposed,
                             "[${s.name}] " + (t["description"]?.jsonPrimitive?.content ?: name),
                             (t["inputSchema"] as? JsonObject) ?: buildJsonObject { put("type", "object") },
+                            ToolAccess.REMOTE,
                         )
                     }
                 failing.remove(s.id)

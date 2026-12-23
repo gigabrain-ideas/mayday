@@ -1,5 +1,6 @@
 package mayday.agents.domain.services
 
+import mayday.agents.domain.model.ToolAccess
 import mayday.agents.domain.model.ToolSpec
 import mayday.agents.domain.primary.ToolPolicy
 import mayday.organization.domain.model.OrgRole
@@ -23,10 +24,11 @@ class ToolPolicyService(
         internal: Boolean,
     ): Boolean =
         when {
+            !tool.access.offeredTo(internal) -> false
             tool.admin -> Access.isAdmin(by)
             tool.agentOnly -> by.isAgent && !internal
             tool.opensIncident && automatic(by, internal) -> false
-            tool.write -> by.role.rank >= OrgRole.MEMBER.rank && by.has(TokenScope.WRITE)
+            tool.access == ToolAccess.WRITE -> by.role.rank >= OrgRole.MEMBER.rank && by.has(TokenScope.WRITE)
             else -> true
         }
 

@@ -12,6 +12,7 @@ import mayday.agents.domain.model.LlmMessage
 import mayday.agents.domain.model.LlmRequest
 import mayday.agents.domain.model.LlmRole
 import mayday.agents.domain.model.StopReason
+import mayday.agents.domain.model.ToolAccess
 import mayday.agents.domain.model.ToolSpec
 import mayday.agents.infrastructure.llm.BudgetExhausted
 import mayday.agents.infrastructure.llm.FakeGateway
@@ -258,6 +259,7 @@ abstract class LlmClientContract {
                     "get_incident",
                     "Reads an incident",
                     Json.parseToJsonElement("""{"type":"object","properties":{"key":{"type":"string"}},"required":["key"]}""").jsonObject,
+                    ToolAccess.READ,
                 )
             val p = provider()
             val first = p.complete(ask.copy(tools = listOf(tool)))

@@ -162,6 +162,19 @@ class HttpEdgesContractTest : ServerContract() {
                 "get_incident" in memberTools && "add_timeline_entry" in memberTools && "set_setting" !in memberTools,
                 memberTools.toString(),
             )
+            val readOnly =
+                json(mcp(rpc(2, "tools/list"), member))
+                    .jsonObject["result"]!!
+                    .jsonObject["tools"]!!
+                    .jsonArray
+                    .associate {
+                        it.jsonObject["name"]!!.jsonPrimitive.content to
+                            it.jsonObject["annotations"]!!
+                                .jsonObject["readOnlyHint"]!!
+                                .jsonPrimitive.content
+                    }
+            assertEquals("true", readOnly["get_incident"])
+            assertEquals("false", readOnly["add_timeline_entry"])
             val viewerTools = toolNames(bearerHeader(token("viewer")))
             assertTrue("get_incident" in viewerTools && "add_timeline_entry" !in viewerTools, viewerTools.toString())
             assertTrue("set_setting" in toolNames(bearerHeader(token("admin"))))

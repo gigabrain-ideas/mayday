@@ -6,7 +6,7 @@ import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentRun
 import mayday.agents.domain.model.RunSubject
 import mayday.agents.domain.model.SubjectKind
-import mayday.agents.domain.secondary.ToolCatalog
+import mayday.agents.domain.primary.ToolCalls
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.primary.Identity
 import mayday.runbooks.domain.model.Runbook
@@ -23,7 +23,7 @@ class AgentTask(
     val task: String,
     val subject: RunSubject,
     val principal: Principal,
-    val tools: ToolCatalog,
+    val tools: ToolCalls,
 ) {
     val runbook: Runbook? get() = subject.runbook
 }
@@ -33,7 +33,7 @@ class AgentTask(
 class AgentBuilder(
     private val subjects: RunSubjects,
     private val ledger: RunLedger,
-    @Lazy private val tools: ToolCatalog,
+    @Lazy private val tools: ToolCalls,
     @Lazy private val identity: Identity,
     private val clock: Clock,
     app: AppSettings,

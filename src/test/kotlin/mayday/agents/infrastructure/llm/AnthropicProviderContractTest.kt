@@ -18,6 +18,7 @@ import mayday.agents.domain.model.LlmConfig
 import mayday.agents.domain.model.LlmMessage
 import mayday.agents.domain.model.LlmRole
 import mayday.agents.domain.model.StopReason
+import mayday.agents.domain.model.ToolAccess
 import mayday.agents.domain.model.ToolSpec
 import mayday.shared.domain.secondary.Telemetry
 import mayday.shared.infrastructure.credentials.GatewayAuth
@@ -101,6 +102,7 @@ class AnthropicProviderContractTest : LlmClientContract() {
                         putJsonObject("properties") { putJsonObject("key") { put("type", "string") } }
                         putJsonArray("required") { add("key") }
                     },
+                    ToolAccess.READ,
                 )
             provider().complete(ask.copy(tools = listOf(tool)))
             val r = gateway.requests.single()

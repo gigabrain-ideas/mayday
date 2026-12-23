@@ -16,10 +16,10 @@ import mayday.agents.domain.model.LlmRole
 import mayday.agents.domain.model.RunTrigger
 import mayday.agents.domain.model.StopReason
 import mayday.agents.domain.model.SubjectKind
+import mayday.agents.domain.model.ToolAccess
 import mayday.agents.domain.model.ToolOutcome
 import mayday.agents.domain.model.ToolSpec
 import mayday.agents.domain.secondary.LlmProvider
-import mayday.agents.domain.secondary.ToolCatalog
 import mayday.agents.domain.services.AgentHarness
 import mayday.agents.domain.services.AgentTask
 import mayday.agents.domain.services.Prompts
@@ -99,7 +99,7 @@ class InMemoryAgentUseCaseTest {
         }
     }
 
-    private class InMemoryTools : ToolCatalog {
+    private class InMemoryTools : ToolCalls {
         val calls = mutableListOf<String>()
 
         override suspend fun tools(
@@ -112,6 +112,7 @@ class InMemoryAgentUseCaseTest {
                 buildJsonObject {
                     put("type", "object")
                 },
+                ToolAccess.REMOTE,
             ),
         )
 
@@ -126,7 +127,7 @@ class InMemoryAgentUseCaseTest {
         }
     }
 
-    private fun task(tools: ToolCatalog) =
+    private fun task(tools: ToolCalls) =
         AgentTask(
             run,
             Prompts.system(run.action, false, "Our services run on Kubernetes."),

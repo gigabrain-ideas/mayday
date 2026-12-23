@@ -2,7 +2,7 @@ package mayday.incidents.domain.primary
 
 import mayday.ComponentTest
 import mayday.Fixture
-import mayday.agents.domain.secondary.ToolCatalog
+import mayday.agents.domain.primary.ToolCalls
 import mayday.alerting.domain.primary.Alerts
 import mayday.history.domain.model.ActivityKind
 import mayday.incidents.domain.model.IncidentPatch
@@ -44,7 +44,7 @@ class IncidentTest
         private val incidents: Incidents,
         private val incidentsQ: IncidentQueries,
         private val maydayTools: MaydayTools,
-        private val tools: ToolCatalog,
+        private val tools: ToolCalls,
     ) {
         private val svc get() = incidents
 

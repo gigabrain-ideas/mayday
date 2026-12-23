@@ -74,7 +74,6 @@ flowchart LR
   ORG -- AuditTrail --> AUD
   POL -- AuditTrail --> AUD
   AGT -- AuditTrail --> AUD
-  TOOLS -- AuditedTools --> AUD
 ```
 
 ## Ports and adapters
@@ -113,7 +112,7 @@ flowchart TB
   SVC -- ToolCatalog --> GW
   SVC -- EventBus --> BUS
   SVC -- AuditSink --> AUDS
-  GRPC & EDGE & MCPS -. "call records<br/>(AuditInterceptor, AuditFilter, AuditedTools)" .-> AUDS
+  GRPC & EDGE -. "call records<br/>(AuditInterceptor, AuditFilter)" .-> AUDS
 ```
 
 | Driving adapter | Port | Clients |
@@ -172,7 +171,7 @@ sequenceDiagram
   participant AG as AgentInvoker
   participant B as AgentBuilder
   participant LLM as LlmProvider (LLM gateway)
-  participant T as ToolCatalog
+  participant T as ToolCalls
   Src->>API: POST /api/v1/alerts (integration token, scope mayday.alerts)
   API->>AL: ingest(signal)
   AL->>AL: deduplicate by fingerprint
@@ -222,7 +221,7 @@ sequenceDiagram
   participant A as Agent (delegated token)
   participant F as AuditFilter / AuditInterceptor
   participant Au as Authenticator
-  participant T as AuditedTools
+  participant T as ToolCallService
   participant S as Service
   participant L as AuditLog
   participant K as Sinks (Loki, Sentinel, ...)

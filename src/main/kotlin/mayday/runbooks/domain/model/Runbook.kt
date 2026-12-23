@@ -40,25 +40,9 @@ data class Runbook(
     /** The approvals that the current text still needs: an admin of the proposing team, and a member of the team that last amended it. */
     val approvalsComplete: Boolean get() = proposerApproval != null && (amendedByTeam == null || amenderApproval != null)
 
-    fun allows(tool: String) = tool in allowedTools || tool in READ_TOOLS
-
     fun covers(alert: Alert) = approved && alert.teamIds.any { it in teamIds } && match.matches(alert)
 
     companion object {
         const val RESOLVE = "resolve_alert"
-
-        /** Mayday tools that only read. An agent that follows a runbook can always call them. */
-        val READ_TOOLS =
-            setOf(
-                "list_incidents",
-                "get_incident",
-                "list_alerts",
-                "get_alert",
-                "list_teams",
-                "get_on_call",
-                "get_settings",
-                "list_runbooks",
-                "get_runbook",
-            )
     }
 }
