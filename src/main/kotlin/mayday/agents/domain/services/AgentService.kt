@@ -37,6 +37,7 @@ import java.util.UUID
 class AgentService(
     private val agents: AgentRepository,
     private val llm: BudgetedLlm,
+    private val executor: RunExecutor,
     private val box: SecretBox,
     private val events: EventPublisher,
     private val clock: Clock,
@@ -133,6 +134,7 @@ class AgentService(
                 },
         )
         events.publish(DomainEvent("agent.changed", id, clock.instant()))
+        if (cur.delivery == Delivery.PULL && next.delivery == Delivery.PUSH) executor.deliverQueued(id)
         return redact(next)
     }
 

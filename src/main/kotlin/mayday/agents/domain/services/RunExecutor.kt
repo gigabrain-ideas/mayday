@@ -58,6 +58,14 @@ class RunExecutor(
         }
     }
 
+    /** Delivers the runs that wait for a claim of [agentId], after the agent changed from pull to push. */
+    suspend fun deliverQueued(agentId: UUID) =
+        runs
+            .active()
+            .filter { it.agentId == agentId && it.status == RunStatus.QUEUED }
+            .sortedBy { it.createdAt }
+            .forEach { start(it) }
+
     /** The agent as it is now, because a run can wait. Null when the agent is disabled: the run then fails. */
     private suspend fun agentFor(run: AgentRun): Agent? {
         agents.get(run.agentId)?.takeIf { it.enabled }?.let { return it }
@@ -94,7 +102,7 @@ class RunExecutor(
         runId: UUID,
         link: String?,
     ) {
-        val run = runs.get(runId)?.takeIf { it.status.active } ?: return
+        val run = runs.get(runId)?.takeIf { it.status == RunStatus.QUEUED } ?: return
         val agent = agentFor(run)?.takeIf { it.delivery == Delivery.PUSH } ?: return
         telemetry.span(
             "agent.dispatch ${agent.name}",
@@ -108,6 +116,8 @@ class RunExecutor(
         run: AgentRun,
         span: SpanScope,
     ) {
+        // The status changes before the webhook goes out, so that a run is delivered once.
+        ledger.update(run.id) { it.to(RunStatus.DISPATCHED)?.copy(startedAt = clock.instant(), traceId = span.traceId) } ?: return
         try {
             val task = builder.build(agent, run)
             val dispatch =
@@ -122,8 +132,6 @@ class RunExecutor(
                     task = task.task,
                 )
             dispatcher.dispatch(agent, box.open(agent.secretSealed), dispatch)
-            // The agent can report before its webhook answers. The run then keeps that status and gets only the trace.
-            ledger.update(run.id) { (it.to(RunStatus.DISPATCHED)?.copy(startedAt = clock.instant()) ?: it).copy(traceId = span.traceId) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

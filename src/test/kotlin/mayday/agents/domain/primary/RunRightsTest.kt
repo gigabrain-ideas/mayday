@@ -253,4 +253,71 @@ class RunRightsTest
                 assertEquals("Mayday agent is disabled", run.error)
                 assertEquals(0, f.llm.requests.count { "Other work" !in it.messages.toString() }, "LLM calls of the agent that is off")
             }
+
+        private suspend fun changeDelivery(
+            agentId: UUID,
+            delivery: Delivery,
+            enabled: Boolean = true,
+        ) = asCaller(f.admin) {
+            agents.update(
+                agentId,
+                AgentInput(
+                    "Analyst",
+                    clientId = "analyst",
+                    delivery = delivery,
+                    endpointUrl = "https://agent.example.com/hook",
+                    enabled = enabled,
+                ),
+            )
+        }
+
+        @Test
+        fun `an administrator changes a pull agent to push and its webhook delivers each run that waits once`() =
+            suspendTest {
+                val agent = external(Delivery.PULL)
+                val claimed = analyze(f.member, agent.id)
+                asCaller(identity.agentSignIn(agent)) { agentRuns.claim(1) }
+                val waiting = List(2) { analyze(f.member, agent.id).id }
+
+                changeDelivery(agent.id, Delivery.PUSH)
+                changeDelivery(agent.id, Delivery.PUSH)
+                f.awaitBackground()
+
+                val delivered = f.dispatcher.sent.map { it.second.run.id }
+                assertEquals(waiting.sorted(), delivered.sorted(), "the claimed run ${claimed.id} is not delivered again")
+                assertTrue(waiting.all { f.runs.get(it)!!.status == RunStatus.DISPATCHED })
+            }
+
+        @Test
+        fun `an administrator changes a push agent to pull and back while its webhook is open and the agent gets the run once`() =
+            suspendTest {
+                val agent = external(Delivery.PUSH)
+                var changed = false
+                f.dispatcher.beforeAnswer = {
+                    if (!changed) {
+                        changed = true
+                        changeDelivery(agent.id, Delivery.PULL)
+                        changeDelivery(agent.id, Delivery.PUSH)
+                    }
+                }
+                val run = analyze(f.member, agent.id)
+                f.awaitBackground()
+
+                assertEquals(listOf(run.id), f.dispatcher.sent.map { it.second.run.id })
+            }
+
+        @Test
+        fun `an administrator changes a pull agent to push and turns it off and the run that waits fails`() =
+            suspendTest {
+                val agent = external(Delivery.PULL)
+                val waiting = analyze(f.member, agent.id)
+
+                changeDelivery(agent.id, Delivery.PUSH, enabled = false)
+                f.awaitBackground()
+
+                val run = f.runs.get(waiting.id)!!
+                assertEquals(RunStatus.FAILED, run.status)
+                assertEquals("Analyst is disabled", run.error)
+                assertTrue(f.dispatcher.sent.isEmpty())
+            }
     }

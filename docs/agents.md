@@ -43,7 +43,7 @@ flowchart LR
 ```mermaid
 stateDiagram-v2
   [*] --> QUEUED
-  QUEUED --> DISPATCHED: webhook answered or run claimed
+  QUEUED --> DISPATCHED: webhook goes out or run claimed
   QUEUED --> RUNNING: built-in agent starts
   DISPATCHED --> RUNNING: progress
   RUNNING --> AWAITING_APPROVAL: patch reported
@@ -78,6 +78,7 @@ A run can wait before it starts. Mayday reads the agent when the work starts, so
 - An alert matches an approved runbook. The agent does only the steps of the runbook. It resolves the alert only when the runbook allows `resolve_alert`.
 - A person starts "Propose alert rule" on a resolved incident. The agent finds the repository with the alert rules through the repository tools that the organization grants, adds a rule with the `team` label and the `runbook_url` of the team runbook (`<public URL>/runbooks/<id>`), and opens a pull request. It does not merge it.
 - A push agent receives a signed webhook with the run, the subject, its instructions and the task facts. A pull agent claims the same data.
+- An administrator changes a pull agent to push while runs wait. Mayday delivers each run that waits with the webhook, one time.
 
 ## Negative use cases
 
