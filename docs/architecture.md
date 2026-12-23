@@ -45,6 +45,7 @@ flowchart LR
     ORG[Organization: teams, projects, members, sign-in]
     HIS[History: activity of alerts and incidents]
     ONC[On-call: schedules, escalation, pages]
+    RBK[Runbooks]
   end
   TOOLS[Tools: use cases as tools]
   AUD[Audit: stream for the SIEM]
@@ -71,6 +72,8 @@ flowchart LR
   TOOLS --> ONC
   ALR -- AlertLifecycle port --> ONC
   ONC -- PolicyReader --> POL
+  RBK -- PolicyReader --> POL
+  RBK --> ORG
   ORG -- AuditTrail --> AUD
   POL -- AuditTrail --> AUD
   AGT -- AuditTrail --> AUD

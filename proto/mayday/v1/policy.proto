@@ -66,6 +66,9 @@ message EffectiveSetting {
   Scope enforced_by = 4;
   Enforcement enforcement = 5;
   optional string enforced_value = 6;
+  // What the caller can do at the level of the request: set a value, and remove the value of this level.
+  bool editable = 7;
+  bool resettable = 8;
 }
 
 message SettingValue {

@@ -18,6 +18,7 @@ Conventions (`common.proto`):
 - An enum value has the enum type as prefix (`SEVERITY_SEV1` = `SEV1`). Value 0 (`*_UNSPECIFIED`) means "not set".
 - Times are `google.protobuf.Timestamp`. Free-form objects (labels, run subjects) are `google.protobuf.Struct` or `map<string, string>`.
 - In update messages, an unset field keeps its value.
+- A field that starts with `can_` (and `editable`, `resettable` of a setting) says what the caller of this request can do with the object. The server computes it with the rule that the write call enforces. Clients show their controls from these fields and do not compute roles.
 
 ## Authentication
 

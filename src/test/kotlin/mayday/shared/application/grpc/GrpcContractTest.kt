@@ -227,6 +227,8 @@ class GrpcContractTest : ServerContract() {
             assertEquals("member@example.com", me.user.email)
             assertEquals(OrgRole.ORG_ROLE_MEMBER, me.user.orgRole)
             assertEquals("USER", me.actorKind)
+            assertEquals(listOf(true, false), listOf(me.canWrite, me.canAdminister))
+            assertTrue(authn.getMe(empty, auth("admin")).canAdminister)
             val who = authn.whoAmI(empty, auth("admin"))
             assertEquals("ADMIN", who.role)
             assertEquals("USER", who.kind)
@@ -717,6 +719,22 @@ class GrpcContractTest : ServerContract() {
                 )
             val eff = after.effectiveList.single { it.key == Keys.ALERT_DEDUP_MINUTES }
             assertEquals("15", eff.value)
+            assertEquals(listOf(false, false), listOf(eff.editable, eff.resettable))
+            val forLead =
+                policy
+                    .getSettings(
+                        GetSettingsRequest
+                            .newBuilder()
+                            .setScope(Scope.SCOPE_TEAM)
+                            .setScopeId(team.id.toString())
+                            .build(),
+                        auth("lead"),
+                    ).effectiveList
+            assertEquals(
+                listOf(true, true),
+                forLead.single { it.key == Keys.ALERT_DEDUP_MINUTES }.let { listOf(it.editable, it.resettable) },
+            )
+            assertFalse(forLead.single { it.key == Keys.POSTMORTEM_DUE_DAYS }.resettable)
             assertEquals(Scope.SCOPE_TEAM, eff.source)
             assertTrue(after.rawList.any { it.key == Keys.ALERT_DEDUP_MINUTES })
             assertStatus(Status.Code.PERMISSION_DENIED, "forbidden") {
@@ -905,6 +923,9 @@ class GrpcContractTest : ServerContract() {
                 )
             }
             val s = newSchedule()
+            assertEquals(listOf(true, true, true), listOf(s.canManage, s.canCoverSelf, s.canCoverOthers))
+            val forMember = oncall.getSchedule(id(s.id), auth("member"))
+            assertEquals(listOf(false, true, false), listOf(forMember.canManage, forMember.canCoverSelf, forMember.canCoverOthers))
             assertEquals(PeriodUnit.PERIOD_UNIT_WEEKS, s.rotationsList.single().periodUnit)
             assertTrue(
                 oncall
@@ -992,7 +1013,14 @@ class GrpcContractTest : ServerContract() {
             val periods = oncall.listPeriods(window, auth("viewer")).itemsList
             assertEquals(mine.id, periods.first().overrideId)
             assertTrue(periods.any { !it.hasOverrideId() })
-            assertEquals(listOf(mine.id), oncall.listOverrides(window, auth("viewer")).itemsList.map { it.id })
+            assertEquals(listOf(mine.id to false), oncall.listOverrides(window, auth("viewer")).itemsList.map { it.id to it.canRemove })
+            assertTrue(
+                oncall
+                    .listOverrides(window, auth("member"))
+                    .itemsList
+                    .single()
+                    .canRemove,
+            )
             val byLead = oncall.createOverride(override("member", 1), auth("lead"))
             assertStatus(Status.Code.PERMISSION_DENIED, "forbidden") { oncall.deleteOverride(id(byLead.id), auth("viewer")) }
             oncall.deleteOverride(id(byLead.id), auth("member"))
@@ -1267,6 +1295,8 @@ class GrpcContractTest : ServerContract() {
                 )
             assertFalse(t.hasProjectId())
             assertTrue(directory.listTeams(empty, auth("viewer")).itemsList.any { it.id == t.id })
+            val led = directory.listTeams(empty, auth("lead")).itemsList.filter { it.canManageMembers && it.canManageOnCall }
+            assertEquals(listOf(team.id.toString()), led.map { it.id })
             val p = directory.createProject(SaveProjectRequest.newBuilder().setName("Proj ${unique()}").build(), auth("admin"))
             val moved =
                 directory.updateTeam(
@@ -1447,6 +1477,8 @@ class GrpcContractTest : ServerContract() {
             assertEquals(source, d.match.source)
             assertEquals(listOf("resolve_alert"), d.allowedToolsList)
             assertFalse(d.hasApprovedBy())
+            assertEquals(listOf(true, false, false), listOf(d.canEdit, d.canApprove, d.canRevoke))
+            assertTrue(runbooks.getRunbook(id(d.id), auth("lead")).canApprove)
             assertStatus(Status.Code.PERMISSION_DENIED, "forbidden") { runbooks.approveRunbook(approve(d), auth("member")) }
             assertStatus(Status.Code.ABORTED, "conflict") {
                 runbooks.approveRunbook(approve(d).toBuilder().setVersion(d.version + 5).build(), auth("lead"))
@@ -1455,6 +1487,10 @@ class GrpcContractTest : ServerContract() {
             assertEquals(RunbookStatus.RUNBOOK_STATUS_APPROVED, ok.status)
             assertEquals(userOf("lead").id.toString(), ok.approvedBy.id)
             assertTrue(ok.hasApprovedAt())
+            assertTrue(ok.canRevoke)
+            val autonomy =
+                runbooks.listRunbooks(ListRunbooksRequest.newBuilder().setTeamId(team.id.toString()).build(), auth("viewer")).autonomy
+            assertEquals(false to Scope.SCOPE_UNSPECIFIED, autonomy.on to autonomy.lockedBy)
             assertTrue(
                 runbooks
                     .listRunbooks(

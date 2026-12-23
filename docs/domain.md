@@ -122,6 +122,28 @@ Negative cases:
 - A member cannot propose a text for a team that they are not in.
 - An agent, or an agent that acts for a person, cannot approve.
 
+## What a caller can do
+
+The service that enforces a rule also answers what the caller can do: `Identity`, `OnCallSchedules`, `Runbooks` and `Policy` have a `permissions` function. One rule gives the answer and the refusal. The web interface shows its buttons from the answer.
+
+- **Organization**: change data (member or administrator, with a write token), administer.
+- **Team**: manage members, manage on-call (create schedules, change escalation policies).
+- **Schedule**: manage (a lead of every team), cover in person (a member), put another person on call (a lead of one team). An override: remove.
+- **Runbook**: edit, approve, revoke, in its current state.
+- **Setting at one level**: edit, reset. A value below a minimum of a higher level stays editable. A value below a lock does not. Only an administrator changes a value that an administrator enforced at this level.
+
+The list of runbooks also says whether agents follow them alone, and which level above the team keeps that off.
+
+Positive cases:
+
+- A lead of Checkout opens a schedule of Checkout and SRE. The lead adds an override and sees no button to edit the schedule.
+- The organization sets a minimum. The team lead still edits the setting and saves a stricter value.
+
+Negative cases:
+
+- A person with a read-only token sees no button that changes data.
+- A viewer who is a team lead does not manage the schedules of the team.
+
 ## Schedules, rotations and escalation in on-call
 
 On-call owns schedules, overrides, escalation policies, escalations and pages. Alerting starts an escalation through the `AlertLifecycle` events. Escalation asks on-call who is on call.

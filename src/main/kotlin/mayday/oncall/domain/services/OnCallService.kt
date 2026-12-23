@@ -7,6 +7,7 @@ import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleInput
 import mayday.oncall.domain.model.ScheduleOverride
 import mayday.oncall.domain.model.SchedulePeriod
+import mayday.oncall.domain.model.SchedulePermissions
 import mayday.oncall.domain.model.ScheduleRotation
 import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.oncall.domain.secondary.OverrideRepository
@@ -124,8 +125,7 @@ class OnCallService(
         val by = caller()
         val s = schedules.get(input.scheduleId) ?: throw NotFound("Schedule")
         val teams = s.teamIds.map { directory.team(it) }
-        val owner = isLead(by, teams)
-        if (!owner && (by.user?.id != input.userId || teams.none { by.user.teams[it.id] != null })) {
+        if (!isLead(by, teams) && (by.user?.id != input.userId || !coversSelf(by, teams))) {
             throw Forbidden("Team members can add only themselves as an override. Team leads can add any team member.")
         }
         val target = identity.user(input.userId)
@@ -155,11 +155,30 @@ class OnCallService(
     override suspend fun deleteOverride(id: UUID) {
         val by = caller()
         val o = overrides.get(id) ?: throw NotFound("Override")
-        if (!isLead(by, o.teamIds.map { directory.team(it) }) && by.user?.id != o.userId) {
+        if (!canRemove(by, o, o.teamIds.map { directory.team(it) })) {
             throw Forbidden("Only a team lead and the person who covers can remove an override")
         }
         overrides.delete(o.id)
         changed(o.teamIds, o.scheduleId)
+    }
+
+    @CanRead
+    override suspend fun permissions(schedules: List<Schedule>): Map<UUID, SchedulePermissions> {
+        val by = caller()
+        val write = Access.canWrite(by)
+        val teams = directory.teams().associateBy { it.id }
+        return schedules.associate { s ->
+            val own = s.teamIds.mapNotNull(teams::get)
+            s.id to SchedulePermissions(isOwner(by, own), write && coversSelf(by, own), write && isLead(by, own))
+        }
+    }
+
+    @CanRead
+    override suspend fun removable(overrides: List<ScheduleOverride>): Set<UUID> {
+        val by = caller()
+        if (overrides.isEmpty() || !Access.canWrite(by)) return emptySet()
+        val teams = directory.teams().associateBy { it.id }
+        return overrides.filter { canRemove(by, it, it.teamIds.mapNotNull(teams::get)) }.mapTo(mutableSetOf()) { it.id }
     }
 
     @CanRead
@@ -257,18 +276,29 @@ class OnCallService(
         teams: List<Team>,
     ) = teams.any { Access.isTeamAdmin(by, it.id, it.projectId) }
 
+    private fun coversSelf(
+        by: Principal,
+        teams: List<Team>,
+    ) = teams.any { by.user?.teams?.get(it.id) != null }
+
+    private fun canRemove(
+        by: Principal,
+        override: ScheduleOverride,
+        teams: List<Team>,
+    ) = isLead(by, teams) || by.user?.id == override.userId
+
     /** A lead of every team of the schedule. */
+    private fun isOwner(
+        by: Principal,
+        teams: List<Team>,
+    ) = teams.all { Access.managesOnCall(by, it) }
+
     private fun requireOwner(
         by: Principal,
         teams: List<Team>,
     ) {
         Access.requireWrite(by)
-        if (!teams.all {
-                Access.isTeamAdmin(by, it.id, it.projectId)
-            }
-        ) {
-            throw Forbidden("Only the team leads of the schedule teams change the schedule")
-        }
+        if (!isOwner(by, teams)) throw Forbidden("Only the team leads of the schedule teams change the schedule")
     }
 
     private suspend fun validated(s: Schedule): Schedule {

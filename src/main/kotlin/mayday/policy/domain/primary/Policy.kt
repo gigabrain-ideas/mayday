@@ -7,6 +7,7 @@ import mayday.policy.domain.model.EffectiveSetting
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Scope
 import mayday.policy.domain.model.SettingDef
+import mayday.policy.domain.model.SettingPermissions
 import mayday.policy.domain.model.SettingValue
 import mayday.shared.domain.model.Severity
 import java.util.UUID
@@ -31,6 +32,13 @@ interface PolicyReader {
     ): Severity?
 
     suspend fun string(key: String): String
+
+    /** The level above the team that does not let the team set [key] to [value], or null. */
+    suspend fun refusedBy(
+        key: String,
+        value: String,
+        teamId: UUID,
+    ): Scope?
 }
 
 /** Settings at organization, project and team level, their enforcement, and change requests. */
@@ -46,6 +54,12 @@ interface Policy : PolicyReader {
         scope: Scope,
         scopeId: UUID?,
     ): List<EffectiveSetting>
+
+    /** What the caller can do with each setting at this level, by key. */
+    suspend fun permissions(
+        scope: Scope,
+        scopeId: UUID?,
+    ): Map<String, SettingPermissions>
 
     suspend fun set(
         scope: Scope,

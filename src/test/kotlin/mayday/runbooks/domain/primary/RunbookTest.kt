@@ -53,7 +53,9 @@ import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
 import mayday.runbooks.domain.model.AlertMatch
 import mayday.runbooks.domain.model.Runbook
+import mayday.runbooks.domain.model.RunbookAutonomy
 import mayday.runbooks.domain.model.RunbookInput
+import mayday.runbooks.domain.model.RunbookPermissions
 import mayday.runbooks.domain.model.RunbookStatus
 import mayday.runbooks.domain.primary.RunbookQueries
 import mayday.runbooks.domain.primary.Runbooks
@@ -298,6 +300,68 @@ class RunbookTest
                 assertEquals(f.memberUser.id, ok.amenderApproval?.userId)
                 assertEquals(f.other.id, ok.amendedByTeam, "the proposing team amended it last")
                 assertEquals(ok.id, runbooks.matchFor(fire())?.id)
+            }
+
+        private suspend fun may(
+            by: Principal,
+            rb: Runbook,
+        ) = asCaller(by) { runbooks.permissions(listOf(rb)) }.getValue(rb.id)
+
+        @Test
+        fun `a member edits a draft, and only a team lead approves, changes or revokes the approved runbook`() =
+            suspendTest {
+                val nothing = RunbookPermissions(edit = false, approve = false, revoke = false)
+                val draft = asCaller(f.member) { runbooks.create(input()) }
+                assertEquals(RunbookPermissions(edit = true, approve = false, revoke = false), may(f.member, draft))
+                assertEquals(RunbookPermissions(edit = true, approve = true, revoke = false), may(f.lead, draft))
+                assertEquals(nothing, may(f.viewer, draft))
+                val readOnly = identity.principalForUser(f.teamAdminUser, setOf(TokenScope.READ))
+                assertEquals(nothing, may(readOnly, draft))
+                val agentLead = Principal(Actor.Agent(Ids.new(), "Ops agent"), null, OrgRole.ADMIN, Principal.ALL)
+                assertEquals(RunbookPermissions(edit = true, approve = false, revoke = false), may(agentLead, draft))
+                val approved = asCaller(f.lead) { runbooks.approve(draft.id, draft.version) }
+                assertEquals(nothing, may(f.member, approved))
+                assertEquals(RunbookPermissions(edit = true, approve = false, revoke = true), may(f.lead, approved))
+            }
+
+        @Test
+        fun `a lead of either team approves a runbook that names no proposing team`() =
+            suspendTest {
+                val old =
+                    asCaller(f.member) { runbooks.create(input().copy(teamIds = listOf(f.other.id, f.team.id))) }
+                        .copy(proposedByTeam = null, version = 2)
+                f.store.runbooks.save(old, 1)
+                assertTrue(may(f.lead, old).approve)
+                assertFalse(may(f.member, old).approve)
+                assertEquals(RunbookStatus.APPROVED, asCaller(f.lead) { runbooks.approve(old.id, old.version) }.status)
+            }
+
+        @Test
+        fun `a member of the team that amended a runbook last may approve the change of another team once`() =
+            suspendTest {
+                val shared = approved(input().copy(teamIds = listOf(f.team.id, f.other.id)))
+                val change = asCaller(f.admin) { runbooks.update(shared.id, input().copy(proposingTeam = f.other.id), shared.version) }
+                assertTrue(may(f.member, change).approve)
+                val half = asCaller(f.member) { runbooks.approve(change.id, change.version) }
+                assertFalse(may(f.member, half).approve)
+                assertTrue(may(f.admin, half).approve)
+            }
+
+        @Test
+        fun `a team sees whether agents follow its runbooks alone and which level keeps them from it`() =
+            suspendTest {
+                suspend fun organization(enforcement: Enforcement) =
+                    asCaller(f.admin) { f.policy.set(Scope.ORG, null, Keys.AGENT_AUTO_REMEDIATION, "false", enforcement) }
+
+                suspend fun autonomyOfTeam() = asCaller(f.viewer) { runbooks.autonomy(f.team.id) }
+                assertEquals(RunbookAutonomy(on = false), autonomyOfTeam())
+                organization(Enforcement.LOCKED)
+                assertEquals(RunbookAutonomy(on = false, lockedBy = Scope.ORG), autonomyOfTeam())
+                organization(Enforcement.MINIMUM)
+                assertEquals(RunbookAutonomy(on = false, lockedBy = Scope.ORG), autonomyOfTeam())
+                organization(Enforcement.NONE)
+                asCaller(f.lead) { f.policy.set(Scope.TEAM, f.team.id, Keys.AGENT_AUTO_REMEDIATION, "true", Enforcement.NONE) }
+                assertEquals(RunbookAutonomy(on = true), autonomyOfTeam())
             }
 
         @Test

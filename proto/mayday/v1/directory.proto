@@ -35,6 +35,9 @@ message Team {
   repeated string member_groups = 7;
   // Identity provider groups whose members are the team owners. When set, the identity provider owns the owner role.
   repeated string owner_groups = 8;
+  // What the caller can do with the team. On-call: create schedules and change escalation policies.
+  bool can_manage_members = 9;
+  bool can_manage_on_call = 10;
 }
 
 message Teams {

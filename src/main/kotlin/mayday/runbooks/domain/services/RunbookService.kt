@@ -6,16 +6,22 @@ import mayday.audit.domain.model.AuditTarget
 import mayday.audit.domain.primary.AuditTrail
 import mayday.audit.domain.services.record
 import mayday.organization.domain.model.Principal
+import mayday.organization.domain.model.Team
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.primary.Organization
 import mayday.organization.domain.services.Access
+import mayday.organization.domain.services.CanRead
 import mayday.organization.domain.services.CanWrite
 import mayday.organization.domain.services.audit
 import mayday.organization.domain.services.caller
+import mayday.policy.domain.model.Keys
+import mayday.policy.domain.primary.PolicyReader
 import mayday.runbooks.domain.model.AlertMatch
 import mayday.runbooks.domain.model.Runbook
 import mayday.runbooks.domain.model.RunbookApproval
+import mayday.runbooks.domain.model.RunbookAutonomy
 import mayday.runbooks.domain.model.RunbookInput
+import mayday.runbooks.domain.model.RunbookPermissions
 import mayday.runbooks.domain.model.RunbookStatus
 import mayday.runbooks.domain.primary.Runbooks
 import mayday.runbooks.domain.secondary.RunbookRepository
@@ -37,6 +43,7 @@ private val TOOL_NAME = Regex("^[A-Za-z0-9_.:-]{1,64}$")
 class RunbookService(
     private val runbooks: RunbookRepository,
     private val directory: Organization,
+    private val policy: PolicyReader,
     private val events: EventPublisher,
     private val clock: Clock,
     private val audit: AuditTrail,
@@ -79,7 +86,7 @@ class RunbookService(
         val by = caller()
         val cur = runbooks.get(id) ?: throw NotFound("Runbook")
         val proposing = proposingTeam(by, input.proposingTeam, cur.teamIds)
-        if (cur.approved && !isAdmin(by, proposing)) throw Forbidden("Only an admin of the proposing team changes an approved runbook")
+        if (!canEdit(by, cur, proposing, teamsOf(cur))) throw Forbidden("Only an admin of the proposing team changes an approved runbook")
         if (expectedVersion != null && expectedVersion != cur.version) throw Conflict("The runbook changed. Reload and try again.")
         val next =
             validated(
@@ -111,14 +118,13 @@ class RunbookService(
     ): Runbook {
         val by = caller()
         val cur = runbooks.get(id) ?: throw NotFound("Runbook")
-        val user = by.user?.takeUnless { by.isAgent } ?: throw Forbidden("Only a person can approve a runbook for agentic use")
+        val user = person(by) ?: throw Forbidden("Only a person can approve a runbook for agentic use")
         if (expectedVersion != cur.version) throw Conflict("The runbook changed. Read it again before you approve it.")
         if (cur.approved) throw Conflict("The runbook is already approved")
         val proposing = cur.proposedByTeam
-        val asProposer =
-            cur.proposerApproval == null &&
-                (if (proposing == null) cur.teamIds.any { isAdmin(by, it) } else isAdmin(by, proposing))
-        val asAmender = cur.amenderApproval == null && cur.amendedByTeam?.let { isMember(by, it) } == true
+        val teams = teamsOf(cur)
+        val asProposer = approvesAsProposer(by, cur, teams)
+        val asAmender = approvesAsAmender(by, cur, teams)
         if (!asProposer &&
             !asAmender
         ) {
@@ -152,7 +158,9 @@ class RunbookService(
     override suspend fun revoke(id: UUID): Runbook {
         val by = caller()
         val cur = runbooks.get(id) ?: throw NotFound("Runbook")
-        requireOwner(by, cur.teamIds)
+        if (!isOwner(by, cur, teamsOf(cur))) {
+            throw Forbidden("Only a team lead of the runbook approves, revokes or changes an approved runbook")
+        }
         if (!cur.approved) throw Conflict("The runbook is not approved")
         val now = clock.instant()
         val next =
@@ -169,6 +177,31 @@ class RunbookService(
         return next
     }
 
+    @CanRead
+    override suspend fun permissions(runbooks: List<Runbook>): Map<UUID, RunbookPermissions> {
+        val by = caller()
+        val write = Access.canWrite(by)
+        val teams = directory.teams().associateBy { it.id }
+        return runbooks.associate { rb ->
+            rb.id to
+                RunbookPermissions(
+                    edit = write && canEdit(by, rb, defaultProposingTeam(by, rb.teamIds), teams),
+                    approve =
+                        write && !rb.approved && person(by) != null &&
+                            (approvesAsProposer(by, rb, teams) || approvesAsAmender(by, rb, teams)),
+                    revoke = write && rb.approved && isOwner(by, rb, teams),
+                )
+        }
+    }
+
+    @CanRead
+    override suspend fun autonomy(teamId: UUID): RunbookAutonomy =
+        if (policy.bool(Keys.AGENT_AUTO_REMEDIATION, listOf(teamId))) {
+            RunbookAutonomy(on = true)
+        } else {
+            RunbookAutonomy(on = false, lockedBy = policy.refusedBy(Keys.AGENT_AUTO_REMEDIATION, "true", teamId))
+        }
+
     override suspend fun matchFor(alert: Alert): Runbook? =
         alert.teamIds
             .flatMap { runbooks.byTeam(it) }
@@ -178,15 +211,51 @@ class RunbookService(
 
     override suspend fun approved(id: UUID): Runbook? = runbooks.get(id)?.takeIf { it.approved }
 
-    private suspend fun isAdmin(
-        by: Principal,
-        teamId: UUID,
-    ) = Access.isTeamAdmin(by, teamId, directory.teamOrNull(teamId)?.projectId)
+    private fun person(by: Principal) = by.user?.takeUnless { by.isAgent }
 
-    private suspend fun isMember(
+    private suspend fun teamsOf(rb: Runbook): Map<UUID, Team> =
+        (rb.teamIds + listOfNotNull(rb.proposedByTeam, rb.amendedByTeam))
+            .distinct()
+            .mapNotNull { directory.teamOrNull(it) }
+            .associateBy { it.id }
+
+    private fun canEdit(
+        by: Principal,
+        rb: Runbook,
+        proposing: UUID,
+        teams: Map<UUID, Team>,
+    ) = !rb.approved || isAdmin(by, proposing, teams)
+
+    private fun approvesAsProposer(
+        by: Principal,
+        rb: Runbook,
+        teams: Map<UUID, Team>,
+    ) = rb.proposerApproval == null && (rb.proposedByTeam?.let { isAdmin(by, it, teams) } ?: isOwner(by, rb, teams))
+
+    private fun approvesAsAmender(
+        by: Principal,
+        rb: Runbook,
+        teams: Map<UUID, Team>,
+    ) = rb.amenderApproval == null && rb.amendedByTeam?.let { isMember(by, it, teams) } == true
+
+    /** A lead of one of the runbook teams. */
+    private fun isOwner(
+        by: Principal,
+        rb: Runbook,
+        teams: Map<UUID, Team>,
+    ) = rb.teamIds.any { isAdmin(by, it, teams) }
+
+    private fun isAdmin(
         by: Principal,
         teamId: UUID,
-    ) = (by.teams.containsKey(teamId) && by.has(TokenScope.WRITE)) || isAdmin(by, teamId)
+        teams: Map<UUID, Team>,
+    ) = Access.isTeamAdmin(by, teamId, teams[teamId]?.projectId)
+
+    private fun isMember(
+        by: Principal,
+        teamId: UUID,
+        teams: Map<UUID, Team>,
+    ) = (by.teams.containsKey(teamId) && by.has(TokenScope.WRITE)) || isAdmin(by, teamId, teams)
 
     /**
      * The team that proposes a text: [ref] when the caller belongs to it, else the first runbook team of the caller, else the first runbook team.
@@ -198,26 +267,19 @@ class RunbookService(
         teamIds: List<UUID>,
     ): UUID {
         if (ref != null) {
-            val team = directory.team(ref).id
+            val named = directory.team(ref)
+            val team = named.id
             if (team !in teamIds) throw Invalid("The proposing team must be a team of the runbook")
-            if (!isMember(by, team)) throw Forbidden("Only a member of a team proposes a text for it")
+            if (!isMember(by, team, mapOf(team to named))) throw Forbidden("Only a member of a team proposes a text for it")
             return team
         }
-        return teamIds.firstOrNull { by.teams.containsKey(it) } ?: teamIds.first()
+        return defaultProposingTeam(by, teamIds)
     }
 
-    /** A lead of one of the runbook teams. */
-    private suspend fun requireOwner(
+    private fun defaultProposingTeam(
         by: Principal,
         teamIds: List<UUID>,
-    ) {
-        if (teamIds.none {
-                Access.isTeamAdmin(by, it, directory.teamOrNull(it)?.projectId)
-            }
-        ) {
-            throw Forbidden("Only a team lead of the runbook approves, revokes or changes an approved runbook")
-        }
-    }
+    ) = teamIds.firstOrNull { by.teams.containsKey(it) } ?: teamIds.first()
 
     private fun AlertMatch.trimmed() =
         AlertMatch(

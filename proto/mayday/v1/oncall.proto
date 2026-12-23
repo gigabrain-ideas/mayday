@@ -50,6 +50,10 @@ message Schedule {
   google.protobuf.Timestamp updated_at = 11;
   int64 version = 12;
   repeated ScheduleRotation rotations = 13;
+  // What the caller can do: change the schedule, add an override for themselves, add an override for each team member.
+  bool can_manage = 14;
+  bool can_cover_self = 15;
+  bool can_cover_others = 16;
 }
 
 message Schedules {
@@ -88,6 +92,8 @@ message ScheduleOverride {
   string reason = 7;
   string created_by = 8;
   google.protobuf.Timestamp created_at = 9;
+  // The caller can remove the override.
+  bool can_remove = 10;
 }
 
 message ScheduleOverrides {

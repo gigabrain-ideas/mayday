@@ -229,6 +229,12 @@ data class EffectiveSetting(
     val enforcedValue: String? = null,
 )
 
+/** What the caller can do with a setting at one level. */
+data class SettingPermissions(
+    val editable: Boolean,
+    val resettable: Boolean,
+)
+
 class SettingLocked(
     message: String,
 ) : DomainException("locked", message)

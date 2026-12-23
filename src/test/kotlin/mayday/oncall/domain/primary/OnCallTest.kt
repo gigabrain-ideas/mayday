@@ -4,11 +4,15 @@ import mayday.ComponentTest
 import mayday.Fixture
 import mayday.oncall.domain.model.DailyWindow
 import mayday.oncall.domain.model.OverrideInput
+import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleInput
+import mayday.oncall.domain.model.SchedulePermissions
 import mayday.oncall.domain.model.ScheduleRotation
 import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.oncall.domain.primary.ScheduleQueries
+import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.TeamRole
+import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.services.asCaller
 import mayday.shared.domain.model.Conflict
@@ -153,6 +157,54 @@ class OnCallTest
                 assertFailsWith<Invalid> {
                     asCaller(f.admin) { oncall.createOverride(OverrideInput(s.id, f.viewerUser.id, now, now.plus(Duration.ofHours(4)))) }
                 }
+            }
+
+        private suspend fun may(
+            by: Principal,
+            s: Schedule,
+        ) = asCaller(by) { oncall.permissions(listOf(s)) }.getValue(s.id)
+
+        @Test
+        fun `a lead of one team covers a shared schedule but only a lead of every team manages it`() =
+            suspendTest {
+                val shared =
+                    asCaller(f.admin) {
+                        oncall.create(ScheduleInput(listOf(f.team.id, f.other.id), "Shared", "UTC", rotation(f.teamAdminUser.id)))
+                    }
+                assertEquals(SchedulePermissions(manage = false, coverSelf = true, coverOthers = true), may(f.lead, shared))
+                assertEquals(SchedulePermissions(manage = true, coverSelf = false, coverOthers = true), may(f.admin, shared))
+                val leadOfBoth = f.teamAdminUser.copy(teams = mapOf(f.team.id to TeamRole.ADMIN, f.other.id to TeamRole.ADMIN))
+                assertEquals(SchedulePermissions(manage = true, coverSelf = true, coverOthers = true), may(f.signedIn(leadOfBoth), shared))
+            }
+
+        @Test
+        fun `a member covers a schedule only in person, and a viewer or a read-only token changes nothing`() =
+            suspendTest {
+                val s = schedule()
+                val nothing = SchedulePermissions(manage = false, coverSelf = false, coverOthers = false)
+                assertEquals(SchedulePermissions(manage = false, coverSelf = true, coverOthers = false), may(f.member, s))
+                assertEquals(nothing, may(f.viewer, s))
+                val viewerWhoLeads = f.signedIn(f.viewerUser.copy(teams = mapOf(f.team.id to TeamRole.ADMIN)))
+                assertEquals(nothing, may(viewerWhoLeads, s))
+                assertFailsWith<Forbidden> { asCaller(viewerWhoLeads) { oncall.delete(s.id) } }
+                val readOnly = identity.principalForUser(f.teamAdminUser, setOf(TokenScope.READ))
+                assertEquals(nothing, may(readOnly, s))
+            }
+
+        @Test
+        fun `a member can remove their own override and a lead can remove each override`() =
+            suspendTest {
+                val s = schedule()
+                val overrides =
+                    asCaller(f.lead) {
+                        listOf(f.teamAdminUser.id, f.memberUser.id).map {
+                            oncall.createOverride(OverrideInput(s.id, it, now, now.plus(Duration.ofHours(2))))
+                        }
+                    }
+                val (ofLead, ofMember) = overrides.map { it.id }
+                assertEquals(setOf(ofMember), asCaller(f.member) { oncall.removable(overrides) })
+                assertEquals(setOf(ofLead, ofMember), asCaller(f.lead) { oncall.removable(overrides) })
+                assertEquals(emptySet(), asCaller(f.viewer) { oncall.removable(overrides) })
             }
 
         @Test

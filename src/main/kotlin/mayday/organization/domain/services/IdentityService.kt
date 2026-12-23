@@ -8,11 +8,13 @@ import mayday.audit.domain.model.AuditTarget
 import mayday.audit.domain.primary.AuditTrail
 import mayday.audit.domain.services.record
 import mayday.organization.domain.model.AgentIdentity
+import mayday.organization.domain.model.CallerPermissions
 import mayday.organization.domain.model.Delegation
 import mayday.organization.domain.model.Member
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.Team
+import mayday.organization.domain.model.TeamPermissions
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.model.User
@@ -263,6 +265,16 @@ class IdentityService(
         return (people + bots).sortedBy { it.actor.name.lowercase() }
     }
 
+    override fun permissions(): CallerPermissions = caller().let { CallerPermissions(Access.canWrite(it), Access.isAdmin(it)) }
+
+    override fun permissions(team: Team): TeamPermissions =
+        caller().let { TeamPermissions(managesMembers(it, team), Access.managesOnCall(it, team)) }
+
+    private fun managesMembers(
+        by: Principal,
+        team: Team,
+    ) = Access.isTeamAdmin(by, team.id, team.projectId)
+
     override suspend fun setTeamMember(
         teamId: UUID,
         memberId: UUID,
@@ -270,7 +282,7 @@ class IdentityService(
     ): Member? {
         val by = caller()
         val t = directory.team(teamId)
-        if (!Access.isTeamAdmin(by, t.id, t.projectId)) throw Forbidden("Only the team lead changes the team members")
+        if (!managesMembers(by, t)) throw Forbidden("Only the team lead changes the team members")
         val u = users.get(memberId) ?: return setAgentMember(by, t, memberId, role)
         requireManualChange(t, u.teams[t.id], role)
         val updated = u.copy(teams = if (role == null) u.teams - t.id else u.teams + (t.id to role))

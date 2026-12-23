@@ -3,7 +3,9 @@ package mayday.runbooks.domain.primary
 import mayday.alerting.domain.model.Alert
 import mayday.organization.domain.model.Principal
 import mayday.runbooks.domain.model.Runbook
+import mayday.runbooks.domain.model.RunbookAutonomy
 import mayday.runbooks.domain.model.RunbookInput
+import mayday.runbooks.domain.model.RunbookPermissions
 import java.util.UUID
 
 /** Runbooks that teams write and approve, and that automated agents follow. */
@@ -29,6 +31,11 @@ interface Runbooks {
     ): Runbook
 
     suspend fun revoke(id: UUID): Runbook
+
+    /** What the caller can do with each runbook, by runbook id. */
+    suspend fun permissions(runbooks: List<Runbook>): Map<UUID, RunbookPermissions>
+
+    suspend fun autonomy(teamId: UUID): RunbookAutonomy
 
     /** The approved runbook of the alert's team that covers the alert. The most specific match wins, then the latest approval. */
     suspend fun matchFor(alert: Alert): Runbook?
