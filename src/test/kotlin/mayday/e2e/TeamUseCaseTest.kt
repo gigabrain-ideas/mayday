@@ -3,6 +3,7 @@ package mayday.e2e
 import com.microsoft.playwright.Locator
 import com.microsoft.playwright.Page
 import com.microsoft.playwright.options.AriaRole
+import com.microsoft.playwright.options.SelectOption
 import kotlinx.coroutines.runBlocking
 import mayday.incidents.domain.model.NewIncident
 import mayday.oncall.domain.model.ScheduleInput
@@ -10,6 +11,9 @@ import mayday.oncall.domain.model.ScheduleRotation
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.User
 import mayday.organization.domain.services.asCaller
+import mayday.policy.domain.model.Enforcement
+import mayday.policy.domain.model.Keys
+import mayday.policy.domain.model.Scope
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Severity
 import org.springframework.test.context.TestPropertySource
@@ -116,6 +120,59 @@ class TeamUseCaseTest : BrowserContract() {
         members.getByRole(AriaRole.COMBOBOX, Locator.GetByRoleOptions().setName("Add member")).fill("zzz-late")
         members.getByRole(AriaRole.OPTION, Locator.GetByRoleOptions().setName("Zed Late · $late")).click()
         assertThat(members.getByText(late, Locator.GetByTextOptions().setExact(true))).isVisible()
+    }
+
+    @Test
+    fun `21 an administrator edits a shared schedule on the page of one team and the other team keeps it`() {
+        val before = unique("Shared nights")
+        val after = unique("Shared weekends")
+        val admin = principal("admin")
+        val schedule =
+            runBlocking {
+                asCaller(admin) {
+                    onCallService.create(
+                        ScheduleInput(
+                            listOf(team.id, other.id),
+                            before,
+                            rotations = listOf(ScheduleRotation(startsAt = Instant.now(), participants = listOf(userOf("lead").id))),
+                        ),
+                    )
+                }
+            }
+        signIn()
+        openOnCall("Checkout")
+        button(before, exact = true).click()
+        card("Schedules").getByRole(AriaRole.BUTTON, Locator.GetByRoleOptions().setName("Edit")).click()
+        page
+            .getByRole(AriaRole.DIALOG)
+            .locator("input")
+            .first()
+            .fill(after)
+        button("Save schedule").click()
+
+        assertThat(button(after, exact = true)).isVisible()
+        assertEquals(listOf(team.id, other.id), runBlocking { asCaller(admin) { scheduleQueries.schedule(schedule.id) } }.teamIds)
+    }
+
+    @Test
+    fun `22 an administrator selects another team in the policies and sees the values of that team`() {
+        val key = Keys.POSTMORTEM_DUE_DAYS
+        val admin = principal("admin")
+        runBlocking { asCaller(admin) { policyService.set(Scope.TEAM, team.id, key, "3", Enforcement.NONE) } }
+        signIn()
+        page.navigate("/settings/policies")
+        button("Team", exact = true).click()
+        val teams = page.getByRole(AriaRole.COMBOBOX).filter(Locator.FilterOptions().setHasText("Select a team"))
+        val dueDays = page.getByLabel("Postmortem due (days)")
+        teams.selectOption(SelectOption().setLabel("Checkout"))
+        assertThat(dueDays).hasValue("3")
+        teams.selectOption(SelectOption().setLabel("SRE"))
+        assertThat(dueDays).hasValue("7")
+
+        teams.selectOption(SelectOption().setLabel("Checkout"))
+        assertThat(dueDays).hasValue("3")
+        button("Reset").click()
+        assertThat(dueDays).hasValue("7")
     }
 
     @Test

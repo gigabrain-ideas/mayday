@@ -1,13 +1,13 @@
 import { useEffect, useState } from "react";
 import { Link, useParams } from "react-router";
 import { BookOpen, Check, CheckCheck, ExternalLink, Link2, Send, Siren } from "lucide-react";
-import { rpc, waitsForHuman, type ActivityEntry, type Alert, type Incident } from "@/lib/api";
+import { rpc, type ActivityEntry, type Alert, type Incident } from "@/lib/api";
 import { useLive, useQuery } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { ago, dateTime } from "@/lib/utils";
 import { Badge, Button, Card, CardHeader, Empty, Input, Spinner, Textarea } from "@/components/ui";
-import { ActorIcon, ActorName, AlertStatusBadge, DictateButton, SeverityBadge } from "@/components/common";
+import { ActorIcon, ActorName, AlertStatusBadge, DictateButton, LoadFailed, SeverityBadge } from "@/components/common";
 import { AgentActions, AgentRuns } from "@/components/AgentPanel";
 import { AlertEscalation } from "@/pages/Escalation";
 
@@ -24,7 +24,7 @@ export function AlertPage() {
 
   useEffect(() => { if (error && a) toast.error(error); }, [error]);
 
-  if (error && !a) return <Empty title="Alert not found">{error.message}</Empty>;
+  if (error && !a) return error.status === 404 ? <Empty title="Alert not found">{error.message}</Empty> : <LoadFailed what="alert" error={error} onRetry={reload} />;
   if (!a) return <div className="flex justify-center p-16"><Spinner /></div>;
   const openRunbook = () => { rpc.history.reportActivity({ subject: { type: "ALERT", id: a.id }, kind: "RUNBOOK_OPENED", text: `Opened the runbook ${a.runbookUrl}`, data: { url: a.runbookUrl ?? "" } }).then(history.reload, () => undefined); };
   /** True when the call succeeded. */
@@ -40,8 +40,8 @@ export function AlertPage() {
           <span className="eyebrow">/</span>
           <SeverityBadge severity={a.severity} />
           <AlertStatusBadge status={a.status} />
-          {a.status === "ACKNOWLEDGED" && waitsForHuman(a) && <Badge tone="outline">By an agent · waiting for a person</Badge>}
-          {a.status === "RESOLVED" && waitsForHuman(a) && <Badge tone="outline">Resolved by an agent · waiting for a person</Badge>}
+          {a.status === "ACKNOWLEDGED" && a.waitsForHuman && <Badge tone="outline">By an agent · waiting for a person</Badge>}
+          {a.status === "RESOLVED" && a.waitsForHuman && <Badge tone="outline">Resolved by an agent · waiting for a person</Badge>}
           {a.status === "RESOLVED" && a.resolvedUnderRunbook && <Badge tone="outline">Resolved under an approved runbook</Badge>}
           <Badge tone="outline">×{a.count}</Badge>
         </div>
@@ -51,7 +51,7 @@ export function AlertPage() {
         )}
         {canWrite && (
           <div className="mt-4 flex flex-wrap gap-2">
-            {waitsForHuman(a) && <Button onClick={() => act(rpc.alerts.acknowledgeAlert({ id: a.id }))}><Check /> Acknowledge</Button>}
+            {a.waitsForHuman && <Button onClick={() => act(rpc.alerts.acknowledgeAlert({ id: a.id }))}><Check /> Acknowledge</Button>}
             {a.status !== "RESOLVED" && <Button variant="outline" onClick={() => act(rpc.alerts.resolveAlert({ id: a.id, text: "" }))}><CheckCheck /> Resolve</Button>}
             {a.runbookUrl && <Button variant="outline" asChild><a href={a.runbookUrl} target="_blank" rel="noreferrer noopener" onClick={openRunbook}><BookOpen /> Runbook</a></Button>}
             {a.externalUrl && <Button variant="ghost" asChild><a href={a.externalUrl} target="_blank" rel="noreferrer noopener"><ExternalLink /> Source</a></Button>}

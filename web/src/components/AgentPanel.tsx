@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { BellPlus, Bot, FileText, GitPullRequest, ListChecks, ScrollText, Search, Wrench } from "lucide-react";
-import { ACTION_LABEL, ApiError, FINISHED_RUN, items, rpc, type AgentAction, type AgentConfig, type AgentRun, type Page } from "@/lib/api";
+import { ACTION_LABEL, ApiError, items, rpc, type AgentAction, type AgentConfig, type AgentRun, type Page } from "@/lib/api";
 import { useLive, useQuery } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
@@ -146,7 +146,7 @@ export function AgentRuns({ subject, subjectId }: { subject: Subject; subjectId:
               <RunTrace traceId={r.traceId} />
               {r.approvedBy && <p className="text-muted-foreground">Approved by {r.approvedBy.name}{r.approvedAt && ` · ${ago(r.approvedAt)}`}</p>}
               {canWrite && r.status === "AWAITING_APPROVAL" && <PatchDecision run={r} onDone={reload} />}
-              {canWrite && !FINISHED_RUN.includes(r.status) && (
+              {canWrite && !r.finished && (
                 <Button size="sm" variant="ghost" onClick={() => rpc.agentRuns.cancelRun({ id: r.id }).then(reload).catch(toast.error)}>Cancel run</Button>
               )}
             </div>

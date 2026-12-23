@@ -1,9 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router";
 import { BadgeCheck, Ban, ChevronDown, ChevronRight, Pencil, Plus, ScrollText, TriangleAlert } from "lucide-react";
-import { items, rpc, type AgentRunbook, type EffectiveSetting, type RunbookStatus, type SettingsView, type Team } from "@/lib/api";
+import { rpc, type AgentRunbook, type RunbookAutonomy, type RunbookStatus, type Scope, type Team } from "@/lib/api";
 import { RELOAD_SPREAD, useLive, useQuery } from "@/lib/hooks";
-import { useSession, useTeamOwner } from "@/lib/session";
+import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { dateTime } from "@/lib/utils";
 import { Markdown } from "@/lib/markdown";
@@ -21,22 +21,16 @@ const matchText = (rb: AgentRunbook) => [
 
 /** Runbooks that teams approve for agentic use on one type of alert. See docs/domain.md. */
 export function TeamRunbooks({ team }: { team: Team }) {
-  const owner = useTeamOwner();
-  const isOwner = owner(team);
-  const { canWrite, userName, me, teams } = useSession();
+  const { canWrite, userName, teams } = useSession();
   const teamOf = (id?: string) => teams.find((t) => t.id === id);
   const proposing = (rb: AgentRunbook) => rb.proposedByTeam ?? rb.teamIds[0];
-  const canApprove = (rb: AgentRunbook) => canWrite && rb.status !== "APPROVED" &&
-    ((!rb.proposerApproval && owner(teamOf(proposing(rb)))) ||
-      (!!rb.amendedByTeam && !rb.amenderApproval && (!!me.user.teams[rb.amendedByTeam] || owner(teamOf(rb.amendedByTeam)))));
   const toast = useToast();
-  const list = useQuery(() => items(rpc.runbooks.listRunbooks<{ items: AgentRunbook[] }>({ teamId: team.id })), [team.id]);
-  useLive({ types: ["runbook.*"] }, (t) => t.startsWith("runbook."), list.reload, RELOAD_SPREAD);
+  const list = useQuery(() => rpc.runbooks.listRunbooks<{ items: AgentRunbook[]; autonomy: RunbookAutonomy }>({ teamId: team.id }), [team.id]);
+  useLive({ types: ["runbook.*", "setting.changed"] }, (t) => t.startsWith("runbook.") || t === "setting.changed", list.reload, RELOAD_SPREAD);
   const [editing, setEditing] = useState<AgentRunbook | "new" | null>(null);
-  const settings = useQuery(() => rpc.policy.getSettings<SettingsView>({ scope: "TEAM", scopeId: team.id }), [team.id]);
-  useLive({ types: ["setting.changed"] }, (t) => t === "setting.changed", settings.reload, RELOAD_SPREAD);
-  const autonomy = settings.data?.effective.find((s) => s.key === AUTO_REMEDIATION);
-  const showBlocked = !!autonomy && autonomy.value !== "true" && !!list.data?.some((rb) => rb.status === "APPROVED" || isOwner);
+  const autonomy = list.data?.autonomy;
+  const runbooks = list.data?.items;
+  const showBlocked = !!autonomy && !autonomy.on && !!runbooks?.some((rb) => rb.status === "APPROVED" || team.canManageMembers);
   const [params] = useSearchParams();
   const [linked] = useState(() => params.get("runbook"));
   const [open, setOpen] = useState<string | null>(linked);
@@ -59,14 +53,14 @@ export function TeamRunbooks({ team }: { team: Team }) {
   return (
     <Card>
       <CardHeader title="Runbooks for agents" action={canWrite && <Button size="sm" variant="outline" onClick={() => setEditing("new")}><Plus /> New runbook</Button>} />
-      {showBlocked && autonomy && <AutonomyBlocked setting={autonomy} />}
-      {!list.data ? <div className="flex justify-center p-6"><Spinner /></div> : list.data.length === 0 ? (
+      {showBlocked && autonomy && <AutonomyBlocked lockedBy={autonomy.lockedBy} />}
+      {!runbooks ? <div className="flex justify-center p-6"><Spinner /></div> : runbooks.length === 0 ? (
         <Empty icon={<ScrollText />} title="No runbooks">
           Write the procedure for a type of alert. When the teams approve it, an agent follows it and closes these alerts alone.
         </Empty>
       ) : (
         <div className="divide-y">
-          {list.data.map((rb) => (
+          {runbooks.map((rb) => (
             <div key={rb.id} id={`runbook-${rb.id}`} className="space-y-2 px-4 py-3">
               <div className="flex flex-wrap items-center gap-2">
                 <button className="flex items-center gap-1 font-medium" aria-expanded={open === rb.id} onClick={() => setOpen(open === rb.id ? null : rb.id)}>
@@ -74,9 +68,9 @@ export function TeamRunbooks({ team }: { team: Team }) {
                 </button>
                 <Badge tone={STATUS[rb.status].tone}>{STATUS[rb.status].label}</Badge>
                 <span className="flex-1" />
-                {canApprove(rb) && <Button size="sm" onClick={() => act(rpc.runbooks.approveRunbook({ id: rb.id, version: rb.version }))}><BadgeCheck /> Approve</Button>}
-                {isOwner && rb.status === "APPROVED" && <Button size="sm" variant="ghost" onClick={() => act(rpc.runbooks.revokeRunbook({ id: rb.id }))}><Ban /> Revoke</Button>}
-                {canWrite && (rb.status !== "APPROVED" || isOwner) && <Button size="sm" variant="ghost" onClick={() => setEditing(rb)}><Pencil /> Edit</Button>}
+                {rb.canApprove && <Button size="sm" onClick={() => act(rpc.runbooks.approveRunbook({ id: rb.id, version: rb.version }))}><BadgeCheck /> Approve</Button>}
+                {rb.canRevoke && <Button size="sm" variant="ghost" onClick={() => act(rpc.runbooks.revokeRunbook({ id: rb.id }))}><Ban /> Revoke</Button>}
+                {rb.canEdit && <Button size="sm" variant="ghost" onClick={() => setEditing(rb)}><Pencil /> Edit</Button>}
               </div>
               <div className="text-[12px] text-muted-foreground">Alerts with {matchText(rb)}</div>
               <div className="flex flex-wrap gap-1">{rb.allowedTools.map((t) => <Badge key={t} tone="outline">{t}</Badge>)}</div>
@@ -112,7 +106,10 @@ function RunbookForm({ team, runbook, onDone }: { team: Team; runbook?: AgentRun
     tools: (runbook?.allowedTools ?? ["resolve_alert"]).join(", "),
   }));
   const save = async () => {
-    const labels = Object.fromEntries(f.labels.split(",").map((s) => s.trim()).filter(Boolean).map((s) => [s.split("=")[0].trim(), s.slice(s.indexOf("=") + 1).trim()]));
+    const pairs = f.labels.split(",").map((s) => s.trim()).filter(Boolean);
+    const incomplete = pairs.find((s) => !s.includes("="));
+    if (incomplete) { toast.error(new Error(`Write the label “${incomplete}” as name=value.`)); return; }
+    const labels = Object.fromEntries(pairs.map((s) => [s.split("=")[0].trim(), s.slice(s.indexOf("=") + 1).trim()]));
     const body = {
       teamIds: [team.id], title: f.title, body: f.body, match: { source: f.source, labels, fingerprint: f.fingerprint },
       allowedTools: f.tools.split(",").map((s) => s.trim()).filter(Boolean),
@@ -145,9 +142,9 @@ function RunbookForm({ team, runbook, onDone }: { team: Team; runbook?: AgentRun
 const AUTO_REMEDIATION = "agents.auto_remediation";
 
 /** Approved runbooks act only when the team allows automatic agent remediation. */
-function AutonomyBlocked({ setting }: { setting: EffectiveSetting }) {
-  const locked = setting.enforcement === "LOCKED" && (setting.enforcedBy === "ORG" || setting.enforcedBy === "PROJECT");
-  const who = setting.enforcedBy === "PROJECT" ? "Project administrators" : "Organization administrators";
+function AutonomyBlocked({ lockedBy }: { lockedBy?: Scope }) {
+  const locked = !!lockedBy;
+  const who = lockedBy === "PROJECT" ? "Project administrators" : "Organization administrators";
   return (
     <div role="status" className="mx-4 mb-3 flex gap-3 rounded-lg border border-warning/50 bg-warning-soft p-3 text-[13px]">
       <TriangleAlert className="mt-0.5 size-4 shrink-0" />

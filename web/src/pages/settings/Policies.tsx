@@ -5,6 +5,7 @@ import { RELOAD_SPREAD, useLive, useQuery } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { ago, titleCase } from "@/lib/utils";
+import { LoadFailed } from "@/components/common";
 import { Badge, Button, Card, Dialog, DialogContent, Empty, Field, Input, NativeSelect, Spinner, Switch, Textarea, Tip } from "@/components/ui";
 
 function ValueInput({ def, value, onChange, disabled }: { def: SettingDef; value: string; onChange: (v: string) => void; disabled?: boolean }) {
@@ -20,39 +21,10 @@ function ValueInput({ def, value, onChange, disabled }: { def: SettingDef; value
 }
 
 export function PoliciesPage() {
-  const { teams, projects, isAdmin, me } = useSession();
-  const toast = useToast();
+  const { teams, projects } = useSession();
   const [scope, setScope] = useState<Scope>("ORG");
   const [scopeId, setScopeId] = useState("");
-  const [request, setRequest] = useState<{ def: SettingDef; value: string } | null>(null);
   const ready = scope === "ORG" || !!scopeId;
-  const target = { scope, scopeId: scope === "ORG" ? "org" : scopeId };
-  const { data, reload } = useQuery(ready ? () => rpc.policy.getSettings<SettingsView>(target) : null, [scope, scopeId]);
-  useLive({ types: ["setting.changed"] }, (t) => t === "setting.changed", reload, RELOAD_SPREAD);
-
-  const canManage = (() => {
-    if (isAdmin) return true;
-    if (scope === "PROJECT") return me.user.projectAdmin.includes(scopeId);
-    if (scope === "TEAM") {
-      const t = teams.find((x) => x.id === scopeId);
-      return me.user.teams[scopeId] === "ADMIN" || (!!t?.projectId && me.user.projectAdmin.includes(t.projectId));
-    }
-    return false;
-  })();
-
-  const save = async (key: string, value: string, enforcement: Enforcement) => {
-    try {
-      await rpc.policy.setSetting({ ...target, key, value, enforcement });
-      reload();
-    } catch (e) {
-      const def = data?.schema.find((d) => d.key === key);
-      if ((e as { code?: string }).code === "locked" && def) setRequest({ def, value });
-      else toast.error(e);
-    }
-  };
-  const clear = async (key: string) => {
-    try { await rpc.policy.clearSetting({ ...target, key }); reload(); } catch (e) { toast.error(e); }
-  };
 
   return (
     <div className="space-y-4">
@@ -66,7 +38,7 @@ export function PoliciesPage() {
           ))}
         </div>
         {scope !== "ORG" && (
-          <NativeSelect value={scopeId} onChange={(e) => setScopeId(e.target.value)} className="w-64">
+          <NativeSelect value={scopeId} onChange={(e) => setScopeId(e.target.value)} className="w-64" aria-label={titleCase(scope)}>
             <option value="">Select a {scope.toLowerCase()}</option>
             {(scope === "TEAM" ? teams : projects).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </NativeSelect>
@@ -75,30 +47,59 @@ export function PoliciesPage() {
           Teams inherit from their project, and projects from the organization. Administrators can lock a setting or set a minimum that lower levels cannot weaken.
         </p>
       </div>
-      {!ready ? <Card><Empty title={`Select a ${scope.toLowerCase()}`} /></Card> : !data ? <div className="flex justify-center p-10"><Spinner /></div> : (
-        <Card className="divide-y">
-          {data.schema.filter((d) => d.scopes.includes(scope)).map((def) => {
-            const eff = data.effective.find((e) => e.key === def.key)!;
-            const own = data.raw.find((r) => r.key === def.key);
-            const lockedHere = eff.enforcement !== "NONE" && eff.enforcedBy !== scope;
-            return (
-              <SettingRow key={def.key} def={def} eff={eff} own={own?.value} ownEnforcement={own?.enforcement ?? "NONE"} exception={own?.exception}
-                canManage={canManage} isAdmin={isAdmin} lockedHere={lockedHere} scope={scope}
-                onSave={(v, enf) => save(def.key, v, enf)} onClear={() => clear(def.key)} onRequest={(v) => setRequest({ def, value: v })} />
-            );
-          })}
-        </Card>
-      )}
-      <RequestChange request={request} scope={scope} scopeId={scope === "ORG" ? "org" : scopeId} onClose={() => setRequest(null)} />
+      {ready ? <Settings key={`${scope}:${scopeId}`} scope={scope} scopeId={scope === "ORG" ? "org" : scopeId} />
+        : <Card><Empty title={`Select a ${scope.toLowerCase()}`} /></Card>}
     </div>
   );
 }
 
+/** The settings of one level. The caller gives each level its own key: no value of one level stays on the screen of the next. */
+function Settings({ scope, scopeId }: { scope: Scope; scopeId: string }) {
+  const { isAdmin } = useSession();
+  const toast = useToast();
+  const [request, setRequest] = useState<{ def: SettingDef; value: string } | null>(null);
+  const { data, error, reload } = useQuery(() => rpc.policy.getSettings<SettingsView>({ scope, scopeId }), [scope, scopeId]);
+  useLive({ types: ["setting.changed"] }, (t) => t === "setting.changed", reload, RELOAD_SPREAD);
+
+  const save = async (def: SettingDef, value: string, enforcement: Enforcement) => {
+    try {
+      await rpc.policy.setSetting({ scope, scopeId, key: def.key, value, enforcement });
+      reload();
+    } catch (e) {
+      if ((e as { code?: string }).code === "locked") setRequest({ def, value });
+      else toast.error(e);
+    }
+  };
+  const clear = async (key: string) => {
+    try { await rpc.policy.clearSetting({ scope, scopeId, key }); reload(); } catch (e) { toast.error(e); }
+  };
+
+  if (error && !data) return <Card><LoadFailed what="settings" error={error} onRetry={reload} /></Card>;
+  if (!data) return <div className="flex justify-center p-10"><Spinner /></div>;
+  return (
+    <>
+      <Card className="divide-y">
+        {data.schema.filter((d) => d.scopes.includes(scope)).map((def) => {
+          const eff = data.effective.find((e) => e.key === def.key)!;
+          const own = data.raw.find((r) => r.key === def.key);
+          // A saved, reset or remotely changed value gives the row new inputs.
+          return (
+            <SettingRow key={[def.key, own?.value, own?.enforcement, eff.value].join("|")} def={def} eff={eff} own={own?.value} ownEnforcement={own?.enforcement ?? "NONE"}
+              exception={own?.exception} isAdmin={isAdmin} lockedHere={eff.enforcement !== "NONE" && eff.enforcedBy !== scope}
+              onSave={(v, enf) => save(def, v, enf)} onClear={() => clear(def.key)} onRequest={(v) => setRequest({ def, value: v })} />
+          );
+        })}
+      </Card>
+      {request && <RequestChange def={request.def} proposed={request.value} scope={scope} scopeId={scopeId} onClose={() => setRequest(null)} />}
+    </>
+  );
+}
+
 function SettingRow(props: {
-  def: SettingDef; eff: EffectiveSetting; own?: string; ownEnforcement: Enforcement; exception?: boolean; canManage: boolean; isAdmin: boolean;
-  lockedHere: boolean; scope: Scope; onSave: (v: string, e: Enforcement) => void; onClear: () => void; onRequest: (v: string) => void;
+  def: SettingDef; eff: EffectiveSetting; own?: string; ownEnforcement: Enforcement; exception?: boolean; isAdmin: boolean;
+  lockedHere: boolean; onSave: (v: string, e: Enforcement) => void; onClear: () => void; onRequest: (v: string) => void;
 }) {
-  const { def, eff, own, ownEnforcement, canManage, isAdmin, lockedHere } = props;
+  const { def, eff, own, ownEnforcement, isAdmin, lockedHere } = props;
   const [value, setValue] = useState(own ?? eff.value);
   const [enf, setEnf] = useState<Enforcement>(ownEnforcement);
   const dirty = value !== (own ?? eff.value) || enf !== ownEnforcement;
@@ -121,7 +122,7 @@ function SettingRow(props: {
         <code className="text-[11px] text-muted-foreground">{def.key}</code>
       </div>
       <div className="flex flex-wrap items-center gap-2 md:justify-end">
-        <ValueInput def={def} value={value} onChange={setValue} disabled={!canManage && !lockedHere} />
+        <ValueInput def={def} value={value} onChange={setValue} disabled={!eff.editable && !lockedHere} />
         {isAdmin && (
           <NativeSelect value={enf} onChange={(e) => setEnf(e.target.value as Enforcement)} className="w-36" aria-label="Enforcement">
             <option value="NONE">No enforcement</option>
@@ -129,40 +130,34 @@ function SettingRow(props: {
             <option value="LOCKED">Locked</option>
           </NativeSelect>
         )}
-        {canManage && !lockedHere && <Button size="sm" onClick={() => props.onSave(value, enf)} disabled={!dirty}>Save</Button>}
-        {canManage && !inherited && <Tip content="Remove the value at this level and inherit again"><Button size="sm" variant="ghost" onClick={props.onClear}><LockOpen /> Reset</Button></Tip>}
-        {(lockedHere && !isAdmin) || (!canManage) ? (
-          <Button size="sm" variant="outline" onClick={() => props.onRequest(value)}><MessageSquarePlus /> Request change</Button>
-        ) : null}
+        {eff.editable && <Button size="sm" onClick={() => props.onSave(value, enf)} disabled={!dirty}>Save</Button>}
+        {eff.resettable && <Tip content="Remove the value at this level and inherit again"><Button size="sm" variant="ghost" onClick={props.onClear}><LockOpen /> Reset</Button></Tip>}
+        {!eff.editable && !isAdmin && <Button size="sm" variant="outline" onClick={() => props.onRequest(value)}><MessageSquarePlus /> Request change</Button>}
       </div>
     </div>
   );
 }
 
-function RequestChange({ request, scope, scopeId, onClose }: { request: { def: SettingDef; value: string } | null; scope: Scope; scopeId: string; onClose: () => void }) {
+function RequestChange({ def, proposed, scope, scopeId, onClose }: { def: SettingDef; proposed: string; scope: Scope; scopeId: string; onClose: () => void }) {
   const toast = useToast();
-  const [value, setValue] = useState("");
+  const [value, setValue] = useState(proposed);
   const [reason, setReason] = useState("");
-  const open = request !== null;
-  const def = request?.def;
   return (
-    <Dialog open={open} onOpenChange={(o) => { if (!o) onClose(); else { setValue(request?.value ?? ""); } }}>
-      {def && (
-        <DialogContent title="Request a change" description={`An administrator reviews requests for “${def.label}”. If approved, the value applies as an exception at this level.`}>
-          <form className="space-y-4" onSubmit={async (e) => {
-            e.preventDefault();
-            try {
-              await rpc.policy.requestChange({ scope, scopeId, key: def.key, value: value || request!.value, reason });
-              toast.show("Request sent to the administrators.", "success");
-              setReason(""); onClose();
-            } catch (err) { toast.error(err); }
-          }}>
-            <Field label="Proposed value"><ValueInput def={def} value={value || request!.value} onChange={setValue} /></Field>
-            <Field label="Reason"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why does this team need a different value?" required /></Field>
-            <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit">Send request</Button></div>
-          </form>
-        </DialogContent>
-      )}
+    <Dialog open onOpenChange={(o) => !o && onClose()}>
+      <DialogContent title="Request a change" description={`An administrator reviews requests for “${def.label}”. If approved, the value applies as an exception at this level.`}>
+        <form className="space-y-4" onSubmit={async (e) => {
+          e.preventDefault();
+          try {
+            await rpc.policy.requestChange({ scope, scopeId, key: def.key, value, reason });
+            toast.show("Request sent to the administrators.", "success");
+            onClose();
+          } catch (err) { toast.error(err); }
+        }}>
+          <Field label="Proposed value"><ValueInput def={def} value={value} onChange={setValue} /></Field>
+          <Field label="Reason"><Textarea value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Why does this team need a different value?" required /></Field>
+          <div className="flex justify-end gap-2"><Button type="button" variant="ghost" onClick={onClose}>Cancel</Button><Button type="submit">Send request</Button></div>
+        </form>
+      </DialogContent>
     </Dialog>
   );
 }
