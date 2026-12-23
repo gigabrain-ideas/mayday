@@ -33,8 +33,7 @@ class GroupSync(
     ): User {
         if (user.idpGroups == groups) return user
         ensureTeams(groups.associateWith { null })
-        val u = if (user.idpGroups == groups) user else user.copy(idpGroups = groups).also { users.save(it) }
-        return reconcile(u, directory.teamsWithGroups())
+        return reconcile(user.copy(idpGroups = groups), directory.teamsWithGroups(), stored = user)
     }
 
     /** Creates or names teams for groups that no team links to yet. [groups] maps a key to its display name, when known. */

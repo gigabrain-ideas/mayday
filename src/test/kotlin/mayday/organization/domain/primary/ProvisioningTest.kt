@@ -316,4 +316,18 @@ class ProvisioningTest
                 assertEquals(emptySet(), membersOf(g))
                 assertEquals(emptyMap(), listOf(ana, ben).associate { it.email to users.get(it.id)!!.teams }.filterValues { it.isNotEmpty() })
             }
+
+        @Test
+        fun `the store fails while a person with a new group signs in, and after the next sign-in the person has the team role`() =
+            suspendTest {
+                val ana = identity.upsertSso("idp|ana", "ana@example.com", "Ana")
+                val unstable = syncOver(failsOnceAt(ana.id, save = 2))
+                try {
+                    unstable.signedIn(ana, setOf("sre"))
+                } catch (_: IOException) {
+                    // The person signs in again.
+                }
+                unstable.signedIn(users.get(ana.id)!!, setOf("sre"))
+                assertEquals(mapOf(directory.teams().single().id to TeamRole.MEMBER), users.get(ana.id)!!.teams)
+            }
     }
