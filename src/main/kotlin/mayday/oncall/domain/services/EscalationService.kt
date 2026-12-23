@@ -394,9 +394,11 @@ class EscalationService(
         teamIds.firstNotNullOfOrNull { t -> policies.byTeam(t).firstOrNull { it.teamDefault && it.levels.isNotEmpty() } }
 
     private suspend fun clearOtherDefaults(p: EscalationPolicy) {
-        for (o in policies.byTeam(p.teamId)) {
-            if (o.id == p.id || !o.teamDefault) continue
-            runCatching { policies.save(o.copy(teamDefault = false, updatedAt = clock.instant(), version = o.version + 1), o.version) }
+        for (id in policies.byTeam(p.teamId).map { it.id } - p.id) {
+            retryLostRace("Escalation policy $id without the team default") {
+                val o = policies.get(id)?.takeIf { it.teamDefault } ?: return@retryLostRace
+                policies.save(o.copy(teamDefault = false, updatedAt = clock.instant(), version = o.version + 1), o.version)
+            }
         }
     }
 

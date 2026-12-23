@@ -219,16 +219,18 @@ class OnCallService(
                 ?.teams
                 ?.keys
                 .orEmpty() - teamId
-        for (s in schedules.byTeam(teamId)) {
-            if (userId !in s.participants || s.teamIds.any { it in stays }) continue
-            val updated =
-                s.copy(
-                    rotations = s.rotations.map { it.copy(participants = it.participants - userId) },
-                    updatedAt = now,
-                    version =
-                        s.version + 1,
-                )
-            runCatching { schedules.save(updated, s.version) }
+        val leaves =
+            schedules
+                .byTeam(teamId)
+                .filter { s -> s.teamIds.none { it in stays } }
+                .map { it.id }
+                .toSet()
+        for (id in leaves) {
+            retryLostRace("Schedule $id without user $userId") {
+                val s = schedules.get(id)?.takeIf { userId in it.participants } ?: return@retryLostRace
+                val rotations = s.rotations.map { it.copy(participants = it.participants - userId) }
+                schedules.save(s.copy(rotations = rotations, updatedAt = now, version = s.version + 1), s.version)
+            }
         }
         for (o in overrides.endingAfter(teamId, userId, now)) {
             if (o.teamIds.any { it in stays }) continue

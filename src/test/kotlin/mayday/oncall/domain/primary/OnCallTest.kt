@@ -4,10 +4,13 @@ import mayday.ComponentTest
 import mayday.Fixture
 import mayday.oncall.domain.model.DailyWindow
 import mayday.oncall.domain.model.OverrideInput
+import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleInput
 import mayday.oncall.domain.model.ScheduleRotation
 import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.oncall.domain.primary.ScheduleQueries
+import mayday.oncall.domain.secondary.ScheduleRepository
+import mayday.oncall.domain.services.OnCallService
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.services.asCaller
@@ -228,7 +231,37 @@ class OnCallTest
                     }
                 asCaller(f.lead) { identity.setTeamMember(f.team.id, f.memberUser.id, null) }
                 assertTrue(f.memberUser.id in asCaller(f.viewer) { onCallQ.schedule(s.id) }.participants)
-                assertEquals(listOf(o.id), asCaller(f.viewer) { onCallQ.overrides(s.id, now, now.plus(Duration.ofDays(30))) }.map { it.id })
+                assertEquals(
+                    listOf(o.id),
+                    asCaller(f.viewer) { onCallQ.overrides(s.id, now, now.plus(Duration.ofDays(30))) }.map { it.id },
+                )
+            }
+
+        @Test
+        fun `a lead edits the schedule at the moment a person leaves the team, and the person still leaves the rotation`() =
+            suspendTest {
+                val s = schedule()
+                val repository = f.store.schedules
+                val racing =
+                    object : ScheduleRepository by repository {
+                        private var raced = false
+
+                        override suspend fun save(
+                            schedule: Schedule,
+                            expectedVersion: Long?,
+                        ) {
+                            if (!raced) {
+                                raced = true
+                                repository.save(s.copy(name = "Renamed", version = s.version + 1), s.version)
+                            }
+                            repository.save(schedule, expectedVersion)
+                        }
+                    }
+                OnCallService(racing, f.store.overrides, identity, f.directory, f.events, f.clock)
+                    .membershipRemoved(f.team.id, f.memberUser.id)
+                val after = asCaller(f.viewer) { onCallQ.schedule(s.id) }
+                assertEquals("Renamed", after.name)
+                assertEquals(setOf(f.teamAdminUser.id), after.participants)
             }
 
         @Test

@@ -14,6 +14,7 @@ import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.primary.Incidents
 import mayday.oncall.domain.model.EscalationLevel
+import mayday.oncall.domain.model.EscalationPolicy
 import mayday.oncall.domain.model.EscalationPolicyInput
 import mayday.oncall.domain.model.EscalationStatus
 import mayday.oncall.domain.model.EscalationTarget
@@ -25,6 +26,8 @@ import mayday.oncall.domain.primary.EscalationQueries
 import mayday.oncall.domain.primary.Escalations
 import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.oncall.domain.primary.ScheduleQueries
+import mayday.oncall.domain.secondary.EscalationPolicyRepository
+import mayday.oncall.domain.services.EscalationService
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.TokenScope
@@ -245,6 +248,46 @@ class EscalationTest
                 assertFalse(asCaller(f.viewer) { escalationQ.policy(a.id) }.teamDefault)
                 assertTrue(asCaller(f.viewer) { escalationQ.policy(b.id) }.teamDefault)
                 assertEquals(b.id, asCaller(f.viewer) { escalationQ.policies(f.team.id) }.first().id)
+            }
+
+        @Test
+        fun `a colleague edits the old default policy at the moment a lead sets a new one, and the team keeps one default`() =
+            suspendTest {
+                val levels = listOf(EscalationLevel(5, listOf(user(f.memberUser.id))))
+                val a = asCaller(f.lead) { esc.create(EscalationPolicyInput(f.team.id, "A", levels = levels, teamDefault = true)) }
+                val repository = f.store.escalationPolicies
+                val racing =
+                    object : EscalationPolicyRepository by repository {
+                        private var raced = false
+
+                        override suspend fun save(
+                            policy: EscalationPolicy,
+                            expectedVersion: Long?,
+                        ) {
+                            if (policy.id == a.id && !raced) {
+                                raced = true
+                                repository.save(a.copy(description = "Edited", version = a.version + 1), a.version)
+                            }
+                            repository.save(policy, expectedVersion)
+                        }
+                    }
+                val service =
+                    EscalationService(
+                        racing,
+                        f.store.escalations,
+                        alertsQ,
+                        onCall,
+                        f.identity,
+                        f.directory,
+                        f.policy,
+                        f.events,
+                        clock,
+                        f.pager,
+                    )
+                val b = asCaller(f.lead) { service.create(EscalationPolicyInput(f.team.id, "B", levels = levels, teamDefault = true)) }
+                val policies = asCaller(f.viewer) { escalationQ.policies(f.team.id) }
+                assertEquals(listOf(b.id), policies.filter { it.teamDefault }.map { it.id })
+                assertEquals("Edited", policies.single { it.id == a.id }.description)
             }
 
         private val automaticAgent =
