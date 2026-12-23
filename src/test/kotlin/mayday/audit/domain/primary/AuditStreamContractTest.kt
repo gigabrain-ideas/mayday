@@ -253,6 +253,19 @@ class AuditStreamContractTest
             }
 
         @Test
+        fun `an MCP client with a refused token is recorded as anonymous and denied`() =
+            suspendTest {
+                val refused = send("POST", "/mcp", "{}", mapOf("Authorization" to "Bearer not-a-token", "User-Agent" to "intruder/1.0"))
+                assertEquals(401, refused.statusCode())
+                val r = await("refused MCP request") { it.action == "http:POST /mcp" && it.source.userAgent == "intruder/1.0" }
+                assertEquals(AuditOutcome.DENIED, r.outcome)
+                assertEquals("unauthenticated", r.reason)
+                assertEquals("anonymous", r.actor.type)
+                assertEquals("access_token", r.credential)
+                assertEquals("mcp", r.source.channel)
+            }
+
+        @Test
         fun `gRPC calls through the gateway are recorded with the peer, the forwarded address and the user agent`() =
             suspendTest {
                 val md =

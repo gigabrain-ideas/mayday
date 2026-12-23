@@ -13,18 +13,22 @@ import mayday.audit.domain.model.AuditTarget
 import mayday.audit.domain.primary.AuditTrail
 import mayday.organization.domain.services.CallerToken
 import mayday.shared.domain.secondary.Telemetry
+import org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilterProperties
+import org.springframework.core.annotation.Order
+import org.springframework.http.HttpHeaders
 import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.stereotype.Component
 import org.springframework.web.filter.OncePerRequestFilter
 import org.springframework.web.servlet.HandlerMapping
 
 /**
- * Records each request to the HTTP API (MCP transport, alert intake, SCIM) with the caller that Spring Security
- * signed in and the result. [AuditContext.current] holds the context on the request thread, and context propagation
+ * Records each request to the HTTP API (MCP transport, alert intake, SCIM) with its caller and the result.
+ * It runs outside Spring Security, so it records refused tokens too. [AuditContext.current] holds the context on the request thread, and context propagation
  * ([AuditContextAccessor]) gives it to the handler coroutine.
  * A suspend handler answers in an async dispatch, so the record is made when the last dispatch ends.
  */
 @Component
+@Order(SecurityFilterProperties.DEFAULT_FILTER_ORDER - 1)
 class AuditFilter(
     private val audit: AuditTrail,
     private val telemetry: Telemetry,
@@ -69,7 +73,7 @@ class AuditFilter(
                     request.getHeader("User-Agent")?.take(300),
                 ),
             )
-        ctx.caller = (SecurityContextHolder.getContext().authentication as? CallerToken)?.audit()
+        if (request.getHeader(HttpHeaders.AUTHORIZATION) != null) ctx.caller = AuditActor.anonymous.copy(credential = "access_token")
         request.setAttribute(CONTEXT, ctx)
         request.setAttribute(TRACE_ID, telemetry.currentTraceId().ifEmpty { null })
         return ctx
@@ -88,19 +92,13 @@ class AuditFilter(
 
         @Suppress("UNCHECKED_CAST")
         val vars = (request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE) as? Map<String, String>).orEmpty()
-        val outcome =
-            when (status) {
-                in 200..399 -> AuditOutcome.SUCCESS
-                401, 403 -> AuditOutcome.DENIED
-                else -> AuditOutcome.FAILURE
-            }
         val reason = request.getAttribute(REASON) as? String ?: if (status >= 400) HttpErrors.codeOf(status) else null
         audit.emit(
             AuditEntry(
                 category = AuditCategory.AUTHORIZATION,
                 action = "http:$method $pattern",
                 by = ctx.caller ?: AuditActor.anonymous,
-                outcome = outcome,
+                outcome = AuditOutcome.of(reason),
                 target =
                     vars["id"]?.let {
                         AuditTarget(
@@ -128,5 +126,20 @@ class AuditFilter(
         const val CONTEXT = "mayday.audit.context"
         private const val TRACE_ID = "mayday.audit.trace-id"
         private val AUDITED = listOf("/api/", "/mcp", "/scim/")
+    }
+}
+
+/** Gives the audit record of the request the caller that Spring Security signed in. */
+@Component
+class AuditCallerFilter : OncePerRequestFilter() {
+    override fun doFilterInternal(
+        request: HttpServletRequest,
+        response: HttpServletResponse,
+        chain: FilterChain,
+    ) {
+        (SecurityContextHolder.getContext().authentication as? CallerToken)?.let {
+            (request.getAttribute(AuditFilter.CONTEXT) as? AuditContext)?.caller = it.audit()
+        }
+        chain.doFilter(request, response)
     }
 }
