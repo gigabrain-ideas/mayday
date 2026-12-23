@@ -46,6 +46,7 @@ import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.model.Severity
+import mayday.shared.domain.model.Unavailable
 import mayday.shared.domain.secondary.inmemory.TestClock
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
@@ -288,6 +289,48 @@ class EscalationTest
                 val policies = asCaller(f.viewer) { escalationQ.policies(f.team.id) }
                 assertEquals(listOf(b.id), policies.filter { it.teamDefault }.map { it.id })
                 assertEquals("Edited", policies.single { it.id == a.id }.description)
+            }
+
+        @Test
+        fun `the database is busy for a moment while a lead sets a new default policy, and the team keeps one default`() =
+            suspendTest {
+                val levels = listOf(EscalationLevel(5, listOf(user(f.memberUser.id))))
+                val a = asCaller(f.lead) { esc.create(EscalationPolicyInput(f.team.id, "A", levels = levels, teamDefault = true)) }
+                val repository = f.store.escalationPolicies
+                val busy = mutableSetOf<String>()
+
+                fun busyOnce(step: String) {
+                    if (busy.add(step)) throw Unavailable("The database is busy. Try again.")
+                }
+                val busyPolicies =
+                    object : EscalationPolicyRepository by repository {
+                        override suspend fun byTeam(teamId: UUID) = busyOnce("list").let { repository.byTeam(teamId) }
+
+                        override suspend fun save(
+                            policy: EscalationPolicy,
+                            expectedVersion: Long?,
+                        ) {
+                            if (policy.id == a.id) busyOnce("old default")
+                            repository.save(policy, expectedVersion)
+                        }
+                    }
+                val service =
+                    EscalationService(
+                        busyPolicies,
+                        f.store.escalations,
+                        alertsQ,
+                        onCall,
+                        f.identity,
+                        f.directory,
+                        f.policy,
+                        f.events,
+                        clock,
+                        f.pager,
+                    )
+                val b = asCaller(f.lead) { service.create(EscalationPolicyInput(f.team.id, "B", levels = levels, teamDefault = true)) }
+                assertEquals(setOf("list", "old default"), busy)
+                val policies = asCaller(f.viewer) { escalationQ.policies(f.team.id) }
+                assertEquals(listOf(b.id), policies.filter { it.teamDefault }.map { it.id })
             }
 
         @Test

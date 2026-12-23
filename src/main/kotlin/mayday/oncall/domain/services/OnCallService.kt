@@ -212,28 +212,35 @@ class OnCallService(
     ) {
         val now = clock.instant()
         val stays =
-            identity
-                .byIds(listOf(userId))
-                .firstOrNull()
-                ?.teams
-                ?.keys
-                .orEmpty() - teamId
+            retryLostRace("Read the other teams of user $userId") {
+                identity
+                    .byIds(listOf(userId))
+                    .firstOrNull()
+                    ?.teams
+                    ?.keys
+                    .orEmpty() - teamId
+            } ?: return
         val leaves =
-            schedules
-                .byTeam(teamId)
-                .filter { s -> s.teamIds.none { it in stays } }
-                .map { it.id }
-                .toSet()
+            retryLostRace("Read the schedules of team $teamId") {
+                schedules
+                    .byTeam(teamId)
+                    .filter { s -> s.teamIds.none { it in stays } }
+                    .map { it.id }
+                    .toSet()
+            }.orEmpty()
         for (id in leaves) {
-            retryLostRace("Schedule $id without user $userId") {
+            retryLostRace("Save schedule $id without user $userId") {
                 val s = schedules.get(id)?.takeIf { userId in it.participants } ?: return@retryLostRace
                 val rotations = s.rotations.map { it.copy(participants = it.participants - userId) }
                 schedules.save(s.copy(rotations = rotations, updatedAt = now, version = s.version + 1), s.version)
             }
         }
-        for (o in overrides.endingAfter(teamId, userId, now)) {
+        val ending = retryLostRace("Read the overrides of user $userId") { overrides.endingAfter(teamId, userId, now) }.orEmpty()
+        for (o in ending) {
             if (o.scheduleId !in leaves) continue
-            if (o.startsAt >= now) overrides.delete(o.id) else overrides.save(o.copy(endsAt = now))
+            retryLostRace("End override ${o.id} of user $userId") {
+                if (o.startsAt >= now) overrides.delete(o.id) else overrides.save(o.copy(endsAt = now))
+            }
         }
         changed(listOf(teamId), null)
     }

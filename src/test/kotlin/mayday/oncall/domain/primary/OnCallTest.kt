@@ -1,7 +1,11 @@
 package mayday.oncall.domain.primary
 
+import kotlinx.coroutines.CancellationException
+import mayday.AppSettings
 import mayday.ComponentTest
 import mayday.Fixture
+import mayday.audit.domain.primary.AuditTrail
+import mayday.eventually
 import mayday.oncall.domain.model.DailyWindow
 import mayday.oncall.domain.model.EscalationLevel
 import mayday.oncall.domain.model.EscalationPolicyInput
@@ -13,15 +17,22 @@ import mayday.oncall.domain.model.ScheduleRotation
 import mayday.oncall.domain.model.TargetKind
 import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.oncall.domain.primary.ScheduleQueries
+import mayday.oncall.domain.secondary.OverrideRepository
 import mayday.oncall.domain.secondary.ScheduleRepository
 import mayday.oncall.domain.services.OnCallService
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.secondary.AgentIdentityLookup
+import mayday.organization.domain.secondary.DelegationTokens
+import mayday.organization.domain.services.GroupSync
+import mayday.organization.domain.services.IdentityService
 import mayday.organization.domain.services.asCaller
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Invalid
+import mayday.shared.domain.model.Unavailable
 import mayday.suspendTest
+import org.springframework.beans.factory.BeanFactory
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
 import java.time.Instant
@@ -31,6 +42,7 @@ import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @ComponentTest
@@ -42,6 +54,7 @@ class OnCallTest
         private val onCallQ: ScheduleQueries,
         private val identity: Identity,
         private val escalations: Escalations,
+        private val beans: BeanFactory,
     ) {
         private val now = Instant.now().truncatedTo(ChronoUnit.HOURS)
 
@@ -309,6 +322,163 @@ class OnCallTest
                 val after = asCaller(f.viewer) { onCallQ.schedule(s.id) }
                 assertEquals("Renamed", after.name)
                 assertEquals(setOf(f.teamAdminUser.id), after.participants)
+            }
+
+        @Test
+        fun `the database is busy for a moment while a person leaves the team, and the person still leaves every rotation`() =
+            suspendTest {
+                val first = schedule()
+                val second = schedule()
+                val cover =
+                    asCaller(f.lead) {
+                        oncall
+                            .createOverride(
+                                OverrideInput(second.id, f.memberUser.id, now.plus(Duration.ofDays(1)), now.plus(Duration.ofDays(2))),
+                            )
+                    }
+                val repository = f.store.schedules
+                val busyOnce =
+                    object : ScheduleRepository by repository {
+                        private var failed = false
+
+                        override suspend fun save(
+                            schedule: Schedule,
+                            expectedVersion: Long?,
+                        ) {
+                            if (!failed) {
+                                failed = true
+                                throw Unavailable("The database is busy. Try again.")
+                            }
+                            repository.save(schedule, expectedVersion)
+                        }
+                    }
+                val onCall = OnCallService(busyOnce, f.store.overrides, identity, f.directory, f.events, f.clock)
+                val people =
+                    IdentityService(
+                        f.store.users,
+                        f.directory,
+                        beans.getBean(AgentIdentityLookup::class.java),
+                        beans.getBean(DelegationTokens::class.java),
+                        f.clock,
+                        beans.getBean(AppSettings::class.java),
+                        f.policy,
+                        beans.getBean(AuditTrail::class.java),
+                        onCall,
+                        beans.getBean(GroupSync::class.java),
+                    )
+                asCaller(f.lead) { people.setTeamMember(f.team.id, f.memberUser.id, null) }
+                assertTrue(
+                    f.team.id !in
+                        f.store.users
+                            .get(f.memberUser.id)!!
+                            .teams,
+                    "the person left the team",
+                )
+                for (s in listOf(first, second)) {
+                    assertEquals(setOf(f.teamAdminUser.id), asCaller(f.viewer) { onCallQ.schedule(s.id) }.participants)
+                }
+                assertNull(f.store.overrides.get(cover.override.id), "the future override ends")
+                eventually { f.auditSink.records.any { it.action == "team_member.removed" && it.target?.id == f.memberUser.id.toString() } }
+            }
+
+        @Test
+        fun `each step of the cleanup finds the database busy for a moment, and the person still leaves the rotation and the cover`() =
+            suspendTest {
+                val s = schedule()
+                val cover =
+                    asCaller(f.lead) {
+                        oncall
+                            .createOverride(
+                                OverrideInput(s.id, f.memberUser.id, now.plus(Duration.ofDays(1)), now.plus(Duration.ofDays(2))),
+                            )
+                    }
+                val busy = mutableSetOf<String>()
+
+                fun busyOnce(step: String) {
+                    if (busy.add(step)) throw Unavailable("The database is busy. Try again.")
+                }
+                val people =
+                    object : Identity by identity {
+                        override suspend fun byIds(ids: Collection<UUID>) = busyOnce("people").let { identity.byIds(ids) }
+                    }
+                val schedules =
+                    object : ScheduleRepository by f.store.schedules {
+                        override suspend fun byTeam(teamId: UUID) = busyOnce("schedules").let { f.store.schedules.byTeam(teamId) }
+
+                        override suspend fun get(id: UUID) = busyOnce("schedule").let { f.store.schedules.get(id) }
+                    }
+                val overrides =
+                    object : OverrideRepository by f.store.overrides {
+                        override suspend fun endingAfter(
+                            teamId: UUID,
+                            userId: UUID,
+                            after: Instant,
+                        ) = busyOnce("overrides").let { f.store.overrides.endingAfter(teamId, userId, after) }
+
+                        override suspend fun delete(id: UUID) = busyOnce("override").let { f.store.overrides.delete(id) }
+                    }
+                OnCallService(schedules, overrides, people, f.directory, f.events, f.clock).membershipRemoved(f.team.id, f.memberUser.id)
+                assertEquals(setOf("people", "schedules", "schedule", "overrides", "override"), busy)
+                assertEquals(setOf(f.teamAdminUser.id), asCaller(f.viewer) { onCallQ.schedule(s.id) }.participants)
+                assertNull(f.store.overrides.get(cover.override.id))
+            }
+
+        @Test
+        fun `one schedule and one cover cannot be saved while a person leaves the team, and the person still leaves the others`() =
+            suspendTest {
+                val stuck = schedule()
+                val second = schedule()
+                val (stuckCover, cover) =
+                    listOf(1L, 3L).map {
+                        asCaller(f.lead) {
+                            oncall.createOverride(
+                                OverrideInput(second.id, f.memberUser.id, now.plus(Duration.ofDays(it)), now.plus(Duration.ofDays(it + 1))),
+                            )
+                        }
+                    }
+                val schedules =
+                    object : ScheduleRepository by f.store.schedules {
+                        override suspend fun save(
+                            schedule: Schedule,
+                            expectedVersion: Long?,
+                        ) {
+                            if (schedule.id == stuck.id) throw Unavailable("The database is busy. Try again.")
+                            f.store.schedules.save(schedule, expectedVersion)
+                        }
+                    }
+                val overrides =
+                    object : OverrideRepository by f.store.overrides {
+                        override suspend fun delete(id: UUID) {
+                            check(id != stuckCover.override.id) { "The row is damaged" }
+                            f.store.overrides.delete(id)
+                        }
+                    }
+                OnCallService(schedules, overrides, identity, f.directory, f.events, f.clock).membershipRemoved(f.team.id, f.memberUser.id)
+                assertEquals(setOf(f.teamAdminUser.id), asCaller(f.viewer) { onCallQ.schedule(second.id) }.participants)
+                assertNull(f.store.overrides.get(cover.override.id))
+            }
+
+        @Test
+        fun `a cancelled request stops the cleanup of the rotations at once`() =
+            suspendTest {
+                schedule()
+                schedule()
+                var saves = 0
+                val schedules =
+                    object : ScheduleRepository by f.store.schedules {
+                        override suspend fun save(
+                            schedule: Schedule,
+                            expectedVersion: Long?,
+                        ) {
+                            saves++
+                            throw CancellationException("The request is cancelled")
+                        }
+                    }
+                assertFailsWith<CancellationException> {
+                    OnCallService(schedules, f.store.overrides, identity, f.directory, f.events, f.clock)
+                        .membershipRemoved(f.team.id, f.memberUser.id)
+                }
+                assertEquals(1, saves)
             }
 
         @Test
