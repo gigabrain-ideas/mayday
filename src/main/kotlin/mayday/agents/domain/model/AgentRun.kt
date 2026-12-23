@@ -21,6 +21,8 @@ data class AgentRun(
     val error: String = "",
     val createdAt: Instant,
     val startedAt: Instant? = null,
+    /** When the agent last reported progress. */
+    val lastReportAt: Instant? = null,
     val finishedAt: Instant? = null,
     val traceId: String = "",
     /** Policy `agents.patch_requires_approval` when the run started. A successful run then waits in AWAITING_APPROVAL. */

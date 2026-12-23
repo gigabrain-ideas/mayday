@@ -1586,6 +1586,7 @@ class PostgresStore(
                 error = r[RunsT.error]!!,
                 createdAt = r[RunsT.createdAt]!!,
                 startedAt = r[RunsT.startedAt],
+                lastReportAt = r[RunsT.lastReportAt],
                 finishedAt = r[RunsT.finishedAt],
                 traceId = r[RunsT.traceId]!!,
                 requiresApproval = r[RunsT.requiresApproval]!!,
@@ -1631,6 +1632,7 @@ class PostgresStore(
                         set(RunsT.error, r.error)
                         set(RunsT.createdAt, r.createdAt)
                         set(RunsT.startedAt, r.startedAt)
+                        set(RunsT.lastReportAt, r.lastReportAt)
                         set(RunsT.finishedAt, r.finishedAt)
                         set(RunsT.traceId, r.traceId)
                         set(RunsT.requiresApproval, r.requiresApproval)

@@ -135,7 +135,10 @@ class AgentRunService(
         val by = caller()
         val run = ownActiveRun(by, runId)
         val next =
-            ledger.update(runId) { it.to(RunStatus.RUNNING)?.copy(startedAt = it.startedAt ?: clock.instant()) } ?: throw finished()
+            ledger.update(runId) {
+                val now = clock.instant()
+                it.to(RunStatus.RUNNING)?.copy(startedAt = it.startedAt ?: now, lastReportAt = now)
+            } ?: throw finished()
         if (text.isNotBlank()) subjects.note(run, text.trim(), Actor.Agent(run.agentId, run.agentName, run.onBehalfOf))
         return next
     }
@@ -184,7 +187,7 @@ class AgentRunService(
 
     override suspend fun reapStale(maxAge: Duration) {
         val limit = clock.instant().minus(maxAge)
-        runs.active().filter { (it.startedAt ?: it.createdAt).isBefore(limit) }.forEach {
+        runs.active().filter { (it.lastReportAt ?: it.startedAt ?: it.createdAt).isBefore(limit) }.forEach {
             ledger.finish(it.id, RunStatus.FAILED, it.output, "The agent did not report a result in time", AuditActor.system)
         }
     }

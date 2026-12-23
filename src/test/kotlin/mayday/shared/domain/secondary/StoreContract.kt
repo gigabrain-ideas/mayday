@@ -695,6 +695,20 @@ abstract class StoreContract {
         }
 
     @Test
+    fun `an active run keeps the time of its last report and a run with no report has none`() =
+        suspendTest {
+            val a = agent()
+            val subject = savedIncident(team())
+            val silent = run(a, subject, now).copy(status = RunStatus.RUNNING, startedAt = now)
+            val reporting = silent.copy(id = Ids.new(), lastReportAt = now.plusSeconds(60))
+            listOf(silent, reporting).forEach { runs.save(it, null) }
+            assertEquals(
+                mapOf(silent.id to null, reporting.id to now.plusSeconds(60)),
+                runs.active().associate { it.id to it.lastReportAt },
+            )
+        }
+
+    @Test
     fun `concurrent claims never hand out a run twice`() =
         suspendTest {
             val a = agent()
