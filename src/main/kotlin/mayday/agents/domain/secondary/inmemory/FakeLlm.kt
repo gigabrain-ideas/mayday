@@ -1,6 +1,7 @@
 package mayday.agents.domain.secondary.inmemory
 
 import kotlinx.coroutines.delay
+import mayday.agents.domain.model.BudgetExhausted
 import mayday.agents.domain.model.LlmBlock
 import mayday.agents.domain.model.LlmConfig
 import mayday.agents.domain.model.LlmMessage
@@ -8,7 +9,6 @@ import mayday.agents.domain.model.LlmRequest
 import mayday.agents.domain.model.LlmResponse
 import mayday.agents.domain.model.LlmRole
 import mayday.agents.domain.model.StopReason
-import mayday.agents.infrastructure.llm.BudgetExhausted
 import mayday.agents.infrastructure.llm.LlmClient
 import mayday.agents.infrastructure.llm.LlmClientFactory
 import mayday.agents.infrastructure.llm.LlmCompletion

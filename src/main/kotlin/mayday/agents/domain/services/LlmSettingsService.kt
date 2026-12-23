@@ -5,7 +5,6 @@ import mayday.agents.domain.model.EffectiveLlm
 import mayday.agents.domain.model.LlmApi
 import mayday.agents.domain.model.LlmConfig
 import mayday.agents.domain.model.LlmInput
-import mayday.agents.domain.model.LlmPause
 import mayday.agents.domain.model.LlmView
 import mayday.agents.domain.model.RESERVED_TOKEN_PARAMS
 import mayday.agents.domain.primary.LlmConnection
@@ -25,7 +24,6 @@ import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.services.SecretBox
 import mayday.shared.domain.services.isHttpUrl
 import org.springframework.stereotype.Service
-import java.time.Duration
 
 private val EFFORTS = setOf("low", "medium", "high", "xhigh", "max")
 private val HEADER_NAME = Regex("^[A-Za-z0-9!#$%&'*+.^_`|~-]+$")
@@ -95,21 +93,11 @@ class LlmSettingsService(
                 put("credential", next.credential.name)
             },
         )
-        pause.end()
+        pause.end(BudgetPause.LLM)
         return view(merge(next))
     }
 
     override suspend fun effective(): EffectiveLlm = merge(config.llm() ?: LlmConfig())
-
-    override suspend fun unavailable(): String? {
-        if (!effective().ready) return "The LLM provider is disabled or has no credential."
-        return pause.current()?.let { "The AI gateway budget of the agent is used up. Try again after ${it.until}." }
-    }
-
-    override fun pause(
-        retryAfter: Duration?,
-        reason: String,
-    ): LlmPause = pause.start(retryAfter, reason)
 
     private fun requireUnmanaged(input: LlmInput) {
         val managed = env.managedFields.toSet()
@@ -169,7 +157,7 @@ class LlmSettingsService(
 
     private fun view(e: EffectiveLlm): LlmView {
         val c = e.config
-        val p = pause.current()
+        val p = pause.current(BudgetPause.LLM)
         return LlmView(
             provider = c.provider,
             model = c.model,

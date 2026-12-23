@@ -11,7 +11,7 @@ An agent is a configured identity that uses tools to do one task on an incident 
 | Run | One invocation of an agent for one action on one subject. It has a status and a result. |
 | Tool | A capability that the agent finds at run time through the `ToolCatalog` port: Mayday tools and MCP gateway tools. |
 | Prompts | `src/main/resources/prompts/`: `system.md` (general rules), one file per action (guidance of the task), `procedure.md` (rules for a run that follows a runbook). |
-| LLM provider | The `LlmProvider` port: `unavailable()` and `complete()`. The domain knows no provider, model or credential. |
+| LLM provider | The `LlmProvider` port: `complete()`. `BudgetedLlm` makes no call while the provider is not ready or its budget pause runs. The domain knows no provider, model or credential. |
 
 ## Structure
 
@@ -25,7 +25,8 @@ flowchart LR
   builder --> task["AgentTask:<br/>instructions, task facts,<br/>subject, identity, tools"]
   exec --> harness["AgentHarness<br/>(built-in agent)"]
   exec --> push["AgentDispatcher<br/>(push agent)"]
-  harness --> llm["LlmProvider<br/>(port)"]
+  harness --> budget["BudgetedLlm<br/>(readiness, budget pause)"]
+  budget --> llm["LlmProvider<br/>(port)"]
   harness --> tools["ToolCatalog<br/>(port)"]
   llm -.-> gw["LlmGateway<br/>agents/infrastructure/llm"]
   tools -.-> cat["AgentTools<br/>agents/infrastructure/tools"]
@@ -34,7 +35,8 @@ flowchart LR
 - The system prompt is: the general prompt, then the guidance of the action, then the runbook rules (runbook runs only), then the organization instructions.
 - The first user message holds the facts of the run (time, subject, approval, the prompt of the person, the approved runbook text). The second holds the subject data in `<subject_data>`, as untrusted data.
 - Push and pull agents receive the same `instructions` and `task`.
-- HTTP 429 from the AI gateway becomes `BudgetDepletedError(until)`. The run fails. The built-in agent starts no run before `until`.
+- On HTTP 429 the AI gateway adapter reports `BudgetExhausted(retryAfter)`. `BudgetedLlm` starts the pause and throws `BudgetDepletedError(until)`. The run fails. The built-in agent starts no run before `until`.
+- `BudgetPause` holds the pause of the LLM and of each MCP server: the stated wait, at least 1 second and at most 24 hours, or 15 minutes when the response states none. A change of the LLM settings ends the pause of the LLM. A change of an MCP server does not end its pause.
 
 ## Life of a run
 

@@ -11,7 +11,6 @@ import mayday.agents.domain.model.TriggerEvent
 import mayday.agents.domain.primary.AgentInvocation
 import mayday.agents.domain.primary.Agents
 import mayday.agents.domain.secondary.AgentRepository
-import mayday.agents.domain.secondary.LlmProvider
 import mayday.agents.domain.secondary.RunRepository
 import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.secondary.AlertAutomation
@@ -53,7 +52,7 @@ class AgentInvoker(
     private val configs: Agents,
     private val subjects: RunSubjects,
     private val executor: RunExecutor,
-    private val llm: LlmProvider,
+    private val llm: BudgetedLlm,
     private val policy: PolicyReader,
     private val runbooks: Runbooks,
     private val clock: Clock,

@@ -43,7 +43,7 @@ class ResetState :
         val store = ctx.getBean(AdapterStore::class.java)
         if (store is MemoryStore) store.clear() else truncate(ctx.getBean(DataSource::class.java))
         ctx.getBean(CacheManager::class.java).let { c -> c.cacheNames.forEach { c.getCache(it)?.invalidate() } }
-        ctx.getBean(BudgetPause::class.java).end()
+        ctx.getBean(BudgetPause::class.java).end(BudgetPause.LLM)
         runBlocking { ctx.getBean(EventBus::class.java).publish(DomainEvent(EventBus.RESYNC, null, Instant.now())) }
         val args: ApplicationArguments = DefaultApplicationArguments()
         ctx.getBeansOfType(ApplicationRunner::class.java).values.forEach { it.run(args) }
