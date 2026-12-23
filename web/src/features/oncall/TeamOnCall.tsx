@@ -3,7 +3,7 @@ import type { Team } from "@/gen/mayday/v1/directory_pb";
 import { items, rpc } from "@/lib/api";
 import { useLiveQuery } from "@/lib/hooks";
 import { EscalationPolicies } from "@/features/escalation/EscalationPolicies";
-import { TeamRunbooks } from "@/pages/Runbooks";
+import { TeamRunbooks } from "@/features/runbooks/TeamRunbooks";
 import { Schedules } from "@/features/oncall/Schedules";
 import { Overrides } from "@/features/oncall/Overrides";
 import { Members } from "@/features/oncall/Members";

@@ -19,7 +19,7 @@ import { IncidentPage } from "@/pages/Incident";
 import { AlertsPage } from "@/features/alerts/AlertsPage";
 import { AlertPage } from "@/features/alerts/AlertPage";
 import { OnCallPage } from "@/features/oncall/OnCallPage";
-import { RunbookLinkPage } from "@/pages/Runbooks";
+import { RunbookLinkPage } from "@/features/runbooks/RunbookLinkPage";
 
 /** Reports and settings load on first use, so the first visit downloads only what responders need. */
 const ReportsPage = lazy(() => import("@/pages/Reports").then((m) => ({ default: m.ReportsPage })));
