@@ -1072,7 +1072,7 @@ abstract class StoreContract {
         }
 
     @Test
-    fun `an escalation keeps exactly the pages that it was saved with`() =
+    fun `an escalation keeps every page, and an earlier page can still turn out to be undelivered`() =
         suspendTest {
             val t = team()
             val u = user("U1")
@@ -1081,18 +1081,16 @@ abstract class StoreContract {
             var saved = Escalation(alert.id, t, savedPolicy(t).id, EscalationStatus.ACTIVE, 0, 0, now, all.take(100), now, now)
             escalations.save(saved, null)
 
-            suspend fun keep(pages: List<EscalationPage>) {
+            suspend fun save(pages: List<EscalationPage>) {
                 val next = saved.copy(pages = pages, version = saved.version + 1)
                 escalations.save(next, saved.version)
                 saved = next
                 assertEquals(next, escalations.get(alert.id))
             }
-            keep(all.subList(1, 101))
-            keep(all.subList(2, 102))
-            keep(all.subList(2, 102).map { if (it == all[101] || it == all[50]) it.copy(failed = true) else it })
-            keep(all.subList(2, 102))
-            keep(all.take(1))
-            keep(emptyList())
+            save(all.take(101))
+            val failed = all.map { if (it == all[0] || it == all[100]) it.copy(failed = true) else it }
+            save(failed.take(101))
+            save(failed)
         }
 
     // ---- runbooks ----

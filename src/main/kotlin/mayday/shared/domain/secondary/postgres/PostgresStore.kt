@@ -2210,7 +2210,7 @@ class PostgresStore(
             }
         }
 
-    /** The id of an escalation is its alert id; its team is the team of its policy. */
+    /** The id of an escalation is its alert id; its team is the team of its policy. Pages are history: a save adds the new ones. */
     private fun Database.escalations(where: () -> ColumnDeclaring<Boolean>): List<Escalation> {
         val rows =
             from(
@@ -2222,7 +2222,30 @@ class PostgresStore(
                 .rows(EscalationsT.columns + PoliciesT.teamId)
         if (rows.isEmpty()) return emptyList()
         val keys = rows.map { it[EscalationsT.alertId]!! }
-        val pages = pages(keys)
+        val users =
+            from(PageUsersT)
+                .select()
+                .where { PageUsersT.alertId inList keys }
+                .orderBy(PageUsersT.position.asc())
+                .map { (it[PageUsersT.alertId]!! to it[PageUsersT.page]!!) to it[PageUsersT.userId]!! }
+                .groupBy({ it.first }, { it.second })
+        val pages =
+            from(PagesT)
+                .select()
+                .where { PagesT.alertId inList keys }
+                .orderBy(PagesT.ordinal.asc())
+                .map { p ->
+                    val a = p[PagesT.alertId]!!
+                    a to
+                        EscalationPage(
+                            p[PagesT.at]!!,
+                            p[PagesT.level]!!,
+                            p[PagesT.cycle]!!,
+                            users[a to p[PagesT.ordinal]!!].orEmpty(),
+                            p[PagesT.manual]!!,
+                            p[PagesT.failed]!!,
+                        )
+                }.groupBy({ it.first }, { it.second })
         return rows.map { r ->
             val id = r[EscalationsT.alertId]!!
             Escalation(
@@ -2233,7 +2256,7 @@ class PostgresStore(
                 r[EscalationsT.level]!!,
                 r[EscalationsT.cycle]!!,
                 r[EscalationsT.nextAt],
-                pages[id].orEmpty().map { it.second },
+                pages[id].orEmpty(),
                 r[EscalationsT.startedAt]!!,
                 r[EscalationsT.updatedAt]!!,
                 r[EscalationsT.version]!!,
@@ -2241,61 +2264,21 @@ class PostgresStore(
         }
     }
 
-    /** The pages of each alert with their ordinals, in order. */
-    private fun Database.pages(alertIds: Collection<UUID>): Map<UUID, List<Pair<Int, EscalationPage>>> {
-        val users =
-            from(PageUsersT)
-                .select()
-                .where { PageUsersT.alertId inList alertIds }
-                .orderBy(PageUsersT.position.asc())
-                .map { (it[PageUsersT.alertId]!! to it[PageUsersT.page]!!) to it[PageUsersT.userId]!! }
-                .groupBy({ it.first }, { it.second })
-        return from(PagesT)
-            .select()
-            .where { PagesT.alertId inList alertIds }
-            .orderBy(PagesT.ordinal.asc())
-            .map { p ->
-                val alert = p[PagesT.alertId]!!
-                val n = p[PagesT.ordinal]!!
-                alert to
-                    (
-                        n to
-                            EscalationPage(
-                                p[PagesT.at]!!,
-                                p[PagesT.level]!!,
-                                p[PagesT.cycle]!!,
-                                users[alert to n].orEmpty(),
-                                p[PagesT.manual]!!,
-                                p[PagesT.failed]!!,
-                            )
-                    )
-            }.groupBy({ it.first }, { it.second })
-    }
-
-    /** Pages leave at the start and join at the end. Between them only [EscalationPage.failed] changes, so a save writes few rows. */
-    private fun Database.savePages(
-        e: Escalation,
-        stored: List<Pair<Int, EscalationPage>>,
-    ) {
-        val dropped =
-            stored.indices.firstOrNull { d ->
-                stored.size - d <= e.pages.size &&
-                    (d until stored.size).all { stored[it].second.copy(failed = false) == e.pages[it - d].copy(failed = false) }
-            } ?: stored.size
-        if (dropped > 0) {
-            val last = stored[dropped - 1].first
-            delete(PageUsersT) { (it.alertId eq e.id) and (it.page lessEq last) }
-            delete(PagesT) { (it.alertId eq e.id) and (it.ordinal lessEq last) }
-        }
-        val kept = stored.drop(dropped)
-        kept.zip(e.pages).filter { (old, new) -> old.second.failed != new.failed }.forEach { (old, new) ->
+    /** The ordinal of a page is its position. */
+    private fun Database.savePages(e: Escalation) {
+        val failed =
+            from(PagesT)
+                .select(PagesT.failed)
+                .where { PagesT.alertId eq e.id }
+                .orderBy(PagesT.ordinal.asc())
+                .map { it[PagesT.failed]!! }
+        failed.zip(e.pages).withIndex().filter { (_, p) -> p.first != p.second.failed }.forEach { (n, p) ->
             update(PagesT) {
-                set(PagesT.failed, new.failed)
-                where { (PagesT.alertId eq e.id) and (PagesT.ordinal eq old.first) }
+                set(PagesT.failed, p.second.failed)
+                where { (PagesT.alertId eq e.id) and (PagesT.ordinal eq n) }
             }
         }
-        val next = (stored.lastOrNull()?.first ?: -1) + 1
-        val added = e.pages.drop(kept.size).mapIndexed { k, p -> next + k to p }
+        val added = e.pages.withIndex().drop(failed.size)
         if (added.isEmpty()) return
         batchInsert(PagesT) {
             added.forEach { (n, p) ->
@@ -2354,7 +2337,7 @@ class PostgresStore(
                             set(EscalationsT.updatedAt, e.updatedAt)
                             set(EscalationsT.version, e.version)
                         }
-                        savePages(e, if (expectedVersion == null) emptyList() else pages(listOf(e.id))[e.id].orEmpty())
+                        savePages(e)
                     }
                 }
             }

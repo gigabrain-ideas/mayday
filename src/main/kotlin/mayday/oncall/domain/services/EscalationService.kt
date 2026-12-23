@@ -48,7 +48,6 @@ import java.util.logging.Logger
 private const val MAX_LEVELS = 10
 private const val MAX_TARGETS = 10
 private const val MAX_REPEAT = 9
-private const val MAX_PAGES = 100
 private const val TICK_BATCH = 500
 private const val MAX_BATCHES = 10
 private val CLAIM_LEASE: Duration = Duration.ofSeconds(30)
@@ -299,7 +298,7 @@ class EscalationService(
         val recipients = resolve(lvl.targets, now)
         val page = EscalationPage(now, next.level + 1, next.cycle, recipients.map { it.id }, manual)
         val nextAt = if (recipients.isEmpty()) now else now.plus(Duration.ofMinutes(lvl.delayMinutes.toLong()))
-        val saved = next.copy(nextAt = nextAt, pages = (next.pages + page).takeLast(MAX_PAGES))
+        val saved = next.copy(nextAt = nextAt, pages = next.pages + page)
         if (!trySave(saved, expectedVersion)) return null
         events.publish(
             DomainEvent(

@@ -626,6 +626,19 @@ class EscalationTest
             }
 
         @Test
+        fun `a responder escalates an alert that has 100 pages and its history keeps the first page`() =
+            suspendTest {
+                twoLevels()
+                val alert = fire()
+                val e = f.store.escalations.get(alert.id)!!
+                val pages = List(100) { e.pages.single().copy(at = now.minusSeconds(100L - it)) }
+                f.store.escalations.save(e.copy(pages = pages, version = e.version + 1), e.version)
+                val next = asCaller(f.member) { esc.escalateNow(alert.id) }
+                assertEquals(pages, next.pages.dropLast(1))
+                assertEquals(2, next.pages.last().level)
+            }
+
+        @Test
         fun `escalate now starts the default policy for an alert below the paging severity`() =
             suspendTest {
                 twoLevels()

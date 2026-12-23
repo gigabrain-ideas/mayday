@@ -155,7 +155,7 @@ erDiagram
 - An actor is stored as columns: kind, user or agent foreign key, reference, name and `on_behalf_of`. The check `actor_valid` accepts only complete sets.
 - History is never deleted. A team, project, agent, runbook, schedule or escalation policy that incidents, alerts, activity entries, runs or escalations refer to cannot be deleted: both stores answer `Conflict`. An agent trigger that is limited to a team also keeps the team: without the team, the trigger would fire for all teams. Deleting an unused one works. The settings and memberships of a team or project go with it, and the overrides of a schedule go with the schedule.
 - Search uses `pg_trgm` GIN indexes on user names and e-mails, alert titles and the generated column `incidents.search` (key, space, title). A search finds the literal text in any case: `%`, `_` and `\` are usual characters.
-- Activity (the history of alerts and incidents) only grows. An escalation keeps its last 100 pages. `activity.subject_type` and `subject_id` name the alert or the incident.
+- Activity (the history of alerts and incidents) and escalation pages only grow. `activity.subject_type` and `subject_id` name the alert or the incident.
 - Due runs and escalations are claimed with `FOR UPDATE SKIP LOCKED`, so parallel ticks claim each row once.
 
 ## Key interactions
