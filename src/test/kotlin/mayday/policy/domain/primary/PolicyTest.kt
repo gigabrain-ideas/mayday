@@ -133,7 +133,7 @@ class PolicyTest
         @Test
         fun `a project admin manages the teams of that project only`() =
             suspendTest {
-                val elsewhere = asCaller(f.admin) { f.directory.createProject("Elsewhere") }
+                val elsewhere = asCaller(f.admin) { f.organization.createProject("Elsewhere") }
 
                 suspend fun admin(project: UUID) =
                     User(

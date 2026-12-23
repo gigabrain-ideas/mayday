@@ -162,11 +162,12 @@ import mayday.oncall.domain.primary.Escalations
 import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.oncall.domain.primary.ScheduleQueries
 import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.TeamGroups
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.primary.Organization
-import mayday.organization.domain.primary.Provisioning
+import mayday.organization.domain.primary.OrganizationAdmin
 import mayday.organization.domain.services.CallerToken
 import mayday.organization.domain.services.CanRead
 import mayday.organization.domain.services.IsAdmin
@@ -361,8 +362,8 @@ class UserGrpc(
 @GrpcService
 class DirectoryGrpc(
     private val identity: Identity,
-    private val provisioning: Provisioning,
     private val directory: Organization,
+    private val admin: OrganizationAdmin,
 ) : DirectoryServiceGrpcKt.DirectoryServiceCoroutineImplBase() {
     @CanRead
     override suspend fun listProjects(request: Empty): Projects =
@@ -372,9 +373,8 @@ class DirectoryGrpc(
             .itemsInto(Projects.newBuilder())
             .build()
 
-    @IsAdmin
     override suspend fun createProject(request: SaveProjectRequest): Project =
-        directory
+        admin
             .createProject(
                 request.name,
                 request.description,
@@ -382,16 +382,14 @@ class DirectoryGrpc(
             .into(Project.newBuilder())
             .build()
 
-    @IsAdmin
     override suspend fun updateProject(request: SaveProjectRequest): Project =
-        directory
+        admin
             .updateProject(Ids.of(request.id, "project id"), request.name, request.description)
             .toJson()
             .into(Project.newBuilder())
             .build()
 
-    @IsAdmin
-    override suspend fun deleteProject(request: IdRequest): Empty = EMPTY.also { directory.deleteProject(Ids.of(request.id, "project id")) }
+    override suspend fun deleteProject(request: IdRequest): Empty = EMPTY.also { admin.deleteProject(Ids.of(request.id, "project id")) }
 
     @CanRead
     override suspend fun listTeams(request: Empty): Teams =
@@ -401,41 +399,35 @@ class DirectoryGrpc(
             .itemsInto(Teams.newBuilder())
             .build()
 
-    @IsAdmin
-    override suspend fun createTeam(request: SaveTeamRequest): Team {
-        val project = Ids.ofOrNull(request.projectId, "project id")
-        val created =
-            directory.createTeam(
+    override suspend fun createTeam(request: SaveTeamRequest): Team =
+        admin
+            .createTeam(
                 request.name,
                 if (request.hasAlertLabel()) request.alertLabel else null,
-                project,
+                Ids.ofOrNull(request.projectId, "project id"),
                 request.description,
-            )
-        val team = if (request.replaceGroups) linkGroups(created.id, request) else created
-        return team.toJson().into(Team.newBuilder()).build()
-    }
+                request.groups(),
+            ).toJson()
+            .into(Team.newBuilder())
+            .build()
 
-    @IsAdmin
-    override suspend fun updateTeam(request: SaveTeamRequest): Team {
-        val updated =
-            directory.updateTeam(
+    override suspend fun updateTeam(request: SaveTeamRequest): Team =
+        admin
+            .updateTeam(
                 Ids.of(request.id, "team id"),
                 request.name,
                 Ids.ofOrNull(request.projectId, "project id"),
                 request.description,
                 keepProject = !request.hasProjectId(),
-            )
-        val team = if (request.replaceGroups) linkGroups(updated.id, request) else updated
-        return team.toJson().into(Team.newBuilder()).build()
-    }
+                groups = request.groups(),
+            ).toJson()
+            .into(Team.newBuilder())
+            .build()
 
-    private suspend fun linkGroups(
-        id: UUID,
-        request: SaveTeamRequest,
-    ) = provisioning.linkTeam(id, request.memberGroupsList.toSet(), request.ownerGroupsList.toSet())
+    private fun SaveTeamRequest.groups() =
+        if (replaceGroups) TeamGroups(memberGroupsList.toSet(), ownerGroupsList.toSet()) else null
 
-    @IsAdmin
-    override suspend fun deleteTeam(request: IdRequest): Empty = EMPTY.also { directory.deleteTeam(Ids.of(request.id, "team id")) }
+    override suspend fun deleteTeam(request: IdRequest): Empty = EMPTY.also { admin.deleteTeam(Ids.of(request.id, "team id")) }
 
     override suspend fun listTeamMembers(request: IdRequest): TeamMembers =
         identity

@@ -35,6 +35,7 @@ import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.model.User
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.primary.Organization
+import mayday.organization.domain.primary.OrganizationAdmin
 import mayday.organization.domain.secondary.UserRepository
 import mayday.organization.domain.services.asCaller
 import mayday.policy.domain.primary.Policy
@@ -141,6 +142,8 @@ abstract class ServerContract {
 
     @Autowired protected lateinit var directoryService: Organization
 
+    @Autowired protected lateinit var organizationAdmin: OrganizationAdmin
+
     @Autowired protected lateinit var policyService: Policy
 
     @Autowired protected lateinit var llm: ScriptedLlm
@@ -179,9 +182,11 @@ abstract class ServerContract {
     fun seed() =
         runBlocking {
             if (::team.isInitialized) return@runBlocking
-            val project = directoryService.createProject("Payments")
-            team = directoryService.createTeam("Checkout", "checkout", project.id)
-            other = directoryService.createTeam("SRE", "sre", null)
+            asCaller(Principal.system) {
+                val project = organizationAdmin.createProject("Payments")
+                team = organizationAdmin.createTeam("Checkout", "checkout", project.id)
+                other = organizationAdmin.createTeam("SRE", "sre", null)
+            }
             user("admin@example.com", OrgRole.ADMIN)
             user("lead@example.com", OrgRole.MEMBER, mapOf(team.id to TeamRole.ADMIN))
             user("member@example.com", OrgRole.MEMBER, mapOf(team.id to TeamRole.MEMBER))
