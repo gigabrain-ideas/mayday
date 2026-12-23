@@ -18,12 +18,10 @@ interface OverrideRepository {
         to: Instant,
     ): List<ScheduleOverride>
 
-    /** Overrides of the user in the team that end after [after]. */
+    /** Overrides of the user, in the schedules that the team services now, that end after [after]. */
     suspend fun endingAfter(
         teamId: UUID,
         userId: UUID,
         after: Instant,
     ): List<ScheduleOverride>
-
-    suspend fun deleteBySchedule(scheduleId: UUID)
 }

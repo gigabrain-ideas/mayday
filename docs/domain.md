@@ -143,7 +143,9 @@ flowchart LR
   N --> E[Escalation level]
 ```
 
-A person who leaves a team leaves every rotation of the schedules of that team. Their future overrides end.
+A person who leaves a team leaves every rotation of the schedules of that team. Their future overrides end. A concurrent edit of the schedule does not keep them on call: Mayday reads the schedule again and repeats the change.
+
+An override belongs to its schedule. When the schedule moves to other teams, the leads of those teams control its overrides. A schedule that an escalation policy pages cannot be deleted, and a refused delete keeps its overrides.
 
 Positive cases:
 

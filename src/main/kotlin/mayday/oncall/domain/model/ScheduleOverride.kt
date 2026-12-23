@@ -7,8 +7,6 @@ import java.util.UUID
 data class ScheduleOverride(
     val id: UUID,
     val scheduleId: UUID,
-    /** The teams of the schedule. */
-    val teamIds: List<UUID>,
     val userId: UUID,
     val startsAt: Instant,
     val endsAt: Instant,

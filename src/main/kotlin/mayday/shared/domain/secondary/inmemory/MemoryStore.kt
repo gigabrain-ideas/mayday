@@ -319,6 +319,12 @@ class MemoryStore(
     /** The alerts of an incident are the alerts that point to it, oldest first. */
     private fun withAlerts(i: Incident) = i.copy(alertIds = alertsByIncident[i.id]?.values?.let(::ArrayList).orEmpty())
 
+    /** The creation order that the ports promise. */
+    private fun <T> Collection<T>.oldestFirst(
+        createdAt: (T) -> Instant,
+        id: (T) -> UUID,
+    ) = sortedWith(compareBy(createdAt, id))
+
     /** History is never deleted: a row that history refers to stays. */
     private fun keep(inUse: Boolean) {
         if (inUse) throw Conflict("It is in use. The audit trail keeps its references.")
@@ -756,12 +762,9 @@ class MemoryStore(
                 teamId: UUID,
                 userId: UUID,
                 after: Instant,
-            ) = overridesC.map.values.filter { teamId in it.teamIds && it.userId == userId && it.endsAt > after }
-
-            override suspend fun deleteBySchedule(scheduleId: UUID) =
-                overridesC.map.values
-                    .filter { it.scheduleId == scheduleId }
-                    .forEach { overridesC.remove(it.id) }
+            ) = overridesC.map.values
+                .filter { it.userId == userId && it.endsAt > after && teamId in schedulesC.map[it.scheduleId]?.teamIds.orEmpty() }
+                .oldestFirst({ it.createdAt }, { it.id })
         }
 
     override val escalationPolicies =

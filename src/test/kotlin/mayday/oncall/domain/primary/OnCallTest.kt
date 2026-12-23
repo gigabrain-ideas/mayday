@@ -3,10 +3,14 @@ package mayday.oncall.domain.primary
 import mayday.ComponentTest
 import mayday.Fixture
 import mayday.oncall.domain.model.DailyWindow
+import mayday.oncall.domain.model.EscalationLevel
+import mayday.oncall.domain.model.EscalationPolicyInput
+import mayday.oncall.domain.model.EscalationTarget
 import mayday.oncall.domain.model.OverrideInput
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleInput
 import mayday.oncall.domain.model.ScheduleRotation
+import mayday.oncall.domain.model.TargetKind
 import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.oncall.domain.primary.ScheduleQueries
 import mayday.oncall.domain.secondary.ScheduleRepository
@@ -37,6 +41,7 @@ class OnCallTest
         private val oncall: OnCallSchedules,
         private val onCallQ: ScheduleQueries,
         private val identity: Identity,
+        private val escalations: Escalations,
     ) {
         private val now = Instant.now().truncatedTo(ChronoUnit.HOURS)
 
@@ -131,7 +136,7 @@ class OnCallTest
                     ) { oncall.createOverride(OverrideInput(s.id, f.memberUser.id, now, now.plus(Duration.ofDays(2)), "Lead is sick")) }
                 val current = asCaller(f.viewer) { oncall.onCall(listOf(f.team.id), now.plus(Duration.ofHours(1))) }.single()
                 assertEquals(f.memberUser.id, current.userId)
-                assertEquals(o.id, current.overrideId)
+                assertEquals(o.override.id, current.overrideId)
                 assertEquals(now.plus(Duration.ofDays(2)), current.until)
                 assertEquals(
                     f.teamAdminUser.id,
@@ -152,7 +157,7 @@ class OnCallTest
                     asCaller(f.viewer) { oncall.createOverride(OverrideInput(s.id, f.viewerUser.id, now, now.plus(Duration.ofHours(4)))) }
                 }
                 val o = asCaller(f.lead) { oncall.createOverride(OverrideInput(s.id, f.memberUser.id, now, now.plus(Duration.ofHours(4)))) }
-                assertTrue(asCaller(f.viewer) { onCallQ.overrides(s.id, now, now.plus(Duration.ofDays(1))) }.any { it.id == o.id })
+                assertTrue(asCaller(f.viewer) { onCallQ.overrides(s.id, now, now.plus(Duration.ofDays(1))) }.any { it == o })
                 assertFailsWith<Invalid> {
                     asCaller(f.admin) { oncall.createOverride(OverrideInput(s.id, f.viewerUser.id, now, now.plus(Duration.ofHours(4)))) }
                 }
@@ -181,11 +186,11 @@ class OnCallTest
                 val s = schedule()
                 val byLead =
                     asCaller(f.lead) { oncall.createOverride(OverrideInput(s.id, f.teamAdminUser.id, now, now.plus(Duration.ofHours(2)))) }
-                assertFailsWith<Forbidden> { asCaller(f.member) { oncall.deleteOverride(byLead.id) } }
+                assertFailsWith<Forbidden> { asCaller(f.member) { oncall.deleteOverride(byLead.override.id) } }
                 val mine =
                     asCaller(f.member) { oncall.createOverride(OverrideInput(s.id, f.memberUser.id, now, now.plus(Duration.ofHours(2)))) }
-                asCaller(f.member) { oncall.deleteOverride(mine.id) }
-                asCaller(f.lead) { oncall.deleteOverride(byLead.id) }
+                asCaller(f.member) { oncall.deleteOverride(mine.override.id) }
+                asCaller(f.lead) { oncall.deleteOverride(byLead.override.id) }
                 assertTrue(asCaller(f.viewer) { onCallQ.overrides(s.id, now, now.plus(Duration.ofDays(1))) }.isEmpty())
             }
 
@@ -208,7 +213,7 @@ class OnCallTest
                 val start = now.minus(Duration.ofHours(1))
                 asCaller(f.lead) { oncall.createOverride(OverrideInput(s.id, f.memberUser.id, start, now.plus(Duration.ofDays(1)))) }
                 asCaller(f.lead) { identity.setTeamMember(f.team.id, f.memberUser.id, null) }
-                val kept = asCaller(f.viewer) { onCallQ.overrides(s.id, start, now.plus(Duration.ofDays(2))) }.single()
+                val kept = asCaller(f.viewer) { onCallQ.overrides(s.id, start, now.plus(Duration.ofDays(2))) }.single().override
                 assertEquals(start, kept.startsAt)
                 assertTrue(kept.endsAt < now.plus(Duration.ofHours(2)), "the override ends when the person leaves")
             }
@@ -232,9 +237,51 @@ class OnCallTest
                 asCaller(f.lead) { identity.setTeamMember(f.team.id, f.memberUser.id, null) }
                 assertTrue(f.memberUser.id in asCaller(f.viewer) { onCallQ.schedule(s.id) }.participants)
                 assertEquals(
-                    listOf(o.id),
-                    asCaller(f.viewer) { onCallQ.overrides(s.id, now, now.plus(Duration.ofDays(30))) }.map { it.id },
+                    listOf(o.override.id),
+                    asCaller(f.viewer) { onCallQ.overrides(s.id, now, now.plus(Duration.ofDays(30))) }.map { it.override.id },
                 )
+            }
+
+        @Test
+        fun `a schedule moves to another team and its overrides follow the leads of that team`() =
+            suspendTest {
+                val s = schedule()
+                val o =
+                    asCaller(f.admin) {
+                        identity.setTeamMember(f.other.id, f.teamAdminUser.id, TeamRole.MEMBER)
+                        identity.setTeamMember(f.other.id, f.memberUser.id, TeamRole.ADMIN)
+                        val o =
+                            oncall.createOverride(
+                                OverrideInput(s.id, f.teamAdminUser.id, now.plus(Duration.ofDays(1)), now.plus(Duration.ofDays(2))),
+                            )
+                        val moved = ScheduleInput(listOf(f.other.id), s.name, s.timeZone, s.rotations)
+                        oncall.update(s.id, moved, s.version)
+                        identity.setTeamMember(f.team.id, f.viewerUser.id, TeamRole.ADMIN)
+                        o
+                    }
+                val formerLead = f.signedIn(identity.user(f.viewerUser.id))
+                assertFailsWith<Forbidden> { asCaller(formerLead) { oncall.deleteOverride(o.override.id) } }
+                asCaller(f.signedIn(identity.user(f.memberUser.id))) { oncall.deleteOverride(o.override.id) }
+                assertTrue(asCaller(f.viewer) { onCallQ.overrides(s.id, now, now.plus(Duration.ofDays(30))) }.isEmpty())
+            }
+
+        @Test
+        fun `a lead cannot delete a schedule that an escalation policy pages, and its overrides stay`() =
+            suspendTest {
+                val s = schedule()
+                val levels = listOf(EscalationLevel(5, listOf(EscalationTarget(TargetKind.SCHEDULE, s.id))))
+                val policy = asCaller(f.lead) { escalations.create(EscalationPolicyInput(f.team.id, "Default", levels = levels)) }
+                val o = asCaller(f.lead) { oncall.createOverride(OverrideInput(s.id, f.memberUser.id, now, now.plus(Duration.ofDays(1)))) }
+
+                suspend fun overrides() =
+                    asCaller(f.viewer) { onCallQ.overrides(s.id, now, now.plus(Duration.ofDays(1))) }.map { it.override.id }
+                assertFailsWith<Conflict> { asCaller(f.lead) { oncall.delete(s.id) } }
+                assertEquals(listOf(o.override.id), overrides())
+                asCaller(f.lead) {
+                    escalations.delete(policy.id)
+                    oncall.delete(s.id)
+                }
+                assertTrue(overrides().isEmpty())
             }
 
         @Test

@@ -228,7 +228,6 @@ class Demo(
             ScheduleOverride(
                 Ids.new(),
                 checkoutPrimary.id,
-                listOf(checkout.id),
                 lee.id,
                 now.plus(Duration.ofDays(2)),
                 now.plus(Duration.ofDays(4)),

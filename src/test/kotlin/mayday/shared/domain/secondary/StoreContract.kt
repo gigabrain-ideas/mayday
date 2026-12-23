@@ -801,7 +801,6 @@ abstract class StoreContract {
             ) = ScheduleOverride(
                 Ids.new(),
                 schedule,
-                listOf(t1),
                 user,
                 now.plus(start, ChronoUnit.HOURS),
                 now.plus(end, ChronoUnit.HOURS),
@@ -826,8 +825,8 @@ abstract class StoreContract {
             assertEquals(now.plus(1, ChronoUnit.HOURS), overrides.get(late.id)!!.endsAt)
             overrides.delete(early.id)
             assertNull(overrides.get(early.id))
-            overrides.deleteBySchedule(s1)
-            assertNull(overrides.get(late.id))
+            schedules.delete(s1)
+            assertNull(overrides.get(late.id), "the overrides of a schedule go with it")
             assertNotNull(overrides.get(other.id))
         }
 
@@ -1050,7 +1049,6 @@ abstract class StoreContract {
                 ScheduleOverride(
                     Ids.new(),
                     s.id,
-                    s.teamIds,
                     user("U1"),
                     now,
                     now.plusSeconds(3600),
@@ -1058,7 +1056,6 @@ abstract class StoreContract {
                     createdAt = now,
                 )
             overrides.save(o)
-            assertEquals(listOf(t3, t2), overrides.get(o.id)!!.teamIds)
             assertEquals(listOf(o.id), overrides.endingAfter(t2, o.userId, now).map { it.id })
         }
 

@@ -2020,7 +2020,6 @@ class PostgresStore(
             }
         }
 
-    /** The teams of an override are the teams of its schedule. */
     override val overrides =
         object : OverrideRepository {
             private fun Database.load(where: () -> ColumnDeclaring<Boolean>): List<ScheduleOverride> {
@@ -2031,13 +2030,10 @@ class PostgresStore(
                         .where(where)
                         .orderBy(OverridesT.createdAt.asc(), OverridesT.id.asc())
                         .rows(OverridesT.columns)
-                if (rows.isEmpty()) return emptyList()
-                val teams = teamsOf(ScheduleTeamsT, rows.map { it[OverridesT.scheduleId]!! }.distinct())
                 return rows.map { r ->
                     ScheduleOverride(
                         r[OverridesT.id]!!,
                         r[OverridesT.scheduleId]!!,
-                        teams[r[OverridesT.scheduleId]!!].orEmpty(),
                         r[OverridesT.userId]!!,
                         r[OverridesT.startsAt]!!,
                         r[OverridesT.endsAt]!!,
@@ -2092,15 +2088,6 @@ class PostgresStore(
                             )
                     ) and (OverridesT.userId eq userId) and
                         (OverridesT.endsAt greater after)
-                }
-            }
-
-            override suspend fun deleteBySchedule(scheduleId: UUID) {
-                io {
-                    delete(OverridesT) {
-                        it.scheduleId eq
-                            scheduleId
-                    }
                 }
             }
         }

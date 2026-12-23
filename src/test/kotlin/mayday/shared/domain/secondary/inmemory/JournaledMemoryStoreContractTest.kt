@@ -8,6 +8,7 @@ import mayday.suspendTest
 import org.springframework.test.context.DynamicPropertyRegistry
 import org.springframework.test.context.DynamicPropertySource
 import java.nio.file.Files
+import java.time.Instant
 import kotlin.test.Test
 import kotlin.test.assertEquals
 
@@ -31,5 +32,30 @@ class JournaledMemoryStoreContractTest : StoreContract() {
             assertEquals("X", second.teams.byAlertLabel("x")!!.name)
             assertEquals(n1 + 1, second.incidents.nextNumber())
             second.close()
+        }
+
+    @Test
+    fun `an override that an earlier journal keeps with its teams still loads`() =
+        suspendTest {
+            val dir = Files.createTempDirectory("mayday")
+            val (one, many, schedule, team, person) = List(5) { Ids.new() }
+            val rest =
+                """"scheduleId":"$schedule","userId":"$person","startsAt":"2026-01-05T09:00:00Z","endsAt":"2026-01-06T09:00:00Z",""" +
+                    """"reason":"sick","createdBy":"$person","createdAt":"2026-01-05T08:00:00Z""""
+            Files.write(
+                dir.resolve("mayday.journal"),
+                listOf(
+                    """{"c":"schedule_overrides","id":"$one","v":{"id":"$one","teamId":"$team",$rest}}""",
+                    """{"c":"schedule_overrides","id":"$many","v":{"id":"$many","teamIds":["$team"],$rest}}""",
+                ),
+            )
+            MemoryStore(dir).use { store ->
+                for (id in listOf(one, many)) {
+                    val o = store.overrides.get(id)!!
+                    assertEquals(schedule, o.scheduleId)
+                    assertEquals(person, o.userId)
+                    assertEquals(Instant.parse("2026-01-06T09:00:00Z"), o.endsAt)
+                }
+            }
         }
 }
