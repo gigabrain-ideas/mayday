@@ -33,7 +33,7 @@ A SCIM client creates, changes and deactivates users and groups through the `Pro
 
 - Each use case needs a token with the SCIM scope of an administrator.
 - The account email is the userName when it is an email address, or else the primary email.
-- Two users cannot have the same email, the same sign-in subject or the same SCIM externalId.
+- Two users cannot have the same email, the same sign-in subject or the same SCIM externalId. A user who has a duplicate SCIM externalId from an earlier version keeps it, and all other changes to that user stay possible.
 - The steps of a group change apply in their order. Mayday checks all steps before it saves the first one.
 - A group change adds and removes only the people that it names. Only a replacement of the members removes other people.
 - Mayday saves the groups of a person and the team roles that they give in one step. After a failure, the identity provider can repeat the request.

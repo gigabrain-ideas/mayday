@@ -314,7 +314,10 @@ class ProvisioningTest
                 assertFailsWith<IOException> { asCaller(scim) { unstable.changeGroup(g.id, listOf(GroupEdit.ReplaceMembers(emptySet()))) } }
                 asCaller(scim) { unstable.changeGroup(g.id, listOf(GroupEdit.ReplaceMembers(emptySet()))) }
                 assertEquals(emptySet(), membersOf(g))
-                assertEquals(emptyMap(), listOf(ana, ben).associate { it.email to users.get(it.id)!!.teams }.filterValues { it.isNotEmpty() })
+                assertEquals(
+                    emptyMap(),
+                    listOf(ana, ben).associate { it.email to users.get(it.id)!!.teams }.filterValues { it.isNotEmpty() },
+                )
             }
 
         @Test
@@ -339,8 +342,23 @@ class ProvisioningTest
                 assertEquals("ext-new", users.get(ana.id)!!.scimExternalId)
                 eventually(message = "no user.updated record for the new externalId") {
                     auditSink.records.any {
-                        it.action == "user.updated" && it.target?.id == ana.id.toString() && it.details == mapOf("scimExternalId" to "ext-new")
+                        it.action == "user.updated" && it.target?.id == ana.id.toString() &&
+                            it.details == mapOf("scimExternalId" to "ext-new")
                     }
                 }
+            }
+
+        @Test
+        fun `the identity provider deactivates a user whose externalId an earlier version also gave to another user`() =
+            suspendTest {
+                val ana = provision("ana@example.com", "ext-ana")
+                val ben = provision("ben@example.com", "ext-ben")
+                val sharedExternalId =
+                    object : UserRepository by users {
+                        override suspend fun byScimExternalId(externalId: String) = users.get(ben.id)
+                    }
+                val deactivated = ProvisionedUser("ana@example.com", "ana", active = false, externalId = "ext-ana")
+                asCaller(scim) { provisioningOver(users = sharedExternalId).updateUser(ana.id, deactivated) }
+                assertEquals(true, users.get(ana.id)!!.disabled)
             }
     }

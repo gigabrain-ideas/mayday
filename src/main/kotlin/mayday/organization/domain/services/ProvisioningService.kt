@@ -127,7 +127,7 @@ class ProvisioningService(
                 scimExternalId = input.externalId?.ifBlank { null } ?: u.scimExternalId,
             )
         if (next == u) return u
-        requireUnique(next)
+        requireUnique(next, before = u)
         users.save(next)
         recordUpdate(by, u, next)
         return next
@@ -144,8 +144,12 @@ class ProvisioningService(
         sync.reconcile(next, directory.teamsWithGroups())
     }
 
-    private suspend fun requireUnique(u: User) {
+    private suspend fun requireUnique(
+        u: User,
+        before: User? = null,
+    ) {
         if (users.byEmail(u.email).let { it != null && it.id != u.id }) throw Conflict("A user with this email exists")
+        if (u.scimExternalId == before?.scimExternalId) return
         if (u.scimExternalId?.let { users.byScimExternalId(it) }.let { it != null && it.id != u.id }) {
             throw Conflict("A user with this externalId exists")
         }

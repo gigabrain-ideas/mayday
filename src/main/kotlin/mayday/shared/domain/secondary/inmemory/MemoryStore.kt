@@ -436,7 +436,7 @@ class MemoryStore(
                     listOfNotNull(
                         usersByEmail[user.email],
                         user.externalId?.let { usersByExternal[it] },
-                        user.scimExternalId?.let { ext ->
+                        user.scimExternalId?.takeIf { it != usersC.map[user.id]?.scimExternalId }?.let { ext ->
                             usersC.map.values
                                 .firstOrNull { it.scimExternalId == ext && it.id != user.id }
                                 ?.id
