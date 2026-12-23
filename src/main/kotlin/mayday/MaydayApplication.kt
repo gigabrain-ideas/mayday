@@ -14,10 +14,12 @@ import mayday.audit.domain.model.AuditSettings
 import mayday.audit.infrastructure.AuditSinkConfig
 import mayday.organization.domain.model.GroupSyncSettings
 import mayday.shared.application.demo.Demo
+import mayday.shared.domain.model.Ids
 import org.springframework.boot.ApplicationRunner
 import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
+import java.net.InetAddress
 import java.nio.file.Path
 import java.time.Duration
 import java.util.logging.Logger
@@ -112,8 +114,16 @@ data class MaydayProperties(
             AuditSettings(
                 reads = reads,
                 capacity = capacity.coerceAtLeast(1024),
-                instance = instance.trim().ifEmpty { AuditSettings.defaultInstance() },
+                instance = instance.trim().ifEmpty { defaultInstance() },
             )
+
+        /** Host (pod) name and a boot id: each process start begins a new hash chain. */
+        private fun defaultInstance(): String {
+            val host =
+                System.getenv("HOSTNAME")?.takeIf { it.isNotBlank() }
+                    ?: runCatching { InetAddress.getLocalHost().hostName }.getOrDefault("mayday")
+            return "$host/${Ids.new().toString().takeLast(8)}"
+        }
 
         fun sinkConfig() =
             AuditSinkConfig(
