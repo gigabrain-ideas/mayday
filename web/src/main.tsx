@@ -13,7 +13,7 @@ import { startTelemetry } from "@/lib/telemetry";
 import { TooltipProvider, Spinner } from "@/components/ui";
 import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Layout } from "@/components/Layout";
-import { LoginPage } from "@/pages/Login";
+import { LoginPage } from "@/features/auth/LoginPage";
 import { IncidentsPage } from "@/features/incidents/IncidentsPage";
 import { IncidentPage } from "@/features/incidents/IncidentPage";
 import { AlertsPage } from "@/features/alerts/AlertsPage";
@@ -22,7 +22,7 @@ import { OnCallPage } from "@/features/oncall/OnCallPage";
 import { RunbookLinkPage } from "@/features/runbooks/RunbookLinkPage";
 
 /** Reports and settings load on first use, so the first visit downloads only what responders need. */
-const ReportsPage = lazy(() => import("@/pages/Reports").then((m) => ({ default: m.ReportsPage })));
+const ReportsPage = lazy(() => import("@/features/reports/ReportsPage").then((m) => ({ default: m.ReportsPage })));
 const SettingsPage = lazy(() => import("@/pages/settings/Settings").then((m) => ({ default: m.SettingsPage })));
 
 startTelemetry();
