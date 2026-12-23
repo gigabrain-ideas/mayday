@@ -53,6 +53,7 @@ class ResetStateTest {
         val NO_RESET =
             mapOf(
                 "AppSettings" to "the admin emails come from the configuration and do not change",
+                "LlmEnvironment" to "the values come from the configuration and do not change",
                 "IdentityService" to "the bootstrap admins come from the configuration and do not change",
                 "ProvisioningService" to "the bootstrap admins come from the configuration and do not change",
                 "MaydayTools" to "the tool catalog is built once and does not change",

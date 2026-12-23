@@ -1,9 +1,9 @@
 package mayday.agents.domain.services
 
-import mayday.AppSettings
 import mayday.agents.domain.model.EffectiveLlm
 import mayday.agents.domain.model.LlmApi
 import mayday.agents.domain.model.LlmConfig
+import mayday.agents.domain.model.LlmEnvironment
 import mayday.agents.domain.model.LlmInput
 import mayday.agents.domain.model.LlmView
 import mayday.agents.domain.model.RESERVED_TOKEN_PARAMS
@@ -34,11 +34,9 @@ class LlmSettingsService(
     private val box: SecretBox,
     private val pause: BudgetPause,
     private val audit: AuditTrail,
-    app: AppSettings,
+    private val env: LlmEnvironment,
 ) : LlmSettings,
     LlmConnection {
-    private val env = app.llm
-
     @CanRead
     override suspend fun llm(): LlmView = view(effective())
 

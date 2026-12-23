@@ -2,9 +2,9 @@ package mayday.agents.domain.services
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
-import mayday.AppSettings
 import mayday.agents.domain.model.Agent
 import mayday.agents.domain.model.AgentKind
+import mayday.agents.domain.model.AgentLinks
 import mayday.agents.domain.model.AgentRun
 import mayday.agents.domain.model.BudgetDepletedError
 import mayday.agents.domain.model.Delivery
@@ -42,12 +42,10 @@ class RunExecutor(
     private val box: SecretBox,
     private val telemetry: Telemetry,
     private val clock: Clock,
-    app: AppSettings,
+    private val links: AgentLinks,
     @Qualifier(AGENT_RUN_EXECUTOR) private val internalRuns: TaskExecutor,
     @Qualifier(AGENT_TASK_EXECUTOR) private val tasks: TaskExecutor,
 ) {
-    private val publicUrl = app.publicUrl
-
     /** A pull agent claims the run itself. */
     suspend fun start(
         agent: Agent,
@@ -109,8 +107,8 @@ class RunExecutor(
                 RunDispatch(
                     event = "agent_run.requested",
                     run = run,
-                    maydayUrl = publicUrl,
-                    mcpUrl = "$publicUrl/mcp",
+                    maydayUrl = links.mayday,
+                    mcpUrl = links.mcp,
                     delegatedToken = delegatedToken(run),
                     subject = task.subject,
                     instructions = task.instructions,

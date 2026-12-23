@@ -1,8 +1,8 @@
 package mayday.agents.domain.services
 
-import mayday.AppSettings
 import mayday.agents.domain.model.Agent
 import mayday.agents.domain.model.AgentAction
+import mayday.agents.domain.model.AgentLinks
 import mayday.agents.domain.model.AgentRun
 import mayday.agents.domain.model.RunSubject
 import mayday.agents.domain.model.SubjectKind
@@ -34,10 +34,8 @@ class AgentBuilder(
     @Lazy private val tools: ToolCatalog,
     @Lazy private val identity: Identity,
     private val clock: Clock,
-    app: AppSettings,
+    private val links: AgentLinks,
 ) {
-    private val runbookLinks = "${app.publicUrl.trimEnd('/')}/runbooks/"
-
     suspend fun build(
         agent: Agent,
         run: AgentRun,
@@ -74,7 +72,7 @@ class AgentBuilder(
             ) {
                 append("\nA person must approve the patch in Mayday before anyone applies it.")
             }
-            if (run.action == AgentAction.ALERT_RULE) append("\nRunbook link: $runbookLinks<runbook id>")
+            if (run.action == AgentAction.ALERT_RULE) append("\nRunbook link: ${links.runbooks}<runbook id>")
             if (run.prompt.isNotBlank()) append("\n\nInstructions from the person who started this run:\n${run.prompt}")
             if (runbook !=
                 null
