@@ -7,6 +7,7 @@ import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.services.Access
 import mayday.policy.domain.model.Keys
+import mayday.policy.domain.model.Scope
 import mayday.policy.domain.primary.PolicyReader
 import mayday.shared.domain.model.Forbidden
 import org.springframework.stereotype.Service
@@ -44,11 +45,19 @@ class ToolPolicyService(
     override suspend fun requireWrite(
         teamIds: List<UUID>,
         internal: Boolean,
+        requested: List<UUID>,
     ) {
-        if (!internal && !policy.bool(Keys.MCP_WRITE, teamIds)) {
+        if (internal) return
+        if (!policy.bool(Keys.MCP_WRITE, teamIds) || (requested.isNotEmpty() && !policy.bool(Keys.MCP_WRITE, requested))) {
             throw Forbidden("MCP write access is turned off for these teams. An administrator can turn on '${Keys.MCP_WRITE}'.")
         }
     }
+
+    override suspend fun requireSettingWrite(
+        scope: Scope,
+        scopeId: UUID?,
+        internal: Boolean,
+    ) = requireWrite(if (scope == Scope.TEAM) listOfNotNull(scopeId) else emptyList(), internal)
 
     /**
      * The built-in agent without a person behind it runs an automatic task (analysis, remediation, postmortem).

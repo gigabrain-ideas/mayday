@@ -168,7 +168,15 @@ class MaydayTools(
     private inner class Gate(
         val internal: Boolean,
     ) {
-        suspend fun write(teamIds: List<UUID>) = toolPolicy.requireWrite(teamIds, internal)
+        suspend fun write(
+            teamIds: List<UUID>,
+            requested: List<UUID> = emptyList(),
+        ) = toolPolicy.requireWrite(teamIds, internal, requested)
+
+        suspend fun setting(
+            scope: Scope,
+            scopeId: UUID?,
+        ) = toolPolicy.requireSettingWrite(scope, scopeId, internal)
 
         suspend fun incident(ref: String) = incidentQueries.byRef(ref).also { write(it.teamIds) }
 
@@ -386,7 +394,9 @@ class MaydayTools(
                     write = true,
                 ),
             ) { p, a, g ->
-                val inc = g.incident(a.req("ref"))
+                val inc = incidentQueries.byRef(a.req("ref"))
+                val teams = a.ids("teams")?.map { directory.team(it).id }
+                g.write(inc.teamIds, teams.orEmpty())
                 val updated =
                     incidents.update(
                         inc.id,
@@ -395,7 +405,7 @@ class MaydayTools(
                             description = a.str("description"),
                             severity = a.enum<Severity>("severity"),
                             status = a.enum<IncidentStatus>("status"),
-                            teamIds = a.ids("teams"),
+                            teamIds = teams,
                             impactStartedAt = a.instant("impact_started_at"),
                             impactEndedAt = a.instant("impact_ended_at"),
                             discoveredAt = a.instant("discovered_at"),
@@ -685,13 +695,14 @@ class MaydayTools(
                     admin = true,
                 ),
             ) { p, a, g ->
-                g.write(emptyList())
                 val scope = a.enum<Scope>("scope") ?: throw Invalid("'scope' is required")
+                val scopeId = if (scope == Scope.ORG) null else a.id("scope_id")
+                g.setting(scope, scopeId)
                 JSON.encodeToJsonElement(
                     policy
                         .set(
                             scope,
-                            if (scope == Scope.ORG) null else a.id("scope_id"),
+                            scopeId,
                             a.req("key"),
                             a.req("value"),
                             a.enum<Enforcement>("enforcement") ?: Enforcement.NONE,
