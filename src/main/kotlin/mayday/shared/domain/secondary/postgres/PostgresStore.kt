@@ -504,7 +504,7 @@ class PostgresStore(
         }
 
         override suspend fun save(user: User) {
-            io(unique = "A user with this email exists") {
+            io(unique = "A user with this email or external ID exists") {
                 useTransaction {
                     upsert(UsersT, UsersT.id) {
                         set(UsersT.id, user.id)
