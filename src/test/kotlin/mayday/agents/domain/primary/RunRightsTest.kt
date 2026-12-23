@@ -147,4 +147,33 @@ class RunRightsTest
                 assertEquals(RunStatus.FAILED, failed.status)
                 assertEquals("This account is disabled", failed.error)
             }
+
+        @Test
+        fun `a push agent cannot claim the run that its webhook delivers`() =
+            suspendTest {
+                val agent = external(Delivery.PUSH)
+                var claim: Result<Any>? = null
+                f.dispatcher.beforeAnswer = {
+                    claim = runCatching { asCaller(identity.agentSignIn(agent)) { agentRuns.claim(5) } }
+                }
+                val run = analyze(f.member, agent.id)
+                f.awaitBackground()
+                assertFailsWith<Forbidden> { claim!!.getOrThrow() }
+                assertEquals(RunStatus.DISPATCHED, f.runs.get(run.id)!!.status)
+                assertTrue(f.auditSink.records.none { it.action == "run.claimed" })
+            }
+
+        @Test
+        fun `a pull agent takes 5 runs when it states no limit, and at least 1 and at most 50 when it does`() =
+            suspendTest {
+                val agent = external(Delivery.PULL)
+                val signedIn = identity.agentSignIn(agent)
+                val i = incident()
+                repeat(57) {
+                    asCaller(f.member) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, i.id, agent.id, "") }
+                }
+                assertEquals(5, asCaller(signedIn) { agentRuns.claim() }.size)
+                assertEquals(1, asCaller(signedIn) { agentRuns.claim(0) }.size)
+                assertEquals(50, asCaller(signedIn) { agentRuns.claim(51) }.size)
+            }
     }

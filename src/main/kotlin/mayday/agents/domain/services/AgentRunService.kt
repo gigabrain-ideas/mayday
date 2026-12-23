@@ -6,6 +6,7 @@ import mayday.agents.domain.model.AgentKind
 import mayday.agents.domain.model.AgentRun
 import mayday.agents.domain.model.AgentTrigger
 import mayday.agents.domain.model.ClaimedRun
+import mayday.agents.domain.model.Delivery
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.RunTrigger
 import mayday.agents.domain.model.SubjectKind
@@ -52,6 +53,9 @@ import java.time.Clock
 import java.time.Duration
 import java.util.UUID
 
+private const val DEFAULT_CLAIM = 5
+private const val MAX_CLAIM = 50
+
 @Service
 class AgentRunService(
     private val agents: AgentRepository,
@@ -87,11 +91,12 @@ class AgentRunService(
         return DelegatedRun(run.id, find(run.agentId) ?: return null, run.onBehalfOf ?: return null)
     }
 
-    override suspend fun claim(limit: Int): List<ClaimedRun> {
+    override suspend fun claim(limit: Int?): List<ClaimedRun> {
         val by = caller()
         if (!by.isAgent || by.isDelegated) throw Forbidden("Only an agent identity can claim runs")
         val agent = by.actor.id?.let { agents.get(it) } ?: throw NotFound("Agent")
-        return runs.claim(agent.id, limit.coerceIn(1, 50), clock.instant()).mapNotNull {
+        if (agent.delivery != Delivery.PULL) throw Forbidden("Only a pull agent claims runs. Mayday delivers the runs of ${agent.name}.")
+        return runs.claim(agent.id, (limit ?: DEFAULT_CLAIM).coerceIn(1, MAX_CLAIM), clock.instant()).mapNotNull {
             ledger.publish(it)
             audit.record(AuditCategory.AGENT, "run.claimed", by.audit(), it.target(), it.auditDetails())
             claimed(agent, it)

@@ -643,7 +643,7 @@ class MaydayTools(
                     agentOnly = true,
                 ),
             ) { p, a, _ ->
-                JSON.encodeToJsonElement(agents.claim(a.int("limit") ?: 5).map { it.toJson() })
+                JSON.encodeToJsonElement(agents.claim(a.int("limit")).map { it.toJson() })
             },
             Tool(
                 ToolSpec(
