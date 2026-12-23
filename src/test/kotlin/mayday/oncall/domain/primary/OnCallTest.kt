@@ -382,6 +382,70 @@ class OnCallTest
             }
 
         @Test
+        fun `a lead moves the schedule to another team of a person at the moment they leave the first team, and they stay on call`() =
+            suspendTest {
+                asCaller(f.admin) { identity.setTeamMember(f.other.id, f.memberUser.id, TeamRole.MEMBER) }
+                val s = asCaller(f.admin) { oncall.create(ScheduleInput(listOf(f.team.id), "Primary", "UTC", rotation(f.memberUser.id))) }
+                val repository = f.store.schedules
+                val racing =
+                    object : ScheduleRepository by repository {
+                        private var raced = false
+
+                        override suspend fun save(
+                            schedule: Schedule,
+                            expectedVersion: Long?,
+                        ) {
+                            if (!raced) {
+                                raced = true
+                                repository.save(s.copy(teamIds = listOf(f.other.id), version = s.version + 1), s.version)
+                            }
+                            repository.save(schedule, expectedVersion)
+                        }
+                    }
+                OnCallService(racing, f.store.overrides, identity, f.directory, f.events, f.clock)
+                    .membershipRemoved(f.team.id, f.memberUser.id)
+                val after = asCaller(f.viewer) { onCallQ.schedule(s.id) }
+                assertEquals(listOf(f.other.id), after.teamIds)
+                assertEquals(setOf(f.memberUser.id), after.participants)
+            }
+
+        @Test
+        fun `a lead shares the schedule with another team of a person who leaves the first team at that moment, and the cover stays`() =
+            suspendTest {
+                asCaller(f.admin) { identity.setTeamMember(f.other.id, f.memberUser.id, TeamRole.MEMBER) }
+                val s = asCaller(f.admin) { oncall.create(ScheduleInput(listOf(f.team.id), "Primary", "UTC", rotation(f.memberUser.id))) }
+                val cover =
+                    asCaller(f.admin) {
+                        oncall
+                            .createOverride(
+                                OverrideInput(s.id, f.memberUser.id, now.plus(Duration.ofDays(1)), now.plus(Duration.ofDays(2))),
+                            )
+                    }
+                val repository = f.store.schedules
+                val racing =
+                    object : ScheduleRepository by repository {
+                        private var raced = false
+
+                        override suspend fun save(
+                            schedule: Schedule,
+                            expectedVersion: Long?,
+                        ) {
+                            if (!raced) {
+                                raced = true
+                                repository.save(s.copy(teamIds = listOf(f.team.id, f.other.id), version = s.version + 1), s.version)
+                            }
+                            repository.save(schedule, expectedVersion)
+                        }
+                    }
+                OnCallService(racing, f.store.overrides, identity, f.directory, f.events, f.clock)
+                    .membershipRemoved(f.team.id, f.memberUser.id)
+                val after = asCaller(f.viewer) { onCallQ.schedule(s.id) }
+                assertEquals(listOf(f.team.id, f.other.id), after.teamIds)
+                assertEquals(setOf(f.memberUser.id), after.participants)
+                assertEquals(cover.override, f.store.overrides.get(cover.override.id))
+            }
+
+        @Test
         fun `each step of the cleanup finds the database busy for a moment, and the person still leaves the rotation and the cover`() =
             suspendTest {
                 val s = schedule()

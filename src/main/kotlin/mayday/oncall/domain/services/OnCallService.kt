@@ -220,24 +220,23 @@ class OnCallService(
                     ?.keys
                     .orEmpty() - teamId
             } ?: return
-        val leaves =
-            retryLostRace("Read the schedules of team $teamId") {
-                schedules
-                    .byTeam(teamId)
-                    .filter { s -> s.teamIds.none { it in stays } }
-                    .map { it.id }
-                    .toSet()
-            }.orEmpty()
-        for (id in leaves) {
-            retryLostRace("Save schedule $id without user $userId") {
-                val s = schedules.get(id)?.takeIf { userId in it.participants } ?: return@retryLostRace
+
+        fun leavesWith(s: Schedule) = s.teamIds.none { it in stays }
+        val left = mutableSetOf<UUID>()
+        for (listed in retryLostRace("Read the schedules of team $teamId") { schedules.byTeam(teamId) }.orEmpty()) {
+            var leaves = leavesWith(listed)
+            retryLostRace("Save schedule ${listed.id} without user $userId") {
+                val s = schedules.get(listed.id)
+                leaves = s != null && leavesWith(s)
+                if (s == null || !leaves || userId !in s.participants) return@retryLostRace
                 val rotations = s.rotations.map { it.copy(participants = it.participants - userId) }
                 schedules.save(s.copy(rotations = rotations, updatedAt = now, version = s.version + 1), s.version)
             }
+            if (leaves) left += listed.id
         }
         val ending = retryLostRace("Read the overrides of user $userId") { overrides.endingAfter(teamId, userId, now) }.orEmpty()
         for (o in ending) {
-            if (o.scheduleId !in leaves) continue
+            if (o.scheduleId !in left) continue
             retryLostRace("End override ${o.id} of user $userId") {
                 if (o.startsAt >= now) overrides.delete(o.id) else overrides.save(o.copy(endsAt = now))
             }
