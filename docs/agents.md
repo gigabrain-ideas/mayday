@@ -18,7 +18,7 @@ An agent is a configured identity that uses tools to do one task on an incident 
 ```mermaid
 flowchart LR
   grpc["gRPC StartRun"] --> inv["AgentInvocation<br/>(primary port)"]
-  alert["Alert created"] --> invoker
+  alert["Alert created or more severe"] --> invoker
   inv --> invoker["AgentInvoker"]
   invoker --> exec["RunExecutor"]
   exec --> builder["AgentBuilder"]
@@ -40,6 +40,7 @@ flowchart LR
 
 - A person starts "Analyze" on INC-42. The built-in agent acts on behalf of that person, reads data with tools, and adds a report to the timeline.
 - A SEV2 alert fires. A trigger of the built-in agent starts an analysis. Alert ingestion does not wait for it.
+- A SEV4 alert becomes SEV2. A trigger from SEV2 starts one analysis. The next repeats start no other run.
 - A person starts "Create patch". The agent opens a pull request and does not merge it. When the policy requires approval, the run waits until a person approves or rejects it.
 - An alert matches an approved runbook. The agent does only the steps of the runbook. It resolves the alert only when the runbook allows `resolve_alert`.
 - A person starts "Propose alert rule" on a resolved incident. The agent finds the repository with the alert rules through the repository tools that the organization grants, adds a rule with the `team` label and the `runbook_url` of the team runbook (`<public URL>/runbooks/<id>`), and opens a pull request. It does not merge it.

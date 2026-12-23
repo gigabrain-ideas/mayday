@@ -444,6 +444,51 @@ class AlertTest
             }
 
         @Test
+        fun `a warning opens no incident, and the same alert opens one when it fires again as critical`() =
+            suspendTest {
+                val warning = AlertSignal("Pool exhausted", Severity.SEV3, listOf("checkout"), source = "grafana", fingerprint = "pool")
+                assertNull(asCaller(f.member) { svc.ingest(warning) }.incidentKey)
+                clock.advance(Duration.ofMinutes(30))
+                val critical = asCaller(f.member) { svc.ingest(warning.copy(severity = Severity.SEV1)) }
+                assertEquals(Severity.SEV1, critical.alert.severity)
+                assertNull(
+                    asCaller(f.member) { svc.ingest(warning.copy(severity = Severity.SEV1)) }.incidentKey,
+                    "the next repeat only counts",
+                )
+                val incident = asCaller(f.viewer) { incidentsQ.list(IncidentFilter(), null, 10) }.items.single()
+                assertEquals(critical.incidentKey, incident.key)
+                assertEquals(critical.alert.incidentId, incident.id)
+                assertEquals(listOf(critical.alert.id), incident.alertIds)
+                assertEquals(clock.instant(), incident.discoveredAt, "the incident starts when the alert becomes critical")
+            }
+
+        @Test
+        fun `a member links a warning to an incident, and the warning opens no second incident when it becomes critical`() =
+            suspendTest {
+                val inc =
+                    asCaller(f.member) {
+                        incidents.declare(NewIncident("Checkout slow", severity = Severity.SEV3, teamIds = listOf(f.team.id)))
+                    }
+                val warning = AlertSignal("Pool exhausted", Severity.SEV3, listOf("checkout"), fingerprint = "pool")
+                val alert = asCaller(f.member) { svc.ingest(warning) }.alert
+                asCaller(f.member) { svc.linkIncident(alert.id, inc.id) }
+                val critical = asCaller(f.member) { svc.ingest(warning.copy(severity = Severity.SEV1)) }
+                assertEquals(inc.id, critical.alert.incidentId)
+                assertEquals(listOf(inc.id), asCaller(f.viewer) { incidentsQ.list(IncidentFilter(), null, 10) }.items.map { it.id })
+            }
+
+        @Test
+        fun `the built-in agent on an automatic run raises a warning to critical and the alert opens no incident`() =
+            suspendTest {
+                val scopes = setOf(TokenScope.READ, TokenScope.WRITE)
+                val alone = Principal(Actor.Agent(INTERNAL_AGENT_ID, "Mayday agent"), null, OrgRole.MEMBER, scopes, Ids.new())
+                val warning = AlertSignal("Pool exhausted", Severity.SEV3, listOf("checkout"), fingerprint = "pool")
+                asCaller(f.member) { svc.ingest(warning) }
+                assertNull(asCaller(alone) { svc.ingest(warning.copy(severity = Severity.SEV1)) }.incidentKey)
+                assertTrue(asCaller(f.viewer) { incidentsQ.list(IncidentFilter(), null, 10) }.items.isEmpty())
+            }
+
+        @Test
         fun `a member links an alert to an incident, the incident shows the alert and its open page hears of it`() =
             suspendTest {
                 val inc =

@@ -39,6 +39,7 @@ import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
+import mayday.shared.domain.model.Severity
 import mayday.shared.domain.model.Unavailable
 import mayday.shared.domain.services.SecretBox
 import org.springframework.context.annotation.Lazy
@@ -114,7 +115,13 @@ class AgentInvoker(
 
     /** Returns at once. Alert ingestion and incident creation never wait for agents. */
     override suspend fun onAlertCreated(alert: Alert) =
-        executor.background("agent.alert_triggers", mapOf("mayday.alert.id" to alert.id)) { startTriggered(alert) }
+        executor.background("agent.alert_triggers", mapOf("mayday.alert.id" to alert.id)) { startTriggered(alert, null) }
+
+    /** Starts the triggers that the alert did not reach with its severity before. */
+    override suspend fun onSeverityRaised(
+        alert: Alert,
+        from: Severity,
+    ) = executor.background("agent.alert_triggers", mapOf("mayday.alert.id" to alert.id)) { startTriggered(alert, from) }
 
     /** An external agent acts for the person who invokes it: the identity provider exchanges the token of that person for one with fewer scopes. */
     private suspend fun delegated(
@@ -128,7 +135,10 @@ class AgentInvoker(
         return run.copy(delegationId = delegation.id, delegatedTokenSealed = box.seal(delegation.token))
     }
 
-    private suspend fun startTriggered(alert: Alert) {
+    private suspend fun startTriggered(
+        alert: Alert,
+        before: Severity?,
+    ) {
         val alertTeams = alert.teamIds
         val autonomous = policy.bool(Keys.AGENT_AUTO_REMEDIATION, alertTeams)
         val runbook = if (autonomous) runCatching { runbooks.matchFor(alert) }.getOrNull() else null
@@ -136,7 +146,7 @@ class AgentInvoker(
             if (!agent.enabled) continue
             if (agent.kind == AgentKind.INTERNAL && !configs.internalReady()) continue
             for (t in agent.triggers) {
-                if (!t.fires(alert)) continue
+                if (!t.fires(alert) || before?.atLeast(t.minSeverity) == true) continue
                 val allowed = if (t.action.writes) autonomous else policy.bool(Keys.AGENT_AUTO_ANALYSIS, alertTeams)
                 if (allowed) startAutomatic(agent, t, alert, runbook)
             }

@@ -411,7 +411,45 @@ abstract class StoreContract {
         }
 
     @Test
+    fun `a warning becomes critical, many replicas report it at once, and one incident opens`() =
+        suspendTest {
+            val team = directory.createTeam("Ops", "ops-${Ids.new().toString().take(6)}", null)
+            val warning = AlertSignal("Disk full", Severity.SEV3, teamIds = listOf(team.id), fingerprint = "raise")
+            asCaller(Principal.system) { alertService.ingest(warning) }
+            val results =
+                (1..8)
+                    .map {
+                        async(Dispatchers.IO) {
+                            runCatching { asCaller(Principal.system) { alertService.ingest(warning.copy(severity = Severity.SEV1)) } }
+                        }
+                    }.awaitAll()
+                    .map { it.getOrThrow() }
+            val alert = alerts.list(AlertFilter(teamIds = setOf(team.id)), null, 50).items.single()
+            assertEquals(Severity.SEV1 to 9L, alert.severity to alert.count)
+            val incident = incidents.list(IncidentFilter(teamIds = setOf(team.id)), null, 50).items.single()
+            assertEquals(listOf(alert.id), incident.alertIds)
+            assertEquals(listOf(incident.key), results.mapNotNull { it.incidentKey })
+        }
+
+    @Test
+    fun `an alert starts as major and becomes critical in the same moment, and one incident opens`() =
+        suspendTest {
+            val team = directory.createTeam("Ops", "ops-${Ids.new().toString().take(6)}", null)
+            val major = AlertSignal("Disk full", Severity.SEV2, teamIds = listOf(team.id))
+            repeat(20) { n ->
+                listOf(Severity.SEV2, Severity.SEV1, Severity.SEV2, Severity.SEV1)
+                    .map {
+                        async(Dispatchers.IO) {
+                            asCaller(Principal.system) { alertService.ingest(major.copy(fingerprint = "$n", severity = it)) }
+                        }
+                    }.awaitAll()
+            }
+            assertEquals(20, incidents.list(IncidentFilter(teamIds = setOf(team.id)), null, 50).items.size)
+        }
+
+    @Test
     fun `an incident keeps its alert while the alert changes`() =
+
         suspendTest {
             val t = team("a")
             val inc = savedIncident(t)

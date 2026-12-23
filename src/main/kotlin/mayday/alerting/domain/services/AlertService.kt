@@ -46,6 +46,7 @@ import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.model.Page
+import mayday.shared.domain.model.Severity
 import mayday.shared.domain.secondary.EventPublisher
 import mayday.shared.domain.secondary.SpanScope
 import mayday.shared.domain.secondary.Telemetry
@@ -195,44 +196,65 @@ class AlertService(
             span.set(OUTCOME, if (reopened) "reopened" else "deduplicated")
             if (reopened) note(next, ActivityKind.STATUS, sourceActor, "Firing again.")
             if (reopened) next.incidentId?.let { incidentTimeline(it, sourceActor, "Alert firing again: ${next.title}") }
-            if (reopened || next.severity != target.severity || repeats.due(next.id, now)) publish("alert.updated", next)
-            if (reopened) runCatching { lifecycle.opened(next) }
-            return IngestResult(next, false)
+            // One save raises the severity, so only one of many concurrent signals gets here with a raise.
+            val raised = next.severity != target.severity
+            val opened = if (raised && next.incidentId == null) openIncident(next, target.severity) else null
+            val result = opened?.alert ?: next
+            if (reopened || raised || repeats.due(next.id, now)) publish("alert.updated", result)
+            val worse = raised && result.status == AlertStatus.FIRING
+            if (reopened) {
+                runCatching { lifecycle.opened(result) }
+            } else if (worse) {
+                runCatching { lifecycle.severityRaised(result, target.severity) }
+            }
+            if (worse) runCatching { automation.onSeverityRaised(result.copy(severity = next.severity), target.severity) }
+            return IngestResult(result, false, opened?.incidentKey)
         }
 
         val created = createAlert(signal, fp, teamIds, now)
         span.set(OUTCOME, "created")
-        var result = created
-        var incidentKey: String? = null
-        val threshold = policy.severity(Keys.ALERT_AUTO_INCIDENT_SEVERITY, teamIds)
-        if (threshold != null && created.severity.atLeast(threshold) && caller().opensIncidents) {
-            val inc =
-                incidents.declareFromAlert(
-                    NewIncident(
-                        title = created.title,
-                        description = created.description,
-                        severity = created.severity,
-                        teamIds = teamIds,
-                        discoveredAt = created.firstSeenAt,
-                        impactStartedAt = created.firstSeenAt,
-                        labels = created.labels,
-                        alertIds = listOf(created.id),
-                    ),
-                )
-            result = alerts.get(created.id) ?: created
-            incidentKey = inc.key
-            incidents.systemEntry(
-                inc.id,
-                ActivityKind.ALERT,
-                Actor.system,
-                "Alert from ${created.source}: ${created.title}",
-                mapOf("alertId" to created.id.toString()),
-            )
-        }
+        val opened = openIncident(created, null)
+        val result = opened?.alert ?: created
         publish("alert.created", result)
         runCatching { lifecycle.opened(result) }
-        runCatching { automation.onAlertCreated(result) }
-        return IngestResult(result, true, incidentKey)
+        // A concurrent signal that raises the severity starts the triggers of the higher severity itself.
+        runCatching { automation.onAlertCreated(result.copy(severity = created.severity)) }
+        return IngestResult(result, true, opened?.incidentKey)
+    }
+
+    private class Opened(
+        val alert: Alert,
+        val incidentKey: String,
+    )
+
+    /** Opens an incident when [alert] has the severity of the policy and did not have it [before]. Null when no incident opens. */
+    private suspend fun openIncident(
+        alert: Alert,
+        before: Severity?,
+    ): Opened? {
+        val threshold = policy.severity(Keys.ALERT_AUTO_INCIDENT_SEVERITY, alert.teamIds) ?: return null
+        if (!alert.severity.atLeast(threshold) || before?.atLeast(threshold) == true || !caller().opensIncidents) return null
+        val inc =
+            incidents.declareFromAlert(
+                NewIncident(
+                    title = alert.title,
+                    description = alert.description,
+                    severity = alert.severity,
+                    teamIds = alert.teamIds,
+                    discoveredAt = alert.lastSeenAt,
+                    impactStartedAt = alert.lastSeenAt,
+                    labels = alert.labels,
+                    alertIds = listOf(alert.id),
+                ),
+            )
+        incidents.systemEntry(
+            inc.id,
+            ActivityKind.ALERT,
+            Actor.system,
+            "Alert from ${alert.source}: ${alert.title}",
+            mapOf("alertId" to alert.id.toString()),
+        )
+        return Opened(alerts.get(alert.id) ?: alert, inc.key)
     }
 
     override suspend fun link(

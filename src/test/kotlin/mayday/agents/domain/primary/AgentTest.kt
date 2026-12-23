@@ -448,6 +448,21 @@ class AgentTest
             }
 
         @Test
+        fun `a minor alert starts no agent, and the same alert starts the agent once when it becomes major and then critical`() =
+            suspendTest {
+                val agent = puller(triggers = listOf(AgentTrigger(minSeverity = Severity.SEV2)))
+
+                suspend fun runsAfter(severity: Severity): Int {
+                    asCaller(f.member) { alerts.ingest(AlertSignal("Errors", severity, listOf("checkout"), fingerprint = "errors")) }
+                    f.awaitBackground()
+                    return asCaller(f.viewer) { agentRunsQ.recentRuns(10) }.count { it.agentId == agent.id }
+                }
+                assertEquals(0, runsAfter(Severity.SEV4))
+                assertEquals(1, runsAfter(Severity.SEV2))
+                assertEquals(1, runsAfter(Severity.SEV1))
+            }
+
+        @Test
         fun `the built-in agent that keeps calling tools stops after 24 steps and says so`() =
             suspendTest {
                 f.enableLlm()
