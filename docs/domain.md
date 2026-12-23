@@ -74,7 +74,7 @@ Negative cases:
 
 An incident has a key, for example `INC-42`: the prefix setting of the organization at declaration time and a number that is never used again. People and agents name an incident by its key, its number or its id. The lookup ignores the prefix, so an old key works after the setting changes. A prefix is 1 to 16 letters or digits.
 
-The incident commander is a user. A postmortem starts as a draft. A new text replaces the current text. It keeps the current status when the caller names no status, and it keeps the finished state of an action item with the same text when the caller does not say whether the item is done.
+The incident commander is a user. A postmortem starts as a draft. A new text replaces the current text. It keeps the current status when the caller names no status, and it keeps the finished state of an action item with the same text and owner when the caller does not say whether the item is done. An action item with a new owner keeps its state when no other item has the same text.
 
 The filter for open incidents (investigating, identified, monitoring) and a status filter work together: an incident must match both. A report with no period covers the last 30 days.
 

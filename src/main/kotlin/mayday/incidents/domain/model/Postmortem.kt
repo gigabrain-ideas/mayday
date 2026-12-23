@@ -32,11 +32,21 @@ data class Postmortem(
             lessons = input.lessons,
             actionItems =
                 input.actionItems.map { item ->
-                    val done = item.done ?: current?.actionItems.orEmpty().any { it.text == item.text && it.done }
-                    ActionItem(item.text, item.owner, done)
+                    ActionItem(item.text, item.owner, item.done ?: (currentOf(item, input, current)?.done == true))
                 },
             updatedBy = by,
             updatedAt = at,
         )
+
+        /** The current item with the same text and owner. When only the owner changed, the text finds it if no other item has that text. */
+        private fun currentOf(
+            item: ActionItemInput,
+            input: PostmortemInput,
+            current: Postmortem?,
+        ): ActionItem? {
+            val sameText = current?.actionItems.orEmpty().filter { it.text == item.text }
+            return sameText.firstOrNull { it.owner == item.owner }
+                ?: sameText.singleOrNull()?.takeIf { input.actionItems.count { other -> other.text == item.text } == 1 }
+        }
     }
 }

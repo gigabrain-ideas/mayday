@@ -234,6 +234,45 @@ class IncidentTest
             }
 
         @Test
+        fun `two teams have the same action, one team finished it, and a rewritten postmortem keeps the action of the other team open`() =
+            suspendTest {
+                val i = declare()
+
+                suspend fun write(vararg items: ActionItemInput) =
+                    asCaller(f.member) { svc.savePostmortem(i.id, PostmortemInput(summary = "s", actionItems = items.toList())) }
+                        .postmortem!!
+                        .actionItems
+
+                val before =
+                    write(ActionItemInput("Add a pool alert", "Checkout", true), ActionItemInput("Add a pool alert", "Payments", false))
+                assertEquals(
+                    before,
+                    write(ActionItemInput("Add a pool alert", "Checkout"), ActionItemInput("Add a pool alert", "Payments")),
+                )
+                val moved = write(ActionItemInput("Add a pool alert", "SRE"))
+                assertEquals(listOf(ActionItem("Add a pool alert", "SRE", false)), moved, "nobody knows which of the two actions moved")
+            }
+
+        @Test
+        fun `a finished action moves to another team and stays finished, and the same action for one more team starts open`() =
+            suspendTest {
+                val i = declare()
+
+                suspend fun write(vararg items: ActionItemInput) =
+                    asCaller(f.member) { svc.savePostmortem(i.id, PostmortemInput(summary = "s", actionItems = items.toList())) }
+                        .postmortem!!
+                        .actionItems
+
+                write(ActionItemInput("Add a pool alert", "Checkout", true))
+                val moved = ActionItem("Add a pool alert", "SRE", true)
+                assertEquals(listOf(moved), write(ActionItemInput("Add a pool alert", "SRE")))
+                assertEquals(
+                    listOf(moved, ActionItem("Add a pool alert", "Payments", false)),
+                    write(ActionItemInput("Add a pool alert", "SRE"), ActionItemInput("Add a pool alert", "Payments")),
+                )
+            }
+
+        @Test
         fun `a responder lists the open incidents, and a status narrows that list`() =
             suspendTest {
                 val investigating = declare("Investigating").id

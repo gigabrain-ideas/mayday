@@ -436,7 +436,7 @@ class MaydayTools(
                                     listOf("text"),
                                     "text" to S.str("Action"),
                                     "owner" to S.str("Owner"),
-                                    "done" to S.bool("Finished. Default: the state of the current action with the same text."),
+                                    "done" to S.bool("Finished. Default: the state of the current action with the same text and owner."),
                                 ),
                             ),
                         "status" to S.str("Postmortem status. Default: the current status.", PostmortemStatus.entries.map { it.name }),

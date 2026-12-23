@@ -16,6 +16,6 @@ data class PostmortemInput(
 data class ActionItemInput(
     val text: String,
     val owner: String = "",
-    /** Null keeps the state of the current item with the same text. A new item is not done. */
+    /** Null keeps the state of the current item with the same text and owner. A changed owner keeps it when no other item has that text. A new item is not done. */
     val done: Boolean? = null,
 )
