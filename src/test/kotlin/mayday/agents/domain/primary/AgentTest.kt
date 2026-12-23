@@ -21,6 +21,8 @@ import mayday.agents.domain.secondary.ToolCatalog
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.primary.Alerts
 import mayday.eventually
+import mayday.history.domain.model.Subject
+import mayday.history.domain.primary.History
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.primary.IncidentQueries
@@ -63,6 +65,7 @@ class AgentTest
     constructor(
         private val agents: Agents,
         private val f: Fixture,
+        private val history: History,
         private val agentRuns: AgentRuns,
         private val agentRunsQ: RunQueries,
         private val invocation: AgentInvocation,
@@ -120,7 +123,7 @@ class AgentTest
                 val done = f.awaitRun(run.id)
                 assertEquals(RunStatus.SUCCEEDED, done.status, done.error)
                 assertEquals(f.memberUser.id, done.onBehalfOf)
-                val entries = asCaller(f.viewer) { incidentsQ.timeline(i.id) }
+                val entries = asCaller(f.viewer) { history.list(Subject.incident(i.id)) }
                 val toolEntry = entries.first { it.text == "Found errors in logs" }
                 assertEquals(ActorKind.AGENT, toolEntry.actor.kind)
                 assertEquals(f.memberUser.id, toolEntry.actor.onBehalfOf)

@@ -122,7 +122,7 @@ class IncidentService(
         val raised = if (raiseAlerts) runCatching { alerts.raiseFor(draft) }.getOrDefault(emptyList()) else emptyList()
         val incident = draft.copy(alertIds = linked + raised.map { it.alertId })
         record(incident, ActivityKind.STATUS, actor, "Incident declared as ${incident.severity} with status ${incident.status}.")
-        raised.forEach { record(incident, ActivityKind.ALERT, Actor.system, it.note, null, mapOf("alertId" to it.alertId.toString())) }
+        raised.forEach { record(incident, ActivityKind.ALERT, Actor.system, it.note, mapOf("alertId" to it.alertId.toString())) }
         publish("incident.created", incident)
         if (raised.isNotEmpty()) runCatching { alerts.raised(incident, raised.map { it.alertId }) }
         return incident
@@ -254,7 +254,7 @@ class IncidentService(
                 if (next.commanderId != cur.commanderId) add("commander")
             }
         if (fields.isNotEmpty()) record(next, ActivityKind.FIELD, by.actor, "Updated ${fields.joinToString(", ")}.")
-        raised.forEach { record(next, ActivityKind.ALERT, Actor.system, it.note, null, mapOf("alertId" to it.alertId.toString())) }
+        raised.forEach { record(next, ActivityKind.ALERT, Actor.system, it.note, mapOf("alertId" to it.alertId.toString())) }
         publish("incident.updated", next)
         if (raised.isNotEmpty()) runCatching { alerts.raised(next, raised.map { it.alertId }) }
         if (next.status != cur.status ||
@@ -274,10 +274,9 @@ class IncidentService(
         data: Map<String, String>,
     ): ActivityEntry {
         val by = caller()
-        if (text.isBlank()) throw Invalid("Text is required")
         val inc = get(id)
         val effectiveKind = if (by.isAgent && kind == ActivityKind.NOTE) ActivityKind.AGENT else kind
-        val e = record(inc, effectiveKind, by.actor, text.trim(), at, data)
+        val e = activity.appendWritten(Subject.incident(inc.id), effectiveKind, by.actor, text, data, inc.teamIds, at)
         publish("incident.timeline", inc)
         return e
     }
@@ -290,7 +289,7 @@ class IncidentService(
         data: Map<String, String>,
     ) {
         val inc = incidents.get(incidentId) ?: return
-        record(inc, kind, actor, text, null, data)
+        record(inc, kind, actor, text, data)
         publish("incident.timeline", inc)
     }
 
@@ -354,9 +353,8 @@ class IncidentService(
         kind: ActivityKind,
         actor: Actor,
         text: String,
-        at: Instant? = null,
         data: Map<String, String> = emptyMap(),
-    ): ActivityEntry = activity.append(Subject.incident(inc.id), kind, actor, text, data, inc.teamIds, at)
+    ): ActivityEntry = activity.append(Subject.incident(inc.id), kind, actor, text, data, inc.teamIds)
 
     private suspend fun publish(
         type: String,

@@ -9,7 +9,7 @@ The C4 diagrams (system context, containers, components, code) are in [c4.md](c4
 - Each bounded context (`mayday.<context>`) is a hexagon with the same layout:
   - `application`: the driving adapters of the context (for example `organization/application/scim`, `oncall/application/scheduling`).
   - `infrastructure`: the driven adapters of the context (for example `agents/infrastructure/llm`, `oncall/infrastructure/paging`).
-  - `domain/primary`: the interfaces that drive the context (use cases). Adapters and other contexts call only these. A read with no domain rule (a list, a lookup, a timeline) is on a query port (`AlertQueries`, `IncidentQueries`, `RunQueries`, `RunbookQueries`, `EscalationQueries`, `ScheduleQueries`). The command port keeps only the use cases that apply rules.
+  - `domain/primary`: the interfaces that drive the context (use cases). Adapters and other contexts call only these. A read with no domain rule (a list, a lookup) is on a query port (`AlertQueries`, `IncidentQueries`, `RunQueries`, `RunbookQueries`, `EscalationQueries`, `ScheduleQueries`). The command port keeps only the use cases that apply rules.
   - `domain/secondary`: the interfaces that the context drives (repositories, providers, callbacks to other contexts).
     - `domain/secondary/inmemory`: in-memory adapters, for example the memory store and the fake LLM.
     - `domain/secondary/postgres`: the PostgreSQL adapter.

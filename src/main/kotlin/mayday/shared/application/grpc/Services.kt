@@ -584,6 +584,7 @@ class EscalationGrpc(
 class IncidentGrpc(
     private val incidents: Incidents,
     private val queries: IncidentQueries,
+    private val history: History,
 ) : IncidentServiceGrpcKt.IncidentServiceCoroutineImplBase() {
     override suspend fun listIncidents(request: ListIncidentsRequest): IncidentPage {
         val p = caller()
@@ -632,8 +633,8 @@ class IncidentGrpc(
     }
 
     override suspend fun listTimeline(request: IncidentRef): TimelineEntries =
-        queries
-            .timeline(queries.idOf(request.ref))
+        history
+            .list(Subject.incident(queries.idOf(request.ref)))
             .map { it.toJson() }
             .itemsInto(TimelineEntries.newBuilder())
             .build()

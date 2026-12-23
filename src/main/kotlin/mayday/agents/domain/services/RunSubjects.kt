@@ -9,6 +9,7 @@ import mayday.agents.domain.model.SubjectKind
 import mayday.alerting.domain.primary.AlertQueries
 import mayday.history.domain.model.ActivityKind
 import mayday.history.domain.primary.ActivityLog
+import mayday.history.domain.primary.History
 import mayday.incidents.domain.primary.IncidentQueries
 import mayday.incidents.domain.primary.Incidents
 import mayday.organization.domain.model.Principal
@@ -31,6 +32,7 @@ class RunSubjects(
     private val runbooks: Runbooks,
     private val policy: PolicyReader,
     private val activity: ActivityLog,
+    private val history: History,
 ) {
     data class Subject(
         val id: UUID,
@@ -80,7 +82,7 @@ class RunSubjects(
         return when (run.subjectKind) {
             SubjectKind.INCIDENT -> {
                 val inc = asCaller(Principal.system) { incidentQueries.get(run.subjectId) }
-                IncidentSubject(inc, asCaller(Principal.system) { incidentQueries.timeline(inc.id) }.takeLast(200), runbook)
+                IncidentSubject(inc, asCaller(Principal.system) { history.list(HistorySubject.incident(inc.id)) }.takeLast(200), runbook)
             }
 
             SubjectKind.ALERT -> {

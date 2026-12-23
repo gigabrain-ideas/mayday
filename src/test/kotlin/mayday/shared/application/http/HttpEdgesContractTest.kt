@@ -19,6 +19,7 @@ import mayday.alerting.domain.model.AlertStatus
 import mayday.api.v1.AuthServiceGrpcKt
 import mayday.api.v1.SetAgentAdminRequest
 import mayday.api.v1.UserServiceGrpcKt
+import mayday.history.domain.model.Subject
 import mayday.incidents.domain.model.NewIncident
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.TokenScope
@@ -177,7 +178,7 @@ class HttpEdgesContractTest : ServerContract() {
             try {
                 val ok = json(mcp(call, member)).jsonObject["result"]!!.jsonObject
                 assertEquals("false", ok["isError"]!!.jsonPrimitive.content, ok.toString())
-                assertTrue(asCaller(principal("viewer")) { incidentQueries.timeline(i.id) }.any { it.text == "via mcp" })
+                assertTrue(asCaller(principal("viewer")) { historyService.list(Subject.incident(i.id)) }.any { it.text == "via mcp" })
                 val viewerCall = json(mcp(call, bearerHeader(token("viewer")))).jsonObject
                 assertEquals(-32602, viewerCall["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
             } finally {

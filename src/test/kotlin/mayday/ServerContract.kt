@@ -19,6 +19,7 @@ import mayday.agents.domain.secondary.inmemory.ScriptedLlm
 import mayday.alerting.domain.primary.AlertQueries
 import mayday.alerting.domain.primary.Alerts
 import mayday.audit.domain.secondary.inmemory.RecordingSink
+import mayday.history.domain.primary.History
 import mayday.incidents.domain.primary.IncidentQueries
 import mayday.incidents.domain.primary.Incidents
 import mayday.incidents.domain.secondary.IncidentRepository
@@ -108,6 +109,8 @@ abstract class ServerContract {
     @Autowired protected lateinit var llmSettings: LlmSettings
 
     @Autowired protected lateinit var incidentService: Incidents
+
+    @Autowired protected lateinit var historyService: History
 
     @Autowired protected lateinit var incidentQueries: IncidentQueries
 

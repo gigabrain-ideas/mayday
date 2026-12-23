@@ -54,7 +54,7 @@ Each alert and each incident has a history: a list of `ActivityEntry` items, old
 
 Mayday records the changes it makes: alert created, firing again, acknowledged, resolved, raised to a person; incident declared, status, severity, fields, postmortem; agent started (by a person or automatically) and runbook opened by an agent.
 
-Callers report what Mayday cannot see, with `History.report` or the `report_activity` tool: a note, runbook opened, runbook step run, tool call, code run, analysis, or a web interface action.
+Callers report what Mayday cannot see, with `History.report` or the `report_activity` tool: a note, runbook opened, runbook step run, tool call, code run, analysis, or a web interface action. A timeline entry on an incident follows the same rules: the text is required, text and data have at most 20,000 characters, and an entry dated in the future gets the time it arrives.
 
 Each history entry also goes to the organization audit log (category `ALERT` or `INCIDENT`, action `alert.acknowledged`, `incident.status` and so on), with the teams of the subject. The audit log also records the members, agents, tokens, settings and every API call.
 

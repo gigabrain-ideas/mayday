@@ -215,7 +215,7 @@ class MaydayTools(
                 val inc = incidentQueries.byRef(a.req("ref"))
                 buildJsonObject {
                     put("incident", JSON.encodeToJsonElement(inc.toJson()))
-                    put("timeline", JSON.encodeToJsonElement(incidentQueries.timeline(inc.id).takeLast(300).map { it.toJson() }))
+                    put("timeline", JSON.encodeToJsonElement(history.list(Subject.incident(inc.id)).takeLast(300).map { it.toJson() }))
                 }
             },
             Tool(

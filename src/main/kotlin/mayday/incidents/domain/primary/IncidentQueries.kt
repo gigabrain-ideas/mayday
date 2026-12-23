@@ -1,13 +1,12 @@
 package mayday.incidents.domain.primary
 
-import mayday.history.domain.model.ActivityEntry
 import mayday.history.domain.model.Subject
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.shared.domain.model.Page
 import java.util.UUID
 
-/** Reads of incidents and their timelines. They carry no domain rule, so they go straight to storage. */
+/** Reads of incidents. The timeline of an incident is its history. They carry no domain rule, so they go straight to storage. */
 interface IncidentQueries {
     suspend fun get(id: UUID): Incident
 
@@ -19,6 +18,4 @@ interface IncidentQueries {
         cursor: String?,
         limit: Int,
     ): Page<Incident>
-
-    suspend fun timeline(id: UUID): List<ActivityEntry>
 }

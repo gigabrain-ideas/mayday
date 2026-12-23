@@ -5,6 +5,8 @@ import mayday.Fixture
 import mayday.agents.domain.secondary.ToolCatalog
 import mayday.alerting.domain.primary.Alerts
 import mayday.history.domain.model.ActivityKind
+import mayday.history.domain.model.Subject
+import mayday.history.domain.primary.History
 import mayday.incidents.domain.model.IncidentPatch
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
@@ -39,6 +41,7 @@ class IncidentTest
     @Autowired
     constructor(
         private val f: Fixture,
+        private val history: History,
         private val alerts: Alerts,
         private val identity: Identity,
         private val incidents: Incidents,
@@ -92,7 +95,7 @@ class IncidentTest
                     f.member,
                 ) { svc.update(i.id, IncidentPatch(severity = Severity.SEV2, status = IncidentStatus.IDENTIFIED, title = "Y")) }
                 asCaller(f.member) { svc.addEntry(i.id, "Rolled back") }
-                val kinds = asCaller(f.viewer) { incidentsQ.timeline(i.id) }.map { it.kind }
+                val kinds = asCaller(f.viewer) { history.list(Subject.incident(i.id)) }.map { it.kind }
                 assertEquals(
                     listOf(
                         ActivityKind.STATUS,

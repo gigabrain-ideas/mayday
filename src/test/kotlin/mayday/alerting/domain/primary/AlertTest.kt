@@ -12,6 +12,8 @@ import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.primary.AlertQueries
 import mayday.alerting.domain.primary.Alerts
 import mayday.history.domain.model.ActivityKind
+import mayday.history.domain.model.Subject
+import mayday.history.domain.primary.History
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.IncidentPatch
 import mayday.incidents.domain.model.IncidentStatus
@@ -54,6 +56,7 @@ class AlertTest
     @Autowired
     constructor(
         private val f: Fixture,
+        private val history: History,
         private val clock: TestClock,
         private val alerts: Alerts,
         private val alertsQ: AlertQueries,
@@ -270,7 +273,7 @@ class AlertTest
                     assertEquals("mayday", it.source)
                     assertEquals("${inc.key}: Checkout returns errors", it.title)
                 }
-                assertEquals(2, asCaller(f.admin) { incidentsQ.timeline(inc.id) }.count { it.kind == ActivityKind.ALERT })
+                assertEquals(2, asCaller(f.admin) { history.list(Subject.incident(inc.id)) }.count { it.kind == ActivityKind.ALERT })
             }
 
         @Test
@@ -288,7 +291,7 @@ class AlertTest
                 assertEquals(inc.id, added.incidentId)
                 assertEquals(
                     2,
-                    asCaller(f.admin) { incidentsQ.timeline(inc.id) }
+                    asCaller(f.admin) { history.list(Subject.incident(inc.id)) }
                         .count { it.kind == ActivityKind.ALERT },
                 )
             }
