@@ -1,19 +1,16 @@
 import { useNavigate } from "react-router";
 import { BellOff } from "lucide-react";
-import { AlertStatus, type AlertPage } from "@/gen/mayday/v1/alerting_pb";
+import { AlertStatus } from "@/gen/mayday/v1/alerting_pb";
 import { Severity } from "@/gen/mayday/v1/common_pb";
-import { rpc } from "@/lib/api";
 import { enumLabel, enumValues, SEVERITIES } from "@/lib/enums";
-import { useLive, useQuery, useSpreadReload } from "@/lib/hooks";
-import { RELOAD_SPREAD } from "@/lib/live";
 import { useUrlFilters } from "@/lib/params";
-import { patchAlerts } from "@/lib/patch";
 import { useSession } from "@/lib/session";
 import { ago } from "@/lib/utils";
 import { Card, Empty, MultiSelect, Spinner, Table, Td, Th } from "@/components/ui";
 import { AlertStatusBadge, SeverityBadge } from "@/components/badges";
 import { LoadFailed } from "@/components/LoadFailed";
 import { PageHeader } from "@/components/PageHeader";
+import { useAlertList } from "./useAlertList";
 
 export function AlertsPage() {
   const filters = useUrlFilters();
@@ -22,16 +19,7 @@ export function AlertsPage() {
   const status = enumValues(AlertStatus, filters.list("status") ?? ["FIRING", "ACKNOWLEDGED"]);
   const severity = enumValues(Severity, filters.list("severity") ?? []);
   const team = filters.list("team") ?? [];
-  const { data, error, loading, reload, update } = useQuery(() => rpc.alerts.listAlerts({ status, severity, team, limit: 100 }), [status.join(), severity.join(), team.join()]);
-  const reloadLater = useSpreadReload(reload);
-  // Each alert event carries the row: the list patches itself. It reloads after events were lost or for an event without a row.
-  // Escalation events (alert.paged, alert.page_failed, alert.escalation_exhausted) change no column of this list.
-  useLive({ types: ["alert.created", "alert.updated"] }, (t) => t === "alert.created" || t === "alert.updated", (e) => {
-    const patch = (page: AlertPage) => patchAlerts(page, e.item, { status, severity, teamIds: team });
-    // Events can arrive faster than renders: each patch builds on the previous one.
-    if (e.type.startsWith("alert.") && data && patch(data)) update((page) => patch(page) ?? page);
-    else reloadLater();
-  }, RELOAD_SPREAD, true);
+  const { data, error, loading, reload } = useAlertList(status, severity, team);
 
   return (
     <>
