@@ -179,7 +179,9 @@ class ScimEndpoints(
     ) = scim(a) { p ->
         val u = svc.user(Ids.of(id, "user id"))
         val doc = user(u).toMutableMap()
-        for (op in operations(body(body))) applyUserOp(doc, op)
+        val ops = operations(body(body))
+        val named = ops.any(::setsDisplayName)
+        for (op in ops) applyUserOp(doc, op, named)
         ok(user(svc.updateUser(u.id, provisioned(JsonObject(doc), activeByDefault = !u.disabled))))
     }
 
@@ -378,12 +380,13 @@ class ScimEndpoints(
     private fun applyUserOp(
         doc: MutableMap<String, JsonElement>,
         op: JsonObject,
+        named: Boolean,
     ) {
         val kind = kind(op)
         val path = op.str("path")?.trim()
         val value = op["value"] ?: JsonNull
         if (path == null) {
-            attributes(kind, value).forEach { (k, v) -> if (k.contains('.')) setPath(doc, k, v) else doc[k] = v }
+            attributes(kind, value).forEach { (k, v) -> if (k.contains('.')) setPath(doc, k, v, named) else doc[k] = v }
             return
         }
         if (path.lowercase().startsWith("emails")) {
@@ -409,13 +412,24 @@ class ScimEndpoints(
             }
             return
         }
-        if (kind == "remove") doc.remove(path) else setPath(doc, path, value)
+        if (kind == "remove") doc.remove(path) else setPath(doc, path, value, named)
     }
 
+    private fun setsDisplayName(op: JsonObject): Boolean {
+        val path = op.str("path")?.trim()
+        return when {
+            kind(op) == "remove" -> false
+            path == null -> (op["value"] as? JsonObject)?.str("displayName") != null
+            else -> path.equals("displayName", true) && op.str("value") != null
+        }
+    }
+
+    /** New name parts give the name, except when the request also sets the display name ([named]). */
     private fun setPath(
         doc: MutableMap<String, JsonElement>,
         path: String,
         value: JsonElement,
+        named: Boolean,
     ) {
         val parts = path.split('.')
         val key = doc.keys.firstOrNull { it.equals(parts[0], true) } ?: parts[0]
@@ -428,7 +442,7 @@ class ScimEndpoints(
         inner[sub] = value
         if (key == "name") {
             inner.remove("formatted")
-            doc.remove("displayName")
+            if (!named) doc.remove("displayName")
         }
         doc[key] = JsonObject(inner)
     }

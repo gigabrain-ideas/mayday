@@ -279,4 +279,31 @@ class ScimContractTest : ServerContract() {
             assertEquals("false", obj(r)["active"]!!.jsonPrimitive.content, op)
         }
     }
+
+    private fun nameAfter(vararg operations: String): String {
+        val r =
+            scim(
+                "PATCH",
+                "/Users/${createUser()}",
+                """{"schemas":["urn:ietf:params:scim:api:messages:2.0:PatchOp"],"Operations":[${operations.joinToString(",")}]}""",
+            )
+        assertEquals(200, r.statusCode(), r.body())
+        return obj(r)["displayName"]!!.jsonPrimitive.content
+    }
+
+    @Test
+    fun `Entra changes the display name and the family name of a person and the person has the new display name`() {
+        val display = """{"op":"Replace","path":"displayName","value":"Ana B."}"""
+        val family = """{"op":"Replace","path":"name.familyName","value":"Bell"}"""
+        assertEquals("Ana B.", nameAfter(display, family))
+        assertEquals("Ana B.", nameAfter(family, display))
+        assertEquals("Ana B.", nameAfter("""{"op":"Replace","value":{"displayName":"Ana B.","name.familyName":"Bell"}}"""))
+    }
+
+    @Test
+    fun `Entra changes only the name parts of a person and the person has the name that the parts give`() {
+        val given = """{"op":"Replace","path":"name.givenName","value":"Ana"}"""
+        val family = """{"op":"Replace","path":"name.familyName","value":"Bell"}"""
+        assertEquals("Ana Bell", nameAfter(given, family))
+    }
 }
