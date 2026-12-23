@@ -3,6 +3,7 @@ package mayday.organization.domain.services
 import mayday.organization.domain.model.Project
 import mayday.organization.domain.model.Team
 import mayday.organization.domain.model.TeamGroups
+import mayday.organization.domain.model.linkedTo
 import mayday.organization.domain.primary.Organization
 import mayday.organization.domain.primary.OrganizationAdmin
 import mayday.organization.domain.secondary.ProjectRepository
@@ -59,8 +60,10 @@ class OrganizationAdminService(
         description: String,
         groups: TeamGroups?,
     ): Team {
-        val created = changes.createTeam(name, alertLabel, projectId, description)
-        return if (groups == null) created else link(created, groups)
+        val linked = groups ?: TeamGroups()
+        return changes.createTeam(name, alertLabel, projectId, description, linked.members, linked.owners).also {
+            if (groups != null) sync.teamGroupsChanged(it, emptySet())
+        }
     }
 
     @IsAdmin
@@ -74,22 +77,14 @@ class OrganizationAdminService(
     ): Team {
         val t = directory.team(id)
         val pid = if (keepProject) t.projectId else projectId?.let { directory.project(it).id }
-        val updated =
-            t
-                .copy(name = name?.trim()?.ifEmpty { null } ?: t.name, projectId = pid, description = description ?: t.description)
-                .also { teams.save(it) }
-        return if (groups == null) updated else link(updated, groups)
+        val named = t.copy(name = name?.trim()?.ifEmpty { null } ?: t.name, projectId = pid, description = description ?: t.description)
+        if (groups == null) return named.also { teams.save(it) }
+        return named.linkedTo(groups).also {
+            teams.save(it)
+            sync.teamGroupsChanged(it, t.groups)
+        }
     }
 
     @IsAdmin
     override suspend fun deleteTeam(id: UUID) = teams.delete(directory.team(id).id)
-
-    private suspend fun link(
-        before: Team,
-        groups: TeamGroups,
-    ): Team {
-        val after = changes.setTeamGroups(before.id, groups.members, groups.owners)
-        sync.teamGroupsChanged(after, before.groups)
-        return after
-    }
 }

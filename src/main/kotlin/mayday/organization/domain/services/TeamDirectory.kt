@@ -1,7 +1,9 @@
 package mayday.organization.domain.services
 
 import mayday.organization.domain.model.Team
+import mayday.organization.domain.model.TeamGroups
 import mayday.organization.domain.model.alertLabelOf
+import mayday.organization.domain.model.linkedTo
 import mayday.organization.domain.model.validAlertLabel
 import mayday.organization.domain.primary.Organization
 import mayday.organization.domain.secondary.TeamRepository
@@ -50,9 +52,7 @@ class TeamDirectory(
             pid,
             description,
             clock.instant(),
-            clean(memberGroups),
-            clean(ownerGroups),
-        ).also { teams.save(it) }
+        ).linkedTo(TeamGroups(memberGroups, ownerGroups)).also { teams.save(it) }
     }
 
     suspend fun renameTeam(
@@ -64,7 +64,5 @@ class TeamDirectory(
         id: UUID,
         memberGroups: Set<String>,
         ownerGroups: Set<String>,
-    ) = directory.team(id).copy(memberGroups = clean(memberGroups), ownerGroups = clean(ownerGroups)).also { teams.save(it) }
-
-    private fun clean(groups: Set<String>) = groups.map { it.trim() }.filter { it.isNotEmpty() }.toSet()
+    ) = directory.team(id).linkedTo(TeamGroups(memberGroups, ownerGroups)).also { teams.save(it) }
 }
