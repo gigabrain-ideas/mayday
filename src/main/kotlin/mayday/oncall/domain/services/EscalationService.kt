@@ -48,6 +48,7 @@ private const val MAX_LEVELS = 10
 private const val MAX_TARGETS = 10
 private const val MAX_REPEAT = 9
 private const val TICK_BATCH = 500
+private const val MAX_BATCHES = 10
 private val CLAIM_LEASE: Duration = Duration.ofSeconds(30)
 private val log = Logger.getLogger("mayday.oncall")
 
@@ -167,6 +168,16 @@ class EscalationService(
     }
 
     override suspend fun tick(): Int {
+        var handled = 0
+        repeat(MAX_BATCHES) {
+            val batch = pageDue()
+            handled += batch
+            if (batch < TICK_BATCH) return handled
+        }
+        return handled
+    }
+
+    private suspend fun pageDue(): Int {
         val due = escalations.claimDue(clock.instant(), TICK_BATCH, CLAIM_LEASE)
         for (e in due) {
             runCatching {

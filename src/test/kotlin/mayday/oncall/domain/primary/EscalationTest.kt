@@ -290,6 +290,31 @@ class EscalationTest
                 assertEquals("Edited", policies.single { it.id == a.id }.description)
             }
 
+        @Test
+        fun `one tick pages up to 5000 due escalations and the next tick pages the rest`() =
+            suspendTest {
+                val p = twoLevels()
+                val alert = fire()
+                val first = f.store.escalations.get(alert.id)!!
+                val copies = List(5000) { Ids.new() }
+                copies.forEach {
+                    f.store.alerts.save(asCaller(f.viewer) { alertsQ.get(alert.id) }.copy(id = it, fingerprint = "$it"), null)
+                    f.store.escalations.save(first.copy(id = it), null)
+                }
+                clock.advance(Duration.ofMinutes(5))
+                assertEquals(5000, esc.tick())
+                assertEquals(1, esc.tick())
+                assertEquals(0, esc.tick())
+                val levels =
+                    (copies + alert.id).map { id ->
+                        f.store.escalations
+                            .get(id)!!
+                            .pages
+                            .map { it.level }
+                    }
+                assertEquals(setOf(listOf(1, 2)), levels.toSet(), "each escalation of ${p.name} is paged once")
+            }
+
         private val automaticAgent =
             Principal(
                 Actor.Agent(Ids.new(), "Mayday agent"),
