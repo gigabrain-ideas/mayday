@@ -5,7 +5,7 @@ import { Card, CardHeader, Empty, Spinner } from "@/components/ui";
 import { LoadFailed } from "@/components/LoadFailed";
 import { AgentActions } from "@/features/agent-runs/AgentActions";
 import { AgentRuns } from "@/features/agent-runs/AgentRuns";
-import { AlertEscalation } from "@/pages/Escalation";
+import { AlertEscalation } from "@/features/escalation/AlertEscalation";
 import { useAlert } from "@/features/alerts/useAlert";
 import { AlertHeader } from "@/features/alerts/AlertHeader";
 import { AlertHistory } from "@/features/alerts/AlertHistory";

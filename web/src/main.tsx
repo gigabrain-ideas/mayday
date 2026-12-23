@@ -18,7 +18,7 @@ import { IncidentsPage } from "@/pages/Incidents";
 import { IncidentPage } from "@/pages/Incident";
 import { AlertsPage } from "@/features/alerts/AlertsPage";
 import { AlertPage } from "@/features/alerts/AlertPage";
-import { OnCallPage } from "@/pages/OnCall";
+import { OnCallPage } from "@/features/oncall/OnCallPage";
 import { RunbookLinkPage } from "@/pages/Runbooks";
 
 /** Reports and settings load on first use, so the first visit downloads only what responders need. */
