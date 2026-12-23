@@ -2,10 +2,14 @@ import { NavLink, Navigate, Route, Routes } from "react-router";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
 import { PageHeader } from "@/components/PageHeader";
-import { PoliciesPage, ChangeRequestsPage } from "./Policies";
-import { DirectoryPage, UsersPage } from "./Directory";
-import { AgentsPage, LlmPage, McpPage } from "./Agents";
-import { AuditPage } from "./Audit";
+import { AgentsPage } from "@/features/settings/agents/AgentsPage";
+import { AuditPage } from "@/features/settings/audit/AuditPage";
+import { DirectoryPage } from "@/features/settings/directory/DirectoryPage";
+import { LlmPage } from "@/features/settings/llm/LlmPage";
+import { McpPage } from "@/features/settings/mcp/McpPage";
+import { ChangeRequestsPage } from "@/features/settings/policies/ChangeRequestsPage";
+import { PoliciesPage } from "@/features/settings/policies/PoliciesPage";
+import { UsersPage } from "@/features/settings/users/UsersPage";
 
 export function SettingsPage() {
   const { isAdmin } = useSession();

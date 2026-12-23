@@ -23,7 +23,7 @@ import { RunbookLinkPage } from "@/features/runbooks/RunbookLinkPage";
 
 /** Reports and settings load on first use, so the first visit downloads only what responders need. */
 const ReportsPage = lazy(() => import("@/features/reports/ReportsPage").then((m) => ({ default: m.ReportsPage })));
-const SettingsPage = lazy(() => import("@/pages/settings/Settings").then((m) => ({ default: m.SettingsPage })));
+const SettingsPage = lazy(() => import("@/features/settings/SettingsPage").then((m) => ({ default: m.SettingsPage })));
 
 startTelemetry();
 
