@@ -1,58 +1,38 @@
-package mayday.audit.infrastructure
+package mayday.audit.domain.services
 
 import mayday.audit.domain.model.AUDIT_SCHEMA
 import mayday.audit.domain.model.AuditEntry
+import mayday.audit.domain.model.AuditProblem
 import mayday.audit.domain.model.AuditRecord
+import mayday.audit.domain.model.AuditReport
 import mayday.audit.domain.model.AuditSource
+import mayday.audit.domain.primary.AuditVerification
+import mayday.audit.domain.secondary.AuditRecordCodec
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.services.Crypto
-import mayday.shared.infrastructure.json.JSON
+import org.springframework.stereotype.Service
 import java.time.Instant
 
-object AuditChain {
-    /** The audit key: MAYDAY_AUDIT_KEY, else derived from MAYDAY_SECRET_KEY. */
-    fun key(
+@Service
+class AuditChain(
+    private val codec: AuditRecordCodec,
+) : AuditVerification {
+    override fun key(
         secretKey: String,
-        auditKey: String = "",
+        auditKey: String,
     ): ByteArray =
         if (auditKey.isNotEmpty()) auditKey.toByteArray() else Crypto.hmac(secretKey.toByteArray(), "mayday-audit-v1".toByteArray())
 
-    fun hash(
-        key: ByteArray,
-        record: AuditRecord,
-    ): String =
-        Crypto.hex(Crypto.hmac(key, JSON.encodeToString(AuditRecordLine.serializer(), record.copy(hash = null).toLine()).toByteArray()))
-
-    data class Problem(
-        val instance: String,
-        val seq: Long,
-        val problem: String,
-    )
-
-    data class Report(
-        val records: Int,
-        val instances: Map<String, LongRange>,
-        val problems: List<Problem>,
-        val unreadable: Int,
-    ) {
-        val ok get() = problems.isEmpty() && unreadable == 0
-    }
-
-    /**
-     * Checks every record's hash, the links between records and gaps in the sequence, per instance.
-     * The lines can come in any order (for example from a SIEM export). A chain that does not start at 1 is not a problem:
-     * the export can begin in the middle.
-     */
-    fun verify(
+    override fun verify(
         lines: Sequence<String>,
         key: ByteArray,
-    ): Report {
+    ): AuditReport {
         var unreadable = 0
         val byInstance = HashMap<String, MutableList<AuditRecord>>()
         var count = 0
         for (line in lines) {
             if (line.isBlank()) continue
-            val r = runCatching { JSON.decodeFromString(AuditRecordLine.serializer(), line.trim()).toDomain() }.getOrNull()
+            val r = codec.decode(line)
             if (r == null || r.schema != AUDIT_SCHEMA) {
                 unreadable++
                 continue
@@ -60,38 +40,43 @@ object AuditChain {
             byInstance.getOrPut(r.instance) { ArrayList() } += r
             count++
         }
-        val problems = ArrayList<Problem>()
+        val problems = ArrayList<AuditProblem>()
         val ranges = LinkedHashMap<String, LongRange>()
         for ((instance, records) in byInstance.toSortedMap()) {
             records.sortBy { it.seq }
             ranges[instance] = records.first().seq..records.last().seq
             var before: AuditRecord? = null
             for (r in records) {
-                if (r.hash !=
-                    hash(key, r)
-                ) {
-                    problems += Problem(instance, r.seq, "hash does not match: the record was changed or the key is wrong")
+                if (r.hash != codec.hash(key, r)) {
+                    problems += AuditProblem(instance, r.seq, "hash does not match: the record was changed or the key is wrong")
                 }
-                if (r.seq == 1L && r.prev.isNotEmpty()) problems += Problem(instance, r.seq, "first record has a previous hash")
+                if (r.seq == 1L && r.prev.isNotEmpty()) problems += AuditProblem(instance, r.seq, "first record has a previous hash")
                 val b = before
                 if (b != null) {
                     when {
-                        r.seq == b.seq -> problems += Problem(instance, r.seq, "duplicate sequence number")
-                        r.seq > b.seq + 1 -> problems += Problem(instance, r.seq, "records ${b.seq + 1} to ${r.seq - 1} are missing")
-                        r.prev != b.hash -> problems += Problem(instance, r.seq, "previous hash does not match record ${b.seq}")
+                        r.seq == b.seq -> problems += AuditProblem(instance, r.seq, "duplicate sequence number")
+                        r.seq > b.seq + 1 -> problems += AuditProblem(instance, r.seq, "records ${b.seq + 1} to ${r.seq - 1} are missing")
+                        r.prev != b.hash -> problems += AuditProblem(instance, r.seq, "previous hash does not match record ${b.seq}")
                     }
                 }
                 before = r
             }
         }
-        return Report(count, ranges, problems, unreadable)
+        return AuditReport(count, ranges, problems, unreadable)
     }
 }
+
+/** HMAC-SHA256 over the line of the record without its hash. */
+fun AuditRecordCodec.hash(
+    key: ByteArray,
+    record: AuditRecord,
+): String = Crypto.hex(Crypto.hmac(key, encode(record.copy(hash = null)).toByteArray()))
 
 /** Numbers the records of one instance and links each record to the previous one by its hash. One writer uses it at a time. */
 class HashChain(
     private val instance: String,
     private val key: ByteArray,
+    private val codec: AuditRecordCodec,
 ) {
     private var seq = 0L
     private var prev = ""
@@ -125,7 +110,7 @@ class HashChain(
                 details = entry.details,
                 prev = prev,
             )
-        val h = AuditChain.hash(key, r)
+        val h = codec.hash(key, r)
         prev = h
         return r.copy(hash = h)
     }

@@ -4,7 +4,7 @@ import io.opentelemetry.sdk.testing.exporter.InMemorySpanExporter
 import kotlinx.coroutines.runBlocking
 import mayday.agents.domain.secondary.inmemory.ScriptedLlm
 import mayday.agents.domain.services.BudgetPause
-import mayday.audit.infrastructure.AuditLog
+import mayday.audit.domain.services.AuditLog
 import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.secondary.AdapterStore
 import mayday.shared.domain.secondary.EventBus
