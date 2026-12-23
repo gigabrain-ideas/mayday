@@ -8,8 +8,6 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
@@ -116,7 +114,11 @@ private fun JsonObject.int(k: String): Int? = (this[k] as? JsonPrimitive)?.intOr
 
 private fun JsonObject.bool(k: String): Boolean? = (this[k] as? JsonPrimitive)?.booleanOrNull
 
-private fun JsonObject.strList(k: String): List<String>? = (this[k] as? JsonArray)?.map { it.jsonPrimitive.content }
+private fun JsonObject.strList(k: String): List<String>? = (this[k] as? JsonArray)?.map { it.text(k) }
+
+private fun JsonObject.strMap(k: String): Map<String, String> = (this[k] as? JsonObject)?.mapValues { it.value.text(k) }.orEmpty()
+
+private fun JsonElement.text(k: String) = (this as? JsonPrimitive)?.content ?: throw Invalid("'$k' must hold only text values")
 
 private fun JsonObject.req(k: String) = str(k)?.takeIf { it.isNotBlank() } ?: throw Invalid("'$k' is required")
 
@@ -291,7 +293,7 @@ class MaydayTools(
                 val type = a.enum<SubjectType>("subject") ?: throw Invalid("subject must be ALERT or INCIDENT")
                 val kind = a.enum<ActivityKind>("kind") ?: throw Invalid("kind is required")
                 val id = if (type == SubjectType.ALERT) g.alert(a.id("id")).id else g.incident(a.req("id")).id
-                val data = (a["data"] as? JsonObject)?.mapValues { it.value.jsonPrimitive.content } ?: emptyMap()
+                val data = a.strMap("data")
                 JSON.encodeToJsonElement(history.report(Subject(type, id), kind, a.req("text"), data).toActivityJson())
             },
             Tool(ToolSpec("list_teams", "List teams and projects.", S.obj(), access = ToolAccess.READ)) { p, _, _ ->
@@ -462,7 +464,9 @@ class MaydayTools(
             ) { p, a, g ->
                 val inc = g.incident(a.req("ref"))
                 val items =
-                    (a["actionItems"] as? JsonArray)?.map { it.jsonObject }?.map { ActionItem(it.req("text"), it.str("owner").orEmpty()) }
+                    (a["actionItems"] as? JsonArray)
+                        ?.map { it as? JsonObject ?: throw Invalid("'actionItems' must hold only objects") }
+                        ?.map { ActionItem(it.req("text"), it.str("owner").orEmpty()) }
                         ?: emptyList()
                 val pm =
                     Postmortem(
@@ -606,7 +610,7 @@ class MaydayTools(
                     access = ToolAccess.WRITE,
                 ),
             ) { p, a, g ->
-                val labels = (a["labels"] as? JsonObject)?.mapValues { it.value.jsonPrimitive.content } ?: emptyMap()
+                val labels = a.strMap("labels")
                 val match = AlertMatch(a.str("source").orEmpty(), labels, a.str("fingerprint").orEmpty())
                 val id = a.idOrNull("id")
                 val rb =
@@ -753,8 +757,9 @@ class MaydayTools(
                     admin = true,
                 ),
             ) { p, a, g ->
+                val role = a.enum<OrgRole>("role") ?: throw Invalid("'role' is required")
                 g.write(emptyList())
-                JSON.encodeToJsonElement(identity.updateUser(a.id("user_id"), role = a.enum<OrgRole>("role")).toJson())
+                JSON.encodeToJsonElement(identity.updateUser(a.id("user_id"), role = role).toJson())
             },
         )
 

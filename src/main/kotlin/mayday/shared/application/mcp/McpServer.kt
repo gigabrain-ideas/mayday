@@ -16,8 +16,11 @@ import kotlinx.serialization.json.putJsonObject
 import mayday.agents.domain.model.ToolAccess
 import mayday.agents.domain.primary.ToolCalls
 import mayday.organization.domain.model.Principal
+import mayday.shared.domain.model.DomainException
 import mayday.shared.domain.secondary.SpanScope
 import mayday.shared.domain.secondary.Telemetry
+import java.util.logging.Level
+import java.util.logging.Logger
 
 /** MCP server (JSON-RPC 2.0). Transport independent: the HTTP adapter feeds it request bodies. */
 class McpServer(
@@ -27,7 +30,7 @@ class McpServer(
 ) {
     companion object {
         const val PROTOCOL = "2025-11-25"
-        private val ERROR_CODE = Regex("^[a-z_]{1,40}$")
+        private val log = Logger.getLogger("mayday.mcp")
         val SUPPORTED = setOf("2025-11-25", "2025-06-18", "2025-03-26")
         const val INSTRUCTIONS =
             "Mayday incident management. Read tools are always available. Write tools follow the RBAC of the identity in the token; " +
@@ -70,8 +73,11 @@ class McpServer(
                     dispatch(principal, id, method, params, span)
                 } catch (e: CancellationException) {
                     throw e
+                } catch (e: DomainException) {
+                    error(id, -32603, e.message ?: e.code)
                 } catch (e: Exception) {
-                    error(id, -32603, e.message ?: "Internal error")
+                    log.log(Level.SEVERE, "MCP request failed", e)
+                    error(id, -32603, "Something went wrong. The error is logged.")
                 }
             (out["error"] as? JsonObject)?.let { e ->
                 span.set("error.type", (e["code"] as? JsonPrimitive)?.content)
@@ -135,7 +141,7 @@ class McpServer(
             }
 
             "tools/call" -> {
-                val name = params["name"]?.jsonPrimitive?.content
+                val name = (params["name"] as? JsonPrimitive)?.content
                 if (name == null) {
                     error(id, -32602, "Missing tool name")
                 } else {
@@ -168,7 +174,7 @@ class McpServer(
         if (!out.visible) return error(id, -32602, "Unknown tool or not allowed: $name")
         if (out.isError) {
             span.fail(out.content.take(500))
-            span.set("error.type", out.content.substringBefore(':').takeIf { ERROR_CODE.matches(it) } ?: "tool_error")
+            span.set("error.type", out.code ?: "tool_error")
         }
         return result(
             id,
