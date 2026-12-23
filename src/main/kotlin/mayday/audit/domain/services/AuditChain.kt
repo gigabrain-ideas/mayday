@@ -30,6 +30,7 @@ class AuditChain(
         var unreadable = 0
         val byInstance = HashMap<String, MutableList<AuditRecord>>()
         var count = 0
+        val problems = ArrayList<AuditProblem>()
         for (line in lines) {
             if (line.isBlank()) continue
             val r = codec.decode(line)
@@ -39,8 +40,10 @@ class AuditChain(
             }
             byInstance.getOrPut(r.instance) { ArrayList() } += r
             count++
+            if (codec.hasRepeatedKey(line)) {
+                problems += AuditProblem(r.instance, r.seq, "a key is there two times: the record was changed")
+            }
         }
-        val problems = ArrayList<AuditProblem>()
         val ranges = LinkedHashMap<String, LongRange>()
         for ((instance, records) in byInstance.toSortedMap()) {
             records.sortBy { it.seq }

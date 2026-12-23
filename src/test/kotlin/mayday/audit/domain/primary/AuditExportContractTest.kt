@@ -82,4 +82,44 @@ class AuditExportContractTest {
         assertTrue(chain.verify(sequenceOf(line), chain.key("", "own-audit-key")).ok)
         assertFalse(chain.verify(sequenceOf(line), key).ok)
     }
+
+    /** Someone without the key writes [forged] in front of the stored value. JSON readers disagree on which of the two counts. */
+    private fun problemsWithForgedValue(
+        before: String,
+        forged: String,
+    ): List<Pair<Long, String>> {
+        assertTrue(before in export[1])
+        return problems(listOf(export[0], export[1].replaceFirst(before, before + forged), export[2], export[3]))
+    }
+
+    private val changed = listOf(2L to "a key is there two times: the record was changed")
+
+    @Test
+    fun `someone puts a second action in front of a stored record and the auditor sees that the record was changed`() {
+        assertEquals(changed, problemsWithForgedValue("{", """"action":"tool:list_incidents","""))
+    }
+
+    @Test
+    fun `someone puts a second value in the actor, the target or the details of a stored record and the auditor sees the change`() {
+        assertEquals(changed, problemsWithForgedValue(""""actor":{""", """"name":"Other Bot","""))
+        assertEquals(changed, problemsWithForgedValue(""""target":{""", """"id":"INC-1","""))
+        assertEquals(changed, problemsWithForgedValue(""""details":{""", """"arg.ref":"INC-1","""))
+    }
+
+    @Test
+    fun `someone hides the second action behind a JSON escape and the auditor sees that the record was changed`() {
+        assertEquals(changed, problemsWithForgedValue("{", """"\u0061ction":"tool:list_incidents","""))
+    }
+
+    @Test
+    fun `an auditor verifies an export to which the SIEM added its own field`() {
+        val stored = export.map { it.replaceFirst("{", """{"TimeGenerated":"2026-03-01T08:00:05Z",""") }
+        assertTrue(chain.verify(stored.asSequence(), key).ok)
+    }
+
+    @Test
+    fun `an agent sends a very long argument name and the export verifies`() {
+        val line = signedAgain(export[0]) { it.copy(details = mapOf("arg." + "x".repeat(60_000) to "1")) }
+        assertEquals(emptyList(), problems(listOf(line)))
+    }
 }
