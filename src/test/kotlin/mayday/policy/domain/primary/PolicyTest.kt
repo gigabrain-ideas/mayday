@@ -6,6 +6,7 @@ import mayday.agents.domain.secondary.ToolCatalog
 import mayday.alerting.domain.primary.Alerts
 import mayday.incidents.domain.primary.Incidents
 import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.model.User
 import mayday.organization.domain.primary.Identity
@@ -18,6 +19,7 @@ import mayday.shared.application.mcp.MaydayTools
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
+import mayday.shared.domain.model.NotFound
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.Instant
@@ -185,5 +187,34 @@ class PolicyTest
                 asCaller(f.admin) { policy.set(Scope.TEAM, f.team.id, Keys.MCP_WRITE, "true", Enforcement.NONE) }
                 assertEquals("true", policy.effective(listOf(f.team.id))[Keys.MCP_WRITE])
                 assertEquals("false", policy.effective(listOf(f.team.id, f.other.id))[Keys.MCP_WRITE])
+            }
+
+        @Test
+        fun `a viewer reads the settings and the change requests of a team, and an integration that only sends alerts does not`() =
+            suspendTest {
+                asCaller(f.lead) { policy.set(Scope.TEAM, f.team.id, Keys.POSTMORTEM_DUE_DAYS, "5", Enforcement.NONE) }
+                val cr = asCaller(f.lead) { policy.requestChange(Scope.TEAM, f.team.id, Keys.MCP_WRITE, "true", "Our agent writes") }
+                asCaller(f.viewer) {
+                    assertEquals(
+                        "5",
+                        policy.effectiveAt(Scope.TEAM, f.team.id).single { it.key == Keys.POSTMORTEM_DUE_DAYS }.value,
+                    )
+                    assertEquals(listOf("5"), policy.raw(Scope.TEAM, f.team.id).map { it.value })
+                    assertEquals(listOf(cr), policy.changeRequests(null))
+                }
+                val grafana = Principal.integration("grafana")
+                assertFailsWith<Forbidden> { asCaller(grafana) { policy.effectiveAt(Scope.TEAM, f.team.id) } }
+                assertFailsWith<Forbidden> { asCaller(grafana) { policy.raw(Scope.TEAM, f.team.id) } }
+                assertFailsWith<Forbidden> { asCaller(grafana) { policy.changeRequests(null) } }
+            }
+
+        @Test
+        fun `a person asks for the settings of a team or a project that does not exist and gets not found`() =
+            suspendTest {
+                for (scope in listOf(Scope.TEAM, Scope.PROJECT)) {
+                    assertFailsWith<NotFound> { asCaller(f.viewer) { policy.effectiveAt(scope, Ids.new()) } }
+                    assertFailsWith<NotFound> { asCaller(f.viewer) { policy.raw(scope, Ids.new()) } }
+                }
+                assertEquals("7", policy.effective(listOf(Ids.new()))[Keys.POSTMORTEM_DUE_DAYS], "work on a deleted team gets the defaults")
             }
     }

@@ -2,6 +2,7 @@ package mayday.organization.domain.primary
 
 import mayday.ComponentTest
 import mayday.Fixture
+import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.TeamGroups
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.services.asCaller
@@ -25,6 +26,7 @@ class OrganizationAdminTest
         private val f: Fixture,
         private val organization: OrganizationAdmin,
         private val directory: Organization,
+        private val queries: OrganizationQueries,
     ) {
         @Test
         fun `an administrator creates, changes and deletes a project and its team`() =
@@ -64,7 +66,7 @@ class OrganizationAdminTest
                     assertFailsWith<Forbidden> { asCaller(noAdminScope) { change() } }
                     assertFailsWith<AuthenticationException> { change() }
                 }
-                assertEquals(listOf(f.project), directory.projects())
+                assertEquals(listOf(f.project), asCaller(f.viewer) { queries.projects() })
                 assertEquals(setOf(f.team, f.other), directory.teams().toSet())
             }
 
@@ -73,8 +75,24 @@ class OrganizationAdminTest
             suspendTest {
                 val ana = f.identity.upsertSso("idp|ana", "ana@example.com", "Ana", setOf("search-people"))
                 assertTrue(ana.teams.isEmpty())
-                val team = asCaller(f.admin) { organization.createTeam("Search", null, null, groups = TeamGroups(setOf(" search-people "))) }
+                val team =
+                    asCaller(f.admin) { organization.createTeam("Search", null, null, groups = TeamGroups(setOf(" search-people "))) }
                 assertEquals(setOf("search-people"), team.memberGroups)
-                assertEquals(setOf(team.id), f.users.get(ana.id)!!.teams.keys)
+                assertEquals(
+                    setOf(team.id),
+                    f.users
+                        .get(ana.id)!!
+                        .teams.keys,
+                )
+            }
+
+        @Test
+        fun `a viewer lists the projects and the teams and an integration that only sends alerts does not`() =
+            suspendTest {
+                assertEquals(listOf(f.project), asCaller(f.viewer) { queries.projects() })
+                assertEquals(listOf(f.team, f.other), asCaller(f.viewer) { queries.teams() })
+                val grafana = Principal.integration("grafana")
+                assertFailsWith<Forbidden> { asCaller(grafana) { queries.projects() } }
+                assertFailsWith<Forbidden> { asCaller(grafana) { queries.teams() } }
             }
     }

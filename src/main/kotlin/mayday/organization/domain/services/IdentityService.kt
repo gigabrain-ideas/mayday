@@ -44,6 +44,7 @@ import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.model.Page
 import mayday.shared.domain.model.Unauthenticated
 import org.springframework.context.annotation.Lazy
+import org.springframework.security.core.context.SecurityContextHolder
 import org.springframework.security.oauth2.jwt.Jwt
 import org.springframework.stereotype.Service
 import java.time.Clock
@@ -68,11 +69,14 @@ class IdentityService(
 
     override suspend fun user(id: UUID): User = users.get(id) ?: throw NotFound("User")
 
+    @CanRead
     override suspend fun list(
         query: String?,
         cursor: String?,
         limit: Int,
+        ids: Collection<UUID>,
     ): Page<User> {
+        if (ids.isNotEmpty()) return Page(byIds(ids))
         val by = caller()
         val q = query?.trim()?.ifEmpty { null }
         if (!Access.isAdmin(by) && (q?.length ?: 0) < 2) throw Invalid("Continue typing a name or email")
@@ -98,7 +102,9 @@ class IdentityService(
         return Principal(Actor.Agent(agent.id, agent.name, onBehalfOf = user.id), user, agent.role, scopes)
     }
 
-    override suspend fun requireActive() {
+    @CanRead
+    override suspend fun requireLiveAccess() {
+        (SecurityContextHolder.getContext().authentication as? CallerToken)?.requireUnexpired(clock.instant())
         val by = caller()
         if (by.user?.let { users.get(it.id) }?.disabled == true) throw Forbidden("This account is disabled")
         if (by.actor is Actor.Agent && agents.find(by.actor.id)?.enabled == false) throw Unauthenticated("Agent is disabled")

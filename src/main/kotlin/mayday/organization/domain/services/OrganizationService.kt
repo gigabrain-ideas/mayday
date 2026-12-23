@@ -12,8 +12,6 @@ class OrganizationService(
     private val projects: ProjectRepository,
     private val teams: TeamRepository,
 ) : Organization {
-    override suspend fun projects() = projects.list().sortedBy { it.name.lowercase() }
-
     override suspend fun teams() = teams.list().sortedBy { it.name.lowercase() }
 
     override suspend fun project(id: UUID) = projects.get(id) ?: throw NotFound("Project")

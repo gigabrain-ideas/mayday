@@ -6,8 +6,6 @@ import java.util.UUID
 
 /** Projects and the teams in them. Teams own alerts, incidents, schedules and runbooks. */
 interface Organization {
-    suspend fun projects(): List<Project>
-
     suspend fun teams(): List<Team>
 
     suspend fun project(id: UUID): Project
