@@ -8,6 +8,7 @@ import java.util.UUID
 interface EscalationRepository {
     suspend fun get(id: UUID): Escalation?
 
+    /** Keeps exactly [Escalation.pages]: new pages, changed pages (a failed delivery), and no page that the escalation dropped. */
     suspend fun save(
         escalation: Escalation,
         expectedVersion: Long?,

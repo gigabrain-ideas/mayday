@@ -12,11 +12,13 @@ import mayday.agents.domain.model.AgentRun
 import mayday.agents.domain.model.AgentTrigger
 import mayday.agents.domain.model.INTERNAL_AGENT_ID
 import mayday.agents.domain.model.LlmConfig
+import mayday.agents.domain.model.McpServerConfig
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.RunTrigger
 import mayday.agents.domain.model.SubjectKind
 import mayday.agents.domain.secondary.AgentRepository
 import mayday.agents.domain.secondary.LlmConfigRepository
+import mayday.agents.domain.secondary.McpServerRepository
 import mayday.agents.domain.secondary.RunRepository
 import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertDefinition
@@ -50,24 +52,30 @@ import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleOverride
 import mayday.oncall.domain.model.ScheduleRotation
 import mayday.oncall.domain.model.TargetKind
+import mayday.oncall.domain.primary.EscalationQueries
 import mayday.oncall.domain.secondary.EscalationPolicyRepository
 import mayday.oncall.domain.secondary.EscalationRepository
 import mayday.oncall.domain.secondary.OverrideRepository
 import mayday.oncall.domain.secondary.ScheduleRepository
+import mayday.oncall.domain.secondary.inmemory.RecordingPager
 import mayday.organization.domain.model.DirectoryGroup
 import mayday.organization.domain.model.Principal
+import mayday.organization.domain.model.Project
 import mayday.organization.domain.model.Team
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.model.User
 import mayday.organization.domain.primary.Organization
 import mayday.organization.domain.secondary.GroupRepository
+import mayday.organization.domain.secondary.ProjectRepository
 import mayday.organization.domain.secondary.TeamRepository
 import mayday.organization.domain.secondary.UserRepository
 import mayday.organization.domain.services.asCaller
+import mayday.policy.domain.model.ChangeRequest
 import mayday.policy.domain.model.ORG_ID
 import mayday.policy.domain.model.Scope
 import mayday.policy.domain.model.SettingValue
+import mayday.policy.domain.secondary.ChangeRequestRepository
 import mayday.policy.domain.secondary.SettingRepository
 import mayday.runbooks.domain.model.AlertMatch
 import mayday.runbooks.domain.model.Runbook
@@ -78,7 +86,9 @@ import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.Severity
+import mayday.shared.domain.secondary.inmemory.TestClock
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.Instant
@@ -134,6 +144,18 @@ abstract class StoreContract {
     @Autowired private lateinit var directory: Organization
 
     @Autowired private lateinit var alertService: Alerts
+
+    @Autowired private lateinit var projects: ProjectRepository
+
+    @Autowired private lateinit var changeRequests: ChangeRequestRepository
+
+    @Autowired private lateinit var mcpServers: McpServerRepository
+
+    @Autowired private lateinit var escalationQueries: EscalationQueries
+
+    @Autowired private lateinit var pager: RecordingPager
+
+    @Autowired private lateinit var clock: TestClock
     private val now: Instant = Instant.now().truncatedTo(ChronoUnit.MILLIS)
 
     // ---- fixtures: every reference points to a stored row ----
@@ -315,6 +337,21 @@ abstract class StoreContract {
             assertEquals(0, incidents.list(IncidentFilter(teamIds = setOf(Ids.new())), null, 50).items.size)
             assertEquals(1, incidents.list(IncidentFilter(query = "database 4"), null, 50).items.size)
             assertEquals(1, incidents.list(IncidentFilter(query = all.last().key), null, 50).items.size)
+        }
+
+    @Test
+    fun `a responder finds an incident by any part of its key and title as the list shows them, in any case`() =
+        suspendTest {
+            val t = team()
+            val i = incident(incidents.nextNumber(), listOf(t), title = "Disk at 100% on db_1 C:\\data").also { incidents.save(it, null) }
+            incidents.save(incident(incidents.nextNumber(), listOf(t), title = "Disk at 1000 on dbx1 C:data"), null)
+
+            suspend fun found(query: String) = incidents.list(IncidentFilter(query = query), null, 50).items.map { it.id }
+            listOf(i.key.lowercase(), "${i.key} DISK AT", " 100% ", "db_1", "c:\\DATA").forEach {
+                assertEquals(listOf(i.id), found(it), "search for $it")
+            }
+            assertTrue(found("db%1").isEmpty(), "% is a character to find")
+            assertEquals(2, found("  ").size, "a blank search finds all")
         }
 
     @Test
@@ -508,6 +545,48 @@ abstract class StoreContract {
             alerts.save(acked, 1)
             assertFailsWith<Conflict> { alerts.save(acked.copy(version = 3), 1) }
             assertEquals(1, alerts.list(AlertFilter(statuses = setOf(AlertStatus.ACKNOWLEDGED)), null, 10).items.size)
+        }
+
+    @Test
+    fun `a responder finds an alert by any literal part of its title, in any case`() =
+        suspendTest {
+            val t = team()
+            val a = alert("a", t).copy(title = "Disk at 100% on db_1 C:\\data").also { alerts.save(it, null) }
+            alerts.save(alert("b", t).copy(title = "Disk at 1000 on dbx1 C:data"), null)
+            listOf("DISK AT 100%", "db_1", "c:\\DATA").forEach {
+                assertEquals(listOf(a.id), alerts.list(AlertFilter(query = it), null, 50).items.map { f -> f.id }, "search for $it")
+            }
+            assertEquals(0, alerts.count(AlertFilter(query = "db%1")))
+            assertEquals(2, alerts.count(AlertFilter(query = " ")))
+        }
+
+    @Test
+    fun `alert pages go from the newest to the oldest alert, also inside one second`() =
+        suspendTest {
+            val t = team()
+            val second = now.truncatedTo(ChronoUnit.SECONDS)
+            val newestFirst =
+                listOf(123_456_000L, 123_000_000L, 0L).map { nanos ->
+                    alert("n$nanos", t, second.plusNanos(nanos)).also { alerts.save(it, null) }.id
+                }
+            val sameInstant = List(4) { alert("same$it", t, second.minusSeconds(1)).also { a -> alerts.save(a, null) }.id }
+            val seen = mutableListOf<UUID>()
+            var cursor: String? = null
+            do {
+                val page = alerts.list(AlertFilter(), cursor, 1)
+                seen += page.items.map { it.id }
+                cursor = page.nextCursor
+            } while (cursor != null)
+            assertEquals(newestFirst + sameInstant.sortedByDescending { "$it" }, seen)
+        }
+
+    @Test
+    fun `an alert list refuses a cursor that it did not make`() =
+        suspendTest {
+            alerts.save(alert("one", team()), null)
+            listOf("2", "yesterday|${Ids.new()}", "$now|2", "$now", "").forEach {
+                assertFailsWith<Invalid>("cursor '$it'") { alerts.list(AlertFilter(), it, 10) }
+            }
         }
 
     @Test
@@ -782,6 +861,19 @@ abstract class StoreContract {
             assertNull(schedules.get(s.id))
         }
 
+    private fun cover(
+        s: Schedule,
+        person: UUID,
+    ) = ScheduleOverride(
+        Ids.new(),
+        s.id,
+        person,
+        now,
+        now.plusSeconds(3600),
+        createdBy = person,
+        createdAt = now,
+    )
+
     @Test
     fun `overrides are found by overlap in creation order and by person`() =
         suspendTest {
@@ -956,6 +1048,42 @@ abstract class StoreContract {
             assertEquals(all.map { it.id }.toSet(), claimed.toSet())
         }
 
+    @Test
+    fun `a page that the pager cannot deliver stays marked as failed`() =
+        suspendTest {
+            clock.at = Instant.parse("2026-03-10T12:00:00.123456789Z")
+            val t = directory.createTeam("Ops", "ops", null)
+            savedPolicy(t.id)
+            pager.fail = true
+            val signal = AlertSignal("Disk full", Severity.SEV1, teamIds = listOf(t.id))
+            val alert = asCaller(Principal.system) { alertService.ingest(signal) }.alert
+            assertEquals(listOf(true), asCaller(Principal.system) { escalationQueries.escalation(alert.id) }.pages.map { it.failed })
+        }
+
+    @Test
+    fun `an escalation keeps exactly the pages that it was saved with`() =
+        suspendTest {
+            val t = team()
+            val u = user("U1")
+            val alert = alert("pages", t).also { alerts.save(it, null) }
+            val all = (1..102L).map { EscalationPage(now.plusSeconds(it), 1, 0, listOf(u), manual = it % 2 == 0L) }
+            var saved = Escalation(alert.id, t, savedPolicy(t).id, EscalationStatus.ACTIVE, 0, 0, now, all.take(100), now, now)
+            escalations.save(saved, null)
+
+            suspend fun keep(pages: List<EscalationPage>) {
+                val next = saved.copy(pages = pages, version = saved.version + 1)
+                escalations.save(next, saved.version)
+                saved = next
+                assertEquals(next, escalations.get(alert.id))
+            }
+            keep(all.subList(1, 101))
+            keep(all.subList(2, 102))
+            keep(all.subList(2, 102).map { if (it == all[101] || it == all[50]) it.copy(failed = true) else it })
+            keep(all.subList(2, 102))
+            keep(all.take(1))
+            keep(emptyList())
+        }
+
     // ---- runbooks ----
 
     private fun runbook(
@@ -1057,6 +1185,9 @@ abstract class StoreContract {
                 )
             overrides.save(o)
             assertEquals(listOf(o.id), overrides.endingAfter(t2, o.userId, now).map { it.id })
+            schedules.save(s.copy(teamIds = listOf(t1), version = 2), 1)
+            assertEquals(listOf(o.id), overrides.endingAfter(t1, o.userId, now).map { it.id }, "an override follows its schedule")
+            assertTrue(overrides.endingAfter(t2, o.userId, now).isEmpty())
         }
 
     @Test
@@ -1124,5 +1255,131 @@ abstract class StoreContract {
             assertNotNull(agentStore.get(a))
             assertNotNull(runbooks.get(rb.id))
             assertNotNull(escalationPolicies.get(p.id))
+        }
+
+    @Test
+    fun `a schedule that an escalation policy pages stays, with its overrides`() =
+        suspendTest {
+            val t = team()
+            val u = user("U1")
+            val s = schedule(t, listOf(u)).also { schedules.save(it, null) }
+            escalationPolicies.save(policy(t, s.id, u), null)
+            val o = cover(s, u).also { overrides.save(it) }
+            assertFailsWith<Conflict> { schedules.delete(s.id) }
+            assertEquals(s, schedules.get(s.id))
+            assertEquals(o, overrides.get(o.id))
+        }
+
+    @Test
+    fun `a team that limits an agent trigger stays, so the trigger never widens to all teams`() =
+        suspendTest {
+            val t = team()
+            val bot =
+                Agent(
+                    Ids.new(),
+                    "Bot",
+                    kind = AgentKind.INTERNAL,
+                    actions = setOf(AgentAction.ANALYZE),
+                    triggers = listOf(AgentTrigger(teamIds = listOf(t))),
+                    createdAt = now,
+                    updatedAt = now,
+                )
+            agentStore.save(bot)
+            assertFailsWith<Conflict> { teams.delete(t) }
+            assertEquals(bot, agentStore.get(bot.id))
+            agentStore.save(bot.copy(triggers = emptyList()))
+            teams.delete(t)
+            assertNull(teams.get(t))
+        }
+
+    @Test
+    fun `a team that proposed or last amended a runbook of another team stays`() =
+        suspendTest {
+            val proposer = team("proposer")
+            val amender = team("amender")
+            runbooks.save(runbook(team()).copy(proposedByTeam = proposer), null)
+            runbooks.save(runbook(team()).copy(amendedByTeam = amender), null)
+            assertFailsWith<Conflict> { teams.delete(proposer) }
+            assertFailsWith<Conflict> { teams.delete(amender) }
+        }
+
+    @Test
+    fun `an agent that changed a setting or a postmortem stays`() =
+        suspendTest {
+            val tuner = agent("Tuner")
+            val writer = agent("Writer")
+            settings.save(SettingValue(Scope.ORG, null, "k", "1", updatedBy = Actor.Agent(tuner, "Tuner"), updatedAt = now))
+            val postmortem = Postmortem(summary = "s", updatedBy = Actor.Agent(writer, "Writer"), updatedAt = now)
+            incidents.save(incident(incidents.nextNumber(), listOf(team())).copy(postmortem = postmortem), null)
+            assertFailsWith<Conflict> { agentStore.delete(tuner) }
+            assertFailsWith<Conflict> { agentStore.delete(writer) }
+        }
+
+    @Test
+    fun `the settings, memberships and admins of a deleted team or project go with it`() =
+        suspendTest {
+            val t = team()
+            val kept = team()
+            val p = Project(Ids.new(), "Payments", createdAt = now).also { projects.save(it) }.id
+            val u =
+                User(
+                    Ids.new(),
+                    "ana@example.com",
+                    "Ana",
+                    teams = mapOf(t to TeamRole.ADMIN, kept to TeamRole.MEMBER),
+                    projectAdmin = setOf(p),
+                    createdAt = now,
+                ).also { users.save(it) }
+            val a =
+                agentStore.get(agent())!!.copy(teams = mapOf(t to TeamRole.MEMBER, kept to TeamRole.MEMBER)).also { agentStore.save(it) }
+            val org = SettingValue(Scope.ORG, null, "k", "1", updatedBy = Actor.system, updatedAt = now)
+            listOf(org, org.copy(scope = Scope.TEAM, scopeId = t), org.copy(scope = Scope.PROJECT, scopeId = p)).forEach {
+                settings.save(it)
+            }
+            teams.delete(t)
+            projects.delete(p)
+            assertEquals(listOf(org), settings.all())
+            assertEquals(u.copy(teams = mapOf(kept to TeamRole.MEMBER), projectAdmin = emptySet()), users.byEmail(u.email))
+            assertEquals(a.copy(teams = mapOf(kept to TeamRole.MEMBER)), agentStore.get(a.id))
+        }
+
+    @Test
+    fun `lists keep the order in which people created the items`() =
+        suspendTest {
+            val t = team()
+            val u = user("U1")
+            val times = (0 until 12L).map { now.plusSeconds(it) }
+
+            suspend fun <T> inOrder(
+                item: suspend (Instant) -> T,
+                save: suspend (T) -> Unit,
+                list: suspend () -> List<T>,
+            ) {
+                val items = times.map { item(it) }
+                items.reversed().forEach { save(it) }
+                assertEquals(items, list().filter { it in items })
+            }
+            inOrder({ Project(Ids.new(), "P", createdAt = it) }, { projects.save(it) }, { projects.list() })
+            inOrder({ Team(Ids.new(), "t-${it.epochSecond}", "T", createdAt = it) }, { teams.save(it) }, { teams.list() })
+            inOrder(
+                { Agent(Ids.new(), "A", kind = AgentKind.INTERNAL, actions = emptySet(), createdAt = it, updatedAt = it) },
+                { agentStore.save(it) },
+                { agentStore.list() },
+            )
+            inOrder(
+                { McpServerConfig(Ids.new(), "M", "https://mcp.example.com", createdAt = it) },
+                { mcpServers.save(it) },
+                { mcpServers.list() },
+            )
+            inOrder(
+                { ChangeRequest(Ids.new(), Scope.ORG, null, "k", "1", "why", requestedBy = Actor.system, createdAt = it) },
+                { changeRequests.save(it) },
+                { changeRequests.list(null) },
+            )
+            inOrder({ runbook(t).copy(createdAt = it) }, { runbooks.save(it, null) }, { runbooks.byTeam(t) })
+            inOrder({ schedule(t, listOf(u)).copy(createdAt = it) }, { schedules.save(it, null) }, { schedules.byTeam(t) })
+            assertEquals(schedules.byTeam(t), schedules.list())
+            val s = schedules.list().first().id
+            inOrder({ policy(t, s, u).copy(createdAt = it) }, { escalationPolicies.save(it, null) }, { escalationPolicies.byTeam(t) })
         }
 }
