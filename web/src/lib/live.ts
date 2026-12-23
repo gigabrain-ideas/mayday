@@ -1,5 +1,5 @@
 import { Code, ConnectError } from "@connectrpc/connect";
-import { subscribeEvents, type LiveEvent } from "./api";
+import { signedOut, streamEvent, subscribeEvents, type LiveEvent } from "./api";
 
 type Listener = (e: LiveEvent) => void;
 /** What a listener needs from the server: event types (exact, or a prefix such as "runbook.*") and the events of one subject. */
@@ -47,7 +47,7 @@ function syncLive() {
     stream = current;
     run(filter, ctl, () => {
       previous?.ctl.abort();
-      const caughtUp: LiveEvent = { type: "live.connected", subjectId: "", teamIds: [], data: {} };
+      const caughtUp = streamEvent("live.connected");
       const missed = [...entries].filter((e) => !previous?.members.has(e));
       current.members = new Set(entries);
       missed.forEach((e) => e.listener(caughtUp));
@@ -74,13 +74,13 @@ async function run(filter: { types: string[]; subjectIds: string[] }, ctl: Abort
     } catch (e) {
       // Signed out (session expired, user disabled): show sign-in instead of retrying for ever.
       if (ConnectError.from(e).code === Code.Unauthenticated) {
-        window.dispatchEvent(new Event("mayday:unauthenticated"));
+        signedOut();
         if (stream?.ctl === ctl) stream = null;
         return;
       }
     }
     if (ctl.signal.aborted) break;
-    emit({ type: "live.disconnected", subjectId: "", teamIds: [], data: {} });
+    emit(streamEvent("live.disconnected"));
     reconnect = true;
     if (Date.now() - started > 60_000) attempt = 0;
     await new Promise((r) => setTimeout(r, reconnectDelay(attempt++)));

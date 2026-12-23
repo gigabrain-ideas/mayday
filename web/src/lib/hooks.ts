@@ -1,5 +1,6 @@
 import { useCallback, useEffect, useEffectEvent, useRef, useState } from "react";
-import type { ApiError, LiveEvent } from "./api";
+import { ConnectError } from "@connectrpc/connect";
+import type { LiveEvent } from "./api";
 import { listen, RELOAD_SPREAD, type Topic } from "./live";
 import { consume } from "./telemetry";
 
@@ -69,7 +70,7 @@ export function useSpreadReload(reload: () => void) {
  */
 export function useQuery<T>(loader: (() => Promise<T>) | null, deps: (string | number | boolean | undefined)[] = []) {
   const key = loader && JSON.stringify(deps);
-  const [state, setState] = useState<{ data?: T; error?: ApiError; loaded?: string }>({});
+  const [state, setState] = useState<{ data?: T; error?: ConnectError; loaded?: string }>({});
   const [round, setRound] = useState(0);
   const load = useEffectEvent(() => loader!());
   useEffect(() => {
@@ -77,7 +78,7 @@ export function useQuery<T>(loader: (() => Promise<T>) | null, deps: (string | n
     let overtaken = false;
     load().then(
       (data) => { if (!overtaken) setState({ data, loaded: key }); },
-      (error: ApiError) => { if (!overtaken) setState((s) => ({ ...s, error, loaded: key })); },
+      (e: unknown) => { if (!overtaken) setState((s) => ({ ...s, error: ConnectError.from(e), loaded: key })); },
     );
     return () => { overtaken = true; };
   }, [key, round]);

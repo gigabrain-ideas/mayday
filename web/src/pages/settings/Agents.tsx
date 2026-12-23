@@ -1,34 +1,42 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { Bot, Plug, Plus, RotateCw, Trash2, TriangleAlert } from "lucide-react";
+import { create, toJsonString } from "@bufbuild/protobuf";
 import {
-  ACTION_LABEL, AGENT_ACTIONS, items, rpc, SEVERITIES, type AgentAction, type AgentConfig, type AgentCredentials, type AgentRun, type AgentTrigger,
-  type AuthStyle, type ClientAuth, type CredentialMode, type GrantType, type LlmInput, type LlmProvider, type LlmView, type McpServerView, type OrgRole, type Page,
-} from "@/lib/api";
+  AgentAction, AgentInputSchema, AgentKind, AgentTriggerSchema, AuthStyle, ClientAuth, CredentialMode, Delivery, GrantType, LlmViewSchema, RunTrigger, SubjectKind,
+  TriggerEvent, type AgentConfig, type AgentCredentials, type AgentInput, type AgentTrigger, type LlmInput, type LlmView,
+} from "@/gen/mayday/v1/agents_pb";
+import { Severity } from "@/gen/mayday/v1/common_pb";
+import { OrgRole } from "@/gen/mayday/v1/identity_pb";
+import { items, rpc } from "@/lib/api";
+import { actionLabel, AGENT_ACTIONS, enumLabel, SEVERITIES } from "@/lib/enums";
 import { useLiveQuery, useQuery } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
-import { ago, dateTime, titleCase } from "@/lib/utils";
-import { Badge, Button, Card, CardHeader, Dialog, DialogContent, Empty, Field, Input, MultiSelect, NativeSelect, Spinner, Switch, Table, Td, Textarea, Th } from "@/components/ui";
+import { ago, dateTime } from "@/lib/utils";
+import { Badge, Button, Card, CardHeader, Dialog, DialogContent, Empty, EnumSelect, Field, Input, MultiSelect, NativeSelect, Spinner, Switch, Table, Td, Textarea, Th } from "@/components/ui";
 import { RunStatusBadge, RunTrace } from "@/components/common";
 import { SecretOnce } from "./Directory";
 
-type Draft = Omit<AgentConfig, "id" | "secretSealed" | "createdAt" | "updatedAt">;
-const blank: Draft = { name: "", description: "", kind: "EXTERNAL", delivery: "PUSH", endpointUrl: "", actions: ["ANALYZE"], triggers: [], role: "VIEWER", enabled: true, instructions: "" };
+const blank = () => create(AgentInputSchema, {
+  kind: AgentKind.EXTERNAL, delivery: Delivery.PUSH, endpointUrl: "", actions: [AgentAction.ANALYZE], role: OrgRole.VIEWER, enabled: true,
+});
+const inputOf = ({ name, description, kind, delivery, endpointUrl, actions, triggers, role, enabled, instructions, clientId }: AgentConfig) =>
+  create(AgentInputSchema, { name, description, kind, delivery, endpointUrl, actions, triggers, role, enabled, instructions, clientId });
 
 export function AgentsPage() {
   const { isAdmin, me } = useSession();
   const toast = useToast();
-  const { data, reload } = useLiveQuery(() => items(rpc.agents.listAgents<Page<AgentConfig>>()), [], ["agent.changed"]);
-  const runs = useLiveQuery(() => items(rpc.agentRuns.listRuns<Page<AgentRun>>({ limit: 25 })), [], ["agent_run.updated"]);
-  const [edit, setEdit] = useState<{ id?: string; draft: Draft } | null>(null);
+  const { data, reload } = useLiveQuery(() => items(rpc.agents.listAgents({})), [], ["agent.changed"]);
+  const runs = useLiveQuery(() => items(rpc.agentRuns.listRuns({ limit: 25 })), [], ["agent_run.updated"]);
+  const [edit, setEdit] = useState<{ id?: string; draft: AgentInput } | null>(null);
   const [creds, setCreds] = useState<AgentCredentials | null>(null);
 
   const save = async () => {
     if (!edit) return;
     try {
       if (edit.id) await rpc.agents.updateAgent({ id: edit.id, agent: edit.draft });
-      else setCreds(await rpc.agents.createAgent<AgentCredentials>(edit.draft));
+      else setCreds(await rpc.agents.createAgent(edit.draft));
       setEdit(null);
       reload();
     } catch (e) { toast.error(e); }
@@ -43,7 +51,7 @@ export function AgentsPage() {
         </Card>
       )}
       <Card>
-        <CardHeader title="Agents" action={isAdmin && <Button size="sm" onClick={() => setEdit({ draft: { ...blank } })}><Plus /> Add external agent</Button>} />
+        <CardHeader title="Agents" action={isAdmin && <Button size="sm" onClick={() => setEdit({ draft: blank() })}><Plus /> Add external agent</Button>} />
         {!data ? <div className="flex justify-center p-10"><Spinner /></div> : (
           <div className="divide-y">
             {data.map((a) => (
@@ -52,20 +60,20 @@ export function AgentsPage() {
                 <div className="min-w-0 flex-1">
                   <div className="flex flex-wrap items-center gap-2">
                     <span className="font-medium">{a.name}</span>
-                    <Badge tone="outline">{a.kind === "INTERNAL" ? "Built-in" : a.delivery === "PUSH" ? "Push" : "Pull"}</Badge>
+                    <Badge tone="outline">{a.kind === AgentKind.INTERNAL ? "Built-in" : a.delivery === Delivery.PUSH ? "Push" : "Pull"}</Badge>
                     {!a.enabled && <Badge tone="warning">Disabled</Badge>}
-                    <Badge tone="outline">{titleCase(a.role)} identity</Badge>
+                    <Badge tone="outline">{enumLabel(OrgRole, a.role)} identity</Badge>
                   </div>
                   <div className="mt-1 text-[12px] text-muted-foreground">
-                    {a.actions.map((x) => ACTION_LABEL[x]).join(" · ")}
-                    {a.triggers.length > 0 && ` — automatic: ${a.triggers.map((t) => `${ACTION_LABEL[t.action]} from ${t.minSeverity}`).join(", ")}`}
+                    {a.actions.map((x) => actionLabel(x)).join(" · ")}
+                    {a.triggers.length > 0 && ` — automatic: ${a.triggers.map((t) => `${actionLabel(t.action)} from ${Severity[t.minSeverity]}`).join(", ")}`}
                   </div>
                 </div>
                 {isAdmin && (
                   <div className="flex gap-1">
-                    <Button size="sm" variant="ghost" onClick={() => setEdit({ id: a.id, draft: { ...a } })}>Edit</Button>
-                    {a.kind === "EXTERNAL" && <Button size="sm" variant="ghost" onClick={() => rpc.agents.rotateAgentCredentials<AgentCredentials>({ id: a.id }).then(setCreds).catch(toast.error)}><RotateCw /> Credentials</Button>}
-                    {a.kind === "EXTERNAL" && <Button size="icon" variant="ghost" aria-label="Delete" onClick={() => toast.undoable(`${a.name} will be deleted.`, () => rpc.agents.deleteAgent({ id: a.id }).then(reload))}><Trash2 /></Button>}
+                    <Button size="sm" variant="ghost" onClick={() => setEdit({ id: a.id, draft: inputOf(a) })}>Edit</Button>
+                    {a.kind === AgentKind.EXTERNAL && <Button size="sm" variant="ghost" onClick={() => rpc.agents.rotateAgentCredentials({ id: a.id }).then(setCreds).catch(toast.error)}><RotateCw /> Credentials</Button>}
+                    {a.kind === AgentKind.EXTERNAL && <Button size="icon" variant="ghost" aria-label="Delete" onClick={() => toast.undoable(`${a.name} will be deleted.`, () => rpc.agents.deleteAgent({ id: a.id }).then(reload))}><Trash2 /></Button>}
                   </div>
                 )}
               </div>
@@ -81,9 +89,9 @@ export function AgentsPage() {
             <tbody>
               {runs.data.map((r) => (
                 <tr key={r.id}>
-                  <Td>{r.agentName}</Td><Td>{ACTION_LABEL[r.action]}</Td>
-                  <Td><Link className="hover:underline" to={r.subjectKind === "INCIDENT" ? `/incidents/${r.subjectLabel}` : `/alerts/${r.subjectId}`}>{r.subjectLabel}</Link></Td>
-                  <Td><RunStatusBadge status={r.status} /></Td><Td className="text-muted-foreground">{r.trigger.toLowerCase()}</Td><Td className="text-muted-foreground">{ago(r.createdAt)}</Td><Td><RunTrace traceId={r.traceId} /></Td>
+                  <Td>{r.agentName}</Td><Td>{actionLabel(r.action)}</Td>
+                  <Td><Link className="hover:underline" to={r.subjectKind === SubjectKind.INCIDENT ? `/incidents/${r.subjectLabel}` : `/alerts/${r.subjectId}`}>{r.subjectLabel}</Link></Td>
+                  <Td><RunStatusBadge status={r.status} /></Td><Td className="text-muted-foreground">{RunTrigger[r.trigger].toLowerCase()}</Td><Td className="text-muted-foreground">{ago(r.createdAt)}</Td><Td><RunTrace traceId={r.traceId} /></Td>
                 </tr>
               ))}
             </tbody>
@@ -95,9 +103,9 @@ export function AgentsPage() {
       </Dialog>
       <Dialog open={!!creds} onOpenChange={(o) => !o && setCreds(null)}>
         {creds && (
-          <DialogContent title={`Credentials for ${creds.agent.name}`} description="Give these to the agent. They are shown once.">
+          <DialogContent title={`Credentials for ${creds.agent?.name}`} description="Give these to the agent. They are shown once.">
             <div className="space-y-4">
-              {creds.signingSecret && creds.agent.delivery === "PUSH" && <SecretOnce label="Webhook signing secret" value={creds.signingSecret} />}
+              {creds.signingSecret && creds.agent?.delivery === Delivery.PUSH && <SecretOnce label="Webhook signing secret" value={creds.signingSecret} />}
               <p className="text-[12px] text-muted-foreground">
                 Push agents receive POST requests with the header X-Mayday-Signature: sha256=HMAC(secret, timestamp + "." + body). Pull agents call
                 the gRPC method AgentRunService.ClaimRuns or the MCP tool claim_agent_runs. Each run carries a delegated token when a person started it.
@@ -110,9 +118,12 @@ export function AgentsPage() {
   );
 }
 
-function AgentForm({ draft, isNew, onChange, onSave }: { draft: Draft; isNew: boolean; onChange: (d: Draft) => void; onSave: () => void }) {
+const ROLES: [OrgRole, string][] = [[OrgRole.VIEWER, "Viewer (read)"], [OrgRole.MEMBER, "Member (read and write)"], [OrgRole.ADMIN, "Admin"]];
+const DELIVERIES: [Delivery, string][] = [[Delivery.PUSH, "Push (webhook)"], [Delivery.PULL, "Pull (agent polls)"]];
+
+function AgentForm({ draft, isNew, onChange, onSave }: { draft: AgentInput; isNew: boolean; onChange: (d: AgentInput) => void; onSave: () => void }) {
   const { teams } = useSession();
-  const internal = draft.kind === "INTERNAL";
+  const internal = draft.kind === AgentKind.INTERNAL;
   const setTrigger = (i: number, t: Partial<AgentTrigger>) => onChange({ ...draft, triggers: draft.triggers.map((x, j) => (j === i ? { ...x, ...t } : x)) });
   return (
     <DialogContent title={isNew ? "Add external agent" : `Edit ${draft.name}`} className="max-w-2xl"
@@ -121,20 +132,16 @@ function AgentForm({ draft, isNew, onChange, onSave }: { draft: Draft; isNew: bo
         <div className="grid gap-3 sm:grid-cols-2">
           <Field label="Name"><Input value={draft.name} onChange={(e) => onChange({ ...draft, name: e.target.value })} required /></Field>
           <Field label="Own identity role" hint="Used for automatic runs. Manual runs use the role of the person.">
-            <NativeSelect value={draft.role} onChange={(e) => onChange({ ...draft, role: e.target.value as OrgRole })}>
-              <option value="VIEWER">Viewer (read)</option><option value="MEMBER">Member (read and write)</option><option value="ADMIN">Admin</option>
-            </NativeSelect>
+            <EnumSelect type={OrgRole} options={ROLES} value={draft.role} onChange={(role) => onChange({ ...draft, role })} />
           </Field>
         </div>
         <Field label="Description"><Input value={draft.description} onChange={(e) => onChange({ ...draft, description: e.target.value })} /></Field>
         {!internal && (<>
           <div className="grid gap-3 sm:grid-cols-[160px_1fr]">
             <Field label="Delivery">
-              <NativeSelect value={draft.delivery} onChange={(e) => onChange({ ...draft, delivery: e.target.value as Draft["delivery"] })}>
-                <option value="PUSH">Push (webhook)</option><option value="PULL">Pull (agent polls)</option>
-              </NativeSelect>
+              <EnumSelect type={Delivery} options={DELIVERIES} value={draft.delivery} onChange={(delivery) => onChange({ ...draft, delivery })} />
             </Field>
-            {draft.delivery === "PUSH" && <Field label="Endpoint URL"><Input type="url" value={draft.endpointUrl ?? ""} onChange={(e) => onChange({ ...draft, endpointUrl: e.target.value })} placeholder="https://agent.internal/mayday" required /></Field>}
+            {draft.delivery === Delivery.PUSH && <Field label="Endpoint URL"><Input type="url" value={draft.endpointUrl ?? ""} onChange={(e) => onChange({ ...draft, endpointUrl: e.target.value })} placeholder="https://agent.internal/mayday" required /></Field>}
           </div>
           <Field label="Keycloak client ID" hint="The service account of this client acts as the agent. Tokens it exchanges act for a person.">
             <Input value={draft.clientId ?? ""} onChange={(e) => onChange({ ...draft, clientId: e.target.value })} placeholder="acme-agent" required />
@@ -146,7 +153,7 @@ function AgentForm({ draft, isNew, onChange, onSave }: { draft: Draft; isNew: bo
               <label key={a} className="flex items-center gap-1.5">
                 <input type="checkbox" className="accent-current" checked={draft.actions.includes(a)}
                   onChange={(e) => onChange({ ...draft, actions: e.target.checked ? [...draft.actions, a] : draft.actions.filter((x) => x !== a) })} />
-                {ACTION_LABEL[a]}
+                {actionLabel(a)}
               </label>
             ))}
           </div>
@@ -155,19 +162,15 @@ function AgentForm({ draft, isNew, onChange, onSave }: { draft: Draft; isNew: bo
           <div className="space-y-2">
             {draft.triggers.map((t, i) => (
               <div key={i} className="flex flex-wrap items-center gap-2">
-                <NativeSelect value={t.action} onChange={(e) => setTrigger(i, { action: e.target.value as AgentAction })} className="w-44">
-                  {draft.actions.map((a) => <option key={a} value={a}>{ACTION_LABEL[a]}</option>)}
-                </NativeSelect>
+                <EnumSelect type={AgentAction} options={draft.actions.map((a) => [a, actionLabel(a)])} value={t.action} onChange={(action) => setTrigger(i, { action })} className="w-44" />
                 <span className="text-muted-foreground">for alerts from</span>
-                <NativeSelect value={t.minSeverity} onChange={(e) => setTrigger(i, { minSeverity: e.target.value as AgentTrigger["minSeverity"] })} className="w-24">
-                  {SEVERITIES.map((s) => <option key={s}>{s}</option>)}
-                </NativeSelect>
+                <EnumSelect type={Severity} options={SEVERITIES.map((s) => [s, Severity[s]])} value={t.minSeverity} onChange={(minSeverity) => setTrigger(i, { minSeverity })} className="w-24" />
                 <MultiSelect label="Teams" allLabel="All" value={t.teamIds} onChange={(v) => setTrigger(i, { teamIds: v })} options={teams.map((x) => ({ value: x.id, label: x.name }))} />
                 <Button type="button" variant="ghost" size="icon" aria-label="Remove trigger" onClick={() => onChange({ ...draft, triggers: draft.triggers.filter((_, j) => j !== i) })}><Trash2 /></Button>
               </div>
             ))}
             <Button type="button" variant="ghost" size="sm" disabled={!draft.actions.length}
-              onClick={() => onChange({ ...draft, triggers: [...draft.triggers, { event: "ALERT_CREATED", minSeverity: "SEV2", teamIds: [], action: draft.actions[0] }] })}><Plus /> Add trigger</Button>
+              onClick={() => onChange({ ...draft, triggers: [...draft.triggers, create(AgentTriggerSchema, { event: TriggerEvent.ALERT_CREATED, minSeverity: Severity.SEV2, action: draft.actions[0] })] })}><Plus /> Add trigger</Button>
           </div>
         </Field>
         {internal && (
@@ -184,14 +187,23 @@ function AgentForm({ draft, isNew, onChange, onSave }: { draft: Draft; isNew: bo
   );
 }
 
-const PROVIDER_LABEL: Record<LlmProvider, string> = { anthropic: "Anthropic", openai: "OpenAI-compatible" };
+const PROVIDER_LABEL: Record<string, string> = { anthropic: "Anthropic", openai: "OpenAI-compatible" };
 const EDITABLE = [
   "provider", "model", "baseUrl", "effort", "enabled", "authStyle", "credential", "tokenUrl", "issuer", "grant", "clientAuth", "clientId",
   "assertionFile", "tokenFile", "scope",
 ] as const;
+/** The fields that this form changes. Unset fields keep their value on the server. */
+type LlmChange = Partial<Omit<LlmInput, "$typeName" | "$unknown">>;
 type HeaderRow = { name: string; value: string };
 const rowsOf = (h: Record<string, string>): HeaderRow[] => Object.entries(h).map(([name, value]) => ({ name, value }));
 const mapOf = (rows: HeaderRow[]) => Object.fromEntries(rows.filter((r) => r.name.trim()).map((r) => [r.name.trim(), r.value]));
+
+const CREDENTIALS: [CredentialMode, string][] = [
+  [CredentialMode.NONE, "None"], [CredentialMode.STATIC, "Static API key"], [CredentialMode.OAUTH2, "OAuth 2.0 token (workload identity)"], [CredentialMode.FILE, "Token file"],
+];
+const AUTH_STYLES: [AuthStyle, string][] = [[AuthStyle.API_KEY, "x-api-key"], [AuthStyle.BEARER, "Authorization: Bearer"]];
+const GRANTS: [GrantType, string][] = [[GrantType.CLIENT_CREDENTIALS, "Client credentials"], [GrantType.TOKEN_EXCHANGE, "Token exchange"]];
+const CLIENT_AUTHS: [ClientAuth, string][] = [[ClientAuth.BASIC, "HTTP Basic (client_secret_basic)"], [ClientAuth.POST, "Form fields (client_secret_post)"]];
 
 /** Editable name/value rows, for custom headers and token parameters. */
 function PairRows({ rows, onChange, locked, namePlaceholder, valuePlaceholder, addLabel }: {
@@ -216,35 +228,33 @@ function PairRows({ rows, onChange, locked, namePlaceholder, valuePlaceholder, a
 export function LlmPage() {
   const toast = useToast();
   const { reloadMe } = useSession();
-  const { data, setData } = useQuery(() => rpc.agents.getLlm<LlmView>(), []);
+  const { data, setData } = useQuery(() => rpc.agents.getLlm({}), []);
   if (!data) return <div className="flex justify-center p-10"><Spinner /></div>;
   return (
-    <LlmForm key={JSON.stringify(data)} view={data} onSaved={(v) => { setData(v); reloadMe(); toast.show("LLM provider saved.", "success"); }} onError={toast.error} />
+    <LlmForm key={toJsonString(LlmViewSchema, data)} view={data} onSaved={(v) => { setData(v); reloadMe(); toast.show("LLM provider saved.", "success"); }} onError={toast.error} />
   );
 }
 
 function LlmForm({ view, onSaved, onError }: { view: LlmView; onSaved: (v: LlmView) => void; onError: (e: unknown) => void }) {
   const [draft, setDraft] = useState<LlmView>({
-    ...view, credential: view.credential ?? "STATIC",
-    grant: view.grant ?? "CLIENT_CREDENTIALS", clientAuth: view.clientAuth ?? "BASIC",
+    ...view, credential: view.credential || CredentialMode.STATIC, grant: view.grant || GrantType.CLIENT_CREDENTIALS, clientAuth: view.clientAuth || ClientAuth.BASIC,
   });
   const [apiKey, setApiKey] = useState("");
   const [clientSecret, setClientSecret] = useState("");
   const [rows, setRows] = useState<HeaderRow[]>(rowsOf(view.headers));
   const [headersDirty, setHeadersDirty] = useState(false);
-  const [params, setParams] = useState<HeaderRow[]>(rowsOf(view.tokenParams ?? {}));
+  const [params, setParams] = useState<HeaderRow[]>(rowsOf(view.tokenParams));
   const [paramsDirty, setParamsDirty] = useState(false);
   const [busy, setBusy] = useState(false);
   const managed = (f: string) => view.managedFields.includes(f);
   const lockHint = (f: string, hint?: string) => (managed(f) ? "Set by the environment" : hint);
   const set = <K extends keyof LlmView>(k: K, v: LlmView[K]) => setDraft((d) => ({ ...d, [k]: v }));
   const paused = view.pausedUntil;
-  const defaultAuthStyle = (p: LlmProvider) => view.defaultAuthStyles[p];
+  const defaultAuthStyle = (p: string) => view.defaultAuthStyles[p];
 
-  const submit = async (extra: LlmInput = {}) => {
-    const input: LlmInput = { ...extra };
-    const target = input as Record<string, unknown>;
-    for (const k of EDITABLE) if (!managed(k) && draft[k] !== view[k]) target[k] = draft[k];
+  const submit = async (extra: LlmChange = {}) => {
+    const changed = EDITABLE.filter((k) => !managed(k) && draft[k] !== view[k]).map((k) => [k, draft[k]]);
+    const input: LlmChange = { ...extra, ...Object.fromEntries(changed) };
     if (apiKey && !managed("apiKey")) input.apiKey = apiKey;
     if (clientSecret && !managed("clientSecret")) input.clientSecret = clientSecret;
     if (headersDirty && !managed("headers")) {
@@ -256,15 +266,15 @@ function LlmForm({ view, onSaved, onError }: { view: LlmView; onSaved: (v: LlmVi
       input.replaceTokenParams = true;
     }
     setBusy(true);
-    try { onSaved(await rpc.agents.updateLlm<LlmView>(input)); } catch (e) { onError(e); } finally { setBusy(false); }
+    try { onSaved(await rpc.agents.updateLlm(input)); } catch (e) { onError(e); } finally { setBusy(false); }
   };
 
-  const setProvider = (p: LlmProvider) => setDraft((d) => ({
+  const setProvider = (p: string) => setDraft((d) => ({
     ...d, provider: p, authStyle: !managed("authStyle") && d.authStyle === defaultAuthStyle(d.provider) ? defaultAuthStyle(p) : d.authStyle,
   }));
   const editRows = (next: HeaderRow[]) => { setRows(next); setHeadersDirty(true); };
   const editParams = (next: HeaderRow[]) => { setParams(next); setParamsDirty(true); };
-  const exchange = draft.grant === "TOKEN_EXCHANGE";
+  const exchange = draft.grant === GrantType.TOKEN_EXCHANGE;
   const hasSecret = view.hasClientSecret || clientSecret !== "";
   const secretHint = (f: "apiKey" | "clientSecret", isSet: boolean, unset: string) =>
     managed(f) ? "Set by the environment" : isSet ? "A value is set. Enter a new one to replace it." : unset;
@@ -296,7 +306,7 @@ function LlmForm({ view, onSaved, onError }: { view: LlmView; onSaved: (v: LlmVi
           <div className="eyebrow">Provider</div>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="API" hint={lockHint("provider", "The protocol of the base URL.")}>
-              <NativeSelect value={draft.provider} disabled={managed("provider")} onChange={(e) => setProvider(e.target.value as LlmProvider)}>
+              <NativeSelect value={draft.provider} disabled={managed("provider")} onChange={(e) => setProvider(e.target.value)}>
                 <option value="anthropic">Anthropic</option><option value="openai">OpenAI-compatible</option>
               </NativeSelect>
             </Field>
@@ -319,22 +329,15 @@ function LlmForm({ view, onSaved, onError }: { view: LlmView; onSaved: (v: LlmVi
           <div className="eyebrow">Authentication</div>
           <div className="grid gap-3 sm:grid-cols-2">
             <Field label="Credential source" hint={lockHint("credential")}>
-              <NativeSelect value={draft.credential} disabled={managed("credential")} onChange={(e) => set("credential", e.target.value as CredentialMode)}>
-                <option value="NONE">None</option>
-                <option value="STATIC">Static API key</option>
-                <option value="OAUTH2">OAuth 2.0 token (workload identity)</option>
-                <option value="FILE">Token file</option>
-              </NativeSelect>
+              <EnumSelect type={CredentialMode} options={CREDENTIALS} value={draft.credential} disabled={managed("credential")} onChange={(v) => set("credential", v)} />
             </Field>
-            {draft.credential !== "NONE" && (
-              <Field label="Auth header" hint={lockHint("authStyle", `The default for ${PROVIDER_LABEL[draft.provider]} is ${defaultAuthStyle(draft.provider) === "BEARER" ? "Authorization: Bearer" : "x-api-key"}.`)}>
-                <NativeSelect value={draft.authStyle} disabled={managed("authStyle")} onChange={(e) => set("authStyle", e.target.value as AuthStyle)}>
-                  <option value="API_KEY">x-api-key</option><option value="BEARER">Authorization: Bearer</option>
-                </NativeSelect>
+            {draft.credential !== CredentialMode.NONE && (
+              <Field label="Auth header" hint={lockHint("authStyle", `The default for ${PROVIDER_LABEL[draft.provider]} is ${defaultAuthStyle(draft.provider) === AuthStyle.BEARER ? "Authorization: Bearer" : "x-api-key"}.`)}>
+                <EnumSelect type={AuthStyle} options={AUTH_STYLES} value={draft.authStyle} disabled={managed("authStyle")} onChange={(v) => set("authStyle", v)} />
               </Field>
             )}
           </div>
-          {draft.credential === "STATIC" && (
+          {draft.credential === CredentialMode.STATIC && (
             <Field label="API key" hint={secretHint("apiKey", view.hasApiKey, "Or set MAYDAY_LLM_API_KEY on the server.")}>
               <div className="flex gap-2">
                 <Input type="password" value={apiKey} readOnly={managed("apiKey")} onChange={(e) => setApiKey(e.target.value)}
@@ -343,12 +346,10 @@ function LlmForm({ view, onSaved, onError }: { view: LlmView; onSaved: (v: LlmVi
               </div>
             </Field>
           )}
-          {draft.credential === "OAUTH2" && (
+          {draft.credential === CredentialMode.OAUTH2 && (
             <div className="grid gap-3 sm:grid-cols-2">
               <Field label="Grant" hint={lockHint("grant", exchange ? "RFC 8693. The token file is the subject token." : "RFC 6749. Client secret or a workload identity token as client assertion.")}>
-                <NativeSelect value={draft.grant} disabled={managed("grant")} onChange={(e) => set("grant", e.target.value as GrantType)}>
-                  <option value="CLIENT_CREDENTIALS">Client credentials</option><option value="TOKEN_EXCHANGE">Token exchange</option>
-                </NativeSelect>
+                <EnumSelect type={GrantType} options={GRANTS} value={draft.grant} disabled={managed("grant")} onChange={(v) => set("grant", v)} />
               </Field>
               <Field label="Issuer" hint={lockHint("issuer", "Mayday reads the token endpoint from the issuer metadata.")}>
                 <Input value={draft.issuer} readOnly={managed("issuer")} onChange={(e) => set("issuer", e.target.value)} placeholder="https://idp.example.com" />
@@ -368,9 +369,7 @@ function LlmForm({ view, onSaved, onError }: { view: LlmView; onSaved: (v: LlmVi
               </Field>
               {hasSecret && (
                 <Field label="Client authentication" hint={lockHint("clientAuth")}>
-                  <NativeSelect value={draft.clientAuth} disabled={managed("clientAuth")} onChange={(e) => set("clientAuth", e.target.value as ClientAuth)}>
-                    <option value="BASIC">HTTP Basic (client_secret_basic)</option><option value="POST">Form fields (client_secret_post)</option>
-                  </NativeSelect>
+                  <EnumSelect type={ClientAuth} options={CLIENT_AUTHS} value={draft.clientAuth} disabled={managed("clientAuth")} onChange={(v) => set("clientAuth", v)} />
                 </Field>
               )}
               <Field label="Workload identity token file" hint={lockHint("assertionFile", "A token that the platform writes and rotates, for example a projected Kubernetes service account token.")}>
@@ -385,7 +384,7 @@ function LlmForm({ view, onSaved, onError }: { view: LlmView; onSaved: (v: LlmVi
               </Field>
             </div>
           )}
-          {draft.credential === "FILE" && (
+          {draft.credential === CredentialMode.FILE && (
             <Field label="Token file" hint={lockHint("tokenFile", "Another process writes and refreshes the token in this file. Mayday reads it before each call.")}>
               <Input value={draft.tokenFile} readOnly={managed("tokenFile")} onChange={(e) => set("tokenFile", e.target.value)} placeholder="/var/run/gateway/token" />
             </Field>
@@ -416,7 +415,7 @@ const blankMcp = { name: "", url: "", headerName: "Authorization", credential: "
 export function McpPage() {
   const { isAdmin } = useSession();
   const toast = useToast();
-  const { data, reload } = useQuery(() => items(rpc.agents.listMcpServers<Page<McpServerView>>()), []);
+  const { data, reload } = useQuery(() => items(rpc.agents.listMcpServers({})), []);
   const [form, setForm] = useState(blankMcp);
   const origin = window.location.origin;
   return (

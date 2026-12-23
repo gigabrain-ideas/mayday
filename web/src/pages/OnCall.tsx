@@ -1,7 +1,12 @@
 import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { ArrowDown, ArrowUp, CalendarClock, Clock, Lock, Pencil, Plus, Trash2, UserPlus, Users } from "lucide-react";
-import { items, rpc, type OnCall, type Schedule, type ScheduleOverride, type DailyWindow, type PeriodUnit, type SchedulePeriod, type ScheduleRotation, type Team, type TeamMember, type TeamRole } from "@/lib/api";
+import { create } from "@bufbuild/protobuf";
+import { timestampFromDate, timestampMs, timestampNow, type Timestamp } from "@bufbuild/protobuf/wkt";
+import type { Team, TeamMember } from "@/gen/mayday/v1/directory_pb";
+import { TeamRole } from "@/gen/mayday/v1/identity_pb";
+import { DailyWindowSchema, PeriodUnit, type DailyWindow, type OnCall, type Schedule, type ScheduleRotation } from "@/gen/mayday/v1/oncall_pb";
+import { items, rpc } from "@/lib/api";
 import { useLiveQuery, useQuery } from "@/lib/hooks";
 import { useUserName } from "@/lib/people";
 import { useSession } from "@/lib/session";
@@ -10,10 +15,13 @@ import { TeamRunbooks } from "@/pages/Runbooks";
 import { useToast } from "@/lib/toast";
 import { cn, dateTime, duration, fromLocalInput, toLocalInput } from "@/lib/utils";
 import { PageHeader, PersonSelect } from "@/components/common";
-import { Badge, Button, Card, CardHeader, Dialog, DialogContent, Empty, Field, Input, NativeSelect, Spinner } from "@/components/ui";
+import { Badge, Button, Card, CardHeader, Dialog, DialogContent, Empty, Field, Input, EnumSelect, NativeSelect, Spinner } from "@/components/ui";
 
 const DAY = 86_400_000;
-const UNITS: PeriodUnit[] = ["HOURS", "DAYS", "WEEKS"];
+const UNITS = [PeriodUnit.HOURS, PeriodUnit.DAYS, PeriodUnit.WEEKS];
+const unitName = (u: PeriodUnit) => PeriodUnit[u].toLowerCase();
+const ms = (t: Timestamp | undefined) => (t ? timestampMs(t) : 0);
+const inDays = (days: number) => timestampFromDate(new Date(Date.now() + days * DAY));
 const MAX_ROTATIONS = 10;
 const MAX_WINDOWS = 12;
 const ZONES: string[] = (() => {
@@ -21,7 +29,7 @@ const ZONES: string[] = (() => {
 })();
 
 function every(r: ScheduleRotation) {
-  const unit = r.periodUnit.toLowerCase();
+  const unit = unitName(r.periodUnit);
   return r.periodLength === 1 ? `every ${unit.slice(0, -1)}` : `every ${r.periodLength} ${unit}`;
 }
 
@@ -37,7 +45,7 @@ export function OnCallPage() {
   const team = teams.find((t) => t.id === ref);
   const teamId = team?.id ?? "";
   const setTeamId = (id: string) => setParams(id ? { team: id } : {}, { replace: true });
-  const now = useLiveQuery(() => items(rpc.oncall.getOnCall<{ items: OnCall[] }>({ teamIds: teamId ? [teamId] : [] })), [teamId], ["oncall.changed"]);
+  const now = useLiveQuery(() => items(rpc.oncall.getOnCall({ teamIds: teamId ? [teamId] : [] })), [teamId], ["oncall.changed"]);
   return (
     <>
       <PageHeader title="On-call" eyebrow="Who responds now"
@@ -82,8 +90,8 @@ function NowCard({ entry, team }: { entry: OnCall; team: string }) {
 
 function Schedules({ team }: { team: Team }) {
   const isOwner = team.canManageOnCall;
-  const list = useLiveQuery(() => items(rpc.oncall.listSchedules<{ items: Schedule[] }>({ teamId: team.id })), [team.id], ["oncall.changed"]);
-  const members = useLiveQuery(() => items(rpc.directory.listTeamMembers<{ items: TeamMember[] }>({ id: team.id })), [team.id], ["oncall.changed"]);
+  const list = useLiveQuery(() => items(rpc.oncall.listSchedules({ teamId: team.id })), [team.id], ["oncall.changed"]);
+  const members = useLiveQuery(() => items(rpc.directory.listTeamMembers({ id: team.id })), [team.id], ["oncall.changed"]);
   const [picked, setPicked] = useState<string | null>(null);
   const [editing, setEditing] = useState<Schedule | "new" | null>(null);
   const schedule = list.data?.find((s) => s.id === picked) ?? list.data?.[0];
@@ -122,7 +130,7 @@ function ScheduleView({ schedule, onEdit }: { schedule: Schedule; onEdit: () => 
   const toast = useToast();
   const [from] = useState(() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; });
   const to = useMemo(() => new Date(from.getTime() + 14 * DAY), [from]);
-  const periods = useLiveQuery(() => items(rpc.oncall.listPeriods<{ items: SchedulePeriod[] }>({ scheduleId: schedule.id, from, to })), [schedule.id, String(schedule.version)], ["oncall.changed"]);
+  const periods = useLiveQuery(() => items(rpc.oncall.listPeriods({ scheduleId: schedule.id, from: timestampFromDate(from), to: timestampFromDate(to) })), [schedule.id, String(schedule.version)], ["oncall.changed"]);
   const userName = useUserName((periods.data ?? []).map((p) => p.userId));
   const span = to.getTime() - from.getTime();
   const people = [...new Set((periods.data ?? []).map((s) => s.userId ?? ""))];
@@ -140,11 +148,11 @@ function ScheduleView({ schedule, onEdit }: { schedule: Schedule; onEdit: () => 
         <>
           <div className="relative h-10 overflow-hidden rounded-xl border" aria-label="Next 14 days">
             {periods.data.map((s) => {
-              const left = ((new Date(s.startsAt).getTime() - from.getTime()) / span) * 100;
-              const width = ((new Date(s.endsAt).getTime() - new Date(s.startsAt).getTime()) / span) * 100;
+              const left = ((ms(s.startsAt) - from.getTime()) / span) * 100;
+              const width = ((ms(s.endsAt) - ms(s.startsAt)) / span) * 100;
               const shade = ["bg-foreground/80", "bg-foreground/55", "bg-foreground/35", "bg-foreground/20"][people.indexOf(s.userId ?? "") % 4];
               return (
-                <div key={s.startsAt} title={`${s.userId ? userName(s.userId) : "Nobody"} · ${dateTime(s.startsAt)} – ${dateTime(s.endsAt)}`}
+                <div key={ms(s.startsAt)} title={`${s.userId ? userName(s.userId) : "Nobody"} · ${dateTime(s.startsAt)} – ${dateTime(s.endsAt)}`}
                   className={cn("absolute inset-y-0 border-r border-background", !s.userId ? "bg-destructive/70" : s.overrideId ? "bg-warning" : shade)}
                   style={{ left: `${left}%`, width: `${width}%` }} />
               );
@@ -154,9 +162,9 @@ function ScheduleView({ schedule, onEdit }: { schedule: Schedule; onEdit: () => 
           <div className="flex justify-between text-[11px] text-muted-foreground"><span>{from.toLocaleDateString()}</span><span>{new Date(to.getTime() - 1).toLocaleDateString()}</span></div>
           <div className="divide-y rounded-xl border">
             {periods.data.map((s) => (
-              <div key={s.startsAt} className="flex flex-wrap items-center gap-3 px-3 py-2">
+              <div key={ms(s.startsAt)} className="flex flex-wrap items-center gap-3 px-3 py-2">
                 <span className="w-40 truncate">{s.userId ? userName(s.userId) : <Badge tone="critical">Nobody</Badge>}</span>
-                <span className="flex-1 text-[12px] text-muted-foreground">{dateTime(s.startsAt)} – {dateTime(s.endsAt)} · {duration((new Date(s.endsAt).getTime() - new Date(s.startsAt).getTime()) / 60000)}</span>
+                <span className="flex-1 text-[12px] text-muted-foreground">{dateTime(s.startsAt)} – {dateTime(s.endsAt)} · {duration((ms(s.endsAt) - ms(s.startsAt)) / 60000)}</span>
                 {s.overrideId && <Badge tone="warning">Override</Badge>}
               </div>
             ))}
@@ -171,9 +179,9 @@ type RotationDraft = { name: string; startsAt: string; periodLength: string; per
 
 const draft = (r?: ScheduleRotation): RotationDraft => ({
   name: r?.name ?? "",
-  startsAt: toLocalInput(r?.startsAt ?? new Date().toISOString()),
+  startsAt: toLocalInput(r?.startsAt ?? timestampNow()),
   periodLength: String(r?.periodLength ?? 1),
-  periodUnit: r?.periodUnit ?? "WEEKS",
+  periodUnit: r?.periodUnit ?? PeriodUnit.WEEKS,
   participants: r?.participants ?? [],
   windows: r?.windows ?? [],
 });
@@ -191,8 +199,8 @@ function ScheduleForm({ team, members, schedule, onDone }: { team: Team; members
     const body = { name: f.name, timeZone: f.timeZone, rotations };
     try {
       onDone(schedule
-        ? await rpc.oncall.updateSchedule<Schedule>({ ...body, id: schedule.id, version: schedule.version })
-        : await rpc.oncall.createSchedule<Schedule>({ ...body, teamIds: [team.id] }));
+        ? await rpc.oncall.updateSchedule({ ...body, id: schedule.id, version: schedule.version })
+        : await rpc.oncall.createSchedule({ ...body, teamIds: [team.id] }));
     } catch (e) { toast.error(e); }
   };
   return (
@@ -243,9 +251,7 @@ function RotationForm({ index, rotation: r, members, onChange, onRemove }: {
         <Field label="First handoff"><Input type="datetime-local" value={r.startsAt} onChange={(e) => onChange({ ...r, startsAt: e.target.value })} required /></Field>
         <Field label="Period length"><Input type="number" min={1} value={r.periodLength} onChange={(e) => onChange({ ...r, periodLength: e.target.value })} required /></Field>
         <Field label="Unit">
-          <NativeSelect value={r.periodUnit} onChange={(e) => onChange({ ...r, periodUnit: e.target.value as PeriodUnit })}>
-            {UNITS.map((u) => <option key={u} value={u}>{u.toLowerCase()}</option>)}
-          </NativeSelect>
+          <EnumSelect type={PeriodUnit} options={UNITS.map((u) => [u, unitName(u)])} value={r.periodUnit} onChange={(periodUnit) => onChange({ ...r, periodUnit })} />
         </Field>
       </div>
       <Field label="Daily hours" hint="Add hours to put the rotation on call only then. An end at or before the start ends on the next day.">
@@ -260,7 +266,7 @@ function RotationForm({ index, rotation: r, members, onChange, onRemove }: {
             </div>
           ))}
           {r.windows.length < MAX_WINDOWS && (
-            <Button type="button" size="sm" variant="ghost" onClick={() => onChange({ ...r, windows: [...r.windows, { start: "09:00", end: "17:00" }] })}><Clock /> Add hours</Button>
+            <Button type="button" size="sm" variant="ghost" onClick={() => onChange({ ...r, windows: [...r.windows, create(DailyWindowSchema, { start: "09:00", end: "17:00" })] })}><Clock /> Add hours</Button>
           )}
         </div>
       </Field>
@@ -290,8 +296,8 @@ const canCover = (m: TeamMember) => !m.agent && !m.disabled;
 
 function Overrides({ schedule, members }: { schedule: Schedule; members: TeamMember[] }) {
   const toast = useToast();
-  const [range] = useState(() => { const now = Date.now(); return { from: new Date(now - DAY), to: new Date(now + 92 * DAY) }; });
-  const list = useLiveQuery(() => items(rpc.oncall.listOverrides<{ items: ScheduleOverride[] }>({ scheduleId: schedule.id, ...range })), [schedule.id], ["oncall.changed"]);
+  const [range] = useState(() => ({ from: inDays(-1), to: inDays(92) }));
+  const list = useLiveQuery(() => items(rpc.oncall.listOverrides({ scheduleId: schedule.id, ...range })), [schedule.id], ["oncall.changed"]);
   const userName = useUserName((list.data ?? []).map((o) => o.userId));
   const [open, setOpen] = useState(false);
   return (
@@ -323,14 +329,14 @@ function Overrides({ schedule, members }: { schedule: Schedule; members: TeamMem
 }
 
 function OverrideForm({ schedule, members, onDone }: { schedule: Schedule; members: TeamMember[]; onDone: () => void }) {
-  const { me } = useSession();
+  const { user } = useSession();
   const toast = useToast();
   const anyone = schedule.canCoverOthers;
-  const choices = members.filter((m) => canCover(m) && (anyone || m.userId === me.user.id));
+  const choices = members.filter((m) => canCover(m) && (anyone || m.userId === user.id));
   const [f, setF] = useState(() => ({
-    userId: (choices.find((m) => m.userId === me.user.id) ?? choices[0])?.userId ?? "",
-    startsAt: toLocalInput(new Date().toISOString()),
-    endsAt: toLocalInput(new Date(Date.now() + DAY).toISOString()),
+    userId: (choices.find((m) => m.userId === user.id) ?? choices[0])?.userId ?? "",
+    startsAt: toLocalInput(timestampNow()),
+    endsAt: toLocalInput(inDays(1)),
     reason: "",
   }));
   return (
@@ -361,7 +367,7 @@ function OverrideForm({ schedule, members, onDone }: { schedule: Schedule; membe
 function Members({ team }: { team: Team }) {
   const isOwner = team.canManageMembers;
   const toast = useToast();
-  const list = useQuery(() => items(rpc.directory.listTeamMembers<{ items: TeamMember[] }>({ id: team.id })), [team.id]);
+  const list = useQuery(() => items(rpc.directory.listTeamMembers({ id: team.id })), [team.id]);
   const set = (userId: string, role?: TeamRole) =>
     rpc.directory.setTeamMember({ teamId: team.id, userId, role }).then(() => list.reload()).catch(toast.error);
   const membersLocked = team.memberGroups.length > 0;
@@ -381,10 +387,8 @@ function Members({ team }: { team: Team }) {
             <div key={m.userId} className={cn("flex items-center gap-2 px-4 py-2", m.disabled && "opacity-50")}>
               <div className="min-w-0 flex-1"><div className="truncate">{m.name}</div><div className="truncate text-[11px] text-muted-foreground">{m.email}</div></div>
               {isOwner && !ownersLocked ? (
-                <NativeSelect value={m.role} onChange={(e) => set(m.userId, e.target.value as TeamRole)} className="w-28" aria-label={`Role of ${m.name}`}>
-                  <option value="MEMBER">Member</option><option value="ADMIN">Owner</option>
-                </NativeSelect>
-              ) : <Badge tone={m.role === "ADMIN" ? "solid" : "neutral"}>{m.role === "ADMIN" ? "Owner" : "Member"}</Badge>}
+                <EnumSelect type={TeamRole} options={[[TeamRole.MEMBER, "Member"], [TeamRole.ADMIN, "Owner"]]} value={m.role} onChange={(role) => set(m.userId, role)} className="w-28" aria-label={`Role of ${m.name}`} />
+              ) : <Badge tone={m.role === TeamRole.ADMIN ? "solid" : "neutral"}>{m.role === TeamRole.ADMIN ? "Owner" : "Member"}</Badge>}
               {isOwner && !membersLocked && <Button variant="ghost" size="icon" aria-label={`Remove ${m.name}`} onClick={() => set(m.userId)}><Trash2 /></Button>}
             </div>
           ))}
@@ -393,7 +397,7 @@ function Members({ team }: { team: Team }) {
       )}
       {isOwner && !membersLocked && (
         <div className="border-t p-4">
-          <PersonSelect label="Add member" placeholder="Add a member…" onPick={(id) => set(id, "MEMBER")} exclude={(u) => !!list.data?.some((m) => m.userId === u.id)} />
+          <PersonSelect label="Add member" placeholder="Add a member…" onPick={(id) => set(id, TeamRole.MEMBER)} exclude={(u) => !!list.data?.some((m) => m.userId === u.id)} />
         </div>
       )}
     </Card>

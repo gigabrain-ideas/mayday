@@ -1,8 +1,14 @@
 import { useState } from "react";
 import { ArrowDown, ArrowUp, BellRing, ChevronsUp, Pencil, Plus, Trash2 } from "lucide-react";
+import { create } from "@bufbuild/protobuf";
+import { Code } from "@connectrpc/connect";
+import type { Alert } from "@/gen/mayday/v1/alerting_pb";
+import type { Team, TeamMember } from "@/gen/mayday/v1/directory_pb";
 import {
-  items, rpc, type Alert, type Escalation, type EscalationLevel, type EscalationPolicy, type EscalationStatus, type EscalationTarget, type Schedule, type Team, type TeamMember,
-} from "@/lib/api";
+  EscalationLevelSchema, EscalationStatus, EscalationTargetSchema, TargetKind, type EscalationLevel, type EscalationPolicy, type EscalationTarget,
+} from "@/gen/mayday/v1/escalation_pb";
+import type { Schedule } from "@/gen/mayday/v1/oncall_pb";
+import { items, rpc } from "@/lib/api";
 import { useLive, useLiveQuery, useQuery } from "@/lib/hooks";
 import { usePeopleSearch, useUserName } from "@/lib/people";
 import { useSession } from "@/lib/session";
@@ -12,16 +18,17 @@ import { LoadFailed } from "@/components/common";
 import { Badge, Button, Card, CardHeader, Dialog, DialogContent, Empty, Field, Input, NativeSelect, Spinner, Switch } from "@/components/ui";
 
 const STATUS_TONE: Record<EscalationStatus, "warning" | "neutral" | "success" | "critical" | "outline"> = {
-  ACTIVE: "warning", ACKNOWLEDGED: "neutral", RESOLVED: "success", EXHAUSTED: "critical", CANCELLED: "outline",
+  [EscalationStatus.UNSPECIFIED]: "outline", [EscalationStatus.ACTIVE]: "warning", [EscalationStatus.ACKNOWLEDGED]: "neutral",
+  [EscalationStatus.RESOLVED]: "success", [EscalationStatus.EXHAUSTED]: "critical", [EscalationStatus.CANCELLED]: "outline",
 };
 
 function useTargetName(targets: EscalationTarget[]) {
   const { teamName } = useSession();
-  const userName = useUserName(targets.filter((t) => t.kind === "USER").map((t) => t.id));
-  const all = useQuery(() => items(rpc.oncall.listSchedules<{ items: Schedule[] }>({})), []);
+  const userName = useUserName(targets.filter((t) => t.kind === TargetKind.USER).map((t) => t.id));
+  const all = useQuery(() => items(rpc.oncall.listSchedules({})), []);
   const schedules = all.data ?? [];
   const name = (t: EscalationTarget) => {
-    if (t.kind === "USER") return userName(t.id);
+    if (t.kind === TargetKind.USER) return userName(t.id);
     const s = schedules.find((x) => x.id === t.id);
     if (s) return `${s.teamIds.map(teamName).join(", ")} · ${s.name}`;
     return all.data ? "Deleted schedule" : "…";
@@ -32,7 +39,7 @@ function useTargetName(targets: EscalationTarget[]) {
 export function EscalationPolicies({ team, members }: { team: Team; members: TeamMember[] }) {
   const isOwner = team.canManageOnCall;
   const toast = useToast();
-  const list = useLiveQuery(() => items(rpc.escalation.listPolicies<{ items: EscalationPolicy[] }>({ teamId: team.id })), [team.id], ["escalation.changed"]);
+  const list = useLiveQuery(() => items(rpc.escalation.listPolicies({ teamId: team.id })), [team.id], ["escalation.changed"]);
   const targets = useTargetName((list.data ?? []).flatMap((p) => p.levels.flatMap((l) => l.targets)));
   const [editing, setEditing] = useState<EscalationPolicy | "new" | null>(null);
   return (
@@ -77,6 +84,10 @@ export function EscalationPolicies({ team, members }: { team: Team; members: Tea
   );
 }
 
+/** A level in the form: the minutes are the text of the input. */
+interface LevelDraft { delayMinutes: string; targets: EscalationTarget[] }
+const draftLevel = (l: EscalationLevel): LevelDraft => ({ delayMinutes: String(l.delayMinutes), targets: l.targets });
+
 function PolicyForm({ team, members, schedules, targetName, policy, first, onDone }: {
   team: Team; members: TeamMember[]; schedules: Schedule[]; targetName: (t: EscalationTarget) => string; policy?: EscalationPolicy; first: boolean; onDone: () => void;
 }) {
@@ -89,9 +100,9 @@ function PolicyForm({ team, members, schedules, targetName, policy, first, onDon
     description: policy?.description ?? "",
     repeat: String(policy?.repeat ?? 0),
     teamDefault: policy?.teamDefault ?? first,
-    levels: policy?.levels.map((l) => ({ ...l, targets: [...l.targets] })) ?? [{ delayMinutes: 5, targets: [] as EscalationTarget[] }],
+    levels: (policy?.levels ?? [create(EscalationLevelSchema, { delayMinutes: 5 })]).map(draftLevel),
   }));
-  const setLevel = (i: number, l: EscalationLevel) => setF({ ...f, levels: f.levels.map((x, j) => (j === i ? l : x)) });
+  const setLevel = (i: number, l: LevelDraft) => setF({ ...f, levels: f.levels.map((x, j) => (j === i ? l : x)) });
   const move = (i: number, d: number) => {
     const l = [...f.levels];
     [l[i], l[i + d]] = [l[i + d], l[i]];
@@ -101,7 +112,7 @@ function PolicyForm({ team, members, schedules, targetName, policy, first, onDon
   const others = schedules.filter((s) => !s.teamIds.includes(team.id));
   const memberIds = new Set(members.map((m) => m.userId));
   const people = [...found].sort((a, b) => Number(memberIds.has(b.id)) - Number(memberIds.has(a.id)) || a.name.localeCompare(b.name));
-  const label = (t: EscalationTarget) => (t.kind === "SCHEDULE" && schedules.some((s) => s.id === t.id) ? `${targetName(t)} (on call)` : targetName(t));
+  const label = (t: EscalationTarget) => (t.kind === TargetKind.SCHEDULE && schedules.some((s) => s.id === t.id) ? `${targetName(t)} (on call)` : targetName(t));
   const save = async () => {
     const body = { teamId: team.id, name: f.name, description: f.description, repeat: Number(f.repeat), teamDefault: f.teamDefault,
       levels: f.levels.map((l) => ({ delayMinutes: Number(l.delayMinutes), targets: l.targets })) };
@@ -138,8 +149,9 @@ function PolicyForm({ team, members, schedules, targetName, policy, first, onDon
                 </div>
               ))}
               <NativeSelect value="" aria-label={`Add to level ${i + 1}`} onChange={(e) => {
-                const [kind, id] = e.target.value.split(":");
-                if (id && !l.targets.some((t) => t.kind === kind && t.id === id)) setLevel(i, { ...l, targets: [...l.targets, { kind: kind as EscalationTarget["kind"], id }] });
+                const [name, id] = e.target.value.split(":");
+                const kind = TargetKind[name as keyof typeof TargetKind];
+                if (id && !l.targets.some((t) => t.kind === kind && t.id === id)) setLevel(i, { ...l, targets: [...l.targets, create(EscalationTargetSchema, { kind, id })] });
               }}>
                 <option value="">Add who to page…</option>
                 {own.length > 0 && <optgroup label="On call for a schedule of this team">{own.map((s) => <option key={s.id} value={`SCHEDULE:${s.id}`}>{s.name}</option>)}</optgroup>}
@@ -147,12 +159,12 @@ function PolicyForm({ team, members, schedules, targetName, policy, first, onDon
                 <optgroup label="A person">{people.map((u) => <option key={u.id} value={`USER:${u.id}`}>{u.name}{memberIds.has(u.id) ? "" : ` · ${u.email}`}</option>)}</optgroup>
               </NativeSelect>
               <Field label="Minutes to acknowledge before the next level">
-                <Input type="number" min={1} value={l.delayMinutes} onChange={(e) => setLevel(i, { ...l, delayMinutes: e.target.value as unknown as number })} required />
+                <Input type="number" min={1} value={l.delayMinutes} onChange={(e) => setLevel(i, { ...l, delayMinutes: e.target.value })} required />
               </Field>
             </div>
           ))}
           {f.levels.length < 10 && (
-            <Button type="button" size="sm" variant="outline" onClick={() => setF({ ...f, levels: [...f.levels, { delayMinutes: 10, targets: [] }] })}><Plus /> Add level</Button>
+            <Button type="button" size="sm" variant="outline" onClick={() => setF({ ...f, levels: [...f.levels, { delayMinutes: "10", targets: [] }] })}><Plus /> Add level</Button>
           )}
         </div>
         <div className="grid grid-cols-2 items-end gap-3">
@@ -174,27 +186,27 @@ function PolicyForm({ team, members, schedules, targetName, policy, first, onDon
 export function AlertEscalation({ alert }: { alert: Alert }) {
   const { canWrite } = useSession();
   const toast = useToast();
-  const esc = useQuery(() => rpc.escalation.getEscalation<Escalation>({ id: alert.id }), [alert.id]);
+  const esc = useQuery(() => rpc.escalation.getEscalation({ id: alert.id }), [alert.id]);
   useLive({ subject: alert.id }, (t, sid) => t.startsWith("alert.") && sid === alert.id, esc.reload);
-  const policy = useQuery(esc.data ? () => rpc.escalation.getPolicy<EscalationPolicy>({ id: esc.data!.policyId }) : null, [esc.data?.policyId]);
+  const policy = useQuery(esc.data ? () => rpc.escalation.getPolicy({ id: esc.data!.policyId }) : null, [esc.data?.policyId]);
   const e = esc.data;
   const userName = useUserName((e?.pages ?? []).flatMap((p) => p.userIds));
   const escalate = async () => {
-    try { esc.setData(await rpc.escalation.escalateNow<Escalation>({ id: alert.id })); } catch (err) { toast.error(err); }
+    try { esc.setData(await rpc.escalation.escalateNow({ id: alert.id })); } catch (err) { toast.error(err); }
   };
   return (
     <Card>
       <CardHeader title="Escalation" action={canWrite && alert.waitsForHuman &&
         <Button size="sm" variant="outline" onClick={escalate}><ChevronsUp /> Escalate now</Button>} />
-      {esc.loading && !e && !esc.error ? <div className="flex justify-center p-6"><Spinner /></div> : !e && esc.error?.status !== 404 ? <LoadFailed what="escalation" error={esc.error} onRetry={esc.reload} /> : !e ? (
+      {esc.loading && !e && !esc.error ? <div className="flex justify-center p-6"><Spinner /></div> : !e && esc.error?.code !== Code.NotFound ? <LoadFailed what="escalation" error={esc.error} onRetry={esc.reload} /> : !e ? (
         <p className="px-4 py-4 text-[12.5px] text-muted-foreground">Nobody was paged. The team has no default policy, or the severity is below the paging threshold.</p>
       ) : (
         <div className="space-y-3 p-4">
           <div className="flex flex-wrap items-center gap-2 text-[12px]">
-            <Badge tone={STATUS_TONE[e.status]}>{e.status.toLowerCase()}</Badge>
-            <span className="text-muted-foreground">{policy.data?.name ?? (policy.error?.status === 404 ? "Deleted policy" : "…")}</span>
+            <Badge tone={STATUS_TONE[e.status]}>{EscalationStatus[e.status].toLowerCase()}</Badge>
+            <span className="text-muted-foreground">{policy.data?.name ?? (policy.error?.code === Code.NotFound ? "Deleted policy" : "…")}</span>
           </div>
-          {e.status === "ACTIVE" && e.nextAt && <div className="text-[12px] text-muted-foreground">Next level at {dateTime(e.nextAt)} unless acknowledged</div>}
+          {e.status === EscalationStatus.ACTIVE && e.nextAt && <div className="text-[12px] text-muted-foreground">Next level at {dateTime(e.nextAt)} unless acknowledged</div>}
           <ol className="space-y-2">
             {[...e.pages].reverse().map((p, i) => (
               <li key={i} className="text-[12.5px]">

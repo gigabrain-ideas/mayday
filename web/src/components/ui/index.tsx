@@ -74,6 +74,17 @@ export function NativeSelect({ className, children, ...props }: React.SelectHTML
   );
 }
 
+/** A select for a generated enum. The options have the names of the enum as their values. */
+export function EnumSelect<E extends number>({ type, options, value, onChange, ...props }: {
+  type: Record<string, string | E>; options: [E, string][]; value: E; onChange: (value: E) => void;
+} & Omit<React.SelectHTMLAttributes<HTMLSelectElement>, "value" | "onChange">) {
+  return (
+    <NativeSelect value={type[value]} onChange={(e) => onChange(type[e.target.value] as E)} {...props}>
+      {options.map(([option, label]) => <option key={option} value={type[option]}>{label}</option>)}
+    </NativeSelect>
+  );
+}
+
 export function Label({ className, ...props }: React.LabelHTMLAttributes<HTMLLabelElement>) {
   return <label className={cn("eyebrow mb-1.5 block", className)} {...props} />;
 }
@@ -210,7 +221,7 @@ export function DropdownMenuCheckboxItem({ className, children, ...props }: Drop
 export const DropdownMenuSeparator = () => <DropdownPrimitive.Separator className="my-1 h-px bg-border" />;
 export const DropdownMenuLabel = ({ children }: { children: React.ReactNode }) => <DropdownPrimitive.Label className="eyebrow px-2 py-1">{children}</DropdownPrimitive.Label>;
 
-export function MultiSelect<T extends string>({
+export function MultiSelect<T extends string | number>({
   label,
   options,
   value,

@@ -1,5 +1,6 @@
 import { useEffect, useState, useSyncExternalStore } from "react";
-import { rpc, type Page, type User } from "./api";
+import type { User } from "@/gen/mayday/v1/identity_pb";
+import { rpc } from "./api";
 
 /**
  * Names of people, looked up on demand. An org can have far more people than one page, so the interface never loads them all:
@@ -27,7 +28,7 @@ async function flush() {
   for (let i = 0; i < ids.length; i += 500) {
     const chunk = ids.slice(i, i + 500);
     try {
-      const page = await rpc.users.listUsers<Page<User>>({ ids: chunk });
+      const page = await rpc.users.listUsers({ ids: chunk });
       publish(new Map([...known, ...chunk.map((id) => [id, null] as const), ...page.items.map((u) => [u.id, u] as const)]));
     } catch { /* asked again after the next render */ } finally {
       chunk.forEach((id) => asked.delete(id));
@@ -73,7 +74,7 @@ export function usePeopleSearch(q: string, limit = 50): User[] {
     const text = q.trim();
     const t = window.setTimeout(() => {
       if (text.length < 2) { setFound([]); return; }
-      rpc.users.listUsers<Page<User>>({ q: text, limit })
+      rpc.users.listUsers({ q: text, limit })
         .then((p) => {
           if (!live) return;
           publish(new Map([...known, ...p.items.map((u) => [u.id, u] as const)]));

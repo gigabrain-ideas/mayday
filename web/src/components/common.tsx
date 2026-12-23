@@ -1,54 +1,59 @@
 import { Bot, CircleAlert, CircleCheck, CircleDot, Cog, Copy, ExternalLink, Mic, MicOff, TriangleAlert, User as UserIcon } from "lucide-react";
 import { useId, useState } from "react";
-import { traceUrl, type Actor, type AlertStatus, type IncidentStatus, type RunStatus, type Severity, type User } from "@/lib/api";
+import { RunStatus } from "@/gen/mayday/v1/agents_pb";
+import { AlertStatus } from "@/gen/mayday/v1/alerting_pb";
+import { ActorKind, Severity, type Actor } from "@/gen/mayday/v1/common_pb";
+import type { User } from "@/gen/mayday/v1/identity_pb";
+import { IncidentStatus } from "@/gen/mayday/v1/incidents_pb";
+import { errorText } from "@/lib/api";
+import { enumLabel } from "@/lib/enums";
 import { Badge, Button, Input, Tip } from "@/components/ui";
 import { usePeopleSearch, usePerson, useUserName } from "@/lib/people";
 import { useDictation } from "@/lib/dictation";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
-import { titleCase } from "@/lib/utils";
 
 /** Severity is signalled by color and by an icon, never by color alone. */
 export function SeverityBadge({ severity }: { severity: Severity }) {
-  if (severity === "SEV1") return <Badge tone="critical"><CircleAlert />SEV1</Badge>;
-  if (severity === "SEV2") return <Badge tone="critical"><TriangleAlert />SEV2</Badge>;
-  if (severity === "SEV3") return <Badge tone="warning"><TriangleAlert />SEV3</Badge>;
-  return <Badge tone="outline">{severity}</Badge>;
+  if (severity === Severity.SEV1) return <Badge tone="critical"><CircleAlert />SEV1</Badge>;
+  if (severity === Severity.SEV2) return <Badge tone="critical"><TriangleAlert />SEV2</Badge>;
+  if (severity === Severity.SEV3) return <Badge tone="warning"><TriangleAlert />SEV3</Badge>;
+  return <Badge tone="outline">{Severity[severity]}</Badge>;
 }
 
 export function IncidentStatusBadge({ status }: { status: IncidentStatus }) {
-  if (status === "RESOLVED" || status === "CLOSED") return <Badge tone="success"><CircleCheck />{titleCase(status)}</Badge>;
-  if (status === "INVESTIGATING") return <Badge tone="warning"><CircleDot />{titleCase(status)}</Badge>;
-  return <Badge tone="neutral"><CircleDot />{titleCase(status)}</Badge>;
+  if (status === IncidentStatus.RESOLVED || status === IncidentStatus.CLOSED) return <Badge tone="success"><CircleCheck />{enumLabel(IncidentStatus, status)}</Badge>;
+  if (status === IncidentStatus.INVESTIGATING) return <Badge tone="warning"><CircleDot />{enumLabel(IncidentStatus, status)}</Badge>;
+  return <Badge tone="neutral"><CircleDot />{enumLabel(IncidentStatus, status)}</Badge>;
 }
 
 export function AlertStatusBadge({ status }: { status: AlertStatus }) {
-  if (status === "RESOLVED") return <Badge tone="success"><CircleCheck />Resolved</Badge>;
-  if (status === "FIRING") return <Badge tone="critical"><CircleAlert />Firing</Badge>;
+  if (status === AlertStatus.RESOLVED) return <Badge tone="success"><CircleCheck />Resolved</Badge>;
+  if (status === AlertStatus.FIRING) return <Badge tone="critical"><CircleAlert />Firing</Badge>;
   return <Badge tone="warning"><CircleDot />Acknowledged</Badge>;
 }
 
 export function RunStatusBadge({ status }: { status: RunStatus }) {
-  if (status === "SUCCEEDED") return <Badge tone="success"><CircleCheck />Done</Badge>;
-  if (status === "FAILED") return <Badge tone="critical"><CircleAlert />Failed</Badge>;
-  if (status === "CANCELLED") return <Badge tone="outline">Cancelled</Badge>;
-  if (status === "REJECTED") return <Badge tone="outline">Rejected</Badge>;
-  if (status === "AWAITING_APPROVAL") return <Badge tone="warning"><CircleDot />Needs approval</Badge>;
-  return <Badge tone="warning"><CircleDot className="animate-pulse" />{titleCase(status)}</Badge>;
+  if (status === RunStatus.SUCCEEDED) return <Badge tone="success"><CircleCheck />Done</Badge>;
+  if (status === RunStatus.FAILED) return <Badge tone="critical"><CircleAlert />Failed</Badge>;
+  if (status === RunStatus.CANCELLED) return <Badge tone="outline">Cancelled</Badge>;
+  if (status === RunStatus.REJECTED) return <Badge tone="outline">Rejected</Badge>;
+  if (status === RunStatus.AWAITING_APPROVAL) return <Badge tone="warning"><CircleDot />Needs approval</Badge>;
+  return <Badge tone="warning"><CircleDot className="animate-pulse" />{enumLabel(RunStatus, status)}</Badge>;
 }
 
-export function ActorIcon({ actor, className = "size-4" }: { actor: Actor; className?: string }) {
-  if (actor.kind === "AGENT") return <Bot className={className} strokeWidth={2} />;
-  if (actor.kind === "SYSTEM") return <Cog className={className} strokeWidth={2} />;
+export function ActorIcon({ actor, className = "size-4" }: { actor?: Actor; className?: string }) {
+  if (actor?.kind === ActorKind.AGENT) return <Bot className={className} strokeWidth={2} />;
+  if (actor?.kind === ActorKind.SYSTEM) return <Cog className={className} strokeWidth={2} />;
   return <UserIcon className={className} strokeWidth={2} />;
 }
 
-export function ActorName({ actor }: { actor: Actor }) {
-  const userName = useUserName([actor.onBehalfOf]);
+export function ActorName({ actor }: { actor?: Actor }) {
+  const userName = useUserName([actor?.onBehalfOf]);
   return (
     <span>
-      {actor.name}
-      {actor.onBehalfOf && <span className="text-muted-foreground"> for {userName(actor.onBehalfOf)}</span>}
+      {actor?.name}
+      {actor?.onBehalfOf && <span className="text-muted-foreground"> for {userName(actor.onBehalfOf)}</span>}
     </span>
   );
 }
@@ -67,12 +72,12 @@ export function DictateButton({ onText }: { onText: (t: string) => void }) {
 }
 
 /** A load that failed. Never show an empty list in its place: the data is unknown, not empty. */
-export function LoadFailed({ what, error, onRetry }: { what: string; error?: { message: string }; onRetry: () => void }) {
+export function LoadFailed({ what, error, onRetry }: { what: string; error?: Error; onRetry: () => void }) {
   return (
     <div className="flex flex-col items-center gap-2 px-6 py-10 text-center" role="alert">
       <CircleAlert className="size-6 text-destructive" />
       <div className="font-medium">Mayday could not load the {what}</div>
-      <p className="max-w-md text-[12px] text-muted-foreground">{error?.message || "The server did not answer."} Mayday tries again when the connection is back.</p>
+      <p className="max-w-md text-[12px] text-muted-foreground">{(error && errorText(error)) || "The server did not answer."} Mayday tries again when the connection is back.</p>
       <Button size="sm" variant="outline" onClick={onRetry}>Try again</Button>
     </div>
   );
@@ -89,6 +94,11 @@ export function PageHeader({ title, eyebrow, actions, children }: { title: React
       {actions && <div className="flex flex-wrap items-center gap-2">{actions}</div>}
     </div>
   );
+}
+
+/** Link to the trace of a run in the tracing UI, or undefined when tracing or the link template is not configured. */
+function traceUrl(template: string, traceId: string): string | undefined {
+  return template ? template.split("{traceId}").join(encodeURIComponent(traceId)) : undefined;
 }
 
 /** Link to the OpenTelemetry trace of an agent run. Without MAYDAY_TRACE_URL_TEMPLATE the trace ID is shown for copying. */

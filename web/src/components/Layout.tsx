@@ -1,6 +1,8 @@
 import { useEffect, useState, type ReactNode } from "react";
 import { NavLink, useNavigate } from "react-router";
 import { BarChart3, Bell, CalendarClock, LifeBuoy, LogOut, Menu, Moon, Settings, Siren, Sun, X } from "lucide-react";
+import { AlertStatus } from "@/gen/mayday/v1/alerting_pb";
+import { OrgRole } from "@/gen/mayday/v1/identity_pb";
 import { useSession } from "@/lib/session";
 import { useLive } from "@/lib/hooks";
 import { rpc } from "@/lib/api";
@@ -22,13 +24,13 @@ function useTheme() {
 }
 
 export function Layout({ children }: { children: ReactNode }) {
-  const { me, logout } = useSession();
+  const { user, logout } = useSession();
   const theme = useTheme();
   const nav = useNavigate();
   const [open, setOpen] = useState(false);
   /** Exact number of firing alerts. Null when unknown (the server did not answer): never show a number that may be stale. */
   const [firing, setFiring] = useState<number | null>(null);
-  const loadFiring = () => rpc.alerts.countAlerts<{ count: number | string }>({ status: ["FIRING"] }).then((r) => setFiring(Number(r.count)), () => setFiring(null));
+  const loadFiring = () => rpc.alerts.countAlerts({ status: [AlertStatus.FIRING] }).then((r) => setFiring(Number(r.count)), () => setFiring(null));
   useEffect(() => { loadFiring(); }, []);
   useLive({ types: ["alert.created", "alert.updated"] }, (t, _, d) => t.startsWith("alert.") && d.firing !== undefined, (e) => (e.data.firing !== undefined ? setFiring(Number(e.data.firing)) : loadFiring()));
   useLive({}, (t) => t === "live.disconnected", (e) => e.type === "live.disconnected" && setFiring(null));
@@ -81,8 +83,8 @@ export function Layout({ children }: { children: ReactNode }) {
         </NavLink>
       ))}
       <div className="mt-auto space-y-1 border-t pt-3">
-        <div className="truncate px-3 text-[12px]">{me.user.name}</div>
-        <div className="truncate px-3 text-[11px] text-muted-foreground">{me.user.email} · {me.user.orgRole.toLowerCase()}</div>
+        <div className="truncate px-3 text-[12px]">{user.name}</div>
+        <div className="truncate px-3 text-[11px] text-muted-foreground">{user.email} · {OrgRole[user.orgRole].toLowerCase()}</div>
         <div className="flex gap-1 pt-1">
           <button onClick={theme.toggle} className="flex h-9 flex-1 items-center justify-center rounded-full hover:bg-accent" aria-label="Toggle theme">
             {theme.dark ? <Sun className="size-4" /> : <Moon className="size-4" />}

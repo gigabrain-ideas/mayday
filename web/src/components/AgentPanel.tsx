@@ -1,7 +1,10 @@
 import { useState } from "react";
 import { Link } from "react-router";
 import { BellPlus, Bot, FileText, GitPullRequest, ListChecks, ScrollText, Search, Wrench } from "lucide-react";
-import { ACTION_LABEL, ApiError, items, rpc, type AgentAction, type AgentConfig, type AgentRun, type Page } from "@/lib/api";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { AgentAction, AgentKind, RunStatus, RunTrigger, SubjectKind, type AgentConfig, type AgentRun } from "@/gen/mayday/v1/agents_pb";
+import { items, rpc } from "@/lib/api";
+import { actionLabel } from "@/lib/enums";
 import { useLive, useQuery } from "@/lib/hooks";
 import { useUserName } from "@/lib/people";
 import { useSession } from "@/lib/session";
@@ -11,10 +14,11 @@ import { Button, Card, CardHeader, Dialog, DialogContent, Empty, Field, NativeSe
 import { DictateButton, RunStatusBadge, RunTrace } from "@/components/common";
 import { Markdown } from "@/lib/markdown";
 
-export interface Subject { kind: "INCIDENT" | "ALERT"; ref: string }
+export interface Subject { kind: SubjectKind; ref: string }
 
-export const ACTION_ICON: Record<AgentAction, typeof Bot> = {
-  ANALYZE: Search, REMEDIATE: Wrench, PATCH: GitPullRequest, TIMELINE: ListChecks, POSTMORTEM: FileText, RUNBOOK: ScrollText, ALERT_RULE: BellPlus,
+const ACTION_ICON: Record<AgentAction, typeof Bot> = {
+  [AgentAction.UNSPECIFIED]: Bot, [AgentAction.ANALYZE]: Search, [AgentAction.REMEDIATE]: Wrench, [AgentAction.PATCH]: GitPullRequest,
+  [AgentAction.TIMELINE]: ListChecks, [AgentAction.POSTMORTEM]: FileText, [AgentAction.RUNBOOK]: ScrollText, [AgentAction.ALERT_RULE]: BellPlus,
 };
 
 /** Starts an agent on behalf of the signed-in person; the agent gets that person's permissions. */
@@ -32,7 +36,7 @@ export function useAgentTrigger(subject: Subject, onStarted?: () => void) {
     setPrompt("");
     setRefusal(null);
     try {
-      const list = await items(rpc.agents.listEligibleAgents<Page<AgentConfig>>({ action }));
+      const list = await items(rpc.agents.listEligibleAgents({ action }));
       setAgents(list);
       setAgentId(list[0]?.id ?? "");
     } catch (e) {
@@ -46,12 +50,13 @@ export function useAgentTrigger(subject: Subject, onStarted?: () => void) {
     setRefusal(null);
     try {
       await rpc.agentRuns.startRun({ subjectKind: subject.kind, subjectRef: subject.ref, action: pending, agentId: agentId || undefined, prompt });
-      toast.show(`${ACTION_LABEL[pending]} started. Progress appears on the timeline.`, "success");
+      toast.show(`${actionLabel(pending)} started. Progress appears on the timeline.`, "success");
       setPending(null);
       onStarted?.();
     } catch (e) {
-      if (e instanceof ApiError && e.status !== 401) setRefusal({ text: e.message, warning: e.code === "unavailable" || e.code === "resource_exhausted" });
-      else toast.error(e);
+      const { code, rawMessage } = ConnectError.from(e);
+      if (code === Code.Unauthenticated) toast.error(e);
+      else setRefusal({ text: rawMessage, warning: code === Code.Unavailable || code === Code.ResourceExhausted });
     } finally {
       setBusy(false);
     }
@@ -60,7 +65,7 @@ export function useAgentTrigger(subject: Subject, onStarted?: () => void) {
   const dialog = (
     <Dialog open={pending !== null} onOpenChange={(o) => !o && setPending(null)}>
       {pending && (
-        <DialogContent title={ACTION_LABEL[pending]} description="The agent acts on your behalf and has your permissions. Every change it makes is recorded with its name and yours.">
+        <DialogContent title={actionLabel(pending)} description="The agent acts on your behalf and has your permissions. Every change it makes is recorded with its name and yours.">
           {agents.length === 0 ? (
             <Empty icon={<Bot />} title="No agent can do this yet">
               Configure the LLM provider for the built-in agent, or add an external agent with this action in <Link className="underline" to="/settings/agents">Settings → Agents</Link>.
@@ -69,7 +74,7 @@ export function useAgentTrigger(subject: Subject, onStarted?: () => void) {
             <div className="space-y-4">
               <Field label="Agent">
                 <NativeSelect value={agentId} onChange={(e) => setAgentId(e.target.value)}>
-                  {agents.map((a) => <option key={a.id} value={a.id}>{a.name}{a.kind === "INTERNAL" ? " (built-in)" : ""}</option>)}
+                  {agents.map((a) => <option key={a.id} value={a.id}>{a.name}{a.kind === AgentKind.INTERNAL ? " (built-in)" : ""}</option>)}
                 </NativeSelect>
               </Field>
               <Field label="Instructions (optional)" hint="For example: focus on the database, or open the pull request in repository X.">
@@ -107,8 +112,8 @@ export function AgentActions({ subject, actions }: { subject: Subject; actions: 
         {actions.map((a) => {
           const Icon = ACTION_ICON[a];
           return (
-            <Button key={a} variant="outline" size="sm" className="min-w-0 justify-start px-3 tracking-wide" onClick={() => trigger.open(a)} title={ACTION_LABEL[a]}>
-              <Icon /> <span className="truncate">{ACTION_LABEL[a]}</span>
+            <Button key={a} variant="outline" size="sm" className="min-w-0 justify-start px-3 tracking-wide" onClick={() => trigger.open(a)} title={actionLabel(a)}>
+              <Icon /> <span className="truncate">{actionLabel(a)}</span>
             </Button>
           );
         })}
@@ -119,7 +124,7 @@ export function AgentActions({ subject, actions }: { subject: Subject; actions: 
 }
 
 export function AgentRuns({ subject, subjectId }: { subject: Subject; subjectId: string }) {
-  const { data, reload } = useQuery(() => items(rpc.agentRuns.listRuns<Page<AgentRun>>({ subjectKind: subject.kind, subjectRef: subject.ref })), [subject.kind, subject.ref]);
+  const { data, reload } = useQuery(() => items(rpc.agentRuns.listRuns({ subjectKind: subject.kind, subjectRef: subject.ref })), [subject.kind, subject.ref]);
   const { canWrite } = useSession();
   const userName = useUserName((data ?? []).map((r) => r.onBehalfOf));
   const toast = useToast();
@@ -134,11 +139,11 @@ export function AgentRuns({ subject, subjectId }: { subject: Subject; subjectId:
           <details key={r.id} className="group px-4 py-3">
             <summary className="flex cursor-pointer list-none flex-wrap items-center gap-3">
               <Icon className="size-4" />
-              <span className="font-medium">{ACTION_LABEL[r.action]}</span>
+              <span className="font-medium">{actionLabel(r.action)}</span>
               <span className="text-muted-foreground">by {r.agentName}</span>
               <RunStatusBadge status={r.status} />
               <span className="ml-auto text-[12px] text-muted-foreground">
-                {r.trigger === "AUTO" ? "automatic" : `for ${userName(r.onBehalfOf)}`} · {ago(r.createdAt)}
+                {r.trigger === RunTrigger.AUTO ? "automatic" : `for ${userName(r.onBehalfOf)}`} · {ago(r.createdAt)}
               </span>
             </summary>
             <div className="mt-3 space-y-2 pl-7">
@@ -147,7 +152,7 @@ export function AgentRuns({ subject, subjectId }: { subject: Subject; subjectId:
               {r.error && <p className="text-destructive">{r.error}</p>}
               <RunTrace traceId={r.traceId} />
               {r.approvedBy && <p className="text-muted-foreground">Approved by {r.approvedBy.name}{r.approvedAt && ` · ${ago(r.approvedAt)}`}</p>}
-              {canWrite && r.status === "AWAITING_APPROVAL" && <PatchDecision run={r} onDone={reload} />}
+              {canWrite && r.status === RunStatus.AWAITING_APPROVAL && <PatchDecision run={r} onDone={reload} />}
               {canWrite && !r.finished && (
                 <Button size="sm" variant="ghost" onClick={() => rpc.agentRuns.cancelRun({ id: r.id }).then(reload).catch(toast.error)}>Cancel run</Button>
               )}

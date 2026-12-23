@@ -1,54 +1,58 @@
 import { useState } from "react";
 import { Lock, LockOpen, MessageSquarePlus, ShieldCheck } from "lucide-react";
-import { items, rpc, SEVERITIES, type ChangeRequest, type EffectiveSetting, type Enforcement, type Page, type Scope, type SettingDef, type SettingsView } from "@/lib/api";
+import { Code, ConnectError } from "@connectrpc/connect";
+import { Severity } from "@/gen/mayday/v1/common_pb";
+import { ChangeRequestStatus, Enforcement, Scope, SettingType, Strictness, type ChangeRequest, type EffectiveSetting, type SettingDef } from "@/gen/mayday/v1/policy_pb";
+import { items, rpc } from "@/lib/api";
+import { enumLabel, SEVERITIES } from "@/lib/enums";
 import { useLiveQuery } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
-import { ago, titleCase } from "@/lib/utils";
+import { ago } from "@/lib/utils";
 import { LoadFailed } from "@/components/common";
-import { Badge, Button, Card, Dialog, DialogContent, Empty, Field, Input, NativeSelect, Spinner, Switch, Textarea, Tip } from "@/components/ui";
+import { Badge, Button, Card, Dialog, DialogContent, Empty, Field, EnumSelect, Input, NativeSelect, Spinner, Switch, Textarea, Tip } from "@/components/ui";
 
 function ValueInput({ def, value, onChange, disabled }: { def: SettingDef; value: string; onChange: (v: string) => void; disabled?: boolean }) {
-  if (def.type === "BOOL") return <Switch checked={value === "true"} onCheckedChange={(c) => onChange(String(c))} disabled={disabled} aria-label={def.label} />;
-  if (def.type === "SEVERITY") {
+  if (def.type === SettingType.BOOL) return <Switch checked={value === "true"} onCheckedChange={(c) => onChange(String(c))} disabled={disabled} aria-label={def.label} />;
+  if (def.type === SettingType.SEVERITY) {
     return (
       <NativeSelect value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled} className="w-32" aria-label={def.label}>
-        {[...SEVERITIES, "NONE"].map((s) => <option key={s}>{s}</option>)}
+        {[...SEVERITIES.map((s) => Severity[s]), "NONE"].map((s) => <option key={s}>{s}</option>)}
       </NativeSelect>
     );
   }
-  return <Input value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled} className="w-32" type={def.type === "INT" ? "number" : "text"} min={def.min} max={def.max} aria-label={def.label} />;
+  return <Input value={value} onChange={(e) => onChange(e.target.value)} disabled={disabled} className="w-32" type={def.type === SettingType.INT ? "number" : "text"} min={def.min} max={def.max} aria-label={def.label} />;
 }
 
 export function PoliciesPage() {
   const { teams, projects } = useSession();
-  const [scope, setScope] = useState<Scope>("ORG");
+  const [scope, setScope] = useState(Scope.ORG);
   const [scopeId, setScopeId] = useState("");
-  const ready = scope === "ORG" || !!scopeId;
+  const ready = scope === Scope.ORG || !!scopeId;
 
   return (
     <div className="space-y-4">
       <div className="flex flex-wrap items-center gap-2">
         <div className="inline-flex rounded-full border bg-card p-0.5">
-          {(["ORG", "PROJECT", "TEAM"] as Scope[]).map((s) => (
+          {[Scope.ORG, Scope.PROJECT, Scope.TEAM].map((s) => (
             <button key={s} onClick={() => { setScope(s); setScopeId(""); }}
               className={`h-8 rounded-full px-4 text-[11.5px] font-medium uppercase tracking-wider ${scope === s ? "bg-primary text-primary-foreground" : "text-muted-foreground hover:text-foreground"}`}>
-              {s === "ORG" ? "Organization" : titleCase(s)}
+              {s === Scope.ORG ? "Organization" : enumLabel(Scope, s)}
             </button>
           ))}
         </div>
-        {scope !== "ORG" && (
-          <NativeSelect value={scopeId} onChange={(e) => setScopeId(e.target.value)} className="w-64" aria-label={titleCase(scope)}>
-            <option value="">Select a {scope.toLowerCase()}</option>
-            {(scope === "TEAM" ? teams : projects).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
+        {scope !== Scope.ORG && (
+          <NativeSelect value={scopeId} onChange={(e) => setScopeId(e.target.value)} className="w-64" aria-label={enumLabel(Scope, scope)}>
+            <option value="">Select a {Scope[scope].toLowerCase()}</option>
+            {(scope === Scope.TEAM ? teams : projects).map((x) => <option key={x.id} value={x.id}>{x.name}</option>)}
           </NativeSelect>
         )}
         <p className="w-full text-[12px] text-muted-foreground">
           Teams inherit from their project, and projects from the organization. Administrators can lock a setting or set a minimum that lower levels cannot weaken.
         </p>
       </div>
-      {ready ? <Settings key={`${scope}:${scopeId}`} scope={scope} scopeId={scope === "ORG" ? "org" : scopeId} />
-        : <Card><Empty title={`Select a ${scope.toLowerCase()}`} /></Card>}
+      {ready ? <Settings key={`${scope}:${scopeId}`} scope={scope} scopeId={scope === Scope.ORG ? "org" : scopeId} />
+        : <Card><Empty title={`Select a ${Scope[scope].toLowerCase()}`} /></Card>}
     </div>
   );
 }
@@ -58,14 +62,14 @@ function Settings({ scope, scopeId }: { scope: Scope; scopeId: string }) {
   const { isAdmin } = useSession();
   const toast = useToast();
   const [request, setRequest] = useState<{ def: SettingDef; value: string } | null>(null);
-  const { data, error, reload } = useLiveQuery(() => rpc.policy.getSettings<SettingsView>({ scope, scopeId }), [scope, scopeId], ["setting.changed"]);
+  const { data, error, reload } = useLiveQuery(() => rpc.policy.getSettings({ scope, scopeId }), [scope, scopeId], ["setting.changed"]);
 
   const save = async (def: SettingDef, value: string, enforcement: Enforcement) => {
     try {
       await rpc.policy.setSetting({ scope, scopeId, key: def.key, value, enforcement });
       reload();
     } catch (e) {
-      if ((e as { code?: string }).code === "locked") setRequest({ def, value });
+      if (ConnectError.from(e).code === Code.FailedPrecondition) setRequest({ def, value });
       else toast.error(e);
     }
   };
@@ -83,8 +87,8 @@ function Settings({ scope, scopeId }: { scope: Scope; scopeId: string }) {
           const own = data.raw.find((r) => r.key === def.key);
           // A saved, reset or remotely changed value gives the row new inputs.
           return (
-            <SettingRow key={[def.key, own?.value, own?.enforcement, eff.value].join("|")} def={def} eff={eff} own={own?.value} ownEnforcement={own?.enforcement ?? "NONE"}
-              exception={own?.exception} isAdmin={isAdmin} lockedHere={eff.enforcement !== "NONE" && eff.enforcedBy !== scope}
+            <SettingRow key={[def.key, own?.value, own?.enforcement, eff.value].join("|")} def={def} eff={eff} own={own?.value} ownEnforcement={own?.enforcement ?? Enforcement.NONE}
+              exception={own?.exception} isAdmin={isAdmin} lockedHere={eff.enforcement !== Enforcement.NONE && eff.enforcedBy !== scope}
               onSave={(v, enf) => save(def, v, enf)} onClear={() => clear(def.key)} onRequest={(v) => setRequest({ def, value: v })} />
           );
         })}
@@ -94,13 +98,15 @@ function Settings({ scope, scopeId }: { scope: Scope; scopeId: string }) {
   );
 }
 
+const ENFORCEMENTS: [Enforcement, string][] = [[Enforcement.NONE, "No enforcement"], [Enforcement.MINIMUM, "Minimum"], [Enforcement.LOCKED, "Locked"]];
+
 function SettingRow(props: {
   def: SettingDef; eff: EffectiveSetting; own?: string; ownEnforcement: Enforcement; exception?: boolean; isAdmin: boolean;
   lockedHere: boolean; onSave: (v: string, e: Enforcement) => void; onClear: () => void; onRequest: (v: string) => void;
 }) {
   const { def, eff, own, ownEnforcement, isAdmin, lockedHere } = props;
   const [value, setValue] = useState(own ?? eff.value);
-  const [enf, setEnf] = useState<Enforcement>(ownEnforcement);
+  const [enf, setEnf] = useState(ownEnforcement);
   const dirty = value !== (own ?? eff.value) || enf !== ownEnforcement;
   const inherited = own === undefined;
   return (
@@ -109,13 +115,13 @@ function SettingRow(props: {
         <div className="flex flex-wrap items-center gap-2">
           <span className="font-medium">{def.label}</span>
           {lockedHere && (
-            <Tip content={`Enforced at ${eff.enforcedBy?.toLowerCase()} level: ${eff.enforcement === "LOCKED" ? "locked" : `minimum ${eff.enforcedValue}`}`}>
-              <Badge tone="warning"><Lock />{eff.enforcement === "LOCKED" ? "Locked" : `Min ${eff.enforcedValue}`}</Badge>
+            <Tip content={`Enforced at ${Scope[eff.enforcedBy].toLowerCase()} level: ${eff.enforcement === Enforcement.LOCKED ? "locked" : `minimum ${eff.enforcedValue}`}`}>
+              <Badge tone="warning"><Lock />{eff.enforcement === Enforcement.LOCKED ? "Locked" : `Min ${eff.enforcedValue}`}</Badge>
             </Tip>
           )}
-          {ownEnforcement !== "NONE" && <Badge tone="solid"><ShieldCheck />{ownEnforcement === "LOCKED" ? "Locks lower levels" : "Minimum for lower levels"}</Badge>}
+          {ownEnforcement !== Enforcement.NONE && <Badge tone="solid"><ShieldCheck />{ownEnforcement === Enforcement.LOCKED ? "Locks lower levels" : "Minimum for lower levels"}</Badge>}
           {props.exception && <Badge tone="outline">Approved exception</Badge>}
-          {inherited && <span className="eyebrow">inherited{eff.source ? ` from ${eff.source.toLowerCase()}` : " default"}</span>}
+          {inherited && <span className="eyebrow">inherited{eff.source ? ` from ${Scope[eff.source].toLowerCase()}` : " default"}</span>}
         </div>
         <p className="mt-1 text-[12px] text-muted-foreground">{def.description}</p>
         <code className="text-[11px] text-muted-foreground">{def.key}</code>
@@ -123,11 +129,8 @@ function SettingRow(props: {
       <div className="flex flex-wrap items-center gap-2 md:justify-end">
         <ValueInput def={def} value={value} onChange={setValue} disabled={!eff.editable && !lockedHere} />
         {isAdmin && (
-          <NativeSelect value={enf} onChange={(e) => setEnf(e.target.value as Enforcement)} className="w-36" aria-label="Enforcement">
-            <option value="NONE">No enforcement</option>
-            {def.strictness !== "NONE" && <option value="MINIMUM">Minimum</option>}
-            <option value="LOCKED">Locked</option>
-          </NativeSelect>
+          <EnumSelect type={Enforcement} value={enf} onChange={setEnf} className="w-36" aria-label="Enforcement"
+            options={ENFORCEMENTS.filter(([e]) => e !== Enforcement.MINIMUM || def.strictness !== Strictness.NONE)} />
         )}
         {eff.editable && <Button size="sm" onClick={() => props.onSave(value, enf)} disabled={!dirty}>Save</Button>}
         {eff.resettable && <Tip content="Remove the value at this level and inherit again"><Button size="sm" variant="ghost" onClick={props.onClear}><LockOpen /> Reset</Button></Tip>}
@@ -164,8 +167,8 @@ function RequestChange({ def, proposed, scope, scopeId, onClose }: { def: Settin
 export function ChangeRequestsPage() {
   const { isAdmin, teamName, projects } = useSession();
   const toast = useToast();
-  const { data, reload } = useLiveQuery(() => items(rpc.policy.listChangeRequests<Page<ChangeRequest>>()), [], ["change_request.*"]);
-  const scopeName = (c: ChangeRequest) => c.scope === "ORG" ? "Organization" : c.scope === "TEAM" ? teamName(c.scopeId) : projects.find((p) => p.id === c.scopeId)?.name ?? c.scopeId;
+  const { data, reload } = useLiveQuery(() => items(rpc.policy.listChangeRequests({})), [], ["change_request.*"]);
+  const scopeName = (c: ChangeRequest) => c.scope === Scope.ORG ? "Organization" : c.scope === Scope.TEAM ? teamName(c.scopeId) : projects.find((p) => p.id === c.scopeId)?.name ?? c.scopeId;
   const decide = async (id: string, approve: boolean) => {
     try { await rpc.policy.decideChange({ id, approve, note: "" }); reload(); } catch (e) { toast.error(e); }
   };
@@ -179,11 +182,11 @@ export function ChangeRequestsPage() {
             <div className="flex flex-wrap items-center gap-2">
               <code>{c.key}</code> → <strong>{c.proposedValue}</strong>
               <span className="text-muted-foreground">for {scopeName(c)}</span>
-              <Badge tone={c.status === "APPROVED" ? "success" : c.status === "REJECTED" ? "critical" : "warning"}>{titleCase(c.status)}</Badge>
+              <Badge tone={c.status === ChangeRequestStatus.APPROVED ? "success" : c.status === ChangeRequestStatus.REJECTED ? "critical" : "warning"}>{enumLabel(ChangeRequestStatus, c.status)}</Badge>
             </div>
-            <p className="mt-1 text-muted-foreground">“{c.reason}” — {c.requestedBy.name}, {ago(c.createdAt)}{c.decidedBy ? ` · decided by ${c.decidedBy.name}` : ""}</p>
+            <p className="mt-1 text-muted-foreground">“{c.reason}” — {c.requestedBy?.name}, {ago(c.createdAt)}{c.decidedBy ? ` · decided by ${c.decidedBy.name}` : ""}</p>
           </div>
-          {isAdmin && c.status === "PENDING" && (
+          {isAdmin && c.status === ChangeRequestStatus.PENDING && (
             <div className="flex gap-2"><Button size="sm" variant="ghost" onClick={() => decide(c.id, false)}>Reject</Button><Button size="sm" onClick={() => decide(c.id, true)}>Approve</Button></div>
           )}
         </div>

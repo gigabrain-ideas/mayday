@@ -1,11 +1,14 @@
 import { useState } from "react";
 import { Copy, Link2, Plus, Trash2, Users } from "lucide-react";
-import { rpc, type OrgRole, type Page, type Team, type TeamRole, type User } from "@/lib/api";
+import type { Team } from "@/gen/mayday/v1/directory_pb";
+import { OrgRole, TeamRole, UserPageSchema, type User } from "@/gen/mayday/v1/identity_pb";
+import { create } from "@bufbuild/protobuf";
+import { rpc } from "@/lib/api";
+import { enumLabel } from "@/lib/enums";
 import { useQuery } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
-import { titleCase } from "@/lib/utils";
-import { Badge, Button, Card, CardHeader, Dialog, DialogContent, Empty, Field, Input, NativeSelect, Spinner, Switch, Table, Td, Th } from "@/components/ui";
+import { Badge, Button, Card, CardHeader, Dialog, DialogContent, Empty, EnumSelect, Field, Input, NativeSelect, Spinner, Switch, Table, Td, Th } from "@/components/ui";
 
 export function DirectoryPage() {
   const { teams, projects, isAdmin, reloadDirectory } = useSession();
@@ -98,16 +101,19 @@ function GroupLinks({ team, onDone }: { team: Team; onDone: () => void }) {
   );
 }
 
+const ORG_ROLES: [OrgRole, string][] = [[OrgRole.VIEWER, "Viewer"], [OrgRole.MEMBER, "Member"], [OrgRole.ADMIN, "Admin"]];
+const TEAM_ROLES: [TeamRole, string][] = [[TeamRole.UNSPECIFIED, "Not a member"], [TeamRole.MEMBER, "Member"], [TeamRole.ADMIN, "Team admin"]];
+
 export function UsersPage() {
-  const { isAdmin, teams, me, reloadDirectory } = useSession();
+  const { isAdmin, teams, user, reloadDirectory } = useSession();
   const toast = useToast();
   const [q, setQ] = useState("");
   const search = isAdmin || q.trim().length >= 2;
   const { data, reload } = useQuery(
-    () => search ? rpc.users.listUsers<Page<User>>({ limit: 200, q: q.trim() || undefined }) : Promise.resolve<Page<User>>({ items: [] }), [q, search]);
+    () => search ? rpc.users.listUsers({ limit: 200, q: q.trim() || undefined }) : Promise.resolve(create(UserPageSchema)), [q, search]);
   const [editing, setEditing] = useState<User | null>(null);
-  const [invite, setInvite] = useState({ email: "", name: "", role: "MEMBER" as OrgRole });
-  const update = async (id: string, body: { role?: string; teams?: Record<string, TeamRole>; replaceTeams?: boolean; disabled?: boolean }) => {
+  const [invite, setInvite] = useState({ email: "", name: "", role: OrgRole.MEMBER });
+  const update = async (id: string, body: { role?: OrgRole; teams?: Record<string, TeamRole>; replaceTeams?: boolean; disabled?: boolean }) => {
     try { await rpc.users.updateUser({ id, ...body }); reload(); reloadDirectory(); } catch (e) { toast.error(e); }
   };
   return (
@@ -118,12 +124,10 @@ export function UsersPage() {
         {isAdmin && (
           <form className="ml-auto flex flex-wrap gap-2" onSubmit={async (e) => {
             e.preventDefault();
-            try { await rpc.users.createUser(invite); setInvite({ email: "", name: "", role: "MEMBER" }); reload(); reloadDirectory(); } catch (err) { toast.error(err); }
+            try { await rpc.users.createUser(invite); setInvite({ email: "", name: "", role: OrgRole.MEMBER }); reload(); reloadDirectory(); } catch (err) { toast.error(err); }
           }}>
             <Input type="email" value={invite.email} onChange={(e) => setInvite({ ...invite, email: e.target.value })} placeholder="email@company.com" required className="w-56" />
-            <NativeSelect value={invite.role} onChange={(e) => setInvite({ ...invite, role: e.target.value as OrgRole })} className="w-32">
-              <option value="VIEWER">Viewer</option><option value="MEMBER">Member</option><option value="ADMIN">Admin</option>
-            </NativeSelect>
+            <EnumSelect type={OrgRole} options={ORG_ROLES} value={invite.role} onChange={(role) => setInvite({ ...invite, role })} className="w-32" />
             <Button type="submit" variant="outline"><Plus /> Add user</Button>
           </form>
         )}
@@ -139,14 +143,12 @@ export function UsersPage() {
                   <Td>{u.name}</Td>
                   <Td className="text-muted-foreground">{u.email}</Td>
                   <Td>
-                    {isAdmin && u.id !== me.user.id ? (
-                      <NativeSelect value={u.orgRole} onChange={(e) => update(u.id, { role: e.target.value })} className="w-32" aria-label="Role">
-                        <option value="VIEWER">Viewer</option><option value="MEMBER">Member</option><option value="ADMIN">Admin</option>
-                      </NativeSelect>
-                    ) : <Badge tone={u.orgRole === "ADMIN" ? "solid" : "neutral"}>{titleCase(u.orgRole)}</Badge>}
+                    {isAdmin && u.id !== user.id ? (
+                      <EnumSelect type={OrgRole} options={ORG_ROLES} value={u.orgRole} onChange={(role) => update(u.id, { role })} className="w-32" aria-label="Role" />
+                    ) : <Badge tone={u.orgRole === OrgRole.ADMIN ? "solid" : "neutral"}>{enumLabel(OrgRole, u.orgRole)}</Badge>}
                   </Td>
                   <Td className="text-muted-foreground">
-                    {Object.entries(u.teams).map(([t, r]) => `${teams.find((x) => x.id === t)?.name ?? "?"}${r === "ADMIN" ? " (admin)" : ""}`).join(", ") || "—"}
+                    {Object.entries(u.teams).map(([t, r]) => `${teams.find((x) => x.id === t)?.name ?? "?"}${r === TeamRole.ADMIN ? " (admin)" : ""}`).join(", ") || "—"}
                   </Td>
                   <Td className="text-right">{isAdmin && <Button size="sm" variant="ghost" onClick={() => setEditing(u)}><Users /> Teams</Button>}</Td>
                 </tr>
@@ -162,14 +164,12 @@ export function UsersPage() {
               {teams.map((t) => (
                 <div key={t.id} className="flex items-center justify-between gap-3">
                   <span>{t.name}</span>
-                  <NativeSelect value={editing.teams[t.id] ?? ""} className="w-36" aria-label={`Role in ${t.name}`}
-                    onChange={(e) => {
+                  <EnumSelect type={TeamRole} options={TEAM_ROLES} value={editing.teams[t.id] ?? TeamRole.UNSPECIFIED} className="w-36" aria-label={`Role in ${t.name}`}
+                    onChange={(role) => {
                       const next = { ...editing.teams };
-                      if (e.target.value) next[t.id] = e.target.value as TeamRole; else delete next[t.id];
+                      if (role) next[t.id] = role; else delete next[t.id];
                       setEditing({ ...editing, teams: next });
-                    }}>
-                    <option value="">Not a member</option><option value="MEMBER">Member</option><option value="ADMIN">Team admin</option>
-                  </NativeSelect>
+                    }} />
                 </div>
               ))}
               <div className="flex justify-between gap-2 pt-4">
@@ -197,10 +197,10 @@ export function SecretOnce({ label, value }: { label: string; value: string }) {
 }
 
 function AgentAdminCard() {
-  const { me, reloadMe } = useSession();
+  const { me, user, reloadMe } = useSession();
   const toast = useToast();
-  const orgAllowed = !!me.agentAdminOrgAllowed;
-  const on = !!me.user.allowAgentAdmin;
+  const orgAllowed = me.agentAdminOrgAllowed;
+  const on = user.allowAgentAdmin;
   return (
     <Card className="p-4 xl:col-span-2">
       <div className="flex items-start gap-4">

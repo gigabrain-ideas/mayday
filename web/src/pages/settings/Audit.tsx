@@ -1,5 +1,6 @@
 import { ShieldCheck } from "lucide-react";
-import { rpc, type AuditSinkStatus, type AuditStatus } from "@/lib/api";
+import type { AuditSinkStatus } from "@/gen/mayday/v1/audit_pb";
+import { rpc } from "@/lib/api";
 import { useQuery } from "@/lib/hooks";
 import { Badge, Card, CardHeader, Empty, Spinner, Table, Td, Th } from "@/components/ui";
 
@@ -24,10 +25,10 @@ function health(s: AuditSinkStatus) {
   return <Badge tone="success">Delivering</Badge>;
 }
 
-const n = (v: number) => Number(v).toLocaleString();
+const n = (v: bigint) => v.toLocaleString();
 
 export function AuditPage() {
-  const { data } = useQuery(() => rpc.audit.getAuditStatus<AuditStatus>(), []);
+  const { data } = useQuery(() => rpc.audit.getAuditStatus({}), []);
   if (!data) return <div className="flex justify-center p-10"><Spinner /></div>;
   return (
     <div className="grid gap-5 xl:grid-cols-[2fr_1fr]">

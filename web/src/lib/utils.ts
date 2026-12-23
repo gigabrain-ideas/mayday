@@ -1,13 +1,14 @@
 import { clsx, type ClassValue } from "clsx";
 import { twMerge } from "tailwind-merge";
+import { timestampDate, timestampFromDate, timestampMs, type Timestamp } from "@bufbuild/protobuf/wkt";
 
 export function cn(...inputs: ClassValue[]) {
   return twMerge(clsx(inputs));
 }
 
-export function ago(iso?: string | null, now = Date.now()): string {
-  if (!iso) return "—";
-  const s = Math.round((now - new Date(iso).getTime()) / 1000);
+export function ago(at?: Timestamp, now = Date.now()): string {
+  if (!at) return "—";
+  const s = Math.round((now - timestampMs(at)) / 1000);
   if (s < 0) return "in the future";
   if (s < 60) return `${s}s ago`;
   if (s < 3600) return `${Math.floor(s / 60)}m ago`;
@@ -25,31 +26,31 @@ export function duration(minutes?: number | null): string {
   return `${Math.round(h / 24)}d`;
 }
 
-export function between(a?: string | null, b?: string | null): string {
+export function between(a?: Timestamp, b?: Timestamp): string {
   if (!a || !b) return "—";
-  return duration((new Date(b).getTime() - new Date(a).getTime()) / 60000);
+  return duration((timestampMs(b) - timestampMs(a)) / 60000);
 }
 
-export function dateTime(iso?: string | null): string {
-  if (!iso) return "—";
-  const d = new Date(iso);
-  return d.toLocaleString(undefined, { year: "numeric", month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" });
+export function dateTime(at?: Timestamp): string {
+  if (!at) return "—";
+  return timestampDate(at).toLocaleString(undefined, { year: "numeric", month: "short", day: "2-digit", hour: "2-digit", minute: "2-digit" });
 }
 
-export function time(iso: string): string {
-  return new Date(iso).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
+export function time(at?: Timestamp): string {
+  if (!at) return "—";
+  return timestampDate(at).toLocaleTimeString(undefined, { hour: "2-digit", minute: "2-digit" });
 }
 
 /** Value for <input type="datetime-local"> in local time. */
-export function toLocalInput(iso?: string | null): string {
-  if (!iso) return "";
-  const d = new Date(iso);
+export function toLocalInput(at?: Timestamp): string {
+  if (!at) return "";
+  const d = timestampDate(at);
   const pad = (n: number) => String(n).padStart(2, "0");
   return `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}T${pad(d.getHours())}:${pad(d.getMinutes())}`;
 }
 
-export function fromLocalInput(v: string): string | undefined {
-  return v ? new Date(v).toISOString() : undefined;
+export function fromLocalInput(v: string): Timestamp | undefined {
+  return v ? timestampFromDate(new Date(v)) : undefined;
 }
 
 export function titleCase(s: string) {

@@ -2,7 +2,9 @@ import { lazy, StrictMode, Suspense, useCallback, useEffect, useState } from "re
 import { createRoot } from "react-dom/client";
 import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import "./index.css";
-import { ApiError, rpc, type Me } from "@/lib/api";
+import { Code, ConnectError } from "@connectrpc/connect";
+import type { Me } from "@/gen/mayday/v1/identity_pb";
+import { rpc } from "@/lib/api";
 import { completeSignIn, configure, loadConfig } from "@/lib/oidc";
 import { reconnectDelay } from "@/lib/live";
 import { SessionProvider } from "@/lib/session";
@@ -37,8 +39,8 @@ function Root() {
   const [signInFailed, setSignInFailed] = useState(false);
   // Only "unauthenticated" shows sign-in. Other errors (back-end down, restart, overload) show that Mayday is unavailable and try again later.
   const loadMe = useCallback(() => {
-    const load = (attempt: number): Promise<void> => loadConfig().then(configure).then(completeSignIn).then((ok) => { if (!ok) setSignInFailed(true); return rpc.auth.getMe<Me>(); }).then((m) => { setUnavailable(false); setMe(m); }).catch((e: unknown) => {
-      if (e instanceof ApiError && e.status === 401) { setUnavailable(false); setMe(null); return; }
+    const load = (attempt: number): Promise<void> => loadConfig().then(configure).then(completeSignIn).then((ok) => { if (!ok) setSignInFailed(true); return rpc.auth.getMe({}); }).then((m) => { setUnavailable(false); setMe(m); }).catch((e: unknown) => {
+      if (e instanceof ConnectError && e.code === Code.Unauthenticated) { setUnavailable(false); setMe(null); return; }
       setUnavailable(true);
       setTimeout(() => load(attempt + 1), reconnectDelay(attempt));
     });

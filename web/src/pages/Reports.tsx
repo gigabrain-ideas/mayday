@@ -1,7 +1,12 @@
-import { useMemo, useState } from "react";
-import { Link, useSearchParams } from "react-router";
-import { rpc, SEVERITIES, type Report, type Severity } from "@/lib/api";
+import { useState } from "react";
+import { Link } from "react-router";
+import { timestampFromDate, timestampNow } from "@bufbuild/protobuf/wkt";
+import { Severity } from "@/gen/mayday/v1/common_pb";
+import type { DayRow, Report } from "@/gen/mayday/v1/reporting_pb";
+import { rpc } from "@/lib/api";
+import { enumValues, SEVERITIES } from "@/lib/enums";
 import { useQuery } from "@/lib/hooks";
+import { useUrlFilters } from "@/lib/params";
 import { useSession } from "@/lib/session";
 import { cn, duration } from "@/lib/utils";
 import { Card, CardHeader, Input, MultiSelect, Spinner, Table, Td, Th } from "@/components/ui";
@@ -15,7 +20,8 @@ const PERIODS = [
 ];
 
 /** Severity is ordinal: one gray ramp, darkest = most severe. Red stays reserved for status. */
-const SEV_FILL: Record<Severity, string> = { SEV1: "var(--chart-1)", SEV2: "var(--chart-2)", SEV3: "var(--chart-3)", SEV4: "var(--chart-4)", SEV5: "var(--chart-5)" };
+const fill = (s: Severity) => `var(--chart-${s})`;
+const count = (d: DayRow, s: Severity) => d.bySeverity[Severity[s]] ?? 0;
 
 /** Local midnight at the start of the day [iso] (YYYY-MM-DD) plus [plusDays]. */
 function localDay(iso: string, plusDays = 0) {
@@ -23,28 +29,23 @@ function localDay(iso: string, plusDays = 0) {
   return new Date(y, m - 1, d + plusDays);
 }
 
-export function ReportsPage() {
-  const [params, setParams] = useSearchParams();
-  const { teams } = useSession();
-  const period = params.get("period") ?? "30";
-  const team = params.get("team")?.split(",").filter(Boolean) ?? [];
-  const severity = (params.get("severity")?.split(",").filter(Boolean) ?? []) as Severity[];
-  const [from, setFrom] = useState(params.get("from") ?? "");
-  const [to, setTo] = useState(params.get("to") ?? "");
-  const range = useMemo(() => {
-    if (period === "custom" && from && to) return { from: localDay(from).toISOString(), to: localDay(to, 1).toISOString() };
-    const days = Number(period === "custom" ? 30 : period);
-    const end = new Date();
-    return { from: new Date(end.getTime() - days * 86400000).toISOString(), to: end.toISOString() };
-  }, [period, from, to]);
-  const { data: r, loading, error, reload } = useQuery(() => rpc.reports.getReport<Report>({ team, severity, from: range.from, to: range.to }), [team.join(), severity.join(), range.from, range.to]);
+/** The days of a custom period, or the last days until now. */
+function range(period: string, from: string, to: string) {
+  if (period === "custom" && from && to) return { from: timestampFromDate(localDay(from)), to: timestampFromDate(localDay(to, 1)) };
+  const days = period === "custom" ? 30 : Number(period);
+  return { from: timestampFromDate(new Date(Date.now() - days * 86_400_000)), to: timestampNow() };
+}
 
-  const set = (k: string, v: string | string[]) => {
-    const n = new URLSearchParams(params);
-    const val = Array.isArray(v) ? v.join(",") : v;
-    if (val) n.set(k, val); else n.delete(k);
-    setParams(n, { replace: true });
-  };
+export function ReportsPage() {
+  const filters = useUrlFilters();
+  const { set } = filters;
+  const { teams } = useSession();
+  const period = filters.get("period") ?? "30";
+  const team = filters.list("team") ?? [];
+  const severity = enumValues(Severity, filters.list("severity") ?? []);
+  const [from, setFrom] = useState(filters.get("from") ?? "");
+  const [to, setTo] = useState(filters.get("to") ?? "");
+  const { data: r, loading, error, reload } = useQuery(() => rpc.reports.getReport({ team, severity, ...range(period, from, to) }), [team.join(), severity.join(), period, from, to]);
 
   return (
     <>
@@ -65,7 +66,7 @@ export function ReportsPage() {
           </>
         )}
         <MultiSelect label="Teams" value={team} onChange={(v) => set("team", v)} options={teams.map((t) => ({ value: t.id, label: t.name }))} />
-        <MultiSelect label="Severity" value={severity} onChange={(v) => set("severity", v)} options={SEVERITIES.map((s) => ({ value: s, label: s }))} />
+        <MultiSelect label="Severity" value={severity} onChange={(v) => set("severity", v.map((s) => Severity[s]))} options={SEVERITIES.map((s) => ({ value: s, label: Severity[s] }))} />
       </div>
       {error && !r ? <Card><LoadFailed what="report" error={error} onRetry={reload} /></Card> : !r ? <div className="flex justify-center p-16"><Spinner /></div> : (
         <div className={cn("space-y-5 transition-opacity duration-150", loading && "opacity-60")}>
@@ -134,7 +135,7 @@ function Legend() {
     <div className="flex flex-wrap gap-3">
       {SEVERITIES.map((s) => (
         <span key={s} className="flex items-center gap-1.5 text-[11px] text-muted-foreground">
-          <span className="size-2.5 rounded-sm" style={{ background: SEV_FILL[s] }} />{s}
+          <span className="size-2.5 rounded-sm" style={{ background: fill(s) }} />{Severity[s]}
         </span>
       ))}
     </div>
@@ -144,7 +145,7 @@ function Legend() {
 function DayChart({ r }: { r: Report }) {
   const [hover, setHover] = useState<number | null>(null);
   const days = r.byDay;
-  const totals = days.map((d) => SEVERITIES.reduce((a, s) => a + (d.bySeverity[s] ?? 0), 0));
+  const totals = days.map((d) => SEVERITIES.reduce((a, s) => a + (count(d, s)), 0));
   const max = Math.max(1, ...totals);
   const ticks = Array.from(new Set([0, Math.ceil(max / 2), max]));
   const W = 1000, H = 220, pad = { l: 28, r: 8, t: 10, b: 24 };
@@ -169,11 +170,11 @@ function DayChart({ r }: { r: Report }) {
             <g key={d.day} onMouseEnter={() => setHover(i)}>
               <rect x={x} y={pad.t} width={bw} height={H - pad.t - pad.b} fill={hover === i ? "var(--accent)" : "transparent"} />
               {[...SEVERITIES].reverse().map((s) => {
-                const v = d.bySeverity[s] ?? 0;
+                const v = count(d, s);
                 if (!v) return null;
                 const y0 = y(acc), y1 = y(acc + v);
                 acc += v;
-                return <rect key={s} x={x + 1} y={y1 + 1} width={w} height={Math.max(0, y0 - y1 - 2)} rx={2} fill={SEV_FILL[s]} />;
+                return <rect key={s} x={x + 1} y={y1 + 1} width={w} height={Math.max(0, y0 - y1 - 2)} rx={2} fill={fill(s)} />;
               })}
               {(i % Math.ceil(days.length / 10) === 0) && (
                 <text x={x + bw / 2} y={H - 6} textAnchor="middle" fontSize={10} fill="var(--muted-foreground)">{d.day.slice(5)}</text>
@@ -186,8 +187,8 @@ function DayChart({ r }: { r: Report }) {
         <div className="pointer-events-none absolute top-2 z-10 rounded-md border bg-card/95 px-3 py-2 text-[12px] shadow-lg backdrop-blur"
           style={{ left: `clamp(8px, calc(${((pad.l + hover * bw + bw / 2) / W) * 100}% - 80px), calc(100% - 180px))` }}>
           <div className="font-medium">{hd.day} · {totals[hover]} incidents</div>
-          {SEVERITIES.filter((s) => hd.bySeverity[s]).map((s) => (
-            <div key={s} className="flex items-center gap-2 text-muted-foreground"><span className="size-2 rounded-sm" style={{ background: SEV_FILL[s] }} />{s}: {hd.bySeverity[s]}</div>
+          {SEVERITIES.filter((s) => count(hd, s)).map((s) => (
+            <div key={s} className="flex items-center gap-2 text-muted-foreground"><span className="size-2 rounded-sm" style={{ background: fill(s) }} />{Severity[s]}: {count(hd, s)}</div>
           ))}
           <div className="text-muted-foreground">Alerts: {hd.alerts}</div>
         </div>

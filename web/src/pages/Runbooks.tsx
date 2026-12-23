@@ -1,7 +1,10 @@
 import { useEffect, useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router";
 import { BadgeCheck, Ban, ChevronDown, ChevronRight, Pencil, Plus, ScrollText, TriangleAlert } from "lucide-react";
-import { rpc, type AgentRunbook, type RunbookAutonomy, type RunbookStatus, type Scope, type Team } from "@/lib/api";
+import type { Team } from "@/gen/mayday/v1/directory_pb";
+import { Scope } from "@/gen/mayday/v1/policy_pb";
+import { RunbookStatus, type AgentRunbook } from "@/gen/mayday/v1/runbooks_pb";
+import { rpc } from "@/lib/api";
 import { useLiveQuery, useQuery } from "@/lib/hooks";
 import { useUserName } from "@/lib/people";
 import { useSession } from "@/lib/session";
@@ -11,13 +14,14 @@ import { Markdown } from "@/lib/markdown";
 import { Badge, Button, Card, CardHeader, Dialog, DialogContent, Empty, Field, Input, Spinner, Textarea } from "@/components/ui";
 
 const STATUS: Record<RunbookStatus, { label: string; tone: "outline" | "success" | "neutral" }> = {
-  DRAFT: { label: "Draft", tone: "outline" }, APPROVED: { label: "Approved for agents", tone: "success" }, REVOKED: { label: "Revoked", tone: "neutral" },
+  [RunbookStatus.UNSPECIFIED]: { label: "", tone: "outline" },
+  [RunbookStatus.DRAFT]: { label: "Draft", tone: "outline" }, [RunbookStatus.APPROVED]: { label: "Approved for agents", tone: "success" }, [RunbookStatus.REVOKED]: { label: "Revoked", tone: "neutral" },
 };
 
 const matchText = (rb: AgentRunbook) => [
-  rb.match.source && `source ${rb.match.source}`,
-  ...Object.entries(rb.match.labels).map(([k, v]) => `${k}=${v}`),
-  rb.match.fingerprint && `fingerprint ${rb.match.fingerprint}`,
+  rb.match?.source && `source ${rb.match.source}`,
+  ...Object.entries(rb.match?.labels ?? {}).map(([k, v]) => `${k}=${v}`),
+  rb.match?.fingerprint && `fingerprint ${rb.match.fingerprint}`,
 ].filter(Boolean).join(" · ");
 
 /** Runbooks that teams approve for agentic use on one type of alert. See docs/domain.md. */
@@ -26,13 +30,13 @@ export function TeamRunbooks({ team }: { team: Team }) {
   const teamOf = (id?: string) => teams.find((t) => t.id === id);
   const proposing = (rb: AgentRunbook) => rb.proposedByTeam ?? rb.teamIds[0];
   const toast = useToast();
-  const list = useLiveQuery(() => rpc.runbooks.listRunbooks<{ items: AgentRunbook[]; autonomy: RunbookAutonomy }>({ teamId: team.id }), [team.id], ["runbook.*", "setting.changed"]);
+  const list = useLiveQuery(() => rpc.runbooks.listRunbooks({ teamId: team.id }), [team.id], ["runbook.*", "setting.changed"]);
   const [editing, setEditing] = useState<AgentRunbook | "new" | null>(null);
   const autonomy = list.data?.autonomy;
   const runbooks = list.data?.items;
   const userName = useUserName((runbooks ?? []).flatMap((rb) => [rb.proposerApproval?.userId, rb.amenderApproval?.userId, rb.approvedBy?.id]));
   const loaded = !!list.data;
-  const showBlocked = !!autonomy && !autonomy.on && !!runbooks?.some((rb) => rb.status === "APPROVED" || team.canManageMembers);
+  const showBlocked = !!autonomy && !autonomy.on && !!runbooks?.some((rb) => rb.status === RunbookStatus.APPROVED || team.canManageMembers);
   const [params] = useSearchParams();
   const [linked] = useState(() => params.get("runbook"));
   const [open, setOpen] = useState<string | null>(linked);
@@ -76,13 +80,13 @@ export function TeamRunbooks({ team }: { team: Team }) {
               </div>
               <div className="text-[12px] text-muted-foreground">Alerts with {matchText(rb)}</div>
               <div className="flex flex-wrap gap-1">{rb.allowedTools.map((t) => <Badge key={t} tone="outline">{t}</Badge>)}</div>
-              {rb.status !== "APPROVED" && (
+              {rb.status !== RunbookStatus.APPROVED && (
                 <div className="text-[11.5px] text-muted-foreground">
                   {rb.proposerApproval ? `Approved for ${teamOf(proposing(rb))?.name ?? "the proposing team"} by ${userName(rb.proposerApproval.userId)}` : `Waiting for an admin of ${teamOf(proposing(rb))?.name ?? "the proposing team"}`}
                   {rb.amendedByTeam && (rb.amenderApproval ? ` · approved for ${teamOf(rb.amendedByTeam)?.name ?? "the amending team"} by ${userName(rb.amenderApproval.userId)}` : ` · waiting for a member of ${teamOf(rb.amendedByTeam)?.name ?? "the team that last amended it"}`)}
                 </div>
               )}
-              {rb.status === "APPROVED" && rb.approvedBy && (
+              {rb.status === RunbookStatus.APPROVED && rb.approvedBy && (
                 <div className="text-[11.5px] text-muted-foreground">Approved by {userName(rb.approvedBy.id)} · {dateTime(rb.approvedAt)}</div>
               )}
               {open === rb.id && <div className="rounded-xl border p-3"><Markdown text={rb.body} /></div>}
@@ -102,9 +106,9 @@ function RunbookForm({ team, runbook, onDone }: { team: Team; runbook?: AgentRun
   const [f, setF] = useState(() => ({
     title: runbook?.title ?? "",
     body: runbook?.body ?? "",
-    source: runbook?.match.source ?? "",
-    labels: Object.entries(runbook?.match.labels ?? {}).map(([k, v]) => `${k}=${v}`).join(", "),
-    fingerprint: runbook?.match.fingerprint ?? "",
+    source: runbook?.match?.source ?? "",
+    labels: Object.entries(runbook?.match?.labels ?? {}).map(([k, v]) => `${k}=${v}`).join(", "),
+    fingerprint: runbook?.match?.fingerprint ?? "",
     tools: (runbook?.allowedTools ?? ["resolve_alert"]).join(", "),
   }));
   const save = async () => {
@@ -146,7 +150,7 @@ const AUTO_REMEDIATION = "agents.auto_remediation";
 /** Approved runbooks act only when the team allows automatic agent remediation. */
 function AutonomyBlocked({ lockedBy }: { lockedBy?: Scope }) {
   const locked = !!lockedBy;
-  const who = lockedBy === "PROJECT" ? "Project administrators" : "Organization administrators";
+  const who = lockedBy === Scope.PROJECT ? "Project administrators" : "Organization administrators";
   return (
     <div role="status" className="mx-4 mb-3 flex gap-3 rounded-lg border border-warning/50 bg-warning-soft p-3 text-[13px]">
       <TriangleAlert className="mt-0.5 size-4 shrink-0" />
@@ -174,7 +178,7 @@ function AutonomyBlocked({ lockedBy }: { lockedBy?: Scope }) {
 /** The stable link of a runbook (for example the runbook_url of an alert rule): opens it in the runbooks of its team. */
 export function RunbookLinkPage() {
   const { id = "" } = useParams();
-  const runbook = useQuery(() => rpc.runbooks.getRunbook<AgentRunbook>({ id }), [id]);
+  const runbook = useQuery(() => rpc.runbooks.getRunbook({ id }), [id]);
   if (runbook.error) return <Navigate to="/oncall" replace />;
   if (!runbook.data) return <div className="flex justify-center p-8"><Spinner /></div>;
   return <Navigate to={`/oncall?team=${encodeURIComponent(runbook.data.teamIds[0])}&runbook=${encodeURIComponent(id)}`} replace />;

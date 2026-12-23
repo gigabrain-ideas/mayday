@@ -1,46 +1,48 @@
 import { useCallback, useState } from "react";
-import { Link, useNavigate, useSearchParams } from "react-router";
+import { Link, useNavigate } from "react-router";
 import { Plus, Search, Siren } from "lucide-react";
-import { rpc, SEVERITIES, type Incident, type Page, type Severity } from "@/lib/api";
+import { timestampNow } from "@bufbuild/protobuf/wkt";
+import { Severity } from "@/gen/mayday/v1/common_pb";
+import type { Incident, IncidentPage } from "@/gen/mayday/v1/incidents_pb";
+import { rpc } from "@/lib/api";
+import { enumValues, SEVERITIES } from "@/lib/enums";
 import { useLive, useQuery, useSpreadReload } from "@/lib/hooks";
 import { RELOAD_SPREAD } from "@/lib/live";
+import { useUrlFilters } from "@/lib/params";
 import { useUserName } from "@/lib/people";
 import { patchIncidents } from "@/lib/patch";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { ago, between, cn, fromLocalInput } from "@/lib/utils";
-import { Button, Card, Dialog, DialogContent, Empty, Field, Input, MultiSelect, NativeSelect, Spinner, Table, Td, Textarea, Th } from "@/components/ui";
+import { Button, Card, Dialog, DialogContent, Empty, Field, Input, MultiSelect, EnumSelect, Spinner, Table, Td, Textarea, Th } from "@/components/ui";
 import { DictateButton, IncidentStatusBadge, LoadFailed, PageHeader, PersonSelect, SeverityBadge } from "@/components/common";
 
 export function IncidentsPage() {
-  const [params, setParams] = useSearchParams();
+  const filters = useUrlFilters();
   const { teams, teamName, canWrite } = useSession();
   const nav = useNavigate();
   const toast = useToast();
-  const scope = params.get("scope") ?? "open";
-  const severity = (params.get("severity")?.split(",").filter(Boolean) ?? []) as Severity[];
-  const team = params.get("team")?.split(",").filter(Boolean) ?? [];
-  const [q, setQ] = useState(params.get("q") ?? "");
+  const scope = filters.get("scope") ?? "open";
+  const severity = enumValues(Severity, filters.list("severity") ?? []);
+  const team = filters.list("team") ?? [];
+  const [q, setQ] = useState(filters.get("q") ?? "");
   const [extra, setExtra] = useState<Incident[]>([]);
   const [cursor, setCursor] = useState<string | undefined>();
-  const filter = { open: scope === "open", severity, team, q: params.get("q") || undefined, limit: 50 };
-  const list = (cursor?: string) => rpc.incidents.listIncidents<Page<Incident>>({ ...filter, cursor });
+  const filter = { open: scope === "open", severity, team, q: filters.get("q") || undefined, limit: 50 };
+  const list = (cursor?: string) => rpc.incidents.listIncidents({ ...filter, cursor });
   const { data, error, loading, reload, update } = useQuery(() => list(), [JSON.stringify(filter)]);
   const reloadLater = useSpreadReload(useCallback(() => { setExtra([]); reload(); }, [reload, setExtra]));
   // Each incident event carries the row: the list patches itself. It reloads after events were lost, with more pages loaded, or with a
   // text search. Timeline entries change no column of this list.
   useLive({ types: ["incident.created", "incident.updated"] }, (t) => t.startsWith("incident.") && t !== "incident.timeline", (e) => {
-    const patch = (page: Page<Incident>) => patchIncidents(page, e.item, { open: filter.open, severity, teamIds: team, q: filter.q });
+    const patch = (page: IncidentPage) => patchIncidents(page, e.item, { open: filter.open, severity, teamIds: team, q: filter.q });
     // Events can arrive faster than renders: each patch builds on the previous one.
     if (e.type.startsWith("incident.") && data && !extra.length && patch(data)) update((page) => patch(page) ?? page);
     else reloadLater();
   }, RELOAD_SPREAD, true);
 
   const set = (k: string, v: string | string[]) => {
-    const n = new URLSearchParams(params);
-    const val = Array.isArray(v) ? v.join(",") : v;
-    if (val) n.set(k, val); else n.delete(k);
-    setParams(n, { replace: true });
+    filters.set(k, v);
     setExtra([]);
   };
 
@@ -67,7 +69,7 @@ export function IncidentsPage() {
             </button>
           ))}
         </div>
-        <MultiSelect label="Severity" value={severity} onChange={(v) => set("severity", v)} options={SEVERITIES.map((s) => ({ value: s, label: s }))} />
+        <MultiSelect label="Severity" value={severity} onChange={(v) => set("severity", v.map((s) => Severity[s]))} options={SEVERITIES.map((s) => ({ value: s, label: Severity[s] }))} />
         <MultiSelect label="Team" value={team} onChange={(v) => set("team", v)} options={teams.map((t) => ({ value: t.id, label: t.name }))} />
         <form className="relative ml-auto w-full sm:w-72" onSubmit={(e) => { e.preventDefault(); set("q", q); }}>
           <Search className="absolute left-3 top-2.5 size-4 text-muted-foreground" />
@@ -96,7 +98,7 @@ export function IncidentsPage() {
                   <Td className="hidden text-muted-foreground lg:table-cell">{i.teamIds.map(teamName).join(", ")}</Td>
                   <Td className="hidden text-muted-foreground md:table-cell">{userName(i.commanderId)}</Td>
                   <Td className="whitespace-nowrap text-muted-foreground">{ago(i.reportedAt)}</Td>
-                  <Td className="hidden whitespace-nowrap text-muted-foreground md:table-cell">{between(i.impactStartedAt ?? i.reportedAt, i.resolvedAt ?? new Date().toISOString())}</Td>
+                  <Td className="hidden whitespace-nowrap text-muted-foreground md:table-cell">{between(i.impactStartedAt ?? i.reportedAt, i.resolvedAt ?? timestampNow())}</Td>
                 </tr>
               ))}
             </tbody>
@@ -114,14 +116,14 @@ function DeclareIncident() {
   const toast = useToast();
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [form, setForm] = useState({ title: "", description: "", severity: "SEV2" as Severity, teamIds: [] as string[], commanderId: "", impactStartedAt: "" });
+  const [form, setForm] = useState({ title: "", description: "", severity: Severity.SEV2, teamIds: [] as string[], commanderId: "", impactStartedAt: "" });
 
   const submit = async (e: React.FormEvent) => {
     e.preventDefault();
     if (form.teamIds.length === 0) return toast.show("Select at least one responder team.", "error");
     setBusy(true);
     try {
-      const inc = await rpc.incidents.declareIncident<Incident>({
+      const inc = await rpc.incidents.declareIncident({
         ...form, commanderId: form.commanderId || undefined, impactStartedAt: fromLocalInput(form.impactStartedAt),
       });
       setOpen(false);
@@ -147,9 +149,7 @@ function DeclareIncident() {
           </Field>
           <div className="grid grid-cols-2 gap-3">
             <Field label="Severity">
-              <NativeSelect value={form.severity} onChange={(e) => setForm({ ...form, severity: e.target.value as Severity })}>
-                {SEVERITIES.map((s) => <option key={s}>{s}</option>)}
-              </NativeSelect>
+              <EnumSelect type={Severity} options={SEVERITIES.map((s) => [s, Severity[s]])} value={form.severity} onChange={(severity) => setForm({ ...form, severity })} />
             </Field>
             <Field label="Impact started">
               <Input type="datetime-local" value={form.impactStartedAt} onChange={(e) => setForm({ ...form, impactStartedAt: e.target.value })} />
