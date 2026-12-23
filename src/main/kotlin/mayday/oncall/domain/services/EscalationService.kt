@@ -1,6 +1,5 @@
 package mayday.oncall.domain.services
 
-import mayday.AppSettings
 import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.primary.AlertQueries
@@ -63,12 +62,9 @@ class EscalationService(
     private val settings: PolicyReader,
     private val events: EventPublisher,
     private val clock: Clock,
-    app: AppSettings,
     private val pager: Pager?,
 ) : Escalations,
     AlertLifecycle {
-    private val publicUrl = app.publicUrl
-
     override suspend fun create(input: EscalationPolicyInput): EscalationPolicy {
         val by = caller()
         val team = directory.team(input.teamId ?: throw Invalid("A team is required"))
@@ -306,7 +302,6 @@ class EscalationService(
                 PageNotice(
                     alert.id,
                     alert.title,
-                    "${publicUrl.trimEnd('/')}/alerts/${alert.id}",
                     alert.severity,
                     policy.teamId,
                     policy.id,

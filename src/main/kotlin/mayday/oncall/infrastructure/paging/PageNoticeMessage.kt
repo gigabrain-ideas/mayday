@@ -20,11 +20,11 @@ data class PageNoticeMessage(
     val recipients: List<PageRecipientMessage>,
 )
 
-fun PageNotice.toMessage() =
+fun PageNotice.toMessage(publicUrl: String) =
     PageNoticeMessage(
         alertId = alertId,
         alertTitle = alertTitle,
-        alertUrl = alertUrl,
+        alertUrl = "$publicUrl/alerts/$alertId",
         severity = severity,
         teamId = teamId,
         policyId = policyId,

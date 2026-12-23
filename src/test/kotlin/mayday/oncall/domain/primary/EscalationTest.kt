@@ -430,13 +430,6 @@ class EscalationTest
                         .recipients
                         .map { it.id },
                 )
-                assertEquals(
-                    "http://mayday.test/alerts/${alert.id}",
-                    f.pager.pages
-                        .single()
-                        .alertUrl,
-                )
-
                 clock.advance(Duration.ofMinutes(4))
                 esc.tick()
                 assertEquals(1, f.pager.pages.size)

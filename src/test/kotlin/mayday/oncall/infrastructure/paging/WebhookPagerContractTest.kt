@@ -16,13 +16,14 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFails
 
+private const val MAYDAY = "https://mayday.example.com"
+
 /** Contract for a paging endpoint: what a chat bridge or SMS gateway gets, and when Mayday counts a page as delivered. */
 class WebhookPagerContractTest {
     private val notice =
         PageNotice(
             Ids.new(),
             "Disk 95% on db-1",
-            "http://mayday/alerts/1",
             Severity.SEV2,
             Ids.new(),
             Ids.new(),
@@ -68,12 +69,13 @@ class WebhookPagerContractTest {
             val received = CompletableFuture<Received>()
             val server = endpoint(202, received)
             try {
-                WebhookPager(server.url(), "s3cret", mapOf("X-Extra" to "on")).page(notice)
+                WebhookPager(server.url(), MAYDAY, "s3cret", mapOf("X-Extra" to "on")).page(notice)
                 val r = received.get()
                 assertEquals("sha256=" + Crypto.hmacHex("s3cret", "${r.timestamp}.${r.body}"), r.signature)
                 assertEquals("on", r.extra)
                 val json = JSON.parseToJsonElement(r.body).jsonObject
                 assertEquals(notice.alertTitle, json["alertTitle"]!!.jsonPrimitive.content)
+                assertEquals("https://mayday.example.com/alerts/${notice.alertId}", json["alertUrl"]!!.jsonPrimitive.content)
                 assertEquals(notice.alertId.toString(), json["alertId"]!!.jsonPrimitive.content)
             } finally {
                 server.stop(0)
@@ -86,7 +88,7 @@ class WebhookPagerContractTest {
             val received = CompletableFuture<Received>()
             val server = endpoint(200, received)
             try {
-                WebhookPager(server.url()).page(notice)
+                WebhookPager(server.url(), MAYDAY).page(notice)
                 assertEquals(null, received.get().signature)
             } finally {
                 server.stop(0)
@@ -99,7 +101,7 @@ class WebhookPagerContractTest {
             for (status in listOf(302, 400, 500)) {
                 val server = endpoint(status)
                 try {
-                    assertFails("HTTP $status") { WebhookPager(server.url()).page(notice) }
+                    assertFails("HTTP $status") { WebhookPager(server.url(), MAYDAY).page(notice) }
                 } finally {
                     server.stop(0)
                 }
