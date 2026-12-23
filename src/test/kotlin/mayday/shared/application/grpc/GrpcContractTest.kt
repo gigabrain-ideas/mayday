@@ -1879,6 +1879,8 @@ class GrpcContractTest : ServerContract() {
                     assertTrue(v.hasApiKey)
                     assertTrue(v.hasClientSecret)
                     assertTrue(v.managedFieldsList.isEmpty())
+                    assertEquals(listOf("low", "medium", "high", "xhigh", "max"), v.effortsList)
+                    assertEquals(AuthStyle.AUTH_STYLE_API_KEY, v.defaultAuthStylesMap["anthropic"])
                     assertFalse(v.hasPausedUntil())
                     assertFalse(v.toString().contains("sk-secret-api-key"))
                     assertFalse(v.toString().contains("client-secret-value"))

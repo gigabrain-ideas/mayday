@@ -32,6 +32,8 @@ data class LlmViewJson(
     val managedFields: List<String> = emptyList(),
     val pausedUntil: Ts? = null,
     val pauseReason: String = "",
+    val efforts: List<String> = emptyList(),
+    val defaultAuthStyles: Map<String, AuthStyle> = emptyMap(),
 )
 
 fun LlmView.toJson() =
@@ -59,4 +61,6 @@ fun LlmView.toJson() =
         managedFields = managedFields,
         pausedUntil = pausedUntil,
         pauseReason = pauseReason,
+        efforts = efforts,
+        defaultAuthStyles = defaultAuthStyles,
     )

@@ -18,6 +18,7 @@ import mayday.policy.domain.model.Scope
 import mayday.shared.application.byRef
 import mayday.shared.application.mcp.MaydayTools
 import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
@@ -26,6 +27,7 @@ import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -82,6 +84,18 @@ class IncidentTest
                 asCaller(f.member) { svc.update(i.id, IncidentPatch(status = IncidentStatus.RESOLVED)) }
                 val reopened = asCaller(f.member) { svc.update(i.id, IncidentPatch(status = IncidentStatus.INVESTIGATING)) }
                 assertNull(reopened.resolvedAt)
+            }
+
+        @Test
+        fun `a live list learns that an incident is open and that it is no longer open after a responder resolves it`() =
+            suspendTest {
+                val events = CopyOnWriteArrayList<DomainEvent>()
+                f.events.subscribe { events += it }.use {
+                    val i = asCaller(f.member) { svc.declare(NewIncident("X", severity = Severity.SEV3, teamIds = listOf(f.team.id))) }
+                    asCaller(f.member) { svc.update(i.id, IncidentPatch(status = IncidentStatus.RESOLVED)) }
+                }
+                assertEquals("true", events.single { it.type == "incident.created" }.item["open"])
+                assertEquals("false", events.last { it.type == "incident.updated" }.item["open"])
             }
 
         @Test

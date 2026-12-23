@@ -27,7 +27,7 @@ import mayday.shared.domain.services.isHttpUrl
 import org.springframework.stereotype.Service
 import java.time.Duration
 
-private val EFFORTS = setOf("low", "medium", "high", "xhigh", "max")
+private val EFFORTS = listOf("low", "medium", "high", "xhigh", "max")
 private val HEADER_NAME = Regex("^[A-Za-z0-9!#$%&'*+.^_`|~-]+$")
 
 @Service
@@ -68,7 +68,8 @@ class LlmSettingsService(
                 baseUrl = baseUrl,
                 effort = effort,
                 enabled = input.enabled ?: cur.enabled,
-                authStyle = input.authStyle ?: cur.authStyle,
+                // The default stays unset, so that it follows a later change of the provider.
+                authStyle = (input.authStyle ?: cur.authStyle)?.takeUnless { it == LlmApi.of(env.provider ?: provider).defaultAuthStyle },
                 credential = input.credential ?: cur.credential,
                 tokenUrl = tokenUrl,
                 issuer = issuer,
@@ -194,6 +195,8 @@ class LlmSettingsService(
             managedFields = e.managed,
             pausedUntil = p?.until,
             pauseReason = p?.reason.orEmpty(),
+            efforts = EFFORTS,
+            defaultAuthStyles = LlmApi.entries.associate { it.id to it.defaultAuthStyle },
         )
     }
 

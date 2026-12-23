@@ -35,6 +35,7 @@ data class AgentRunJson(
     val runbookTitle: String = "",
     val raisedAt: Ts? = null,
     val version: Long = 1,
+    val finished: Boolean = false,
 )
 
 fun AgentRun.toJson() =
@@ -65,4 +66,5 @@ fun AgentRun.toJson() =
         runbookTitle = runbookTitle,
         raisedAt = raisedAt,
         version = version,
+        finished = status.terminal,
     )

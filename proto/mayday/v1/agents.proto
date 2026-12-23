@@ -152,6 +152,8 @@ message AgentRun {
   google.protobuf.Timestamp approved_at = 21;
   // The approved runbook that an automatic run follows.
   optional string runbook_id = 22;
+  // The run ended: its status does not change again.
+  bool finished = 23;
 }
 
 message AgentRuns {
@@ -271,6 +273,10 @@ message LlmView {
   ClientAuth client_auth = 24;
   // Extra token request fields, for example audience or resource.
   map<string, string> token_params = 25;
+  // The values that effort can have, lowest first.
+  repeated string efforts = 26;
+  // The auth style of each provider when none is set, by provider.
+  map<string, AuthStyle> default_auth_styles = 27;
 }
 
 // Unset fields keep their value. An empty api_key or client_secret removes the stored secret.

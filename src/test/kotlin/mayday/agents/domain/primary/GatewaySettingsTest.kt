@@ -91,6 +91,16 @@ class GatewaySettingsTest
             }
 
         @Test
+        fun `an admin saves the default auth style and it still follows a later change of the provider`() =
+            suspendTest {
+                val anthropic = asCaller(f.admin) { llmSettings.updateLlm(LlmInput(provider = "anthropic", authStyle = AuthStyle.API_KEY)) }
+                assertEquals(mapOf("anthropic" to AuthStyle.API_KEY, "openai" to AuthStyle.BEARER), anthropic.defaultAuthStyles)
+                assertEquals(AuthStyle.BEARER, asCaller(f.admin) { llmSettings.updateLlm(LlmInput(provider = "openai")) }.authStyle)
+                val own = asCaller(f.admin) { llmSettings.updateLlm(LlmInput(authStyle = AuthStyle.API_KEY)) }
+                assertEquals(AuthStyle.API_KEY, own.authStyle, "a style that differs from the default stays")
+            }
+
+        @Test
         fun `invalid settings are rejected`() =
             suspendTest {
                 assertFailsWith<Invalid> { asCaller(f.admin) { llmSettings.updateLlm(LlmInput(provider = "gemini")) } }
