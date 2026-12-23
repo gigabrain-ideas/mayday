@@ -21,6 +21,7 @@ internal fun changes(
     after: User,
 ): Map<String, String> =
     buildMap {
+        if (before.email != after.email) put("email", after.email)
         if (before.name != after.name) put("name", after.name)
         if (before.orgRole != after.orgRole) {
             put("role.from", before.orgRole.name)

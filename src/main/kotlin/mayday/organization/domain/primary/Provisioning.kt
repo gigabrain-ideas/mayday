@@ -1,10 +1,12 @@
 package mayday.organization.domain.primary
 
 import mayday.organization.domain.model.DirectoryGroup
-import mayday.organization.domain.model.Principal
+import mayday.organization.domain.model.GroupEdit
+import mayday.organization.domain.model.GroupFilter
 import mayday.organization.domain.model.ProvisionedUser
 import mayday.organization.domain.model.Team
 import mayday.organization.domain.model.User
+import mayday.organization.domain.model.UserFilter
 import mayday.shared.domain.model.Page
 import java.util.UUID
 
@@ -13,8 +15,7 @@ interface Provisioning {
     fun requireScim()
 
     suspend fun users(
-        attribute: String?,
-        value: String?,
+        filter: UserFilter?,
         startIndex: Int,
         count: Int,
     ): Page<User>
@@ -32,8 +33,7 @@ interface Provisioning {
     suspend fun deleteUser(id: UUID)
 
     suspend fun groups(
-        attribute: String?,
-        value: String?,
+        filter: GroupFilter?,
         startIndex: Int,
         count: Int,
     ): Page<DirectoryGroup>
@@ -48,19 +48,14 @@ interface Provisioning {
         memberIds: Set<UUID>,
     ): DirectoryGroup
 
-    /** Changes name and externalId. When the key changes, users and team links move to the new key. */
-    suspend fun updateGroup(
+    /**
+     * Applies [edits] in order, after all of them are valid. When the key of the group changes, users and team links move to the
+     * new key.
+     */
+    suspend fun changeGroup(
         id: UUID,
-        displayName: String,
-        externalId: String?,
+        edits: List<GroupEdit>,
     ): DirectoryGroup
-
-    suspend fun changeMembers(
-        id: UUID,
-        add: Set<UUID> = emptySet(),
-        remove: Set<UUID> = emptySet(),
-        replace: Set<UUID>? = null,
-    )
 
     suspend fun deleteGroup(id: UUID)
 

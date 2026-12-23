@@ -101,9 +101,11 @@ class ScimContractTest : ServerContract() {
         assertEquals("true", u["active"]!!.jsonPrimitive.content)
         val hit = obj(scim("GET", "/Users?filter=" + q("externalId eq \"$ext\"")))
         assertEquals(u["id"], hit["Resources"]!!.jsonArray.single().jsonObject["id"])
-        val dup = scim("POST", "/Users", entraUser(email, unique()))
-        assertEquals(409, dup.statusCode())
-        assertEquals("uniqueness", obj(dup)["scimType"]!!.jsonPrimitive.content)
+        for (same in listOf(entraUser(email, unique()), entraUser("other-$email", ext))) {
+            val dup = scim("POST", "/Users", same)
+            assertEquals(409, dup.statusCode())
+            assertEquals("uniqueness", obj(dup)["scimType"]!!.jsonPrimitive.content)
+        }
     }
 
     @Test
@@ -200,9 +202,13 @@ class ScimContractTest : ServerContract() {
             val id = createUser()
             assertEquals(204, scim("DELETE", "/Users/$id").statusCode())
             assertTrue(userRepository.get(id)!!.disabled)
-            val bad = scim("GET", "/Users?filter=" + q("name.familyName co \"x\""))
-            assertEquals(400, bad.statusCode())
-            assertEquals("invalidFilter", obj(bad)["scimType"]!!.jsonPrimitive.content)
+            val unsupported =
+                listOf("/Users" to "name.familyName co \"x\"", "/Users" to "displayName eq \"x\"", "/Groups" to "userName eq \"x\"")
+            for ((path, filter) in unsupported) {
+                val bad = scim("GET", "$path?filter=" + q(filter))
+                assertEquals(400, bad.statusCode())
+                assertEquals("invalidFilter", obj(bad)["scimType"]!!.jsonPrimitive.content)
+            }
             assertEquals(404, scim("GET", "/Users/${Ids.new()}").statusCode())
             assertEquals(400, scim("GET", "/Users/missing").statusCode())
             val page = obj(scim("GET", "/Users?startIndex=1&count=2"))
@@ -210,4 +216,67 @@ class ScimContractTest : ServerContract() {
             assertTrue(page["totalResults"]!!.jsonPrimitive.content.toInt() >= 2)
             assertTrue(page["Resources"]!!.jsonArray.all { (it as JsonObject).containsKey("userName") })
         }
+
+    private fun createGroup(vararg members: UUID): String {
+        val list = members.joinToString(",") { """{"value":"$it"}""" }
+        val r = scim("POST", "/Groups", """{"displayName":"Group ${unique()}","members":[$list]}""")
+        assertEquals(201, r.statusCode(), r.body())
+        return obj(r)["id"]!!.jsonPrimitive.content
+    }
+
+    private fun membersOf(group: String) =
+        obj(scim("GET", "/Groups/$group"))["members"]!!.jsonArray.map { Ids.of(it.jsonObject["value"]!!.jsonPrimitive.content) }.toSet()
+
+    private fun refused(
+        path: String,
+        operation: String,
+        scimType: String,
+    ) {
+        val r = scim("PATCH", path, """{"Operations":[$operation]}""")
+        assertEquals(400, r.statusCode(), "$operation: ${r.body()}")
+        assertEquals(scimType, obj(r)["scimType"]!!.jsonPrimitive.content, operation)
+    }
+
+    @Test
+    fun `a SCIM client removes without a path or sends an unknown operation and the members stay`() {
+        val ana = createUser()
+        val ben = createUser()
+        val group = createGroup(ana, ben)
+        refused("/Groups/$group", """{"op":"remove","value":{"members":[{"value":"$ana"}]}}""", "noTarget")
+        refused("/Groups/$group", """{"op":"move","value":{"members":[{"value":"$ana"}]}}""", "invalidValue")
+        refused("/Groups/$group", """{"op":"move","path":"displayName","value":"Moved"}""", "invalidValue")
+        assertEquals(setOf(ana, ben), membersOf(group))
+        refused("/Users/$ana", """{"op":"remove","value":{"displayName":"Gone"}}""", "noTarget")
+    }
+
+    @Test
+    fun `a SCIM client sends members in a wrong shape and the members stay, and an empty list empties the group`() {
+        val ana = createUser()
+        val group = createGroup(ana)
+        for (op in listOf("add", "remove", "replace")) {
+            refused("/Groups/$group", """{"op":"$op","path":"members","value":"$ana"}""", "invalidValue")
+            refused("/Groups/$group", """{"op":"$op","path":"members","value":["$ana"]}""", "invalidValue")
+            refused("/Groups/$group", """{"op":"$op","path":"members","value":[{"display":"Ana"}]}""", "invalidValue")
+        }
+        refused("/Groups/$group", """{"op":"replace","path":"members"}""", "invalidValue")
+        refused("/Groups/$group", """{"op":"replace","value":{"members":"$ana"}}""", "invalidValue")
+        assertEquals(400, scim("PUT", "/Groups/$group", """{"displayName":"SRE","members":"$ana"}""").statusCode())
+        assertEquals(setOf(ana), membersOf(group))
+        assertEquals(200, scim("PATCH", "/Groups/$group", """{"Operations":[{"op":"replace","path":"members","value":[]}]}""").statusCode())
+        assertEquals(emptySet(), membersOf(group))
+    }
+
+    @Test
+    fun `a SCIM client removes the active attribute and a disabled user stays disabled`() {
+        val id = createUser()
+        for (op in listOf("""{"op":"remove","path":"active"}""", """{"op":"replace","path":"active"}""")) {
+            assertEquals("true", obj(scim("PATCH", "/Users/$id", """{"Operations":[$op]}"""))["active"]!!.jsonPrimitive.content)
+        }
+        scim("PATCH", "/Users/$id", """{"Operations":[{"op":"replace","path":"active","value":false}]}""")
+        for (op in listOf("""{"op":"remove","path":"active"}""", """{"op":"replace","path":"active"}""")) {
+            val r = scim("PATCH", "/Users/$id", """{"Operations":[$op]}""")
+            assertEquals(200, r.statusCode(), r.body())
+            assertEquals("false", obj(r)["active"]!!.jsonPrimitive.content, op)
+        }
+    }
 }

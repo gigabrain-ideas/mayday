@@ -15,9 +15,12 @@ import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
 import mayday.MaydayProperties
 import mayday.organization.domain.model.DirectoryGroup
+import mayday.organization.domain.model.GroupEdit
+import mayday.organization.domain.model.GroupFilter
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.ProvisionedUser
 import mayday.organization.domain.model.User
+import mayday.organization.domain.model.UserFilter
 import mayday.organization.domain.primary.Provisioning
 import mayday.shared.domain.model.DomainException
 import mayday.shared.domain.model.Ids
@@ -48,15 +51,14 @@ private const val LIST = "urn:ietf:params:scim:api:messages:2.0:ListResponse"
 private const val ERROR = "urn:ietf:params:scim:api:messages:2.0:Error"
 private val SCIM_JSON = MediaType.parseMediaType("application/scim+json")
 
-/** A filter that this server cannot evaluate. SCIM answers it with scimType "invalidFilter". */
-private class InvalidFilter(
+/** A request that SCIM answers with its own [scimType], for example "invalidFilter" or "noTarget". */
+private class ScimError(
+    val scimType: String,
     message: String,
 ) : DomainException("invalid", message)
 
 private val FILTER = Regex("""^\s*([A-Za-z.]+)\s+eq\s+"((?:[^"\\]|\\.)*)"\s*$""", RegexOption.IGNORE_CASE)
 private val MEMBER_PATH = Regex("""^members\[\s*value\s+eq\s+"([^"]+)"\s*]$""", RegexOption.IGNORE_CASE)
-private val USER_FILTERS = setOf("username", "externalid", "id", "emails", "emails.value")
-private val GROUP_FILTERS = setOf("displayname", "externalid", "id")
 
 /**
  * SCIM 2.0 service provider (RFC 7643, RFC 7644) for Users and Groups. Any SCIM client works: Microsoft Entra ID, Okta, OneLogin,
@@ -145,9 +147,8 @@ class ScimEndpoints(
         @RequestParam(required = false) startIndex: Int?,
         @RequestParam(required = false) count: Int?,
     ) = scim(a) { p ->
-        val (attr, value) = filter(filter, USER_FILTERS)
         val start = (startIndex ?: 1).coerceAtLeast(1)
-        val r = svc.users(attr, value, start, (count ?: 100).coerceIn(0, 500))
+        val r = svc.users(userFilter(filter), start, (count ?: 100).coerceIn(0, 500))
         ok(list(r.items.map(::user), r.total ?: r.items.size.toLong(), start))
     }
 
@@ -176,9 +177,10 @@ class ScimEndpoints(
         @PathVariable id: String,
         @RequestBody(required = false) body: String?,
     ) = scim(a) { p ->
-        val doc = user(svc.user(Ids.of(id, "user id"))).toMutableMap()
+        val u = svc.user(Ids.of(id, "user id"))
+        val doc = user(u).toMutableMap()
         for (op in operations(body(body))) applyUserOp(doc, op)
-        ok(user(svc.updateUser(Ids.of(id, "user id"), provisioned(JsonObject(doc)))))
+        ok(user(svc.updateUser(u.id, provisioned(JsonObject(doc), activeByDefault = !u.disabled))))
     }
 
     @DeleteMapping("/Users/{id}")
@@ -200,9 +202,8 @@ class ScimEndpoints(
         @RequestParam(required = false) count: Int?,
         @RequestParam(required = false) excludedAttributes: String?,
     ) = scim(a) { p ->
-        val (attr, value) = filter(filter, GROUP_FILTERS)
         val start = (startIndex ?: 1).coerceAtLeast(1)
-        val r = svc.groups(attr, value, start, (count ?: 100).coerceIn(0, 500))
+        val r = svc.groups(groupFilter(filter), start, (count ?: 100).coerceIn(0, 500))
         ok(list(r.items.map { group(it, withMembers(excludedAttributes)) }, r.total ?: r.items.size.toLong(), start))
     }
 
@@ -232,9 +233,13 @@ class ScimEndpoints(
         @RequestBody(required = false) body: String?,
     ) = scim(a) { p ->
         val b = body(body)
-        val g = svc.updateGroup(Ids.of(id, "group id"), b.str("displayName").orEmpty(), b.str("externalId"))
-        svc.changeMembers(g.id, replace = memberIds(b["members"]))
-        ok(group(svc.group(g.id), true))
+        val edits =
+            listOf(
+                GroupEdit.Rename(b.str("displayName").orEmpty()),
+                GroupEdit.SetExternalId(b.str("externalId")),
+                GroupEdit.ReplaceMembers(memberIds(b["members"])),
+            )
+        ok(group(svc.changeGroup(Ids.of(id, "group id"), edits), true))
     }
 
     @PatchMapping("/Groups/{id}")
@@ -243,78 +248,7 @@ class ScimEndpoints(
         @PathVariable id: String,
         @RequestBody(required = false) body: String?,
     ) = scim(a) { p ->
-        var g = svc.group(Ids.of(id, "group id"))
-        for (op in operations(body(body))) {
-            val kind = op.str("op")?.lowercase() ?: throw Invalid("Each operation needs 'op'")
-            val path = op.str("path")?.trim()
-            val value = op["value"]
-            val member = path?.let { MEMBER_PATH.matchEntire(it) }?.groupValues?.get(1)
-            when {
-                member != null && kind == "remove" -> {
-                    svc.changeMembers(g.id, remove = setOf(Ids.of(member, "member id")))
-                }
-
-                path.equals("members", true) -> {
-                    when (kind) {
-                        "add" -> {
-                            svc.changeMembers(g.id, add = memberIds(value))
-                        }
-
-                        "remove" -> {
-                            if (value == null ||
-                                value is JsonNull
-                            ) {
-                                svc.changeMembers(g.id, replace = emptySet())
-                            } else {
-                                svc.changeMembers(g.id, remove = memberIds(value))
-                            }
-                        }
-
-                        "replace" -> {
-                            svc.changeMembers(g.id, replace = memberIds(value))
-                        }
-
-                        else -> {
-                            throw Invalid("Unknown operation '$kind'")
-                        }
-                    }
-                }
-
-                path.equals("displayName", true) -> {
-                    g = svc.updateGroup(g.id, value.text() ?: g.displayName, g.externalId)
-                }
-
-                path.equals("externalId", true) -> {
-                    g =
-                        svc.updateGroup(g.id, g.displayName, if (kind == "remove") null else value.text())
-                }
-
-                path == null && value is JsonObject -> {
-                    if (value.containsKey("displayName") || value.containsKey("externalId")) {
-                        g =
-                            svc.updateGroup(
-                                g.id,
-                                value.str("displayName") ?: g.displayName,
-                                if (value.containsKey("externalId")) value.str("externalId") else g.externalId,
-                            )
-                    }
-                    value["members"]?.let { m ->
-                        if (kind ==
-                            "add"
-                        ) {
-                            svc.changeMembers(g.id, add = memberIds(m))
-                        } else {
-                            svc.changeMembers(g.id, replace = memberIds(m))
-                        }
-                    }
-                }
-
-                else -> {
-                    Unit
-                }
-            }
-        }
-        ok(group(svc.group(g.id), true))
+        ok(group(svc.changeGroup(Ids.of(id, "group id"), operations(body(body)).flatMap(::groupEdits)), true))
     }
 
     @DeleteMapping("/Groups/{id}")
@@ -390,27 +324,66 @@ class ScimEndpoints(
         }
     }
 
-    private fun provisioned(b: JsonObject): ProvisionedUser {
+    private fun provisioned(
+        b: JsonObject,
+        activeByDefault: Boolean = true,
+    ): ProvisionedUser {
         val emails = (b["emails"] as? JsonArray)?.mapNotNull { it as? JsonObject }.orEmpty()
         val primary = (emails.firstOrNull { it["primary"].bool() == true } ?: emails.firstOrNull())?.str("value")
-        val userName = b.str("userName").orEmpty()
-        val email = if (userName.contains('@')) userName else primary ?: userName
         val n = b["name"] as? JsonObject
         val name = b.str("displayName") ?: n?.str("formatted") ?: listOfNotNull(n?.str("givenName"), n?.str("familyName")).joinToString(" ")
-        return ProvisionedUser(email, name, b["active"].bool() ?: true, b.str("externalId"))
+        return ProvisionedUser(b.str("userName").orEmpty(), name, b["active"].bool() ?: activeByDefault, b.str("externalId"), primary)
     }
+
+    /** Paths that Mayday does not store are ignored. */
+    private fun groupEdits(op: JsonObject): List<GroupEdit> {
+        val kind = kind(op)
+        val path = op.str("path")?.trim()
+        val value = op["value"]
+        if (path == null) {
+            val attributes = attributes(kind, value)
+            return listOfNotNull(
+                scalar(attributes["displayName"])?.let(GroupEdit::Rename),
+                if ("externalId" in attributes) GroupEdit.SetExternalId(scalar(attributes["externalId"])) else null,
+                attributes["members"]?.let {
+                    if (kind == "add") GroupEdit.AddMembers(memberIds(it)) else GroupEdit.ReplaceMembers(memberIds(it))
+                },
+            )
+        }
+        val member = MEMBER_PATH.matchEntire(path)?.groupValues?.get(1)
+        val edit =
+            when {
+                member != null && kind == "remove" -> GroupEdit.RemoveMembers(setOf(Ids.of(member, "member id")))
+                path.equals("members", true) -> memberEdit(kind, value)
+                path.equals("displayName", true) && kind != "remove" -> scalar(value)?.let(GroupEdit::Rename)
+                path.equals("externalId", true) -> GroupEdit.SetExternalId(if (kind == "remove") null else scalar(value))
+                else -> null
+            }
+        return listOfNotNull(edit)
+    }
+
+    private fun memberEdit(
+        kind: String,
+        value: JsonElement?,
+    ): GroupEdit =
+        when {
+            kind == "remove" && (value == null || value is JsonNull) -> GroupEdit.ReplaceMembers(emptySet())
+            value == null -> throw Invalid("The operation '$kind' on members needs a value")
+            kind == "remove" -> GroupEdit.RemoveMembers(memberIds(value))
+            kind == "add" -> GroupEdit.AddMembers(memberIds(value))
+            else -> GroupEdit.ReplaceMembers(memberIds(value))
+        }
 
     /** Applies one PATCH operation to the SCIM document of a user. Paths that Mayday does not store (for example enterprise extensions) are ignored. */
     private fun applyUserOp(
         doc: MutableMap<String, JsonElement>,
         op: JsonObject,
     ) {
-        val kind = op.str("op")?.lowercase() ?: throw Invalid("Each operation needs 'op'")
+        val kind = kind(op)
         val path = op.str("path")?.trim()
         val value = op["value"] ?: JsonNull
-        if (kind !in setOf("add", "replace", "remove")) throw Invalid("Unknown operation '$kind'")
         if (path == null) {
-            if (value is JsonObject) value.forEach { (k, v) -> if (k.contains('.')) setPath(doc, k, v) else doc[k] = v }
+            attributes(kind, value).forEach { (k, v) -> if (k.contains('.')) setPath(doc, k, v) else doc[k] = v }
             return
         }
         if (path.lowercase().startsWith("emails")) {
@@ -474,25 +447,64 @@ class ScimEndpoints(
         put("Resources", JsonArray(items))
     }
 
-    private fun filter(
-        raw: String?,
-        allowed: Set<String>,
-    ): Pair<String?, String?> {
-        if (raw.isNullOrBlank()) return null to null
-        val m = FILTER.matchEntire(raw) ?: throw InvalidFilter("Only filters of the form 'attribute eq \"value\"' are supported")
-        val attr = m.groupValues[1]
-        if (attr.lowercase() !in allowed) throw InvalidFilter("Filtering by '$attr' is not supported")
-        return attr to m.groupValues[2].replace("\\\"", "\"").replace("\\\\", "\\")
+    private fun userFilter(raw: String?): UserFilter? {
+        val (attribute, value) = filter(raw) ?: return null
+        return when (attribute.lowercase()) {
+            "username", "emails", "emails.value" -> UserFilter.ByEmail(value)
+            "externalid" -> UserFilter.ByExternalId(value)
+            "id" -> UserFilter.ById(Ids.of(value, "user id"))
+            else -> throw unsupportedFilter(attribute)
+        }
     }
+
+    private fun groupFilter(raw: String?): GroupFilter? {
+        val (attribute, value) = filter(raw) ?: return null
+        return when (attribute.lowercase()) {
+            "displayname" -> GroupFilter.ByDisplayName(value)
+            "externalid" -> GroupFilter.ByExternalId(value)
+            "id" -> GroupFilter.ById(Ids.of(value, "group id"))
+            else -> throw unsupportedFilter(attribute)
+        }
+    }
+
+    private fun filter(raw: String?): Pair<String, String>? {
+        if (raw.isNullOrBlank()) return null
+        val m =
+            FILTER.matchEntire(raw)
+                ?: throw ScimError("invalidFilter", "Only filters of the form 'attribute eq \"value\"' are supported")
+        return m.groupValues[1] to m.groupValues[2].replace("\\\"", "\"").replace("\\\\", "\\")
+    }
+
+    private fun unsupportedFilter(attribute: String) = ScimError("invalidFilter", "Filtering by '$attribute' is not supported")
 
     private fun withMembers(excluded: String?) = excluded?.split(',')?.none { it.trim().equals("members", true) } ?: true
 
     private fun memberIds(v: JsonElement?): Set<UUID> =
         when (v) {
-            is JsonArray -> v.mapNotNull { (it as? JsonObject)?.str("value") }
-            is JsonObject -> listOfNotNull(v.str("value"))
-            else -> emptyList()
-        }.map { Ids.of(it, "member id") }.toSet()
+            null, is JsonNull -> emptyList()
+            is JsonArray -> v
+            else -> listOf(v)
+        }.map { Ids.of((it as? JsonObject)?.str("value") ?: throw Invalid("Each member needs a 'value'"), "member id") }.toSet()
+
+    private fun kind(op: JsonObject): String {
+        val kind = op.str("op")?.lowercase() ?: throw Invalid("Each operation needs 'op'")
+        if (kind !in setOf("add", "replace", "remove")) throw Invalid("Unknown operation '$kind'")
+        return kind
+    }
+
+    /** The attributes of an operation with no path (RFC 7644, section 3.5.2). */
+    private fun attributes(
+        kind: String,
+        value: JsonElement?,
+    ): JsonObject {
+        if (kind == "remove") throw ScimError("noTarget", "The operation 'remove' needs a path")
+        return value as? JsonObject ?: throw Invalid("An operation with no path needs an object as its value")
+    }
+
+    private fun scalar(v: JsonElement?): String? {
+        if (v != null && v !is JsonPrimitive) throw Invalid("A single value is required")
+        return v.text()
+    }
 
     private fun operations(b: JsonObject): List<JsonObject> =
         (b["Operations"] ?: b["operations"])?.jsonArray?.map { it.jsonObject } ?: throw Invalid("'Operations' is required")
@@ -529,7 +541,7 @@ class ScimEndpoints(
         } catch (e: DomainException) {
             val (status, type) =
                 when {
-                    e is InvalidFilter -> HttpStatus.BAD_REQUEST to "invalidFilter"
+                    e is ScimError -> HttpStatus.BAD_REQUEST to e.scimType
                     e.code == "not_found" -> HttpStatus.NOT_FOUND to null
                     e.code == "conflict" -> HttpStatus.CONFLICT to "uniqueness"
                     e.code == "unauthenticated" -> HttpStatus.UNAUTHORIZED to null
