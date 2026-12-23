@@ -28,6 +28,7 @@ import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.IncidentKey
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.model.Page
@@ -96,12 +97,11 @@ class IncidentService(
         val teams = input.teamIds.distinct().map { directory.team(it).id }
         val now = clock.instant()
         val number = incidents.nextNumber()
-        val prefix = policy.string(Keys.INCIDENT_PREFIX)
         val draft =
             Incident(
                 id = Ids.new(),
                 number = number,
-                key = "$prefix-$number",
+                key = IncidentKey(policy.string(Keys.INCIDENT_PREFIX), number).toString(),
                 title = input.title.trim(),
                 description = input.description,
                 severity = input.severity,

@@ -52,7 +52,6 @@ import mayday.runbooks.domain.model.AlertMatch
 import mayday.runbooks.domain.model.RunbookInput
 import mayday.runbooks.domain.primary.RunbookQueries
 import mayday.runbooks.domain.primary.Runbooks
-import mayday.shared.application.byRef
 import mayday.shared.domain.model.DomainException
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid

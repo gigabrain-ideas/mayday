@@ -17,7 +17,6 @@ import mayday.organization.domain.services.asCaller
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
-import mayday.shared.application.byRef
 import mayday.shared.application.mcp.MaydayTools
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Forbidden
@@ -28,6 +27,7 @@ import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
+import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -141,5 +141,34 @@ class IncidentTest
                         f.member,
                     ) { svc.declare(NewIncident("X", severity = Severity.SEV3, teamIds = emptyList())) }
                 }
+            }
+
+        private suspend fun declare(
+            title: String = "X",
+            commanderId: UUID? = null,
+        ) = asCaller(f.member) {
+            svc.declare(NewIncident(title, severity = Severity.SEV3, teamIds = listOf(f.team.id), commanderId = commanderId))
+        }
+
+        @Test
+        fun `every key prefix that an administrator can set finds the incident again`() =
+            suspendTest {
+                for (prefix in listOf("1OPS", "Ö", "A".repeat(16))) {
+                    asCaller(f.admin) { f.policy.set(Scope.ORG, null, Keys.INCIDENT_PREFIX, prefix, Enforcement.NONE) }
+                    val i = declare()
+                    assertEquals("$prefix-${i.number}", i.key)
+                    assertEquals(i.id, asCaller(f.viewer) { incidentsQ.byRef(i.key) }.id, i.key)
+                    assertEquals(
+                        i.id,
+                        asCaller(f.viewer) { incidentsQ.byRef("OLD-${i.number}") }.id,
+                        "the prefix is not part of the lookup",
+                    )
+                }
+                for (prefix in listOf("", "A".repeat(17), "A-B")) {
+                    assertFailsWith<Invalid> {
+                        asCaller(f.admin) { f.policy.set(Scope.ORG, null, Keys.INCIDENT_PREFIX, prefix, Enforcement.NONE) }
+                    }
+                }
+                assertFailsWith<Invalid> { asCaller(f.viewer) { incidentsQ.byRef("A-B-1") } }
             }
     }

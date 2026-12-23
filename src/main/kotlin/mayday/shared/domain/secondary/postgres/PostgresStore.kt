@@ -81,6 +81,7 @@ import mayday.runbooks.domain.model.RunbookStatus
 import mayday.runbooks.domain.secondary.RunbookRepository
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.IncidentKey
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.Page
 import mayday.shared.domain.model.Severity
@@ -795,7 +796,7 @@ class PostgresStore(
             Incident(
                 id = id,
                 number = number,
-                key = "${r[IncidentsT.keyPrefix]}-$number",
+                key = IncidentKey(r[IncidentsT.keyPrefix]!!, number).toString(),
                 title = r[IncidentsT.title]!!,
                 description = r[IncidentsT.description]!!,
                 severity = Severity.valueOf(r[IncidentsT.severity]!!),
@@ -919,8 +920,9 @@ class PostgresStore(
             incident: Incident,
             expectedVersion: Long?,
         ) {
-            val prefix = incident.key.substringBeforeLast('-')
-            if (incident.key != "$prefix-${incident.number}") throw Invalid("The incident key must be the prefix and the number")
+            val key =
+                IncidentKey.parse(incident.key)?.takeIf { it.number == incident.number }
+                    ?: throw Invalid("The incident key must be the prefix and the number")
             val i = incident
             io(unique = "Incident exists") {
                 useTransaction {
@@ -933,7 +935,7 @@ class PostgresStore(
                         "The incident changed. Reload and try again.",
                     ) {
                         set(IncidentsT.id, i.id)
-                        set(IncidentsT.keyPrefix, prefix)
+                        set(IncidentsT.keyPrefix, key.prefix)
                         set(IncidentsT.number, i.number)
                         set(IncidentsT.title, i.title)
                         set(IncidentsT.description, i.description)
@@ -1531,7 +1533,7 @@ class PostgresStore(
                     .where { IncidentsT.id inList incidentIds }
                     .associate {
                         it[IncidentsT.id]!! to
-                            "${it[IncidentsT.keyPrefix]}-${it[IncidentsT.number]}"
+                            IncidentKey(it[IncidentsT.keyPrefix]!!, it[IncidentsT.number]!!).toString()
                     }
             }
         val alertTitles =

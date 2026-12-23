@@ -48,6 +48,7 @@ import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.IncidentKey
 import mayday.shared.domain.model.Severity
 import mayday.shared.domain.secondary.EventBus
 import org.springframework.stereotype.Component
@@ -274,7 +275,7 @@ class Demo(
                 Incident(
                     id = Ids.new(),
                     number = number,
-                    key = "INC-$number",
+                    key = IncidentKey("INC", number).toString(),
                     title = title,
                     description = "Customers reported problems. The on-call engineer confirmed the impact with dashboards.",
                     severity = sev,
@@ -355,7 +356,7 @@ class Demo(
             Incident(
                 id = Ids.new(),
                 number = number,
-                key = "INC-$number",
+                key = IncidentKey("INC", number).toString(),
                 title = "Checkout API returns HTTP 502 for card payments",
                 description = "About 12% of card payments fail with HTTP 502 since 14:05 UTC. PayPal and wallet payments are not affected.",
                 severity = Severity.SEV1,
