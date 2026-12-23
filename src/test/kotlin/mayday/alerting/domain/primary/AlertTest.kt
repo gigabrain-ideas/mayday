@@ -42,6 +42,7 @@ import mayday.shared.domain.secondary.inmemory.TestClock
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -98,7 +99,7 @@ class AlertTest
         @Test
         fun `every alert change announces the number of firing alerts`() =
             suspendTest {
-                val events = java.util.concurrent.CopyOnWriteArrayList<DomainEvent>()
+                val events = CopyOnWriteArrayList<DomainEvent>()
                 f.events.subscribe { events += it }
                 val a = asCaller(f.member) { svc.ingest(AlertSignal("Disk 80%", Severity.SEV4, listOf("checkout"))) }.alert
                 asCaller(f.member) { svc.ingest(AlertSignal("Disk 90%", Severity.SEV4, listOf("checkout"))) }
@@ -112,7 +113,7 @@ class AlertTest
         @Test
         fun `alert events carry the list row and nothing beyond the allow-list`() =
             suspendTest {
-                val events = java.util.concurrent.CopyOnWriteArrayList<DomainEvent>()
+                val events = CopyOnWriteArrayList<DomainEvent>()
                 f.events.subscribe { events += it }
                 val secret = "s3cret-" + "x".repeat(5_000)
                 asCaller(f.member) {
@@ -440,5 +441,23 @@ class AlertTest
                 assertEquals("INC-1", severeAlertFrom(forPerson, "Cache down"), "a run on behalf of a person opens one")
                 val external = alone.copy(actor = Actor.Agent(Ids.new(), "Watcher"), runId = null)
                 assertEquals("INC-2", severeAlertFrom(external, "Queue down"), "an external agent opens one")
+            }
+
+        @Test
+        fun `a member links an alert to an incident, the incident shows the alert and its open page hears of it`() =
+            suspendTest {
+                val inc =
+                    asCaller(f.member) {
+                        incidents.declare(NewIncident("Checkout down", severity = Severity.SEV3, teamIds = listOf(f.team.id)))
+                    }
+                val a = asCaller(f.member) { svc.ingest(AlertSignal("Disk 80%", Severity.SEV4, listOf("checkout"))) }.alert
+                val events = CopyOnWriteArrayList<DomainEvent>()
+                f.events.subscribe { events += it }
+                asCaller(f.member) { svc.linkIncident(a.id, inc.id) }
+                val linked = asCaller(f.viewer) { incidentsQ.get(inc.id) }
+                assertEquals((inc.alertIds + a.id).toSet(), linked.alertIds.toSet())
+                assertEquals("Alert linked: Disk 80%", asCaller(f.viewer) { history.list(Subject.incident(inc.id)) }.last().text)
+                assertEquals(listOf("incident.timeline"), events.filter { it.subjectId == inc.id }.map { it.type })
+                assertEquals(inc.version, linked.version, "the link is on the alert, so the incident does not change")
             }
     }

@@ -298,17 +298,6 @@ class IncidentService(
         publish("incident.timeline", inc)
     }
 
-    override suspend fun linkAlert(
-        incidentId: UUID,
-        alertId: UUID,
-    ) {
-        val cur = incidents.get(incidentId) ?: return
-        if (alertId in cur.alertIds) return
-        val next = cur.copy(alertIds = cur.alertIds + alertId, updatedAt = clock.instant(), version = cur.version + 1)
-        incidents.save(next, cur.version)
-        publish("incident.updated", next)
-    }
-
     @CanWrite
     override suspend fun savePostmortem(
         id: UUID,

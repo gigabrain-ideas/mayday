@@ -550,7 +550,6 @@ class AlertService(
         val inc = incidentQueries.get(incidentId)
         val next = cur.copy(incidentId = inc.id, version = cur.version + 1)
         alerts.save(next, cur.version)
-        incidents.linkAlert(inc.id, cur.id)
         incidents.systemEntry(inc.id, ActivityKind.ALERT, by.actor, "Alert linked: ${cur.title}", mapOf("alertId" to cur.id.toString()))
         publish("alert.updated", next)
         return next

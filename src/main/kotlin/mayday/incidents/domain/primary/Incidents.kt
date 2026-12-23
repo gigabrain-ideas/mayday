@@ -39,11 +39,6 @@ interface Incidents {
         data: Map<String, String> = emptyMap(),
     )
 
-    suspend fun linkAlert(
-        incidentId: UUID,
-        alertId: UUID,
-    )
-
     suspend fun savePostmortem(
         id: UUID,
         input: PostmortemInput,
