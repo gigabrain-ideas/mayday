@@ -1,4 +1,4 @@
-import { UserManager } from "oidc-client-ts";
+import { ErrorResponse, UserManager } from "oidc-client-ts";
 
 /** The OpenID Connect settings of this deployment. The front-end serves them as /config.json, so sign-in works while the back-end is down. */
 export interface AuthConfig { issuer: string; clientId: string; scope: string }
@@ -25,9 +25,19 @@ export function configure(cfg: AuthConfig): UserManager {
   return manager;
 }
 
+let renewal: Promise<string | undefined> | undefined;
+
+/** The access token of the session. An expired one is renewed with the refresh token first, once for all calls that wait. */
 export async function accessToken(): Promise<string | undefined> {
   const user = await manager?.getUser();
-  return user && !user.expired ? user.access_token : undefined;
+  if (!user?.expired) return user?.access_token;
+  if (!user.refresh_token) return undefined;
+  renewal ??= manager!.signinSilent()
+    .then((renewed) => renewed?.access_token)
+    // The identity provider refused: the person signs in again. Other errors (no network) go to the caller, who tries again.
+    .catch((e: unknown) => { if (e instanceof ErrorResponse) return undefined; throw e; })
+    .finally(() => { renewal = undefined; });
+  return renewal;
 }
 
 export const signIn = () => manager?.signinRedirect({ state: window.location.pathname + window.location.search });
@@ -36,11 +46,15 @@ export async function signOut() {
   await manager?.signoutRedirect().catch(() => manager?.removeUser());
 }
 
-/** Completes the sign-in on the callback path and returns the path to show next, or undefined on other paths. */
-export async function completeSignIn(): Promise<string | undefined> {
-  if (!manager || window.location.pathname !== CALLBACK) return undefined;
-  const user = await manager.signinCallback();
-  const next = typeof user?.state === "string" && user.state.startsWith("/") ? user.state : "/";
-  window.history.replaceState(null, "", next);
-  return next;
+/** Completes the sign-in on the callback path. False when it failed: a callback works only once, so the person starts again. */
+export async function completeSignIn(): Promise<boolean> {
+  if (!manager || window.location.pathname !== CALLBACK) return true;
+  try {
+    const user = await manager.signinCallback();
+    window.history.replaceState(null, "", typeof user?.state === "string" && user.state.startsWith("/") ? user.state : "/");
+    return true;
+  } catch {
+    window.history.replaceState(null, "", "/");
+    return false;
+  }
 }

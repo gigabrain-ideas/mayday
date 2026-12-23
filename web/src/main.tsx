@@ -32,9 +32,10 @@ try {
 function Root() {
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [unavailable, setUnavailable] = useState(false);
+  const [signInFailed, setSignInFailed] = useState(false);
   // Only "unauthenticated" shows sign-in. Other errors (back-end down, restart, overload) show that Mayday is unavailable and try again later.
   const loadMe = useCallback(() => {
-    const load = (attempt: number): Promise<void> => loadConfig().then(configure).then(completeSignIn).then(() => rpc.auth.getMe<Me>()).then((m) => { setUnavailable(false); setMe(m); }).catch((e: unknown) => {
+    const load = (attempt: number): Promise<void> => loadConfig().then(configure).then(completeSignIn).then((ok) => { if (!ok) setSignInFailed(true); return rpc.auth.getMe<Me>(); }).then((m) => { setUnavailable(false); setMe(m); }).catch((e: unknown) => {
       if (e instanceof ApiError && e.status === 401) { setUnavailable(false); setMe(null); return; }
       setUnavailable(true);
       setTimeout(() => load(attempt + 1), reconnectDelay(attempt));
@@ -54,7 +55,7 @@ function Root() {
       {unavailable && <p className="text-sm text-muted-foreground">Mayday is unavailable. Trying again…</p>}
     </div>
   );
-  if (me === null) return <LoginPage />;
+  if (me === null) return <LoginPage failed={signInFailed} />;
   return (
     <SessionProvider me={me} onLogout={() => setMe(null)} onReloadMe={loadMe}>
       <Layout>

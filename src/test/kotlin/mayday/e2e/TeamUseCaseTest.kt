@@ -119,6 +119,26 @@ class TeamUseCaseTest : BrowserContract() {
     }
 
     @Test
+    fun `23 a person whose sign-in fails at the identity provider can sign in again`() {
+        page.navigate("/signin-callback?error=access_denied")
+        assertThat(page.getByRole(AriaRole.ALERT)).containsText("The sign-in did not complete")
+        signIn()
+    }
+
+    @Test
+    fun `24 a person who returns after the access token expired stays signed in`() {
+        signIn()
+        page.evaluate(
+            """() => {
+              const key = Object.keys(sessionStorage).find((k) => k.startsWith("oidc.user:"));
+              sessionStorage.setItem(key, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(key)), expires_at: 1 }));
+            }""",
+        )
+        page.reload()
+        assertThat(page.getByRole(AriaRole.HEADING, Page.GetByRoleOptions().setName("Incidents"))).isVisible()
+    }
+
+    @Test
     fun `16 an administrator deletes a project and the browser asks before it closes the tab while the delete waits for undo`() {
         signIn()
         page.navigate("/settings/directory")
