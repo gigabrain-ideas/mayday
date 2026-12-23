@@ -372,6 +372,22 @@ class McpGatewayContractTest {
         }
 
     @Test
+    fun `an agent calls the tool that it sees when the names of two long tools are cut to the same name`() =
+        suspendTest {
+            val long = "search_the_repositories_of_the_organization_for_a_text_in"
+            val f = fake("${long}_files", "${long}_issues")
+            val gw = gateway(server(f, agent = false))
+
+            val tools = gw.tools(principal, true)
+            val tool = tools.first()
+
+            assertEquals(64, tool.name.length)
+            assertEquals("[Tools] Tool ${long}_files", tool.description)
+            assertEquals("called ${long}_files", gw.call(principal, tool.name, JsonObject(emptyMap()), true).content)
+            assertEquals(1, tools.size, "a name is offered once")
+        }
+
+    @Test
     fun `HTTP 401 invalidates the token and retries once`() =
         suspendTest {
             val f = fake("query")

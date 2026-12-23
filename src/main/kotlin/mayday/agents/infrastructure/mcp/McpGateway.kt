@@ -123,7 +123,10 @@ class McpGateway(
                         val name = t["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
                         if (!s.grants(name)) return@mapNotNull null
                         val exposed = "${prefix}__$name".take(64)
-                        names[exposed] = name
+                        if (names.putIfAbsent(exposed, name) != null) {
+                            log.warning("MCP server '${s.name}': tool '$name' is not offered, another tool already has the name '$exposed'")
+                            return@mapNotNull null
+                        }
                         ToolSpec(
                             exposed,
                             "[${s.name}] " + (t["description"]?.jsonPrimitive?.content ?: name),
