@@ -26,44 +26,49 @@ const buttonVariants = cva(
   },
 );
 
-export interface ButtonProps extends React.ButtonHTMLAttributes<HTMLButtonElement>, VariantProps<typeof buttonVariants> {
+export interface ButtonProps extends React.ComponentProps<"button">, VariantProps<typeof buttonVariants> {
   asChild?: boolean;
 }
 
-export const Button = React.forwardRef<HTMLButtonElement, ButtonProps>(({ className, variant, size, asChild, ...props }, ref) => {
+export function Button({ className, variant, size, asChild, ...props }: ButtonProps) {
   const Comp = asChild ? Slot : "button";
-  return <Comp ref={ref} className={cn(buttonVariants({ variant, size }), className)} {...props} />;
-});
-Button.displayName = "Button";
+  return <Comp className={cn(buttonVariants({ variant, size }), className)} {...props} />;
+}
 
-export const Input = React.forwardRef<HTMLInputElement, React.InputHTMLAttributes<HTMLInputElement>>(({ className, ...props }, ref) => (
-  <input
-    ref={ref}
-    className={cn(
-      "h-9 w-full rounded-lg border border-input bg-card px-3 text-[13px] placeholder:text-muted-foreground/70 disabled:opacity-50 read-only:opacity-50 read-only:cursor-default",
-      className,
-    )}
-    {...props}
-  />
-));
-Input.displayName = "Input";
+/** The id that a Field gives to its control, so that its label names the control. */
+const FieldId = React.createContext<string | undefined>(undefined);
 
-export const Textarea = React.forwardRef<HTMLTextAreaElement, React.TextareaHTMLAttributes<HTMLTextAreaElement>>(({ className, ...props }, ref) => (
-  <textarea
-    ref={ref}
-    className={cn(
-      "min-h-24 w-full rounded-lg border border-input bg-card px-3 py-2 text-[13px] leading-relaxed placeholder:text-muted-foreground/70",
-      className,
-    )}
-    {...props}
-  />
-));
-Textarea.displayName = "Textarea";
+export function Input({ className, ...props }: React.ComponentProps<"input">) {
+  return (
+    <input
+      id={React.useContext(FieldId)}
+      className={cn(
+        "h-9 w-full rounded-lg border border-input bg-card px-3 text-[13px] placeholder:text-muted-foreground/70 disabled:opacity-50 read-only:opacity-50 read-only:cursor-default",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
+
+export function Textarea({ className, ...props }: React.ComponentProps<"textarea">) {
+  return (
+    <textarea
+      id={React.useContext(FieldId)}
+      className={cn(
+        "min-h-24 w-full rounded-lg border border-input bg-card px-3 py-2 text-[13px] leading-relaxed placeholder:text-muted-foreground/70",
+        className,
+      )}
+      {...props}
+    />
+  );
+}
 
 export function NativeSelect({ className, children, ...props }: React.SelectHTMLAttributes<HTMLSelectElement>) {
   return (
     <div className={cn("relative", className)}>
       <select
+        id={React.useContext(FieldId)}
         className="h-9 w-full appearance-none rounded-lg border border-input bg-card pl-3 pr-8 text-[13px] disabled:opacity-50"
         {...props}
       >
@@ -89,11 +94,13 @@ export function Label({ className, ...props }: React.LabelHTMLAttributes<HTMLLab
   return <label className={cn("eyebrow mb-1.5 block", className)} {...props} />;
 }
 
-export function Field({ label, hint, children, className }: { label: string; hint?: string; children: React.ReactNode; className?: string }) {
+/** A label with its control. A [group] has several controls with own names: the label then names the group. */
+export function Field({ label, hint, children, className, group }: { label: string; hint?: string; children: React.ReactNode; className?: string; group?: boolean }) {
+  const id = React.useId();
   return (
-    <div className={className}>
-      <Label>{label}</Label>
-      {children}
+    <div className={className} {...(group && { role: "group", "aria-labelledby": id })}>
+      {group ? <span id={id} className="eyebrow mb-1.5 block">{label}</span> : <Label htmlFor={id}>{label}</Label>}
+      <FieldId value={group ? undefined : id}>{children}</FieldId>
       {hint && <p className="mt-1 text-[11px] text-muted-foreground">{hint}</p>}
     </div>
   );
@@ -175,6 +182,7 @@ export const TabsContent = TabsPrimitive.Content;
 export function Switch({ className, ...props }: SwitchPrimitive.SwitchProps) {
   return (
     <SwitchPrimitive.Root
+      id={React.useContext(FieldId)}
       className={cn(
         "inline-flex h-5 w-9 shrink-0 items-center rounded-full border border-input bg-muted transition-colors duration-150 data-[state=checked]:bg-primary disabled:opacity-40",
         className,

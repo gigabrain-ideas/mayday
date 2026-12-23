@@ -56,7 +56,7 @@ export function DeclareIncident() {
               <Input type="datetime-local" value={form.impactStartedAt} onChange={(e) => setForm({ ...form, impactStartedAt: e.target.value })} />
             </Field>
           </div>
-          <Field label="Responder teams">
+          <Field group label="Responder teams">
             <MultiSelect label="Teams" allLabel="Select" value={form.teamIds} onChange={(v) => setForm({ ...form, teamIds: v })} options={teams.map((t) => ({ value: t.id, label: t.name }))} />
           </Field>
           <Field label="Incident commander">

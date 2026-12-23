@@ -47,7 +47,7 @@ export function RotationForm({ index, rotation: r, members, onChange, onRemove }
           <EnumSelect type={PeriodUnit} options={UNITS.map((u) => [u, unitName(u)])} value={r.periodUnit} onChange={(periodUnit) => onChange({ ...r, periodUnit })} />
         </Field>
       </div>
-      <Field label="Daily hours" hint="Add hours to put the rotation on call only then. An end at or before the start ends on the next day.">
+      <Field group label="Daily hours" hint="Add hours to put the rotation on call only then. An end at or before the start ends on the next day.">
         <div className="space-y-1">
           {r.windows.length === 0 && <p className="text-[12px] text-muted-foreground">On call all day.</p>}
           {r.windows.map((w, i) => (
@@ -63,7 +63,7 @@ export function RotationForm({ index, rotation: r, members, onChange, onRemove }
           )}
         </div>
       </Field>
-      <Field label="Rotation order" hint="Only team members can be in the rotation.">
+      <Field group label="Rotation order" hint="Only team members can be in the rotation.">
         <div className="space-y-1">
           {r.participants.map((id, i) => (
             <div key={id} className="flex items-center gap-2 rounded-lg border px-2 py-1">

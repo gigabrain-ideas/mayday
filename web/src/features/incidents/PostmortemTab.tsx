@@ -56,7 +56,7 @@ export function PostmortemTab({ inc, onSave }: { inc: Incident; onSave: (postmor
           </div>
         </Field>
       ))}
-      <Field label="Action items">
+      <Field group label="Action items">
         <div className="space-y-2">
           {items.map((it, i) => (
             <div key={i} className="flex items-center gap-2">

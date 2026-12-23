@@ -71,7 +71,7 @@ export function AuthenticationSection({ form }: { form: LlmFormState }) {
           <Field label="Scope (optional)" hint={lockHint("scope")}>
             <Input value={draft.scope} readOnly={managed("scope")} onChange={(e) => set("scope", e.target.value)} placeholder="ai-gateway.invoke" />
           </Field>
-          <Field label="Token parameters (optional)" hint={lockHint("tokenParams", "Extra fields of the token request, for example audience or resource.")} className="sm:col-span-2">
+          <Field group label="Token parameters (optional)" hint={lockHint("tokenParams", "Extra fields of the token request, for example audience or resource.")} className="sm:col-span-2">
             <PairRows rows={params} onChange={editParams} locked={managed("tokenParams")} namePlaceholder="audience" valuePlaceholder="https://ai-gateway.example.com" addLabel="Add parameter" />
           </Field>
         </div>

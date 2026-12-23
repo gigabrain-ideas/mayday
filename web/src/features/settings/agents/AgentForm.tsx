@@ -36,7 +36,7 @@ export function AgentForm({ draft, isNew, onChange, onSave }: { draft: AgentInpu
             <Input value={draft.clientId ?? ""} onChange={(e) => onChange({ ...draft, clientId: e.target.value })} placeholder="acme-agent" required />
           </Field>
         </>)}
-        <Field label="Actions">
+        <Field group label="Actions">
           <div className="flex flex-wrap gap-3">
             {AGENT_ACTIONS.map((a) => (
               <label key={a} className="flex items-center gap-1.5">
@@ -47,7 +47,7 @@ export function AgentForm({ draft, isNew, onChange, onSave }: { draft: AgentInpu
             ))}
           </div>
         </Field>
-        <Field label="Automatic triggers" hint="When a matching alert fires, the agent starts by itself. Team policy can turn this off.">
+        <Field group label="Automatic triggers" hint="When a matching alert fires, the agent starts by itself. Team policy can turn this off.">
           <div className="space-y-2">
             {draft.triggers.map((t, i) => (
               <div key={i} className="flex flex-wrap items-center gap-2">
