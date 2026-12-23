@@ -496,7 +496,7 @@ class PostgresStore(
             cursor: String?,
             limit: Int,
         ): Page<User> {
-            val q = query?.trim()?.takeIf { it.isNotEmpty() }?.let { "%${it.replace("%", "")}%" }
+            val q = containing(query)
             return io {
                 users({
                     listOfNotNull<ColumnDeclaring<Boolean>>(

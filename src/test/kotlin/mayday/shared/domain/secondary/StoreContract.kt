@@ -641,6 +641,17 @@ abstract class StoreContract {
         }
 
     @Test
+    fun `an administrator finds a person by any literal part of the name or email, in any case`() =
+        suspendTest {
+            val ana = User(Ids.new(), "ana_b@example.com", "Ana 100% \\ops", createdAt = now).also { users.save(it) }
+            users.save(User(Ids.new(), "anaxb@example.com", "Ana 1000 ops", createdAt = now))
+            listOf("ANA_B", "100%", "\\OPS").forEach {
+                assertEquals(listOf(ana), users.list(it, null, 10).items, "search for $it")
+            }
+            assertTrue(users.list("ana%b", null, 10).items.isEmpty(), "% is a character to find")
+        }
+
+    @Test
     fun `users by ids returns the known users in any page`() =
         suspendTest {
             val saved =
