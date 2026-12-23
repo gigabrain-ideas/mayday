@@ -3,6 +3,7 @@ import { Link, useParams } from "react-router";
 import { BookOpen, Check, CheckCheck, ExternalLink, Link2, Send, Siren } from "lucide-react";
 import { rpc, type ActivityEntry, type Alert, type Incident } from "@/lib/api";
 import { useLive, useQuery } from "@/lib/hooks";
+import { useUserName } from "@/lib/people";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { ago, dateTime } from "@/lib/utils";
@@ -14,7 +15,7 @@ import { AlertEscalation } from "@/pages/Escalation";
 export function AlertPage() {
   const { id = "" } = useParams();
   const { data: a, error, reload, setData } = useQuery(() => rpc.alerts.getAlert<Alert>({ id }), [id]);
-  const { teamName, userName, canWrite } = useSession();
+  const { teamName, canWrite } = useSession();
   const toast = useToast();
   const [text, setText] = useState("");
   const [incidentRef, setIncidentRef] = useState("");
@@ -22,7 +23,8 @@ export function AlertPage() {
   const history = useQuery(() => rpc.history.listActivity<{ items?: ActivityEntry[] }>({ type: "ALERT", id }).then((r) => r.items ?? []), [id]);
   useLive({ subject: id }, (t, sid) => (t === "alert.updated" || t === "alert.history") && sid === id, () => { reload(); history.reload(); });
 
-  useEffect(() => { if (error && a) toast.error(error); }, [error]);
+  useEffect(() => { if (error) toast.error(error); }, [error, toast]);
+  const userName = useUserName([a?.resolvedBy?.id]);
 
   if (error && !a) return error.status === 404 ? <Empty title="Alert not found">{error.message}</Empty> : <LoadFailed what="alert" error={error} onRetry={reload} />;
   if (!a) return <div className="flex justify-center p-16"><Spinner /></div>;
@@ -75,7 +77,7 @@ export function AlertPage() {
                 <li key={u.id} className="flex gap-3 px-5 py-3">
                   <ActorIcon actor={u.actor} className="mt-0.5 size-4" />
                   <div className="flex-1">
-                    <div className="flex text-[12px]"><span className="font-medium"><ActorName actor={u.actor} userName={userName} /></span><span className="ml-2 text-muted-foreground">{kindLabel(u.kind)}</span><span className="ml-auto text-muted-foreground">{ago(u.at)}</span></div>
+                    <div className="flex text-[12px]"><span className="font-medium"><ActorName actor={u.actor} /></span><span className="ml-2 text-muted-foreground">{kindLabel(u.kind)}</span><span className="ml-auto text-muted-foreground">{ago(u.at)}</span></div>
                     <p className="whitespace-pre-wrap">{u.text}</p>
                   </div>
                 </li>

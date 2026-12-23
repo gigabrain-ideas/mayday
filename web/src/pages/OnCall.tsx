@@ -2,7 +2,8 @@ import { useMemo, useState } from "react";
 import { useSearchParams } from "react-router";
 import { ArrowDown, ArrowUp, CalendarClock, Clock, Lock, Pencil, Plus, Trash2, UserPlus, Users } from "lucide-react";
 import { items, rpc, type OnCall, type Schedule, type ScheduleOverride, type DailyWindow, type PeriodUnit, type SchedulePeriod, type ScheduleRotation, type Team, type TeamMember, type TeamRole } from "@/lib/api";
-import { RELOAD_SPREAD, useLive, useQuery } from "@/lib/hooks";
+import { useLiveQuery, useQuery } from "@/lib/hooks";
+import { useUserName } from "@/lib/people";
 import { useSession } from "@/lib/session";
 import { EscalationPolicies } from "@/pages/Escalation";
 import { TeamRunbooks } from "@/pages/Runbooks";
@@ -36,8 +37,7 @@ export function OnCallPage() {
   const team = teams.find((t) => t.id === ref);
   const teamId = team?.id ?? "";
   const setTeamId = (id: string) => setParams(id ? { team: id } : {}, { replace: true });
-  const now = useQuery(() => items(rpc.oncall.getOnCall<{ items: OnCall[] }>({ teamIds: teamId ? [teamId] : [] })), [teamId]);
-  useLive({ types: ["oncall.changed"] }, (t) => t === "oncall.changed", now.reload, RELOAD_SPREAD);
+  const now = useLiveQuery(() => items(rpc.oncall.getOnCall<{ items: OnCall[] }>({ teamIds: teamId ? [teamId] : [] })), [teamId], ["oncall.changed"]);
   return (
     <>
       <PageHeader title="On-call" eyebrow="Who responds now"
@@ -63,7 +63,7 @@ export function OnCallPage() {
 }
 
 function NowCard({ entry, team }: { entry: OnCall; team: string }) {
-  const { userName } = useSession();
+  const userName = useUserName([entry.userId]);
   return (
     <Card className="p-4">
       <div className="eyebrow">{team} · {entry.scheduleName}</div>
@@ -82,9 +82,8 @@ function NowCard({ entry, team }: { entry: OnCall; team: string }) {
 
 function Schedules({ team }: { team: Team }) {
   const isOwner = team.canManageOnCall;
-  const list = useQuery(() => items(rpc.oncall.listSchedules<{ items: Schedule[] }>({ teamId: team.id })), [team.id]);
-  const members = useQuery(() => items(rpc.directory.listTeamMembers<{ items: TeamMember[] }>({ id: team.id })), [team.id]);
-  useLive({ types: ["oncall.changed"] }, (t) => t === "oncall.changed", () => { list.reload(); members.reload(); }, RELOAD_SPREAD);
+  const list = useLiveQuery(() => items(rpc.oncall.listSchedules<{ items: Schedule[] }>({ teamId: team.id })), [team.id], ["oncall.changed"]);
+  const members = useLiveQuery(() => items(rpc.directory.listTeamMembers<{ items: TeamMember[] }>({ id: team.id })), [team.id], ["oncall.changed"]);
   const [picked, setPicked] = useState<string | null>(null);
   const [editing, setEditing] = useState<Schedule | "new" | null>(null);
   const schedule = list.data?.find((s) => s.id === picked) ?? list.data?.[0];
@@ -120,12 +119,11 @@ function Schedules({ team }: { team: Team }) {
 }
 
 function ScheduleView({ schedule, onEdit }: { schedule: Schedule; onEdit: () => void }) {
-  const { userName } = useSession();
   const toast = useToast();
   const [from] = useState(() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; });
   const to = useMemo(() => new Date(from.getTime() + 14 * DAY), [from]);
-  const periods = useQuery(() => items(rpc.oncall.listPeriods<{ items: SchedulePeriod[] }>({ scheduleId: schedule.id, from, to })), [schedule.id, schedule.version]);
-  useLive({ types: ["oncall.changed"] }, (t) => t === "oncall.changed", periods.reload, RELOAD_SPREAD);
+  const periods = useLiveQuery(() => items(rpc.oncall.listPeriods<{ items: SchedulePeriod[] }>({ scheduleId: schedule.id, from, to })), [schedule.id, String(schedule.version)], ["oncall.changed"]);
+  const userName = useUserName((periods.data ?? []).map((p) => p.userId));
   const span = to.getTime() - from.getTime();
   const people = [...new Set((periods.data ?? []).map((s) => s.userId ?? ""))];
   return (
@@ -224,7 +222,7 @@ function ScheduleForm({ team, members, schedule, onDone }: { team: Team; members
 function RotationForm({ index, rotation: r, members, onChange, onRemove }: {
   index: number; rotation: RotationDraft; members: TeamMember[]; onChange: (r: RotationDraft) => void; onRemove?: () => void;
 }) {
-  const { userName } = useSession();
+  const userName = useUserName(r.participants);
   // A schedule of more teams also has participants of the other teams.
   const name = (id: string) => members.find((m) => m.userId === id)?.name ?? userName(id);
   const move = (i: number, d: number) => {
@@ -291,11 +289,10 @@ function RotationForm({ index, rotation: r, members, onChange, onRemove }: {
 const canCover = (m: TeamMember) => !m.agent && !m.disabled;
 
 function Overrides({ schedule, members }: { schedule: Schedule; members: TeamMember[] }) {
-  const { userName } = useSession();
   const toast = useToast();
   const [range] = useState(() => { const now = Date.now(); return { from: new Date(now - DAY), to: new Date(now + 92 * DAY) }; });
-  const list = useQuery(() => items(rpc.oncall.listOverrides<{ items: ScheduleOverride[] }>({ scheduleId: schedule.id, ...range })), [schedule.id]);
-  useLive({ types: ["oncall.changed"] }, (t) => t === "oncall.changed", list.reload, RELOAD_SPREAD);
+  const list = useLiveQuery(() => items(rpc.oncall.listOverrides<{ items: ScheduleOverride[] }>({ scheduleId: schedule.id, ...range })), [schedule.id], ["oncall.changed"]);
+  const userName = useUserName((list.data ?? []).map((o) => o.userId));
   const [open, setOpen] = useState(false);
   return (
     <Card>

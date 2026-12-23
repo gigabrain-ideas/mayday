@@ -5,6 +5,7 @@ import {
   items, rpc, INCIDENT_STATUSES, SEVERITIES, type ActionItem, type Alert, type Incident, type IncidentStatus, type Page, type Postmortem, type Severity, type TimelineEntry,
 } from "@/lib/api";
 import { useLive, useQuery } from "@/lib/hooks";
+import { useUserName } from "@/lib/people";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { ago, between, cn, dateTime, fromLocalInput, time, titleCase, toLocalInput } from "@/lib/utils";
@@ -22,7 +23,7 @@ export function IncidentPage() {
   const [tab, setTab] = useState("timeline");
   useLive({ subject: inc?.id }, (t, id) => t.startsWith("incident.") && id === inc?.id, () => { reload(); timeline.reload(); });
   const toast = useToast();
-  useEffect(() => { if (error && inc) toast.error(error); }, [error]);
+  useEffect(() => { if (error) toast.error(error); }, [error, toast]);
 
   if (error && !inc) return error.status === 404 ? <Empty title="Incident not found">{error.message}</Empty> : <LoadFailed what="incident" error={error} onRetry={reload} />;
   if (!inc) return <div className="flex justify-center p-16"><Spinner /></div>;
@@ -68,8 +69,6 @@ export function IncidentPage() {
 function Header({ inc, patch }: { inc: Incident; patch: (b: Record<string, unknown>) => void }) {
   const { teams, canWrite } = useSession();
   const [editing, setEditing] = useState(false);
-  const [title, setTitle] = useState(inc.title);
-  useEffect(() => setTitle(inc.title), [inc.title]);
   return (
     <div className="mb-5">
       <div className="mb-2 flex flex-wrap items-center gap-2">
@@ -81,11 +80,7 @@ function Header({ inc, patch }: { inc: Incident; patch: (b: Record<string, unkno
         {inc.postmortemRequired && <Badge tone={inc.postmortem?.status === "PUBLISHED" ? "success" : "outline"}><FileText />Postmortem required</Badge>}
       </div>
       {editing ? (
-        <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); patch({ title }); setEditing(false); }}>
-          <Input value={title} onChange={(e) => setTitle(e.target.value)} className="h-11 text-[18px]" autoFocus />
-          <Button type="submit">Save</Button>
-          <Button type="button" variant="ghost" onClick={() => setEditing(false)}>Cancel</Button>
-        </form>
+        <TitleForm title={inc.title} onSave={(title) => { patch({ title }); setEditing(false); }} onCancel={() => setEditing(false)} />
       ) : (
         <h1 className="group flex items-start gap-2 text-[22px] font-light leading-snug tracking-tight">
           {inc.title}
@@ -107,8 +102,19 @@ function Header({ inc, patch }: { inc: Incident; patch: (b: Record<string, unkno
   );
 }
 
+function TitleForm({ title, onSave, onCancel }: { title: string; onSave: (title: string) => void; onCancel: () => void }) {
+  const [text, setText] = useState(title);
+  return (
+    <form className="flex gap-2" onSubmit={(e) => { e.preventDefault(); onSave(text); }}>
+      <Input value={text} onChange={(e) => setText(e.target.value)} className="h-11 text-[18px]" autoFocus />
+      <Button type="submit">Save</Button>
+      <Button type="button" variant="ghost" onClick={onCancel}>Cancel</Button>
+    </form>
+  );
+}
+
 function Timeline({ inc, entries, onAdded }: { inc: Incident; entries?: TimelineEntry[]; onAdded: () => void }) {
-  const { userName, canWrite } = useSession();
+  const { canWrite } = useSession();
   const toast = useToast();
   const [text, setText] = useState("");
   const [at, setAt] = useState("");
@@ -147,7 +153,7 @@ function Timeline({ inc, entries, onAdded }: { inc: Incident; entries?: Timeline
               </div>
               <div className="min-w-0 flex-1">
                 <div className="flex flex-wrap items-baseline gap-x-2 text-[12px]">
-                  <span className="font-medium"><ActorName actor={e.actor} userName={userName} /></span>
+                  <span className="font-medium"><ActorName actor={e.actor} /></span>
                   <span className="eyebrow">{e.kind.toLowerCase()}</span>
                   <span className="ml-auto text-muted-foreground" title={dateTime(e.at)}>{time(e.at)} · {ago(e.at)}</span>
                 </div>
@@ -164,19 +170,20 @@ function Timeline({ inc, entries, onAdded }: { inc: Incident; entries?: Timeline
 function Resolution({ inc, onSaved, onAgent }: { inc: Incident; onSaved: (i: Incident) => void; onAgent: () => void }) {
   const { canWrite } = useSession();
   const toast = useToast();
-  const [notes, setNotes] = useState(inc.resolutionNotes);
+  // The text of this person until it is saved. Without one, the page shows the saved notes, also when another person changes them.
+  const [draft, setDraft] = useState<string>();
+  const notes = draft ?? inc.resolutionNotes;
   const dirty = notes !== inc.resolutionNotes;
   const trigger = useAgentTrigger({ kind: "INCIDENT", ref: inc.key }, onAgent);
-  useEffect(() => { if (!dirty) setNotes(inc.resolutionNotes); }, [inc.resolutionNotes]); // eslint-disable-line react-hooks/exhaustive-deps
   const save = async () => {
-    try { onSaved(await rpc.incidents.saveResolution<Incident>({ ref: inc.key, notes })); toast.show("Resolution saved.", "success"); } catch (e) { toast.error(e); }
+    try { onSaved(await rpc.incidents.saveResolution<Incident>({ ref: inc.key, notes })); setDraft((d) => (d === notes ? undefined : d)); toast.show("Resolution saved.", "success"); } catch (e) { toast.error(e); }
   };
   return (
     <div className="space-y-3 p-5">
       <p className="text-muted-foreground">Explain how the issue was solved: the commands, the checks, the decisions. An agent can draft a team runbook from this text. A team admin approves the draft on the Runbooks page.</p>
       <div className="flex gap-2">
-        <Textarea value={notes} onChange={(e) => setNotes(e.target.value)} disabled={!canWrite} className="min-h-56" placeholder="We rolled back the deploy. Then we..." />
-        {canWrite && <DictateButton onText={(t) => setNotes((p) => (p ? p + " " : "") + t)} />}
+        <Textarea value={notes} onChange={(e) => setDraft(e.target.value)} disabled={!canWrite} className="min-h-56" placeholder="We rolled back the deploy. Then we..." />
+        {canWrite && <DictateButton onText={(t) => setDraft((p = inc.resolutionNotes) => (p ? p + " " : "") + t)} />}
       </div>
       {canWrite && (
         <div className="flex flex-wrap justify-end gap-2">
@@ -199,17 +206,19 @@ const PM_FIELDS: [keyof Postmortem, string, string][] = [
   ["lessons", "Lessons", "What went well, what went wrong, where we were lucky."],
 ];
 
+const EMPTY: Postmortem = { status: "DRAFT", summary: "", impact: "", rootCause: "", detection: "", resolution: "", lessons: "", actionItems: [] };
+
 function PostmortemTab({ inc, onSaved }: { inc: Incident; onSaved: (i: Incident) => void }) {
-  const { canWrite, userName } = useSession();
+  const { canWrite } = useSession();
+  const userName = useUserName([inc.postmortem?.updatedBy?.onBehalfOf]);
   const toast = useToast();
-  const empty: Postmortem = { status: "DRAFT", summary: "", impact: "", rootCause: "", detection: "", resolution: "", lessons: "", actionItems: [] };
-  const [pm, setPm] = useState<Postmortem>(inc.postmortem ?? empty);
-  const [dirty, setDirty] = useState(false);
+  const [draft, setDraft] = useState<Postmortem>();
+  const pm = draft ?? inc.postmortem ?? EMPTY;
+  const dirty = draft !== undefined;
   const trigger = useAgentTrigger({ kind: "INCIDENT", ref: inc.key });
-  useEffect(() => { if (!dirty) setPm(inc.postmortem ?? empty); }, [inc.postmortem]); // eslint-disable-line react-hooks/exhaustive-deps
-  const set = (p: Partial<Postmortem>) => { setPm((x) => ({ ...x, ...p })); setDirty(true); };
+  const set = (p: Partial<Postmortem>) => setDraft((d) => ({ ...(d ?? pm), ...p }));
   const save = async () => {
-    try { onSaved(await rpc.incidents.savePostmortem<Incident>({ ref: inc.key, postmortem: pm })); setDirty(false); toast.show("Postmortem saved.", "success"); } catch (e) { toast.error(e); }
+    try { onSaved(await rpc.incidents.savePostmortem<Incident>({ ref: inc.key, postmortem: pm })); setDraft((d) => (d === pm ? undefined : d)); toast.show("Postmortem saved.", "success"); } catch (e) { toast.error(e); }
   };
   const items = pm.actionItems;
   const setItem = (i: number, v: Partial<ActionItem>) => set({ actionItems: items.map((x, j) => (j === i ? { ...x, ...v } : x)) });
@@ -257,7 +266,8 @@ function PostmortemTab({ inc, onSaved }: { inc: Incident; onSaved: (i: Incident)
 }
 
 function Details({ inc, patch }: { inc: Incident; patch: (b: Record<string, unknown>) => void }) {
-  const { userName, canWrite } = useSession();
+  const { canWrite } = useSession();
+  const userName = useUserName([inc.commanderId]);
   const row = (label: string, value: React.ReactNode) => (
     <div className="flex items-center justify-between gap-3 py-1.5"><span className="eyebrow">{label}</span><span className="text-right">{value}</span></div>
   );
@@ -296,7 +306,9 @@ function Details({ inc, patch }: { inc: Incident; patch: (b: Record<string, unkn
 function LinkedAlerts({ inc }: { inc: Incident }) {
   const [alerts, setAlerts] = useState<Alert[]>([]);
   useEffect(() => {
-    Promise.all(inc.alertIds.slice(0, 20).map((id) => rpc.alerts.getAlert<Alert>({ id }).catch(() => null))).then((a) => setAlerts(a.filter(Boolean) as Alert[]));
+    let overtaken = false;
+    Promise.all(inc.alertIds.slice(0, 20).map((id) => rpc.alerts.getAlert<Alert>({ id }).catch(() => null))).then((a) => { if (!overtaken) setAlerts(a.filter(Boolean) as Alert[]); });
+    return () => { overtaken = true; };
   }, [inc.alertIds]);
   if (inc.alertIds.length === 0) return null;
   return (

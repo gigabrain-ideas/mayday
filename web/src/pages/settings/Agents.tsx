@@ -5,7 +5,7 @@ import {
   ACTION_LABEL, AGENT_ACTIONS, items, rpc, SEVERITIES, type AgentAction, type AgentConfig, type AgentCredentials, type AgentRun, type AgentTrigger,
   type AuthStyle, type ClientAuth, type CredentialMode, type GrantType, type LlmInput, type LlmProvider, type LlmView, type McpServerView, type OrgRole, type Page,
 } from "@/lib/api";
-import { RELOAD_SPREAD, useLive, useQuery } from "@/lib/hooks";
+import { useLiveQuery, useQuery } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { ago, dateTime, titleCase } from "@/lib/utils";
@@ -19,10 +19,8 @@ const blank: Draft = { name: "", description: "", kind: "EXTERNAL", delivery: "P
 export function AgentsPage() {
   const { isAdmin, me } = useSession();
   const toast = useToast();
-  const { data, reload } = useQuery(() => items(rpc.agents.listAgents<Page<AgentConfig>>()), []);
-  const runs = useQuery(() => items(rpc.agentRuns.listRuns<Page<AgentRun>>({ limit: 25 })), []);
-  useLive({ types: ["agent.changed"] }, (t) => t === "agent.changed", reload, RELOAD_SPREAD);
-  useLive({ types: ["agent_run.updated"] }, (t) => t === "agent_run.updated", runs.reload, RELOAD_SPREAD);
+  const { data, reload } = useLiveQuery(() => items(rpc.agents.listAgents<Page<AgentConfig>>()), [], ["agent.changed"]);
+  const runs = useLiveQuery(() => items(rpc.agentRuns.listRuns<Page<AgentRun>>({ limit: 25 })), [], ["agent_run.updated"]);
   const [edit, setEdit] = useState<{ id?: string; draft: Draft } | null>(null);
   const [creds, setCreds] = useState<AgentCredentials | null>(null);
 

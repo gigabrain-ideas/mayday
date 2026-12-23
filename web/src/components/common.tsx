@@ -2,8 +2,8 @@ import { Bot, CircleAlert, CircleCheck, CircleDot, Cog, Copy, ExternalLink, Mic,
 import { useId, useState } from "react";
 import { traceUrl, type Actor, type AlertStatus, type IncidentStatus, type RunStatus, type Severity, type User } from "@/lib/api";
 import { Badge, Button, Input, Tip } from "@/components/ui";
-import { person, usePeopleSearch } from "@/lib/people";
-import { useDictation } from "@/lib/hooks";
+import { usePeopleSearch, usePerson, useUserName } from "@/lib/people";
+import { useDictation } from "@/lib/dictation";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { titleCase } from "@/lib/utils";
@@ -43,7 +43,8 @@ export function ActorIcon({ actor, className = "size-4" }: { actor: Actor; class
   return <UserIcon className={className} strokeWidth={2} />;
 }
 
-export function ActorName({ actor, userName }: { actor: Actor; userName: (id?: string) => string }) {
+export function ActorName({ actor }: { actor: Actor }) {
+  const userName = useUserName([actor.onBehalfOf]);
   return (
     <span>
       {actor.name}
@@ -122,7 +123,7 @@ export function PersonSelect({ label, placeholder, value = "", onPick, exclude, 
   const [active, setActive] = useState(0);
   const listId = useId();
   const found = usePeopleSearch(q).filter((u) => !exclude?.(u));
-  const picked = value ? person(value) : undefined;
+  const picked = usePerson(value);
   const shown = open && q.trim().length >= 2;
   const pick = (u: User) => { onPick(u.id); setQ(""); setOpen(false); };
   const close = () => { setQ(""); setOpen(false); };

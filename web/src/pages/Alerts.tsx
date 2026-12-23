@@ -1,8 +1,8 @@
-import { useRef } from "react";
 import { useNavigate, useSearchParams } from "react-router";
 import { BellOff } from "lucide-react";
 import { rpc, SEVERITIES, type Alert, type AlertStatus, type Page, type Severity } from "@/lib/api";
-import { RELOAD_SPREAD, useLive, useQuery, useSpreadReload } from "@/lib/hooks";
+import { useLive, useQuery, useSpreadReload } from "@/lib/hooks";
+import { RELOAD_SPREAD } from "@/lib/live";
 import { patchAlerts } from "@/lib/patch";
 import { useSession } from "@/lib/session";
 import { ago } from "@/lib/utils";
@@ -16,16 +16,15 @@ export function AlertsPage() {
   const status = (params.get("status")?.split(",").filter(Boolean) ?? ["FIRING", "ACKNOWLEDGED"]) as AlertStatus[];
   const severity = (params.get("severity")?.split(",").filter(Boolean) ?? []) as Severity[];
   const team = params.get("team")?.split(",").filter(Boolean) ?? [];
-  const { data, error, loading, reload, setData } = useQuery(() => rpc.alerts.listAlerts<Page<Alert>>({ status, severity, team, limit: 100 }), [status.join(), severity.join(), team.join()]);
-  // Events can arrive faster than renders: each patch builds on the previous one.
-  const latest = useRef(data);
-  latest.current = data;
+  const { data, error, loading, reload, update } = useQuery(() => rpc.alerts.listAlerts<Page<Alert>>({ status, severity, team, limit: 100 }), [status.join(), severity.join(), team.join()]);
   const reloadLater = useSpreadReload(reload);
   // Each alert event carries the row: the list patches itself. It reloads after events were lost or for an event without a row.
   // Escalation events (alert.paged, alert.page_failed, alert.escalation_exhausted) change no column of this list.
   useLive({ types: ["alert.created", "alert.updated"] }, (t) => t === "alert.created" || t === "alert.updated", (e) => {
-    const next = e.type.startsWith("alert.") && latest.current ? patchAlerts(latest.current, e.item, { status, severity, teamIds: team }) : null;
-    if (next) { latest.current = next; setData(next); } else reloadLater();
+    const patch = (page: Page<Alert>) => patchAlerts(page, e.item, { status, severity, teamIds: team });
+    // Events can arrive faster than renders: each patch builds on the previous one.
+    if (e.type.startsWith("alert.") && data && patch(data)) update((page) => patch(page) ?? page);
+    else reloadLater();
   }, RELOAD_SPREAD, true);
   const set = (k: string, v: string[]) => {
     const n = new URLSearchParams(params);

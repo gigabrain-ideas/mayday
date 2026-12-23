@@ -2,7 +2,8 @@ import { useEffect, useState } from "react";
 import { Link, Navigate, useParams, useSearchParams } from "react-router";
 import { BadgeCheck, Ban, ChevronDown, ChevronRight, Pencil, Plus, ScrollText, TriangleAlert } from "lucide-react";
 import { rpc, type AgentRunbook, type RunbookAutonomy, type RunbookStatus, type Scope, type Team } from "@/lib/api";
-import { RELOAD_SPREAD, useLive, useQuery } from "@/lib/hooks";
+import { useLiveQuery, useQuery } from "@/lib/hooks";
+import { useUserName } from "@/lib/people";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { dateTime } from "@/lib/utils";
@@ -21,21 +22,22 @@ const matchText = (rb: AgentRunbook) => [
 
 /** Runbooks that teams approve for agentic use on one type of alert. See docs/domain.md. */
 export function TeamRunbooks({ team }: { team: Team }) {
-  const { canWrite, userName, teams } = useSession();
+  const { canWrite, teams } = useSession();
   const teamOf = (id?: string) => teams.find((t) => t.id === id);
   const proposing = (rb: AgentRunbook) => rb.proposedByTeam ?? rb.teamIds[0];
   const toast = useToast();
-  const list = useQuery(() => rpc.runbooks.listRunbooks<{ items: AgentRunbook[]; autonomy: RunbookAutonomy }>({ teamId: team.id }), [team.id]);
-  useLive({ types: ["runbook.*", "setting.changed"] }, (t) => t.startsWith("runbook.") || t === "setting.changed", list.reload, RELOAD_SPREAD);
+  const list = useLiveQuery(() => rpc.runbooks.listRunbooks<{ items: AgentRunbook[]; autonomy: RunbookAutonomy }>({ teamId: team.id }), [team.id], ["runbook.*", "setting.changed"]);
   const [editing, setEditing] = useState<AgentRunbook | "new" | null>(null);
   const autonomy = list.data?.autonomy;
   const runbooks = list.data?.items;
+  const userName = useUserName((runbooks ?? []).flatMap((rb) => [rb.proposerApproval?.userId, rb.amenderApproval?.userId, rb.approvedBy?.id]));
+  const loaded = !!list.data;
   const showBlocked = !!autonomy && !autonomy.on && !!runbooks?.some((rb) => rb.status === "APPROVED" || team.canManageMembers);
   const [params] = useSearchParams();
   const [linked] = useState(() => params.get("runbook"));
   const [open, setOpen] = useState<string | null>(linked);
   useEffect(() => {
-    const el = list.data && linked ? document.getElementById(`runbook-${linked}`) : null;
+    const el = loaded && linked ? document.getElementById(`runbook-${linked}`) : null;
     if (!el) return;
     const center = () => el.scrollIntoView({ block: "center" });
     center();
@@ -46,7 +48,7 @@ export function TeamRunbooks({ team }: { team: Team }) {
     const inputs = ["wheel", "touchstart", "keydown"];
     inputs.forEach((e) => addEventListener(e, stop, { once: true }));
     return () => { stop(); clearTimeout(timer); inputs.forEach((e) => removeEventListener(e, stop)); };
-  }, [!!list.data, linked]);
+  }, [loaded, linked]);
   const act = async (call: Promise<unknown>) => {
     try { await call; list.reload(); } catch (e) { toast.error(e); }
   };

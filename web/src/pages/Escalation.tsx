@@ -3,8 +3,8 @@ import { ArrowDown, ArrowUp, BellRing, ChevronsUp, Pencil, Plus, Trash2 } from "
 import {
   items, rpc, type Alert, type Escalation, type EscalationLevel, type EscalationPolicy, type EscalationStatus, type EscalationTarget, type Schedule, type Team, type TeamMember,
 } from "@/lib/api";
-import { RELOAD_SPREAD, useLive, useQuery } from "@/lib/hooks";
-import { usePeopleSearch } from "@/lib/people";
+import { useLive, useLiveQuery, useQuery } from "@/lib/hooks";
+import { usePeopleSearch, useUserName } from "@/lib/people";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { ago, dateTime } from "@/lib/utils";
@@ -15,8 +15,9 @@ const STATUS_TONE: Record<EscalationStatus, "warning" | "neutral" | "success" | 
   ACTIVE: "warning", ACKNOWLEDGED: "neutral", RESOLVED: "success", EXHAUSTED: "critical", CANCELLED: "outline",
 };
 
-function useTargetName() {
-  const { userName, teamName } = useSession();
+function useTargetName(targets: EscalationTarget[]) {
+  const { teamName } = useSession();
+  const userName = useUserName(targets.filter((t) => t.kind === "USER").map((t) => t.id));
   const all = useQuery(() => items(rpc.oncall.listSchedules<{ items: Schedule[] }>({})), []);
   const schedules = all.data ?? [];
   const name = (t: EscalationTarget) => {
@@ -31,9 +32,8 @@ function useTargetName() {
 export function EscalationPolicies({ team, members }: { team: Team; members: TeamMember[] }) {
   const isOwner = team.canManageOnCall;
   const toast = useToast();
-  const list = useQuery(() => items(rpc.escalation.listPolicies<{ items: EscalationPolicy[] }>({ teamId: team.id })), [team.id]);
-  useLive({ types: ["escalation.changed"] }, (t) => t === "escalation.changed", list.reload, RELOAD_SPREAD);
-  const targets = useTargetName();
+  const list = useLiveQuery(() => items(rpc.escalation.listPolicies<{ items: EscalationPolicy[] }>({ teamId: team.id })), [team.id], ["escalation.changed"]);
+  const targets = useTargetName((list.data ?? []).flatMap((p) => p.levels.flatMap((l) => l.targets)));
   const [editing, setEditing] = useState<EscalationPolicy | "new" | null>(null);
   return (
     <Card>
@@ -172,12 +172,13 @@ function PolicyForm({ team, members, schedules, targetName, policy, first, onDon
 }
 
 export function AlertEscalation({ alert }: { alert: Alert }) {
-  const { userName, canWrite } = useSession();
+  const { canWrite } = useSession();
   const toast = useToast();
   const esc = useQuery(() => rpc.escalation.getEscalation<Escalation>({ id: alert.id }), [alert.id]);
   useLive({ subject: alert.id }, (t, sid) => t.startsWith("alert.") && sid === alert.id, esc.reload);
   const policy = useQuery(esc.data ? () => rpc.escalation.getPolicy<EscalationPolicy>({ id: esc.data!.policyId }) : null, [esc.data?.policyId]);
   const e = esc.data;
+  const userName = useUserName((e?.pages ?? []).flatMap((p) => p.userIds));
   const escalate = async () => {
     try { esc.setData(await rpc.escalation.escalateNow<Escalation>({ id: alert.id })); } catch (err) { toast.error(err); }
   };

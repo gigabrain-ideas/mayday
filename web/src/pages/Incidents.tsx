@@ -1,8 +1,10 @@
-import { useRef, useState } from "react";
+import { useCallback, useState } from "react";
 import { Link, useNavigate, useSearchParams } from "react-router";
 import { Plus, Search, Siren } from "lucide-react";
 import { rpc, SEVERITIES, type Incident, type Page, type Severity } from "@/lib/api";
-import { RELOAD_SPREAD, useLive, useQuery, useSpreadReload } from "@/lib/hooks";
+import { useLive, useQuery, useSpreadReload } from "@/lib/hooks";
+import { RELOAD_SPREAD } from "@/lib/live";
+import { useUserName } from "@/lib/people";
 import { patchIncidents } from "@/lib/patch";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
@@ -12,7 +14,7 @@ import { DictateButton, IncidentStatusBadge, LoadFailed, PageHeader, PersonSelec
 
 export function IncidentsPage() {
   const [params, setParams] = useSearchParams();
-  const { teams, teamName, userName, canWrite } = useSession();
+  const { teams, teamName, canWrite } = useSession();
   const nav = useNavigate();
   const toast = useToast();
   const scope = params.get("scope") ?? "open";
@@ -23,16 +25,15 @@ export function IncidentsPage() {
   const [cursor, setCursor] = useState<string | undefined>();
   const filter = { open: scope === "open", severity, team, q: params.get("q") || undefined, limit: 50 };
   const list = (cursor?: string) => rpc.incidents.listIncidents<Page<Incident>>({ ...filter, cursor });
-  const { data, error, loading, reload, setData } = useQuery(() => list(), [JSON.stringify(filter)]);
-  // Events can arrive faster than renders: each patch builds on the previous one.
-  const latest = useRef(data);
-  latest.current = data;
-  const reloadLater = useSpreadReload(() => { setExtra([]); reload(); });
+  const { data, error, loading, reload, update } = useQuery(() => list(), [JSON.stringify(filter)]);
+  const reloadLater = useSpreadReload(useCallback(() => { setExtra([]); reload(); }, [reload, setExtra]));
   // Each incident event carries the row: the list patches itself. It reloads after events were lost, with more pages loaded, or with a
   // text search. Timeline entries change no column of this list.
   useLive({ types: ["incident.created", "incident.updated"] }, (t) => t.startsWith("incident.") && t !== "incident.timeline", (e) => {
-    const next = e.type.startsWith("incident.") && latest.current && !extra.length ? patchIncidents(latest.current, e.item, { open: filter.open, severity, teamIds: team, q: filter.q }) : null;
-    if (next) { latest.current = next; setData(next); } else reloadLater();
+    const patch = (page: Page<Incident>) => patchIncidents(page, e.item, { open: filter.open, severity, teamIds: team, q: filter.q });
+    // Events can arrive faster than renders: each patch builds on the previous one.
+    if (e.type.startsWith("incident.") && data && !extra.length && patch(data)) update((page) => patch(page) ?? page);
+    else reloadLater();
   }, RELOAD_SPREAD, true);
 
   const set = (k: string, v: string | string[]) => {
@@ -44,6 +45,7 @@ export function IncidentsPage() {
   };
 
   const items = [...(data?.items ?? []), ...extra];
+  const userName = useUserName(items.map((i) => i.commanderId));
   const next = extra.length ? cursor : data?.nextCursor;
   const more = async () => {
     try {

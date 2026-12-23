@@ -1,14 +1,15 @@
 import { lazy, StrictMode, Suspense, useCallback, useEffect, useState } from "react";
 import { createRoot } from "react-dom/client";
-import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { BrowserRouter, Navigate, Route, Routes, useLocation } from "react-router";
 import "./index.css";
 import { ApiError, rpc, type Me } from "@/lib/api";
 import { completeSignIn, configure, loadConfig } from "@/lib/oidc";
-import { reconnectDelay } from "@/lib/hooks";
+import { reconnectDelay } from "@/lib/live";
 import { SessionProvider } from "@/lib/session";
 import { ToastProvider } from "@/lib/toast";
 import { startTelemetry } from "@/lib/telemetry";
 import { TooltipProvider, Spinner } from "@/components/ui";
+import { ErrorBoundary } from "@/components/ErrorBoundary";
 import { Layout } from "@/components/Layout";
 import { LoginPage } from "@/pages/Login";
 import { IncidentsPage } from "@/pages/Incidents";
@@ -30,6 +31,7 @@ try {
 } catch { /* storage blocked */ }
 
 function Root() {
+  const { pathname } = useLocation();
   const [me, setMe] = useState<Me | null | undefined>(undefined);
   const [unavailable, setUnavailable] = useState(false);
   const [signInFailed, setSignInFailed] = useState(false);
@@ -59,6 +61,7 @@ function Root() {
   return (
     <SessionProvider me={me} onLogout={() => setMe(null)} onReloadMe={loadMe}>
       <Layout>
+        <ErrorBoundary page={pathname}>
         <Suspense fallback={<div className="flex justify-center p-16"><Spinner /></div>}>
         <Routes>
           <Route path="/" element={<Navigate to="/incidents" replace />} />
@@ -73,6 +76,7 @@ function Root() {
           <Route path="*" element={<Navigate to="/incidents" replace />} />
         </Routes>
         </Suspense>
+        </ErrorBoundary>
       </Layout>
     </SessionProvider>
   );

@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Lock, LockOpen, MessageSquarePlus, ShieldCheck } from "lucide-react";
 import { items, rpc, SEVERITIES, type ChangeRequest, type EffectiveSetting, type Enforcement, type Page, type Scope, type SettingDef, type SettingsView } from "@/lib/api";
-import { RELOAD_SPREAD, useLive, useQuery } from "@/lib/hooks";
+import { useLiveQuery } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { ago, titleCase } from "@/lib/utils";
@@ -58,8 +58,7 @@ function Settings({ scope, scopeId }: { scope: Scope; scopeId: string }) {
   const { isAdmin } = useSession();
   const toast = useToast();
   const [request, setRequest] = useState<{ def: SettingDef; value: string } | null>(null);
-  const { data, error, reload } = useQuery(() => rpc.policy.getSettings<SettingsView>({ scope, scopeId }), [scope, scopeId]);
-  useLive({ types: ["setting.changed"] }, (t) => t === "setting.changed", reload, RELOAD_SPREAD);
+  const { data, error, reload } = useLiveQuery(() => rpc.policy.getSettings<SettingsView>({ scope, scopeId }), [scope, scopeId], ["setting.changed"]);
 
   const save = async (def: SettingDef, value: string, enforcement: Enforcement) => {
     try {
@@ -165,8 +164,7 @@ function RequestChange({ def, proposed, scope, scopeId, onClose }: { def: Settin
 export function ChangeRequestsPage() {
   const { isAdmin, teamName, projects } = useSession();
   const toast = useToast();
-  const { data, reload } = useQuery(() => items(rpc.policy.listChangeRequests<Page<ChangeRequest>>()), []);
-  useLive({ types: ["change_request.*"] }, (t) => t.startsWith("change_request."), reload, RELOAD_SPREAD);
+  const { data, reload } = useLiveQuery(() => items(rpc.policy.listChangeRequests<Page<ChangeRequest>>()), [], ["change_request.*"]);
   const scopeName = (c: ChangeRequest) => c.scope === "ORG" ? "Organization" : c.scope === "TEAM" ? teamName(c.scopeId) : projects.find((p) => p.id === c.scopeId)?.name ?? c.scopeId;
   const decide = async (id: string, approve: boolean) => {
     try { await rpc.policy.decideChange({ id, approve, note: "" }); reload(); } catch (e) { toast.error(e); }

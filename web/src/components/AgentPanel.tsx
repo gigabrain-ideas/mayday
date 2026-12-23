@@ -3,6 +3,7 @@ import { Link } from "react-router";
 import { BellPlus, Bot, FileText, GitPullRequest, ListChecks, ScrollText, Search, Wrench } from "lucide-react";
 import { ACTION_LABEL, ApiError, items, rpc, type AgentAction, type AgentConfig, type AgentRun, type Page } from "@/lib/api";
 import { useLive, useQuery } from "@/lib/hooks";
+import { useUserName } from "@/lib/people";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { ago } from "@/lib/utils";
@@ -119,7 +120,8 @@ export function AgentActions({ subject, actions }: { subject: Subject; actions: 
 
 export function AgentRuns({ subject, subjectId }: { subject: Subject; subjectId: string }) {
   const { data, reload } = useQuery(() => items(rpc.agentRuns.listRuns<Page<AgentRun>>({ subjectKind: subject.kind, subjectRef: subject.ref })), [subject.kind, subject.ref]);
-  const { userName, canWrite } = useSession();
+  const { canWrite } = useSession();
+  const userName = useUserName((data ?? []).map((r) => r.onBehalfOf));
   const toast = useToast();
   useLive({ subject: subjectId }, (t, _id, d) => t === "agent_run.updated" && d.subjectId === subjectId, reload);
   if (!data) return <div className="flex justify-center p-8"><Spinner /></div>;
