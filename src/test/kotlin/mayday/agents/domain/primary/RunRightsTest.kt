@@ -1,0 +1,150 @@
+package mayday.agents.domain.primary
+
+import kotlinx.serialization.json.buildJsonObject
+import kotlinx.serialization.json.put
+import mayday.ComponentTest
+import mayday.Fixture
+import mayday.agents.domain.model.AgentAction
+import mayday.agents.domain.model.AgentInput
+import mayday.agents.domain.model.AgentRun
+import mayday.agents.domain.model.Delivery
+import mayday.agents.domain.model.INTERNAL_AGENT_ID
+import mayday.agents.domain.model.RunStatus
+import mayday.agents.domain.model.SubjectKind
+import mayday.alerting.domain.model.AlertSignal
+import mayday.alerting.domain.primary.Alerts
+import mayday.eventually
+import mayday.incidents.domain.model.NewIncident
+import mayday.incidents.domain.primary.Incidents
+import mayday.organization.domain.model.Principal
+import mayday.organization.domain.model.TeamRole
+import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.primary.agentSignIn
+import mayday.organization.domain.services.asCaller
+import mayday.runbooks.domain.model.AlertMatch
+import mayday.runbooks.domain.model.RunbookInput
+import mayday.runbooks.domain.model.RunbookStatus
+import mayday.runbooks.domain.primary.RunbookQueries
+import mayday.runbooks.domain.primary.Runbooks
+import mayday.shared.domain.model.Forbidden
+import mayday.shared.domain.model.Severity
+import mayday.suspendTest
+import org.springframework.beans.factory.annotation.Autowired
+import java.util.UUID
+import kotlin.test.Test
+import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
+import kotlin.test.assertTrue
+
+/** The rights of an agent in a run: those of the person who started it, or its own rights and team roles in an automatic run. */
+@ComponentTest
+class RunRightsTest
+    @Autowired
+    constructor(
+        private val f: Fixture,
+        private val agents: Agents,
+        private val agentRuns: AgentRuns,
+        private val invocation: AgentInvocation,
+        private val identity: Identity,
+        private val incidents: Incidents,
+        private val alerts: Alerts,
+        private val runbooks: Runbooks,
+        private val runbookQueries: RunbookQueries,
+    ) {
+        private suspend fun incident() =
+            asCaller(f.member) {
+                incidents.declare(NewIncident("Checkout down", severity = Severity.SEV3, teamIds = listOf(f.team.id)))
+            }
+
+        private suspend fun analyze(
+            person: Principal,
+            agentId: UUID? = null,
+        ): AgentRun {
+            val i = incident()
+            return asCaller(person) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, i.id, agentId, "") }
+        }
+
+        private suspend fun external(delivery: Delivery) =
+            asCaller(f.admin) {
+                agents.create(
+                    AgentInput(
+                        "Analyst",
+                        clientId = "analyst",
+                        delivery = delivery,
+                        endpointUrl = "https://agent.example.com/hook".takeIf { delivery == Delivery.PUSH },
+                    ),
+                )
+            }.agent
+
+        private suspend fun disable(id: UUID) = asCaller(f.admin) { identity.updateUser(id, disabled = true) }
+
+        /** An alert starts the built-in agent, which tries to revoke a runbook of the Checkout team. */
+        private suspend fun automaticRunRevokesRunbook(): RunbookStatus {
+            f.enableLlm()
+            val runbook =
+                asCaller(f.lead) {
+                    runbooks
+                        .create(RunbookInput(listOf(f.team.id), "Disk full", "1. Delete old logs.", AlertMatch("prometheus")))
+                        .let { runbooks.approve(it.id, it.version) }
+                }
+            f.llm.toolCall("revoke_runbook", buildJsonObject { put("id", runbook.id.toString()) })
+            f.llm.answer("Done.")
+            asCaller(f.member) { alerts.ingest(AlertSignal("Errors", Severity.SEV2, listOf("checkout"))) }
+            eventually { f.runs.recent(10).any { it.agentId == INTERNAL_AGENT_ID && it.status.terminal } }
+            f.awaitBackground()
+            return asCaller(f.viewer) { runbookQueries.get(runbook.id) }.status
+        }
+
+        @Test
+        fun `the built-in agent leads a team and revokes a runbook of that team in an automatic run`() =
+            suspendTest {
+                asCaller(f.lead) { identity.setTeamMember(f.team.id, INTERNAL_AGENT_ID, TeamRole.ADMIN) }
+                assertEquals(RunbookStatus.REVOKED, automaticRunRevokesRunbook())
+            }
+
+        @Test
+        fun `the built-in agent is a plain team member and cannot revoke a runbook of that team`() =
+            suspendTest {
+                asCaller(f.lead) { identity.setTeamMember(f.team.id, INTERNAL_AGENT_ID, TeamRole.MEMBER) }
+                assertEquals(RunbookStatus.APPROVED, automaticRunRevokesRunbook())
+            }
+
+        @Test
+        fun `an administrator disables the person who starts a run and the built-in agent does no work`() =
+            suspendTest {
+                f.enableLlm()
+                val signedInBefore = f.member
+                val i = incident()
+                disable(f.memberUser.id)
+                val run =
+                    asCaller(signedInBefore) { invocation.invoke(AgentAction.ANALYZE, SubjectKind.INCIDENT, i.id, null, "") }
+                val done = f.awaitRun(run.id)
+                assertEquals(RunStatus.FAILED, done.status)
+                assertEquals("This account is disabled", done.error)
+                assertTrue(f.llm.requests.isEmpty())
+            }
+
+        @Test
+        fun `Mayday does not know the person who starts a run and the agent does not get rights of its own`() =
+            suspendTest {
+                f.enableLlm()
+                val done = f.awaitRun(analyze(f.signedIn(f.memberUser.copy(id = UUID.randomUUID()))).id)
+                assertEquals(RunStatus.FAILED, done.status)
+                assertEquals("User not found", done.error)
+                assertTrue(f.llm.requests.isEmpty())
+            }
+
+        @Test
+        fun `a pull agent claims its queue and the run of a disabled person fails while the others go on`() =
+            suspendTest {
+                val agent = external(Delivery.PULL)
+                val refused = analyze(f.member, agent.id)
+                val good = analyze(f.lead, agent.id)
+                disable(f.memberUser.id)
+                val claimed = asCaller(identity.agentSignIn(agent)) { agentRuns.claim(5) }
+                assertEquals(listOf(good.id), claimed.map { it.run.id })
+                val failed = f.runs.get(refused.id)!!
+                assertEquals(RunStatus.FAILED, failed.status)
+                assertEquals("This account is disabled", failed.error)
+            }
+    }

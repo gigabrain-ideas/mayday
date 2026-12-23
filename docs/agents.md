@@ -57,6 +57,15 @@ stateDiagram-v2
 - A finished run does not change. A late result, a failed webhook or the reaper adds no history note and no audit record. An agent that reports on a finished run gets `conflict`.
 - The built-in agent reads the status before each LLM turn and each tool call. After a cancel it does no further step.
 
+## Rights in a run
+
+| Run | Rights |
+|---|---|
+| A person started it | The rights of that person, with the scopes `mayday.read` and `mayday.write` only |
+| An alert started it | The role of the agent and its role in each of its teams |
+
+`Identity.principalForRun` builds the identity of the built-in agent. The run fails when its person is disabled or unknown when the agent starts: the agent never uses its own rights instead.
+
 ## Positive use cases
 
 - A person starts "Analyze" on INC-42. The built-in agent acts on behalf of that person, reads data with tools, and adds a report to the timeline.
@@ -78,6 +87,7 @@ stateDiagram-v2
 
 ## Tests
 
+- `RunRightsTest`: the rights of an agent in a run, and who can claim runs.
 - `RunLifeCycleTest`: a run ends once, also when the cancel, the webhook and the result come at the same time.
 - `InMemoryAgentUseCaseTest`: the agent loop with an in-memory LLM and in-memory tools. Only the domain runs.
 - `EvidenceRulesTest`, `UntrustedSubjectDataTest`, `PatchApprovalTest`, `AgentTest`, `BudgetExhaustedTest`, `RunbookTest`, `AlertRuleAgentTest`: the full application with a scripted LLM.

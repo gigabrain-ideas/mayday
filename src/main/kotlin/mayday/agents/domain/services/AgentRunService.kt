@@ -39,6 +39,7 @@ import mayday.runbooks.domain.primary.Runbooks
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.model.DomainException
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
@@ -81,8 +82,6 @@ class AgentRunService(
         return next.identity()
     }
 
-    private fun Agent.identity() = AgentIdentity(id, name, role, enabled, teams)
-
     override suspend fun delegatedRun(delegationId: String): DelegatedRun? {
         val run = runs.byDelegation(delegationId)?.takeIf { it.status.active } ?: return null
         return DelegatedRun(run.id, find(run.agentId) ?: return null, run.onBehalfOf ?: return null)
@@ -92,13 +91,25 @@ class AgentRunService(
         val by = caller()
         if (!by.isAgent || by.isDelegated) throw Forbidden("Only an agent identity can claim runs")
         val agent = by.actor.id?.let { agents.get(it) } ?: throw NotFound("Agent")
-        return runs.claim(agent.id, limit.coerceIn(1, 50), clock.instant()).map {
+        return runs.claim(agent.id, limit.coerceIn(1, 50), clock.instant()).mapNotNull {
             ledger.publish(it)
             audit.record(AuditCategory.AGENT, "run.claimed", by.audit(), it.target(), it.auditDetails())
-            val task = builder.build(agent, it)
-            ClaimedRun(it, executor.delegatedToken(it), task.subject, task.instructions, task.task)
+            claimed(agent, it)
         }
     }
+
+    /** Null when the run cannot be set up, for example because its person is disabled: that run fails and the other claimed runs go on. */
+    private suspend fun claimed(
+        agent: Agent,
+        run: AgentRun,
+    ): ClaimedRun? =
+        try {
+            val task = builder.build(agent, run)
+            ClaimedRun(run, executor.delegatedToken(run), task.subject, task.instructions, task.task)
+        } catch (e: DomainException) {
+            ledger.finish(run.id, RunStatus.FAILED, "", e.message.orEmpty())
+            null
+        }
 
     override suspend fun complete(
         runId: UUID,

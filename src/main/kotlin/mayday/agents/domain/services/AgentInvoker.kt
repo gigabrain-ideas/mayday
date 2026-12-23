@@ -20,7 +20,6 @@ import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.primary.AuditTrail
 import mayday.audit.domain.services.record
 import mayday.history.domain.model.ActivityKind
-import mayday.organization.domain.model.AgentIdentity
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.services.Access
@@ -124,7 +123,7 @@ class AgentInvoker(
     ): AgentRun {
         if (agent.kind != AgentKind.EXTERNAL) return run
         val delegation =
-            identity.delegate(AgentIdentity(agent.id, agent.name, agent.role, agent.enabled), run.id, Principal.DELEGATED) ?: return run
+            identity.delegate(agent.identity(), run.id, Principal.DELEGATED) ?: return run
         return run.copy(delegationId = delegation.id, delegatedTokenSealed = box.seal(delegation.token))
     }
 

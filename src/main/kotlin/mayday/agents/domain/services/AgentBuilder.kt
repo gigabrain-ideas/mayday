@@ -10,8 +10,6 @@ import mayday.agents.domain.secondary.ToolCatalog
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.primary.Identity
 import mayday.runbooks.domain.model.Runbook
-import mayday.shared.domain.model.Actor
-import mayday.shared.domain.model.ActorKind
 import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Component
 import java.time.Clock
@@ -56,7 +54,7 @@ class AgentBuilder(
             Prompts.system(run.action, runbook != null, agent.instructions),
             task(run, runbook),
             subject,
-            principal(agent, run),
+            identity.principalForRun(agent.identity(), run.id, run.onBehalfOf),
             catalog,
         )
     }
@@ -84,14 +82,4 @@ class AgentBuilder(
                 append("\n\nApproved runbook \"${runbook.title}\" for the alert with id ${run.alertId}:\n${runbook.body}")
             }
         }
-
-    private suspend fun principal(
-        agent: Agent,
-        run: AgentRun,
-    ): Principal {
-        val user = run.onBehalfOf?.let { runCatching { identity.user(it) }.getOrNull() }
-        val actor = Actor.Agent(agent.id, agent.name, onBehalfOf = user?.id)
-        val scopes = if (user != null) Principal.DELEGATED else agent.role.agentScopes()
-        return Principal(actor, user, agent.role, scopes, run.id)
-    }
 }

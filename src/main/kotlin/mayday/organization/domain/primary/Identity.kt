@@ -31,6 +31,16 @@ interface Identity {
      */
     suspend fun signIn(jwt: Jwt): Principal
 
+    /**
+     * The principal of [agent] in its run [runId]. With [onBehalfOf] it has the rights of that person, never to administer. Without it, the
+     * agent has its own role and team roles. A person who is disabled or unknown is refused: the agent never falls back to its own rights.
+     */
+    suspend fun principalForRun(
+        agent: AgentIdentity,
+        runId: UUID,
+        onBehalfOf: UUID?,
+    ): Principal
+
     /** Refuses the caller when an administrator disabled its account or its agent after it signed in. Long-lived calls check it again. */
     suspend fun requireActive()
 
