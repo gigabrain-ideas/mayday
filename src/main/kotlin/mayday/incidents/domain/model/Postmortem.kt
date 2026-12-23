@@ -14,4 +14,29 @@ data class Postmortem(
     val actionItems: List<ActionItem> = emptyList(),
     val updatedBy: Actor? = null,
     val updatedAt: Instant? = null,
-)
+) {
+    companion object {
+        /** The postmortem after a caller writes [input] over the [current] one. */
+        fun written(
+            input: PostmortemInput,
+            current: Postmortem?,
+            by: Actor,
+            at: Instant,
+        ) = Postmortem(
+            status = input.status ?: current?.status ?: PostmortemStatus.DRAFT,
+            summary = input.summary,
+            impact = input.impact,
+            rootCause = input.rootCause,
+            detection = input.detection,
+            resolution = input.resolution,
+            lessons = input.lessons,
+            actionItems =
+                input.actionItems.map { item ->
+                    val done = item.done ?: current?.actionItems.orEmpty().any { it.text == item.text && it.done }
+                    ActionItem(item.text, item.owner, done)
+                },
+            updatedBy = by,
+            updatedAt = at,
+        )
+    }
+}

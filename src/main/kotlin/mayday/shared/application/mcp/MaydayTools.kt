@@ -27,13 +27,13 @@ import mayday.history.domain.model.ActivityKind
 import mayday.history.domain.model.Subject
 import mayday.history.domain.model.SubjectType
 import mayday.history.domain.primary.History
-import mayday.incidents.domain.model.ActionItem
+import mayday.incidents.domain.model.ActionItemInput
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.IncidentPatch
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
-import mayday.incidents.domain.model.Postmortem
+import mayday.incidents.domain.model.PostmortemInput
 import mayday.incidents.domain.model.PostmortemStatus
 import mayday.incidents.domain.primary.IncidentQueries
 import mayday.incidents.domain.primary.Incidents
@@ -421,7 +421,7 @@ class MaydayTools(
             Tool(
                 ToolSpec(
                     "set_postmortem",
-                    "Create or replace the postmortem of an incident.",
+                    "Create the postmortem of an incident or replace its text.",
                     S.obj(
                         listOf("ref", "summary"),
                         "ref" to S.str("Incident key, number or id"),
@@ -432,19 +432,29 @@ class MaydayTools(
                         "resolution" to S.str("How the incident was resolved"),
                         "lessons" to S.str("What went well, what went wrong, where we got lucky"),
                         "actionItems" to
-                            S.arr("Follow-up actions", S.obj(listOf("text"), "text" to S.str("Action"), "owner" to S.str("Owner"))),
-                        "status" to S.str("Postmortem status", PostmortemStatus.entries.map { it.name }),
+                            S.arr(
+                                "Follow-up actions",
+                                S.obj(
+                                    listOf("text"),
+                                    "text" to S.str("Action"),
+                                    "owner" to S.str("Owner"),
+                                    "done" to S.bool("Finished. Default: the state of the current action with the same text."),
+                                ),
+                            ),
+                        "status" to S.str("Postmortem status. Default: the current status.", PostmortemStatus.entries.map { it.name }),
                     ),
                     write = true,
                 ),
             ) { p, a, g ->
                 val inc = g.incident(a.req("ref"))
                 val items =
-                    (a["actionItems"] as? JsonArray)?.map { it.jsonObject }?.map { ActionItem(it.req("text"), it.str("owner").orEmpty()) }
+                    (a["actionItems"] as? JsonArray)?.map { it.jsonObject }?.map {
+                        ActionItemInput(it.req("text"), it.str("owner").orEmpty(), it.bool("done"))
+                    }
                         ?: emptyList()
                 val pm =
-                    Postmortem(
-                        status = a.enum<PostmortemStatus>("status") ?: PostmortemStatus.DRAFT,
+                    PostmortemInput(
+                        status = a.enum<PostmortemStatus>("status"),
                         summary = a.req("summary"),
                         impact = a.str("impact").orEmpty(),
                         rootCause = a.str("rootCause").orEmpty(),

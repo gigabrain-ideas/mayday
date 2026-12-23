@@ -192,7 +192,7 @@ import mayday.shared.infrastructure.json.LlmInputJson
 import mayday.shared.infrastructure.json.McpServerInputJson
 import mayday.shared.infrastructure.json.NewIncidentJson
 import mayday.shared.infrastructure.json.OverrideInputJson
-import mayday.shared.infrastructure.json.PostmortemJson
+import mayday.shared.infrastructure.json.PostmortemInputJson
 import mayday.shared.infrastructure.json.RunbookInputJson
 import mayday.shared.infrastructure.json.ScheduleInputJson
 import mayday.shared.infrastructure.json.SettingDefJson
@@ -650,7 +650,7 @@ class IncidentGrpc(
     override suspend fun savePostmortem(request: SavePostmortemRequest): Incident {
         if (!request.hasPostmortem()) throw Invalid("postmortem is required")
         return ProtoMappers.incident(
-            incidents.savePostmortem(queries.idOf(request.ref), request.postmortem.decode<PostmortemJson>().toDomain()),
+            incidents.savePostmortem(queries.idOf(request.ref), request.postmortem.decode<PostmortemInputJson>().toDomain()),
         )
     }
 

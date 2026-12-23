@@ -11,6 +11,7 @@ import mayday.incidents.domain.model.IncidentPatch
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.model.Postmortem
+import mayday.incidents.domain.model.PostmortemInput
 import mayday.incidents.domain.primary.Incidents
 import mayday.incidents.domain.secondary.IncidentAlerts
 import mayday.incidents.domain.secondary.IncidentRepository
@@ -311,14 +312,16 @@ class IncidentService(
     @CanWrite
     override suspend fun savePostmortem(
         id: UUID,
-        pm: Postmortem,
+        input: PostmortemInput,
     ): Incident {
         val by = caller()
         val cur = get(id)
+        val now = clock.instant()
+        val pm = Postmortem.written(input, cur.postmortem, by.actor, now)
         val next =
             cur.copy(
-                postmortem = pm.copy(updatedBy = by.actor, updatedAt = clock.instant()),
-                updatedAt = clock.instant(),
+                postmortem = pm,
+                updatedAt = now,
                 version = cur.version + 1,
             )
         incidents.save(next, cur.version)

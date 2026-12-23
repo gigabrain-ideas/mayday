@@ -6,7 +6,7 @@ import mayday.history.domain.model.Subject
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentPatch
 import mayday.incidents.domain.model.NewIncident
-import mayday.incidents.domain.model.Postmortem
+import mayday.incidents.domain.model.PostmortemInput
 import mayday.shared.domain.model.Actor
 import java.time.Instant
 import java.util.UUID
@@ -46,7 +46,7 @@ interface Incidents {
 
     suspend fun savePostmortem(
         id: UUID,
-        pm: Postmortem,
+        input: PostmortemInput,
     ): Incident
 
     suspend fun saveResolution(

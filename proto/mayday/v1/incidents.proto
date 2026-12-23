@@ -178,6 +178,7 @@ message AddTimelineEntryRequest {
 
 message SavePostmortemRequest {
   string ref = 1;
+  // An unset status keeps the current status. A new postmortem is a draft.
   Postmortem postmortem = 2;
 }
 

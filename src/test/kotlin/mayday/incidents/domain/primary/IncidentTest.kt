@@ -1,5 +1,6 @@
 package mayday.incidents.domain.primary
 
+import kotlinx.serialization.json.jsonObject
 import mayday.ComponentTest
 import mayday.Fixture
 import mayday.agents.domain.secondary.ToolCatalog
@@ -7,9 +8,13 @@ import mayday.alerting.domain.primary.Alerts
 import mayday.history.domain.model.ActivityKind
 import mayday.history.domain.model.Subject
 import mayday.history.domain.primary.History
+import mayday.incidents.domain.model.ActionItem
+import mayday.incidents.domain.model.ActionItemInput
 import mayday.incidents.domain.model.IncidentPatch
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
+import mayday.incidents.domain.model.PostmortemInput
+import mayday.incidents.domain.model.PostmortemStatus
 import mayday.incidents.domain.primary.IncidentQueries
 import mayday.incidents.domain.primary.Incidents
 import mayday.organization.domain.primary.Identity
@@ -24,6 +29,7 @@ import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.model.Severity
+import mayday.shared.infrastructure.json.JSON
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
@@ -181,5 +187,48 @@ class IncidentTest
                 assertFailsWith<Invalid> { asCaller(f.member) { svc.update(i.id, IncidentPatch(commanderId = Ids.new())) } }
                 val next = asCaller(f.member) { svc.update(i.id, IncidentPatch(commanderId = f.teamAdminUser.id)) }
                 assertEquals(f.teamAdminUser.id, next.commanderId)
+            }
+
+        @Test
+        fun `a responder rewrites a postmortem and keeps the status and the finished actions that the text does not name`() =
+            suspendTest {
+                val i = declare()
+
+                suspend fun write(
+                    status: PostmortemStatus?,
+                    vararg items: ActionItemInput,
+                ) = asCaller(f.member) { svc.savePostmortem(i.id, PostmortemInput(status, "s", actionItems = items.toList())) }.postmortem!!
+
+                val canary = ActionItem("Add a canary")
+                assertEquals(PostmortemStatus.DRAFT, write(null, ActionItemInput(canary.text)).status, "a new postmortem is a draft")
+                write(PostmortemStatus.PUBLISHED, ActionItemInput(canary.text, done = true))
+                val kept = write(null, ActionItemInput(canary.text), ActionItemInput("Alert"))
+                assertEquals(PostmortemStatus.PUBLISHED, kept.status)
+                assertEquals(listOf(canary.copy(done = true), ActionItem("Alert")), kept.actionItems)
+                val changed = write(PostmortemStatus.DRAFT, ActionItemInput(canary.text, done = false))
+                assertEquals(PostmortemStatus.DRAFT, changed.status)
+                assertEquals(listOf(canary), changed.actionItems)
+            }
+
+        @Test
+        fun `an agent rewrites the postmortem with set_postmortem and keeps its status and its finished actions`() =
+            suspendTest {
+                val i = declare()
+
+                suspend fun write(args: String) =
+                    maydayTools
+                        .call(f.member, "set_postmortem", JSON.parseToJsonElement(args.replace("REF", i.key)).jsonObject, true)
+                        .also {
+                            assertFalse(it.isError, it.content)
+                        }
+
+                write(
+                    """{"ref":"REF","summary":"a","status":"PUBLISHED","actionItems":[{"text":"Add a canary","done":true},{"text":"Alert"}]}""",
+                )
+                write("""{"ref":"REF","summary":"b","actionItems":[{"text":"Add a canary"},{"text":"Alert"},{"text":"New"}]}""")
+                val pm = asCaller(f.viewer) { incidentsQ.get(i.id) }.postmortem!!
+                assertEquals("b", pm.summary)
+                assertEquals(PostmortemStatus.PUBLISHED, pm.status)
+                assertEquals(listOf("Add a canary" to true, "Alert" to false, "New" to false), pm.actionItems.map { it.text to it.done })
             }
     }

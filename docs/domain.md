@@ -70,6 +70,22 @@ Negative cases:
 - A viewer cannot add to a history.
 - An entry for an alert or incident that does not exist is refused.
 
+## Incidents
+
+An incident has a key, for example `INC-42`: the prefix setting of the organization at declaration time and a number that is never used again. People and agents name an incident by its key, its number or its id. The lookup ignores the prefix, so an old key works after the setting changes. A prefix is 1 to 16 letters or digits.
+
+The incident commander is a user. A postmortem starts as a draft. A new text replaces the current text. It keeps the current status when the caller names no status, and it keeps the finished state of an action item with the same text when the caller does not say whether the item is done.
+
+Positive cases:
+
+- An administrator changes the prefix from `INC` to `OPS`. `INC-1` and `OPS-1` name the same incident.
+- An agent corrects the summary of a published postmortem. The postmortem stays published, and its finished actions stay finished.
+
+Negative cases:
+
+- A prefix with a hyphen, or with 17 characters, is refused.
+- An incident with a commander who is not a user is refused.
+
 ## Alert intake, alert definitions and runbook links
 
 Monitoring systems send alerts to typed webhooks:
