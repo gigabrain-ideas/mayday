@@ -36,6 +36,27 @@ flowchart LR
 - Push and pull agents receive the same `instructions` and `task`.
 - HTTP 429 from the AI gateway becomes `BudgetDepletedError(until)`. The run fails. The built-in agent starts no run before `until`.
 
+## Life of a run
+
+```mermaid
+stateDiagram-v2
+  [*] --> QUEUED
+  QUEUED --> DISPATCHED: webhook answered or run claimed
+  QUEUED --> RUNNING: built-in agent starts
+  DISPATCHED --> RUNNING: progress
+  RUNNING --> AWAITING_APPROVAL: patch reported
+  RUNNING --> SUCCEEDED
+  RUNNING --> FAILED
+  RUNNING --> CANCELLED
+  AWAITING_APPROVAL --> SUCCEEDED: approve
+  AWAITING_APPROVAL --> REJECTED: reject
+  AWAITING_APPROVAL --> CANCELLED
+```
+
+- `RunStatus.canBecome` holds the permitted changes. A run in QUEUED or DISPATCHED can also end: an agent can report before its webhook answers, and a person can cancel.
+- A finished run does not change. A late result, a failed webhook or the reaper adds no history note and no audit record. An agent that reports on a finished run gets `conflict`.
+- The built-in agent reads the status before each LLM turn and each tool call. After a cancel it does no further step.
+
 ## Positive use cases
 
 - A person starts "Analyze" on INC-42. The built-in agent acts on behalf of that person, reads data with tools, and adds a report to the timeline.
@@ -57,5 +78,6 @@ flowchart LR
 
 ## Tests
 
+- `RunLifeCycleTest`: a run ends once, also when the cancel, the webhook and the result come at the same time.
 - `InMemoryAgentUseCaseTest`: the agent loop with an in-memory LLM and in-memory tools. Only the domain runs.
 - `EvidenceRulesTest`, `UntrustedSubjectDataTest`, `PatchApprovalTest`, `AgentTest`, `BudgetExhaustedTest`, `RunbookTest`, `AlertRuleAgentTest`: the full application with a scripted LLM.

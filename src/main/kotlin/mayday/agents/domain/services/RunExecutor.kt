@@ -90,7 +90,7 @@ class RunExecutor(
         runId: UUID,
         link: String?,
     ) {
-        val run = runs.get(runId) ?: return
+        val run = runs.get(runId)?.takeIf { it.status.active } ?: return
         telemetry.span(
             "agent.dispatch ${agent.name}",
             attributes(agent, run) + (LINK to link),
@@ -117,7 +117,8 @@ class RunExecutor(
                     task = task.task,
                 )
             dispatcher.dispatch(agent, box.open(agent.secretSealed), dispatch)
-            ledger.transition(run.id) { it.copy(status = RunStatus.DISPATCHED, startedAt = clock.instant(), traceId = span.traceId) }
+            // The agent can report before its webhook answers. The run then keeps that status and gets only the trace.
+            ledger.update(run.id) { (it.to(RunStatus.DISPATCHED)?.copy(startedAt = clock.instant()) ?: it).copy(traceId = span.traceId) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -136,7 +137,9 @@ class RunExecutor(
             "invoke_agent ${agent.name}",
             attributes(agent, queued) + mapOf("gen_ai.operation.name" to "invoke_agent", LINK to link),
         ) { span ->
-            val run = ledger.transition(runId) { it.copy(status = RunStatus.RUNNING, startedAt = clock.instant(), traceId = span.traceId) }
+            val run =
+                ledger.update(runId) { it.to(RunStatus.RUNNING)?.copy(startedAt = clock.instant(), traceId = span.traceId) }
+                    ?: return@span
             try {
                 val task = builder.build(agent, run)
                 if (run.runbookId != null &&
@@ -144,9 +147,9 @@ class RunExecutor(
                 ) {
                     throw IllegalStateException("The runbook \"${run.runbookTitle}\" is no longer approved for autonomous work")
                 }
-                val result = harness.run(task)
-                ledger.finish(runId, RunStatus.SUCCEEDED, result, "")
-                span.set("mayday.run.status", RunStatus.SUCCEEDED.name)
+                val result = harness.run(task) { runs.get(runId)?.status?.active == true }
+                val done = ledger.finish(runId, RunStatus.SUCCEEDED, result, "")
+                span.set("mayday.run.status", if (done == null) runs.get(runId)?.status?.name else RunStatus.SUCCEEDED.name)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: BudgetDepletedError) {

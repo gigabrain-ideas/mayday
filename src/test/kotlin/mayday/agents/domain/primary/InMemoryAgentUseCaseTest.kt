@@ -144,7 +144,7 @@ class InMemoryAgentUseCaseTest {
             val llm = InMemoryLlm()
             val tools = InMemoryTools()
 
-            val report = AgentHarness(llm, Telemetry.noop, renderer).run(task(tools))
+            val report = AgentHarness(llm, Telemetry.noop, renderer).run(task(tools)) { true }
 
             assertEquals("Summary: the disk of db-1 is full.", report)
             assertEquals(listOf("disk_usage"), tools.calls)
@@ -171,6 +171,18 @@ class InMemoryAgentUseCaseTest {
                     .blocks
                     .single() as LlmBlock.ToolResult
             assertEquals("/var/log uses 80 GB", result.content)
+        }
+
+    @Test
+    fun `a person cancels the run during a tool call and the agent does not ask the model again`() =
+        runBlocking {
+            val llm = InMemoryLlm()
+            val tools = InMemoryTools()
+
+            AgentHarness(llm, Telemetry.noop, renderer).run(task(tools)) { tools.calls.isEmpty() }
+
+            assertEquals(listOf("disk_usage"), tools.calls)
+            assertEquals(1, llm.requests.size)
         }
 
     @Test

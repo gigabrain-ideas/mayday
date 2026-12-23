@@ -25,11 +25,16 @@ class AgentHarness(
 ) {
     private val maxTurns = 24
 
-    suspend fun run(task: AgentTask): String {
+    /** Works until the LLM gives its result, or until [active] is false: a person cancelled the run, for example. */
+    suspend fun run(
+        task: AgentTask,
+        active: suspend () -> Boolean,
+    ): String {
         val tools = task.tools.tools(task.principal, internal = true)
         val messages = mutableListOf(LlmMessage(LlmRole.USER, listOf(LlmBlock.Text(task.task), LlmBlock.Text(untrusted(task)))))
         var result = ""
         repeat(maxTurns) {
+            if (!active()) return result
             val resp = llm.complete(LlmRequest(task.instructions, messages, tools))
             messages += resp.message
             val text =
@@ -45,7 +50,10 @@ class AgentHarness(
                             LlmRole.USER,
                             resp.message.blocks
                                 .filterIsInstance<LlmBlock.ToolUse>()
-                                .map { callTool(task, it) },
+                                .map {
+                                    if (!active()) return result
+                                    callTool(task, it)
+                                },
                         )
                 }
 

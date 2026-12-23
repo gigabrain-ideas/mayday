@@ -109,7 +109,7 @@ class AgentRunService(
         val by = caller()
         if (!by.isAgent) throw Forbidden("Only the agent that owns the run can complete it")
         ownActiveRun(by, runId)
-        return ledger.finish(runId, if (success) RunStatus.SUCCEEDED else RunStatus.FAILED, output, error, by.audit())
+        return ledger.finish(runId, if (success) RunStatus.SUCCEEDED else RunStatus.FAILED, output, error, by.audit()) ?: throw finished()
     }
 
     override suspend fun progress(
@@ -118,7 +118,8 @@ class AgentRunService(
     ): AgentRun {
         val by = caller()
         val run = ownActiveRun(by, runId)
-        val next = ledger.transition(runId) { it.copy(status = RunStatus.RUNNING, startedAt = it.startedAt ?: clock.instant()) }
+        val next =
+            ledger.update(runId) { it.to(RunStatus.RUNNING)?.copy(startedAt = it.startedAt ?: clock.instant()) } ?: throw finished()
         if (text.isNotBlank()) subjects.note(run, text.trim(), Actor.Agent(run.agentId, run.agentName, run.onBehalfOf))
         return next
     }
@@ -129,17 +130,19 @@ class AgentRunService(
         val run = runs.get(runId) ?: throw NotFound("Agent run")
         if (run.status.terminal) return run
         return ledger.finish(runId, RunStatus.CANCELLED, run.output, "Cancelled by ${by.actor.name}", by.audit())
+            ?: runs.get(runId)
+            ?: throw NotFound("Agent run")
     }
 
     override suspend fun approve(runId: UUID): AgentRun {
         val by = caller()
         val run = awaitingDecision(by, runId)
         val done =
-            ledger.transition(runId) {
-                decided(
-                    it,
-                ).copy(status = RunStatus.SUCCEEDED, approvedBy = by.actor, approvedAt = clock.instant(), finishedAt = clock.instant())
-            }
+            ledger.update(runId) {
+                decided(it)
+                    .to(RunStatus.SUCCEEDED)
+                    ?.copy(approvedBy = by.actor, approvedAt = clock.instant(), finishedAt = clock.instant())
+            } ?: throw finished()
         audit.record(AuditCategory.AGENT, "run.approved", by.audit(), done.target(), done.auditDetails())
         subjects.note(done, "${by.actor.name} approved the patch of ${run.agentName}.", by.actor)
         return done
@@ -153,11 +156,11 @@ class AgentRunService(
         val run = awaitingDecision(by, runId)
         val why = reason.trim().take(2000)
         val done =
-            ledger.transition(runId) {
-                decided(
-                    it,
-                ).copy(status = RunStatus.REJECTED, error = "Rejected by ${by.actor.name}: $why".take(4000), finishedAt = clock.instant())
-            }
+            ledger.update(runId) {
+                decided(it)
+                    .to(RunStatus.REJECTED)
+                    ?.copy(error = "Rejected by ${by.actor.name}: $why".take(4000), finishedAt = clock.instant())
+            } ?: throw finished()
         audit.record(AuditCategory.AGENT, "run.rejected", by.audit(), done.target(), done.auditDetails() + ("reason" to why))
         subjects.note(done, "${by.actor.name} rejected the patch of ${run.agentName}: $why", by.actor)
         return done
@@ -192,9 +195,11 @@ class AgentRunService(
     ): AgentRun {
         val run = runs.get(runId) ?: throw NotFound("Agent run")
         if (run.agentId != by.actor.id) throw Forbidden("This run belongs to another agent")
-        if (!run.status.active) throw Conflict("The run is already finished")
+        if (!run.status.active) throw finished()
         return run
     }
+
+    private fun finished() = Conflict("The run is already finished")
 
     private suspend fun awaitingDecision(
         by: Principal,
