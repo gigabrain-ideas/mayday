@@ -294,10 +294,13 @@ class ProvisioningService(
     ) {
         val current = members(g).map { it.id }.toSet()
         val leaving = if (replace) current - added else removed intersect current
-        for (id in (added - current) + leaving) {
+        val changed = (added - current) + leaving
+        if (changed.isEmpty()) return
+        val teams = directory.teamsWithGroups()
+        for (id in changed) {
             val u = users.byIds(setOf(id)).firstOrNull() ?: throw Invalid("Unknown member $id")
             val scimGroups = if (id in added) u.scimGroups + g.key else u.scimGroups - g.key
-            sync.reconcile(u.copy(scimGroups = scimGroups), directory.teamsWithGroups(), stored = u)
+            sync.reconcile(u.copy(scimGroups = scimGroups), teams, stored = u)
         }
     }
 
