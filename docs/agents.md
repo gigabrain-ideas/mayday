@@ -36,7 +36,7 @@ flowchart LR
 - Push and pull agents receive the same `instructions` and `task`.
 - HTTP 429 from the AI gateway becomes `BudgetDepletedError(until)`. The run fails. The built-in agent starts no run before `until`.
 - `ToolCallService` is the one entry for tool calls, for the MCP server and the built-in agent. `ToolPolicy` decides who sees a tool. When two sources have a tool with the same name, the Mayday tool wins.
-- Each tool states its access: `READ`, `WRITE` or `REMOTE`. Mayday does not know what a remote tool changes, so the audit stream records it as a change. Only the built-in agent gets remote tools.
+- Each tool states its access: `READ`, `WRITE` or `REMOTE`. Mayday does not know what a remote tool changes, so the audit stream records it as a change, without its arguments. Only the built-in agent gets remote tools.
 - `McpConnections` gives the MCP servers that are turned on and their credentials. The allowlist of a server grants its tools; an empty allowlist grants all of them. A tool name is cut to 64 characters. When two tools of a server then have the same name, the agent gets the first one.
 - `mcp.write_enabled` limits the writes of external agents. It must be on for each team of the data and for each team that the call adds.
 

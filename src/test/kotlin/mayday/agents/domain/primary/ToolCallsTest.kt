@@ -17,6 +17,7 @@ import mayday.eventually
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.TokenScope
+import mayday.policy.domain.model.Keys
 import mayday.runbooks.domain.model.AlertMatch
 import mayday.runbooks.domain.model.Runbook
 import mayday.shared.domain.model.Actor
@@ -220,5 +221,52 @@ class ToolCallsTest
                 assertEquals("forbidden", r.reason)
                 assertEquals("true", r.details["write"])
                 assertEquals(alert, r.details["arg.id"])
+            }
+
+        @Test
+        fun `the built-in agent gives a secret to a remote tool and the secret stays out of the audit stream`() =
+            suspendTest {
+                f.extraTools.add(remote)
+                val secret = buildJsonObject { listOf("value", "key", "id", "session_id").forEach { put(it, "hunter2") } }
+
+                tools.call(viewer, "repo__delete_branch", secret, internal = true)
+
+                assertEquals(mapOf("tool" to "repo__delete_branch", "write" to "true"), recorded("repo__delete_branch").details)
+            }
+
+        @Test
+        fun `an agent gives a secret to a remote tool that it does not see and the secret stays out of the audit stream`() =
+            suspendTest {
+                val refused = mapOf("tool" to "repo__delete_branch", "visible" to "false")
+                val secret = buildJsonObject { put("key", "hunter2") }
+
+                tools.call(viewer, "repo__delete_branch", secret, internal = false)
+                assertEquals(refused, recorded("repo__delete_branch").details, "Mayday does not know the tool")
+
+                f.auditSink.reset()
+                f.extraTools.add(remote)
+                tools.call(viewer, "repo__delete_branch", secret, internal = false)
+                assertEquals(refused, recorded("repo__delete_branch").details)
+
+                f.auditSink.reset()
+                RunbookScope(tools, runbook, { true }, {}).call(viewer, "repo__delete_branch", secret, internal = true)
+                assertEquals(refused, recorded("repo__delete_branch").details)
+            }
+
+        @Test
+        fun `an administrator gives free text as the value of a setting and the audit names the setting without the text`() =
+            suspendTest {
+                val args =
+                    buildJsonObject {
+                        put("scope", "ORG")
+                        put("key", Keys.INCIDENT_PREFIX)
+                        put("value", "hunter2 is the password")
+                    }
+
+                assertEquals("invalid", tools.call(admin, "set_setting", args, internal = true).code)
+
+                val r = recorded("set_setting")
+                assertEquals(Keys.INCIDENT_PREFIX, r.details["arg.key"])
+                assertFalse(r.details.values.any { "hunter2" in it }, "the audit stream holds the free text")
             }
     }

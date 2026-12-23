@@ -86,13 +86,15 @@ class ToolCallService(
     ) {
         val ctx = auditContext()
         val read = tool?.access == ToolAccess.READ
+        val access = (tool ?: catalogs.firstNotNullOfOrNull { c -> c.tools(principal, internal).firstOrNull { it.name == name } })?.access
+        val identifiers = if (access == null || access == ToolAccess.REMOTE) emptyMap() else arguments(args)
         audit.emit(
             AuditEntry(
                 AuditCategory.AUTHORIZATION,
                 "tool:$name",
                 principal.audit(ctx?.caller?.credential),
                 outcome,
-                details = mapOf("tool" to name, if (tool == null) "visible" to "false" else "write" to "${!read}") + arguments(args),
+                details = mapOf("tool" to name, if (tool == null) "visible" to "false" else "write" to "${!read}") + identifiers,
                 reason = reason,
                 source = if (internal) AuditSource("internal-agent") else ctx?.source ?: AuditSource("mcp"),
                 read = read,
@@ -113,13 +115,12 @@ class ToolCallService(
                 "severity",
                 "status",
                 "enforcement",
-                "value",
                 "state",
                 "fingerprint",
                 "owner",
             )
 
-        /** Only identifiers and enumerated values of the arguments go to the stream, never free text. */
+        /** Only identifiers and enumerated values of the arguments of a Mayday tool go to the stream, never free text. */
         fun arguments(args: JsonObject): Map<String, String> =
             args.entries
                 .asSequence()
