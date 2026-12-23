@@ -78,7 +78,7 @@ Monitoring systems send alerts to typed webhooks:
 - `POST /api/v1/integrations/grafana`: the Grafana alerting webhook body. The panel link (or the dashboard link) is the source link. When the alert has no description, `valueString` is the description.
 - `POST /api/v1/integrations/loki/api/v2/alerts`: the Alertmanager API v2 for the Loki ruler. Set the ruler `alertmanager_url` to `/api/v1/integrations/loki`. An end time in the past resolves the alert.
 
-The team comes from `?team=`, the `team` label or an alert definition, in this order. `?team=` and the `team` label hold the alert label of a team. An unknown alert label is refused (`not_found`) with the label in the message. The `runbook_url` annotation becomes the runbook link of the alert. Mayday keeps only `http` and `https` links. When a person opens the link, the alert history gets a "runbook opened" entry.
+The team comes from `?team=`, the `team` label or an alert definition, in this order. `?team=` and the `team` label hold the alert label of a team. An empty `?team=` counts as absent. An alert with no source has the source `api`. An alert with no severity, or with a `severity` label that Mayday does not know, is SEV3. An unknown alert label is refused (`not_found`) with the label in the message. The `runbook_url` annotation becomes the runbook link of the alert. Mayday keeps only `http` and `https` links. When a person opens the link, the alert history gets a "runbook opened" entry.
 
 An `AlertDefinition` describes one type of alert:
 

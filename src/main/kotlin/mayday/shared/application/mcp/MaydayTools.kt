@@ -189,7 +189,7 @@ class MaydayTools(
                         "team" to S.str("Team id"),
                         "query" to S.str("Text to search in key and title"),
                         "open_only" to S.bool("Only open incidents"),
-                        "limit" to S.int("Maximum number of results, 1-100"),
+                        "limit" to S.int("Maximum number of results, 1-200"),
                     ),
                 ),
             ) { p, a, _ ->
@@ -228,7 +228,7 @@ class MaydayTools(
                         "severity" to S.str("Severity", sevs),
                         "team" to S.str("Team id"),
                         "query" to S.str("Text to search in the title"),
-                        "limit" to S.int("Maximum number of results, 1-100"),
+                        "limit" to S.int("Maximum number of results, 1-200"),
                     ),
                 ),
             ) { p, a, _ ->
@@ -489,7 +489,7 @@ class MaydayTools(
                         .ingest(
                             AlertSignal(
                                 a.req("title"),
-                                a.enum<Severity>("severity") ?: Severity.SEV3,
+                                a.enum<Severity>("severity") ?: AlertSignal.DEFAULT_SEVERITY,
                                 teamIds = listOf(team.id),
                                 source = "mcp:${p.actor.name}",
                                 fingerprint = a.str("fingerprint"),

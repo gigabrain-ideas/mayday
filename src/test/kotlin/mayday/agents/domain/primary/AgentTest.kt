@@ -217,6 +217,11 @@ class AgentTest
                 val refused = tools.call(alone, "create_incident", teams, true)
                 assertTrue(refused.isError)
                 assertEquals("not_found", refused.code, "a hidden tool cannot be called")
+                assertFailsWith<Forbidden> {
+                    asCaller(alone) {
+                        incidents.declare(NewIncident("Another problem", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
+                    }
+                }
                 assertTrue(asCaller(f.admin) { incidentsQ.list(IncidentFilter(), null, 100) }.items.isEmpty())
                 val forPerson =
                     Principal(

@@ -713,14 +713,12 @@ class AlertGrpc(
             to = request.to.instant(request.hasTo()),
         )
 
-    override suspend fun ingestAlert(request: AlertSignal): IngestResult {
-        val signal = request.decode<AlertSignalJson>().toDomain().let { it.copy(source = it.source.ifBlank { "api" }) }
-        return alerts
-            .ingest(signal)
+    override suspend fun ingestAlert(request: AlertSignal): IngestResult =
+        alerts
+            .ingest(request.decode<AlertSignalJson>().toDomain())
             .toJson()
             .into(IngestResult.newBuilder())
             .build()
-    }
 
     override suspend fun getAlert(request: IdRequest): Alert = ProtoMappers.alert(queries.get(Ids.of(request.id, "alert id")))
 

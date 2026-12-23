@@ -26,6 +26,7 @@ import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.DomainEvent
+import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
@@ -55,10 +56,11 @@ class IncidentService(
     private suspend fun get(id: UUID): Incident = incidents.get(id) ?: throw NotFound("Incident")
 
     @CanWrite
-    override suspend fun declare(input: NewIncident): Incident =
-        traced("incident.declare", input, caller().actor.kind.name, "manual") {
-            create(caller().actor, input, raiseAlerts = true)
-        }
+    override suspend fun declare(input: NewIncident): Incident {
+        val by = caller()
+        if (!by.opensIncidents) throw Forbidden("An agent declares incidents only on behalf of a person during a run")
+        return traced("incident.declare", input, by.actor.kind.name, "manual") { create(by.actor, input, raiseAlerts = true) }
+    }
 
     override suspend fun declareFromAlert(input: NewIncident): Incident =
         traced("incident.declare", input, ActorKind.SYSTEM.name, "alert") {

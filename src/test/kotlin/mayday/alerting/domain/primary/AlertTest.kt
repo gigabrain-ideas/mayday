@@ -4,6 +4,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import mayday.ComponentTest
 import mayday.Fixture
+import mayday.agents.domain.model.INTERNAL_AGENT_ID
 import mayday.agents.domain.secondary.ToolCatalog
 import mayday.alerting.domain.model.AlertFilter
 import mayday.alerting.domain.model.AlertSignal
@@ -11,11 +12,14 @@ import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.primary.AlertQueries
 import mayday.alerting.domain.primary.Alerts
 import mayday.history.domain.model.ActivityKind
+import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.IncidentPatch
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.primary.IncidentQueries
 import mayday.incidents.domain.primary.Incidents
+import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.primary.signInAs
@@ -24,11 +28,13 @@ import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
 import mayday.shared.application.mcp.MaydayTools
+import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.ITEM_MAX_BYTES
 import mayday.shared.domain.model.ITEM_TITLE_CHARS
+import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Severity
 import mayday.shared.domain.secondary.inmemory.TestClock
 import mayday.suspendTest
@@ -406,5 +412,30 @@ class AlertTest
             suspendTest {
                 val p = identity.signInAs(f.memberUser, setOf(TokenScope.READ))
                 assertFailsWith<Forbidden> { asCaller(p) { svc.ingest(AlertSignal("x", Severity.SEV3, listOf("checkout"))) } }
+            }
+
+        /** A severe alert from [by]: the key of the incident that it opens, or null. The alert is always kept. */
+        private suspend fun severeAlertFrom(
+            by: Principal,
+            title: String,
+        ): String? {
+            val r = asCaller(by) { svc.ingest(AlertSignal(title, Severity.SEV1, listOf("checkout"))) }
+            assertEquals(AlertStatus.FIRING, asCaller(f.viewer) { alertsQ.get(r.alert.id) }.status)
+            return r.incidentKey
+        }
+
+        @Test
+        fun `the built-in agent on an automatic run sends a severe alert and the alert opens no incident`() =
+            suspendTest {
+                val scopes = setOf(TokenScope.READ, TokenScope.WRITE)
+                val alone = Principal(Actor.Agent(INTERNAL_AGENT_ID, "Mayday agent"), null, OrgRole.MEMBER, scopes, Ids.new())
+                assertNull(severeAlertFrom(alone, "Pool exhausted"))
+                assertTrue(asCaller(f.viewer) { incidentsQ.list(IncidentFilter(), null, 10) }.items.isEmpty())
+
+                val forPerson =
+                    alone.copy(actor = Actor.Agent(INTERNAL_AGENT_ID, "Mayday agent", onBehalfOf = f.memberUser.id), user = f.memberUser)
+                assertEquals("INC-1", severeAlertFrom(forPerson, "Cache down"), "a run on behalf of a person opens one")
+                val external = alone.copy(actor = Actor.Agent(Ids.new(), "Watcher"), runId = null)
+                assertEquals("INC-2", severeAlertFrom(external, "Queue down"), "an external agent opens one")
             }
     }

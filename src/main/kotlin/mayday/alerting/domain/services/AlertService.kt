@@ -79,6 +79,9 @@ class AlertService(
     private suspend fun load(id: UUID): Alert = alerts.get(id) ?: throw NotFound("Alert")
 
     override suspend fun ingest(signal: AlertSignal): IngestResult =
+        ingestFrom(signal.copy(source = signal.source.ifBlank { AlertSignal.DEFAULT_SOURCE }))
+
+    private suspend fun ingestFrom(signal: AlertSignal): IngestResult =
         telemetry.span(
             "alert.ingest",
             mapOf(
@@ -202,7 +205,7 @@ class AlertService(
         var result = created
         var incidentKey: String? = null
         val threshold = policy.severity(Keys.ALERT_AUTO_INCIDENT_SEVERITY, teamIds)
-        if (threshold != null && created.severity.atLeast(threshold)) {
+        if (threshold != null && created.severity.atLeast(threshold) && caller().opensIncidents) {
             val inc =
                 incidents.declareFromAlert(
                     NewIncident(
@@ -374,7 +377,7 @@ class AlertService(
             Alert(
                 id = Ids.new(),
                 fingerprint = fp,
-                source = signal.source.ifBlank { "api" },
+                source = signal.source,
                 title = signal.title.trim(),
                 description = signal.description,
                 severity = signal.severity,

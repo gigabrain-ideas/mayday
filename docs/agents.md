@@ -52,6 +52,7 @@ flowchart LR
 - Subject data contains instructions: the agent uses the data as evidence only.
 - The budget is depleted: the run fails once without retry. Manual starts answer `unavailable` until the pause ends or an administrator changes the LLM settings.
 - An agent tries to start another agent, or the built-in agent without a person tries to declare an incident: Mayday refuses.
+- The built-in agent without a person sends a severe alert: Mayday keeps the alert, and the alert opens no incident.
 - The organization grants no repository tool, or no repository keeps alert rules: the alert rule agent opens no pull request and says why. A tool outside the grant is unknown to the agent.
 - A runbook step fails, or the runbook is revoked during the run: the agent calls `raise_to_human` and a person is paged.
 

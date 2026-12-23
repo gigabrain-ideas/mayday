@@ -513,4 +513,16 @@ class HttpEdgesContractTest : ServerContract() {
         assertTrue(metrics.body().contains("mayday_live_connections"), metrics.body().take(300))
         assertNotNull(metrics.body().lines().firstOrNull { it.startsWith("jvm_") })
     }
+
+    @Test
+    fun `an empty team parameter leaves the team label of the alert`() =
+        suspendTest {
+            val h = bearerHeader(scoped("admin", TokenScope.ALERTS_INGEST))
+            val fp = "am-${unique()}"
+            val body = """{"alerts":[{"status":"firing","fingerprint":"$fp","labels":{"alertname":"Blank","team":"checkout"}}]}"""
+            val r = send("POST", "/api/v1/integrations/alertmanager?team=", body, h)
+            assertEquals(200, r.statusCode(), r.body())
+            val alert = asCaller(principal("viewer")) { alertQueries.list(AlertFilter(), null, 200) }.items.single { it.fingerprint == fp }
+            assertEquals(listOf(team.id), alert.teamIds)
+        }
 }
