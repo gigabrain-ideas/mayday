@@ -171,4 +171,15 @@ class IncidentTest
                 }
                 assertFailsWith<Invalid> { asCaller(f.viewer) { incidentsQ.byRef("A-B-1") } }
             }
+
+        @Test
+        fun `a responder names a commander who is a user, and an unknown commander is refused`() =
+            suspendTest {
+                assertFailsWith<Invalid> { declare(commanderId = Ids.new()) }
+                val i = declare(commanderId = f.memberUser.id)
+                assertEquals(f.memberUser.id, i.commanderId)
+                assertFailsWith<Invalid> { asCaller(f.member) { svc.update(i.id, IncidentPatch(commanderId = Ids.new())) } }
+                val next = asCaller(f.member) { svc.update(i.id, IncidentPatch(commanderId = f.teamAdminUser.id)) }
+                assertEquals(f.teamAdminUser.id, next.commanderId)
+            }
     }

@@ -15,6 +15,7 @@ import mayday.incidents.domain.primary.Incidents
 import mayday.incidents.domain.secondary.IncidentAlerts
 import mayday.incidents.domain.secondary.IncidentRepository
 import mayday.organization.domain.model.Principal
+import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.primary.Organization
 import mayday.organization.domain.services.Access
 import mayday.organization.domain.services.CanRead
@@ -48,6 +49,7 @@ class IncidentService(
     private val incidents: IncidentRepository,
     private val activity: ActivityLog,
     private val directory: Organization,
+    private val identity: Identity,
     private val policy: PolicyReader,
     private val events: EventPublisher,
     private val clock: Clock,
@@ -95,6 +97,7 @@ class IncidentService(
         raiseAlerts: Boolean,
     ): Incident {
         val teams = input.teamIds.distinct().map { directory.team(it).id }
+        input.commanderId?.let { requireUser(it) }
         val now = clock.instant()
         val number = incidents.nextNumber()
         val draft =
@@ -148,6 +151,7 @@ class IncidentService(
         span.set("mayday.incident.key", cur.key)
         val now = clock.instant()
         val teams = patch.teamIds?.distinct()?.map { directory.team(it).id } ?: cur.teamIds
+        patch.commanderId?.let { requireUser(it) }
         val severity = patch.severity ?: cur.severity
         val status = patch.status ?: cur.status
         val resolvedNow = !status.open && cur.status.open
@@ -338,6 +342,10 @@ class IncidentService(
         }
         publish("incident.updated", next)
         return next
+    }
+
+    private suspend fun requireUser(commanderId: UUID) {
+        if (identity.byIds(listOf(commanderId)).isEmpty()) throw Invalid("The incident commander is not a user of Mayday")
     }
 
     private suspend fun postmortemRequired(
