@@ -10,6 +10,7 @@ import mayday.history.domain.model.Subject
 import mayday.history.domain.primary.History
 import mayday.incidents.domain.model.ActionItem
 import mayday.incidents.domain.model.ActionItemInput
+import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.IncidentPatch
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
@@ -230,5 +231,27 @@ class IncidentTest
                 assertEquals("b", pm.summary)
                 assertEquals(PostmortemStatus.PUBLISHED, pm.status)
                 assertEquals(listOf("Add a canary" to true, "Alert" to false, "New" to false), pm.actionItems.map { it.text to it.done })
+            }
+
+        @Test
+        fun `a responder lists the open incidents, and a status narrows that list`() =
+            suspendTest {
+                val investigating = declare("Investigating").id
+                val monitoring = declare("Monitoring").id
+                val resolved = declare("Resolved").id
+                asCaller(f.member) { svc.update(monitoring, IncidentPatch(status = IncidentStatus.MONITORING)) }
+                asCaller(f.member) { svc.update(resolved, IncidentPatch(status = IncidentStatus.RESOLVED)) }
+
+                suspend fun list(
+                    open: Boolean,
+                    vararg statuses: IncidentStatus,
+                ) = asCaller(f.viewer) { incidentsQ.list(IncidentFilter(statuses = statuses.toSet(), openOnly = open), null, 10) }
+                    .items
+                    .map { it.id }
+
+                assertEquals(listOf(resolved, monitoring, investigating), list(open = false))
+                assertEquals(listOf(monitoring, investigating), list(open = true))
+                assertEquals(listOf(monitoring), list(open = true, IncidentStatus.MONITORING, IncidentStatus.RESOLVED))
+                assertEquals(emptyList(), list(open = true, IncidentStatus.RESOLVED), "no incident is open and resolved")
             }
     }

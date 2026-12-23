@@ -11,4 +11,6 @@ data class IncidentFilter(
     val query: String? = null,
     val from: Instant? = null,
     val to: Instant? = null,
+    /** Only open incidents. With [statuses], an incident must match both. The query service turns it into [statuses] for the stores. */
+    val openOnly: Boolean = false,
 )

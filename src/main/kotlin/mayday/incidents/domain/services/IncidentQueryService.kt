@@ -2,6 +2,7 @@ package mayday.incidents.domain.services
 
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentFilter
+import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.primary.IncidentQueries
 import mayday.incidents.domain.secondary.IncidentRepository
 import mayday.organization.domain.services.CanRead
@@ -38,5 +39,17 @@ class IncidentQueryService(
         filter: IncidentFilter,
         cursor: String?,
         limit: Int,
-    ): Page<Incident> = incidents.list(filter, cursor, limit.coerceIn(1, 200))
+    ): Page<Incident> {
+        val statuses =
+            when {
+                !filter.openOnly -> filter.statuses
+                filter.statuses.isEmpty() -> OPEN
+                else -> (filter.statuses intersect OPEN).ifEmpty { return Page(emptyList()) }
+            }
+        return incidents.list(filter.copy(statuses = statuses, openOnly = false), cursor, limit.coerceIn(1, 200))
+    }
+
+    private companion object {
+        val OPEN = IncidentStatus.entries.filter { it.open }.toSet()
+    }
 }

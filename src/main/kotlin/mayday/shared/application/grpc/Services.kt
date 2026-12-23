@@ -207,7 +207,6 @@ import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OA
 import org.springframework.grpc.server.service.GrpcService
 import org.springframework.security.core.context.SecurityContextHolder
 import java.time.Instant
-import java.time.temporal.ChronoUnit
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
@@ -588,17 +587,13 @@ class IncidentGrpc(
         val p = caller()
         val filter =
             IncidentFilter(
-                statuses =
-                    if (request.open) {
-                        IncidentStatus.entries.filter { it.open }.toSet()
-                    } else {
-                        request.statusList.mapNotNull { it.toDomain<IncidentStatus>() }.toSet()
-                    },
+                statuses = request.statusList.mapNotNull { it.toDomain<IncidentStatus>() }.toSet(),
                 severities = request.severityList.mapNotNull { it.toDomain<Severity>() }.toSet(),
                 teamIds = Ids.of(request.teamList, "team id").toSet(),
                 query = if (request.hasQ()) request.q else null,
                 from = request.from.instant(request.hasFrom()),
                 to = request.to.instant(request.hasTo()),
+                openOnly = request.open,
             )
         return queries
             .list(filter, if (request.hasCursor()) request.cursor else null, request.limit.orDefault(50))
@@ -739,9 +734,13 @@ class ReportGrpc(
     private val reports: Reports,
 ) : ReportServiceGrpcKt.ReportServiceCoroutineImplBase() {
     override suspend fun getReport(request: ReportRequest): Report {
-        val to = request.to.instant(request.hasTo()) ?: Instant.now()
-        val from = request.from.instant(request.hasFrom()) ?: to.minus(30, ChronoUnit.DAYS)
-        val query = ReportQuery(Ids.of(request.teamList, "team id"), from, to, request.severityList.mapNotNull { it.toDomain<Severity>() })
+        val query =
+            ReportQuery(
+                Ids.of(request.teamList, "team id"),
+                request.from.instant(request.hasFrom()),
+                request.to.instant(request.hasTo()),
+                request.severityList.mapNotNull { it.toDomain<Severity>() },
+            )
         return ProtoMappers.report(reports.report(query))
     }
 }

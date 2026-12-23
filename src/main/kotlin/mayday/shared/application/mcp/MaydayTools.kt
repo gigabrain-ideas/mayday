@@ -192,15 +192,13 @@ class MaydayTools(
                     ),
                 ),
             ) { p, a, _ ->
-                val statuses =
-                    a.enum<IncidentStatus>("status")?.let { setOf(it) }
-                        ?: if (a.bool("open_only") == true) IncidentStatus.entries.filter { it.open }.toSet() else emptySet()
                 val f =
                     IncidentFilter(
-                        statuses,
+                        a.enum<IncidentStatus>("status")?.let { setOf(it) } ?: emptySet(),
                         a.enum<Severity>("severity")?.let { setOf(it) } ?: emptySet(),
                         setOfNotNull(a.idOrNull("team")),
                         a.str("query"),
+                        openOnly = a.bool("open_only") == true,
                     )
                 JSON.encodeToJsonElement(incidentQueries.list(f, null, a.int("limit") ?: 25).items.map { summary(it) })
             },
