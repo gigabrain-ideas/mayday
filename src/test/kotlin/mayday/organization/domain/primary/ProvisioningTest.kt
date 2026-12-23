@@ -330,4 +330,17 @@ class ProvisioningTest
                 unstable.signedIn(users.get(ana.id)!!, setOf("sre"))
                 assertEquals(mapOf(directory.teams().single().id to TeamRole.MEMBER), users.get(ana.id)!!.teams)
             }
+
+        @Test
+        fun `the identity provider links a user to another externalId and the audit log shows the change`() =
+            suspendTest {
+                val ana = provision("ana@example.com", "ext-ana")
+                asCaller(scim) { provisioning.updateUser(ana.id, ProvisionedUser("ana@example.com", "ana", externalId = "ext-new")) }
+                assertEquals("ext-new", users.get(ana.id)!!.scimExternalId)
+                eventually(message = "no user.updated record for the new externalId") {
+                    auditSink.records.any {
+                        it.action == "user.updated" && it.target?.id == ana.id.toString() && it.details == mapOf("scimExternalId" to "ext-new")
+                    }
+                }
+            }
     }

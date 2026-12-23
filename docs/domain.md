@@ -38,7 +38,7 @@ A SCIM client creates, changes and deactivates users and groups through the `Pro
 - A group change adds and removes only the people that it names. Only a replacement of the members removes other people.
 - Mayday saves the groups of a person and the team roles that they give in one step. After a failure, the identity provider can repeat the request.
 - A deleted user stays, disabled and with no SCIM groups, for the history of incidents.
-- The audit log records `user.created` and `user.updated`, as for a change by an administrator.
+- The audit log records `user.created` and `user.updated`, as for a change by an administrator. A new SCIM externalId is also a change in `user.updated`.
 
 Positive cases:
 
