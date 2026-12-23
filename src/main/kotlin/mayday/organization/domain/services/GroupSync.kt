@@ -79,14 +79,17 @@ class GroupSync(
         )
     }
 
+    /** Saves the groups of [user] and the team roles that they give in one step. [stored] is the user before the change of the groups. */
     suspend fun reconcile(
         user: User,
         teams: List<Team>,
+        stored: User = user,
     ): User {
         val next = desired(user, teams)
-        if (next == user.teams) return user
         val u = user.copy(teams = next)
+        if (u == stored) return u
         users.save(u)
+        if (next == user.teams) return u
         (user.teams.keys - next.keys).forEach { membership.membershipRemoved(it, u.id) }
         audit.record(
             AuditCategory.IDENTITY,

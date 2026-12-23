@@ -1,20 +1,28 @@
 package mayday.organization.domain.primary
 
 import kotlinx.coroutines.runBlocking
+import mayday.AppSettings
 import mayday.ComponentTest
+import mayday.audit.domain.primary.AuditTrail
 import mayday.audit.domain.secondary.inmemory.RecordingSink
 import mayday.eventually
 import mayday.organization.domain.model.DirectoryGroup
 import mayday.organization.domain.model.GroupEdit
 import mayday.organization.domain.model.GroupFilter
+import mayday.organization.domain.model.GroupSyncSettings
 import mayday.organization.domain.model.ProvisionedUser
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.TokenScope
+import mayday.organization.domain.model.User
 import mayday.organization.domain.model.UserFilter
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.primary.Organization
 import mayday.organization.domain.primary.Provisioning
+import mayday.organization.domain.secondary.GroupRepository
+import mayday.organization.domain.secondary.TeamMembershipListener
 import mayday.organization.domain.secondary.UserRepository
+import mayday.organization.domain.services.GroupSync
+import mayday.organization.domain.services.ProvisioningService
 import mayday.organization.domain.services.asCaller
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Forbidden
@@ -23,6 +31,9 @@ import mayday.shared.domain.model.Invalid
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource
+import java.io.IOException
+import java.time.Clock
+import java.util.UUID
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -40,6 +51,12 @@ class ProvisioningTest
         private val directory: Organization,
         private val provisioning: Provisioning,
         private val users: UserRepository,
+        private val groups: GroupRepository,
+        private val syncSettings: GroupSyncSettings,
+        private val membership: TeamMembershipListener,
+        private val clock: Clock,
+        private val app: AppSettings,
+        private val audit: AuditTrail,
         private val auditSink: RecordingSink,
     ) {
         private val admin by lazy { runBlocking { identity.upsertSso("idp|admin", "admin@example.com", "Admin") } }
@@ -219,5 +236,84 @@ class ProvisioningTest
                     records().map { it.action to it.details },
                 )
                 assertEquals(setOf(admin.id.toString()), records().map { it.actor.id }.toSet())
+            }
+
+        private fun provisioningOver(
+            users: UserRepository = this.users,
+            groups: GroupRepository = this.groups,
+        ) = ProvisioningService(users, groups, directory, syncOver(users), clock, audit, app)
+
+        private fun syncOver(users: UserRepository) = GroupSync(users, directory, syncSettings, audit, membership)
+
+        /** The store loses its connection once, at save number [save] of user [id]. */
+        private fun failsOnceAt(
+            id: UUID,
+            save: Int = 1,
+        ): UserRepository =
+            object : UserRepository by users {
+                private var saves = 0
+
+                override suspend fun save(user: User) {
+                    if (user.id == id && ++saves == save) throw IOException("connection lost")
+                    users.save(user)
+                }
+            }
+
+        @Test
+        fun `the identity provider changes a group while it adds a person and the person stays in the team`() =
+            suspendTest {
+                val ana = provision("ana@example.com")
+                val ben = provision("ben@example.com")
+                val changes =
+                    mapOf(
+                        emptyList<GroupEdit>() to setOf(ana.id),
+                        listOf(GroupEdit.AddMembers(setOf(ben.id))) to setOf(ana.id, ben.id),
+                        listOf(GroupEdit.RemoveMembers(setOf(ana.id))) to emptySet(),
+                    )
+                changes.entries.forEachIndexed { i, (memberEdits, expected) ->
+                    val g = asCaller(scim) { provisioning.createGroup("SRE $i", "sre-guid-$i", setOf(ana.id)) }
+                    val team = directory.teams().single { g.key in it.memberGroups }
+                    val cleo = provision("cleo$i@example.com")
+                    val addsCleoMeanwhile =
+                        object : GroupRepository by groups {
+                            override suspend fun save(group: DirectoryGroup) {
+                                asCaller(scim) { provisioning.changeGroup(g.id, listOf(GroupEdit.AddMembers(setOf(cleo.id)))) }
+                                groups.save(group)
+                            }
+                        }
+                    asCaller(scim) {
+                        provisioningOver(groups = addsCleoMeanwhile)
+                            .changeGroup(g.id, listOf(GroupEdit.Rename("Reliability $i")) + memberEdits)
+                    }
+                    assertEquals(expected + cleo.id, membersOf(g), "$memberEdits")
+                    assertEquals(TeamRole.MEMBER, users.get(cleo.id)!!.teams[team.id], "$memberEdits")
+                }
+            }
+
+        @Test
+        fun `the store fails while the identity provider renames a group, and the repeated rename keeps all members`() =
+            suspendTest {
+                val ana = provision("ana@example.com")
+                val ben = provision("ben@example.com")
+                val g = asCaller(scim) { provisioning.createGroup("SRE", null, setOf(ana.id, ben.id)) }
+                val last = asCaller(scim) { provisioning.members(g) }.last()
+                val unstable = provisioningOver(users = failsOnceAt(last.id))
+                assertFailsWith<IOException> { asCaller(scim) { unstable.changeGroup(g.id, listOf(GroupEdit.Rename("Reliability"))) } }
+                asCaller(scim) { unstable.changeGroup(g.id, listOf(GroupEdit.Rename("Reliability"))) }
+                assertEquals(setOf(ana.id, ben.id), membersOf(g))
+            }
+
+        @Test
+        fun `the store fails while the identity provider empties a group, and after the repeated request nobody keeps the team role`() =
+            suspendTest {
+                val ana = provision("ana@example.com")
+                val ben = provision("ben@example.com")
+                val g = asCaller(scim) { provisioning.createGroup("SRE", "sre-guid", setOf(ana.id, ben.id)) }
+                val last = asCaller(scim) { provisioning.members(g) }.last()
+                val unstable = provisioningOver(users = failsOnceAt(last.id))
+                assertFailsWith<IOException> { asCaller(scim) { unstable.changeGroup(g.id, listOf(GroupEdit.ReplaceMembers(emptySet()))) } }
+                asCaller(scim) { unstable.changeGroup(g.id, listOf(GroupEdit.ReplaceMembers(emptySet()))) }
+                assertEquals(emptySet(), membersOf(g))
+                assertEquals(emptyMap(), listOf(ana, ben).associate { it.email to users.get(it.id)!!.teams }.filterValues { it.isNotEmpty() })
             }
     }

@@ -203,7 +203,7 @@ class ProvisioningService(
         requireKnown(memberIds)
         groups.save(g)
         sync.ensureTeams(mapOf(g.key to g.displayName))
-        setMembers(g, memberIds)
+        editMembers(g, added = memberIds)
         return g
     }
 
@@ -214,7 +214,9 @@ class ProvisioningService(
         requireScim()
         val g = groups.get(id) ?: throw NotFound("Group")
         var next = g
-        var wanted = members(g).map { it.id }.toSet()
+        var added = emptySet<UUID>()
+        var removed = emptySet<UUID>()
+        var replace = false
         for (edit in edits) {
             when (edit) {
                 is GroupEdit.Rename -> {
@@ -228,16 +230,20 @@ class ProvisioningService(
 
                 is GroupEdit.AddMembers -> {
                     requireKnown(edit.ids)
-                    wanted = wanted + edit.ids
+                    added = added + edit.ids
+                    removed = removed - edit.ids
                 }
 
                 is GroupEdit.RemoveMembers -> {
-                    wanted = wanted - edit.ids
+                    added = added - edit.ids
+                    removed = removed + edit.ids
                 }
 
                 is GroupEdit.ReplaceMembers -> {
                     requireKnown(edit.ids)
-                    wanted = edit.ids
+                    added = edit.ids
+                    removed = emptySet()
+                    replace = true
                 }
             }
         }
@@ -245,7 +251,7 @@ class ProvisioningService(
             throw Conflict("A group with this key exists")
         }
         if (edits.any { it is GroupEdit.Rename || it is GroupEdit.SetExternalId }) save(g, next)
-        setMembers(next, wanted)
+        if (replace || added.isNotEmpty() || removed.isNotEmpty()) editMembers(next, added, removed, replace)
         return next
     }
 
@@ -271,26 +277,24 @@ class ProvisioningService(
     override suspend fun deleteGroup(id: UUID) {
         requireScim()
         val g = groups.get(id) ?: throw NotFound("Group")
-        setMembers(g, emptySet())
+        editMembers(g, replace = true)
         groups.delete(g.id)
     }
 
-    private suspend fun setMembers(
+    /** Adds and removes only the named people. [replace] also removes each member that [added] does not name. */
+    private suspend fun editMembers(
         g: DirectoryGroup,
-        wanted: Set<UUID>,
+        added: Set<UUID> = emptySet(),
+        removed: Set<UUID> = emptySet(),
+        replace: Boolean = false,
     ) {
-        val current = members(g).associateBy { it.id }
-        val changed = ArrayList<User>()
-        for (uid in wanted - current.keys) {
-            val u = users.get(uid) ?: throw Invalid("Unknown member $uid")
-            changed += u.copy(scimGroups = u.scimGroups + g.key).also { users.save(it) }
+        val current = members(g).map { it.id }.toSet()
+        val leaving = if (replace) current - added else removed intersect current
+        for (id in (added - current) + leaving) {
+            val u = users.byIds(setOf(id)).firstOrNull() ?: throw Invalid("Unknown member $id")
+            val scimGroups = if (id in added) u.scimGroups + g.key else u.scimGroups - g.key
+            sync.reconcile(u.copy(scimGroups = scimGroups), directory.teamsWithGroups(), stored = u)
         }
-        for ((uid, u) in current) {
-            if (uid !in wanted) changed += u.copy(scimGroups = u.scimGroups - g.key).also { users.save(it) }
-        }
-        if (changed.isEmpty()) return
-        val teams = directory.teamsWithGroups()
-        changed.forEach { sync.reconcile(it, teams) }
     }
 
     // ---- team links (administrators, from the web interface or gRPC) ----
