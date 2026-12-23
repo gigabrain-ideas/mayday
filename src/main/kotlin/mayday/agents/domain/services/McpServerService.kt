@@ -3,6 +3,8 @@ package mayday.agents.domain.services
 import mayday.agents.domain.model.McpServerConfig
 import mayday.agents.domain.model.McpServerInput
 import mayday.agents.domain.model.McpServerView
+import mayday.agents.domain.model.ToolAccess
+import mayday.agents.domain.primary.McpConnections
 import mayday.agents.domain.primary.McpServers
 import mayday.agents.domain.secondary.McpServerRepository
 import mayday.audit.domain.model.AuditCategory
@@ -33,7 +35,13 @@ class McpServerService(
     private val events: EventPublisher,
     private val clock: Clock,
     private val audit: AuditTrail,
-) : McpServers {
+) : McpServers,
+    McpConnections {
+    override suspend fun connections(internal: Boolean): List<McpServerConfig> =
+        if (ToolAccess.REMOTE.offeredTo(internal)) servers.list().filter { it.enabled } else emptyList()
+
+    override fun credential(server: McpServerConfig): String = box.open(server.credentialSealed)
+
     @CanRead
     override suspend fun mcpServers(): List<McpServerView> = servers.list().sortedBy { it.name.lowercase() }.map(::view)
 

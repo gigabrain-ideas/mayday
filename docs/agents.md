@@ -37,6 +37,7 @@ flowchart LR
 - HTTP 429 from the AI gateway becomes `BudgetDepletedError(until)`. The run fails. The built-in agent starts no run before `until`.
 - `ToolCallService` is the one entry for tool calls, for the MCP server and the built-in agent. `ToolPolicy` decides who sees a tool. When two sources have a tool with the same name, the Mayday tool wins.
 - Each tool states its access: `READ`, `WRITE` or `REMOTE`. Mayday does not know what a remote tool changes, so the audit stream records it as a change. Only the built-in agent gets remote tools.
+- `McpConnections` gives the MCP servers that are turned on and their credentials. The allowlist of a server grants its tools; an empty allowlist grants all of them.
 - `mcp.write_enabled` limits the writes of external agents. It must be on for each team of the data and for each team that the call adds.
 
 ## Positive use cases
@@ -63,5 +64,5 @@ flowchart LR
 ## Tests
 
 - `InMemoryAgentUseCaseTest`: the agent loop with an in-memory LLM and in-memory tools. Only the domain runs.
-- `ToolCallsTest`, `McpWriteSwitchTest`: who sees and calls which tool, and for which teams external agents write.
+- `ToolCallsTest`, `McpWriteSwitchTest`, `McpConnectionsTest`: who sees and calls which tool, and for which teams external agents write.
 - `EvidenceRulesTest`, `UntrustedSubjectDataTest`, `PatchApprovalTest`, `AgentTest`, `BudgetExhaustedTest`, `RunbookTest`, `AlertRuleAgentTest`: the full application with a scripted LLM.
