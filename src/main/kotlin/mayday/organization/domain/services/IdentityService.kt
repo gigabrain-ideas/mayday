@@ -107,7 +107,8 @@ class IdentityService(
         (SecurityContextHolder.getContext().authentication as? CallerToken)?.requireUnexpired(clock.instant())
         val by = caller()
         if (by.user?.let { users.get(it.id) }?.disabled == true) throw Forbidden("This account is disabled")
-        if (by.actor is Actor.Agent && agents.find(by.actor.id)?.enabled == false) throw Unauthenticated("Agent is disabled")
+        if (by.actor is Actor.Agent && agents.find(by.actor.id)?.enabled != true) throw Unauthenticated("Agent is disabled or deleted")
+        if (by.runId?.let { agents.runActive(it) } == false) throw Unauthenticated("The run of this token is finished")
     }
 
     private suspend fun agentOf(client: String?): AgentIdentity? {

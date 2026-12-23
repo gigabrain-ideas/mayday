@@ -144,4 +144,18 @@ class IdentityTest
                 asCaller(f.admin) { identity.updateUser(f.memberUser.id, disabled = true) }
                 assertFailsWith<Forbidden> { asCaller(member) { identity.requireLiveAccess() } }
             }
+
+        @Test
+        fun `an administrator deletes an agent and the agent cannot sign in and follows no more live events`() =
+            suspendTest {
+                val creds =
+                    asCaller(f.admin) {
+                        agents.create(AgentInput("Bot", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE), clientId = "bot"))
+                    }
+                val bot = identity.agentSignIn(creds.agent)
+                asCaller(bot) { identity.requireLiveAccess() }
+                asCaller(f.admin) { agents.delete(creds.agent.id) }
+                assertFailsWith<Unauthenticated> { identity.agentSignIn(creds.agent) }
+                assertFailsWith<Unauthenticated> { asCaller(bot) { identity.requireLiveAccess() } }
+            }
     }
