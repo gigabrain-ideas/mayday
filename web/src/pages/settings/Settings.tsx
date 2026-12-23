@@ -1,7 +1,7 @@
 import { NavLink, Navigate, Route, Routes } from "react-router";
 import { useSession } from "@/lib/session";
 import { cn } from "@/lib/utils";
-import { PageHeader } from "@/components/common";
+import { PageHeader } from "@/components/PageHeader";
 import { PoliciesPage, ChangeRequestsPage } from "./Policies";
 import { DirectoryPage, UsersPage } from "./Directory";
 import { AgentsPage, LlmPage, McpPage } from "./Agents";

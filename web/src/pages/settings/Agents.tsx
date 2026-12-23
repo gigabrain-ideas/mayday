@@ -15,7 +15,8 @@ import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { ago, dateTime } from "@/lib/utils";
 import { Badge, Button, Card, CardHeader, Dialog, DialogContent, Empty, EnumSelect, Field, Input, MultiSelect, NativeSelect, Spinner, Switch, Table, Td, Textarea, Th } from "@/components/ui";
-import { RunStatusBadge, RunTrace } from "@/components/common";
+import { RunStatusBadge } from "@/components/badges";
+import { RunTrace } from "@/components/RunTrace";
 import { SecretOnce } from "./Directory";
 
 const blank = () => create(AgentInputSchema, {

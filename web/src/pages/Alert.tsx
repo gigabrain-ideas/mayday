@@ -15,8 +15,12 @@ import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { ago, dateTime } from "@/lib/utils";
 import { Badge, Button, Card, CardHeader, Empty, Input, Spinner, Textarea } from "@/components/ui";
-import { ActorIcon, ActorName, AlertStatusBadge, DictateButton, LoadFailed, SeverityBadge } from "@/components/common";
-import { AgentActions, AgentRuns } from "@/components/AgentPanel";
+import { ActorIcon, ActorName } from "@/components/actor";
+import { AlertStatusBadge, SeverityBadge } from "@/components/badges";
+import { DictateButton } from "@/components/DictateButton";
+import { LoadFailed } from "@/components/LoadFailed";
+import { AgentActions } from "@/features/agent-runs/AgentActions";
+import { AgentRuns } from "@/features/agent-runs/AgentRuns";
 import { AlertEscalation } from "@/pages/Escalation";
 
 export function AlertPage() {

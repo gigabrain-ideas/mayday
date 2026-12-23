@@ -1,5 +1,5 @@
 import { Component, type ReactNode } from "react";
-import { LoadFailed } from "@/components/common";
+import { LoadFailed } from "@/components/LoadFailed";
 
 /** Shows a failed page, for example a lazy page whose file a new release replaced. Another [page] clears the error. */
 export class ErrorBoundary extends Component<{ page: string; children: ReactNode }, { error?: Error; page: string }> {

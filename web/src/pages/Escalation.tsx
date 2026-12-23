@@ -14,7 +14,7 @@ import { usePeopleSearch, useUserName } from "@/lib/people";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { ago, dateTime } from "@/lib/utils";
-import { LoadFailed } from "@/components/common";
+import { LoadFailed } from "@/components/LoadFailed";
 import { Badge, Button, Card, CardHeader, Dialog, DialogContent, Empty, Field, Input, NativeSelect, Spinner, Switch } from "@/components/ui";
 
 const STATUS_TONE: Record<EscalationStatus, "warning" | "neutral" | "success" | "critical" | "outline"> = {

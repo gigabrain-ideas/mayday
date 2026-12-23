@@ -10,7 +10,9 @@ import { useUrlFilters } from "@/lib/params";
 import { useSession } from "@/lib/session";
 import { cn, duration } from "@/lib/utils";
 import { Card, CardHeader, Input, MultiSelect, Spinner, Table, Td, Th } from "@/components/ui";
-import { LoadFailed, PageHeader, SeverityBadge } from "@/components/common";
+import { LoadFailed } from "@/components/LoadFailed";
+import { PageHeader } from "@/components/PageHeader";
+import { SeverityBadge } from "@/components/badges";
 
 const PERIODS = [
   { id: "7", label: "7 days" },

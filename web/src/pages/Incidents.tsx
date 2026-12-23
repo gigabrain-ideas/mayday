@@ -15,7 +15,11 @@ import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { ago, between, cn, fromLocalInput } from "@/lib/utils";
 import { Button, Card, Dialog, DialogContent, Empty, Field, Input, MultiSelect, EnumSelect, Spinner, Table, Td, Textarea, Th } from "@/components/ui";
-import { DictateButton, IncidentStatusBadge, LoadFailed, PageHeader, PersonSelect, SeverityBadge } from "@/components/common";
+import { DictateButton } from "@/components/DictateButton";
+import { IncidentStatusBadge, SeverityBadge } from "@/components/badges";
+import { LoadFailed } from "@/components/LoadFailed";
+import { PageHeader } from "@/components/PageHeader";
+import { PersonSelect } from "@/components/PersonSelect";
 
 export function IncidentsPage() {
   const filters = useUrlFilters();

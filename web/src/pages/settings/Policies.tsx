@@ -9,7 +9,7 @@ import { useLiveQuery } from "@/lib/hooks";
 import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { ago } from "@/lib/utils";
-import { LoadFailed } from "@/components/common";
+import { LoadFailed } from "@/components/LoadFailed";
 import { Badge, Button, Card, Dialog, DialogContent, Empty, Field, EnumSelect, Input, NativeSelect, Spinner, Switch, Textarea, Tip } from "@/components/ui";
 
 function ValueInput({ def, value, onChange, disabled }: { def: SettingDef; value: string; onChange: (v: string) => void; disabled?: boolean }) {

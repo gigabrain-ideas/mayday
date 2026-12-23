@@ -11,7 +11,9 @@ import { patchAlerts } from "@/lib/patch";
 import { useSession } from "@/lib/session";
 import { ago } from "@/lib/utils";
 import { Card, Empty, MultiSelect, Spinner, Table, Td, Th } from "@/components/ui";
-import { AlertStatusBadge, LoadFailed, PageHeader, SeverityBadge } from "@/components/common";
+import { AlertStatusBadge, SeverityBadge } from "@/components/badges";
+import { LoadFailed } from "@/components/LoadFailed";
+import { PageHeader } from "@/components/PageHeader";
 
 export function AlertsPage() {
   const filters = useUrlFilters();

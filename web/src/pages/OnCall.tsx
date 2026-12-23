@@ -14,7 +14,8 @@ import { EscalationPolicies } from "@/pages/Escalation";
 import { TeamRunbooks } from "@/pages/Runbooks";
 import { useToast } from "@/lib/toast";
 import { cn, dateTime, duration, fromLocalInput, toLocalInput } from "@/lib/utils";
-import { PageHeader, PersonSelect } from "@/components/common";
+import { PageHeader } from "@/components/PageHeader";
+import { PersonSelect } from "@/components/PersonSelect";
 import { Badge, Button, Card, CardHeader, Dialog, DialogContent, Empty, Field, Input, EnumSelect, NativeSelect, Spinner } from "@/components/ui";
 
 const DAY = 86_400_000;

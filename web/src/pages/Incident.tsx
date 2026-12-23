@@ -20,8 +20,15 @@ import { Markdown } from "@/lib/markdown";
 import {
   Badge, Button, Card, CardHeader, Empty, Field, Input, MultiSelect, EnumSelect, Spinner, Tabs, TabsContent, TabsList, TabsTrigger, Textarea,
 } from "@/components/ui";
-import { ActorIcon, ActorName, AlertStatusBadge, DictateButton, IncidentStatusBadge, LoadFailed, PersonSelect, SeverityBadge } from "@/components/common";
-import { AgentActions, AgentRuns, useAgentTrigger } from "@/components/AgentPanel";
+import { ActorIcon, ActorName } from "@/components/actor";
+import { AlertStatusBadge, IncidentStatusBadge, SeverityBadge } from "@/components/badges";
+import { DictateButton } from "@/components/DictateButton";
+import { LoadFailed } from "@/components/LoadFailed";
+import { PersonSelect } from "@/components/PersonSelect";
+import { AgentActions } from "@/features/agent-runs/AgentActions";
+import { AgentRuns } from "@/features/agent-runs/AgentRuns";
+import { AgentTriggerDialog } from "@/features/agent-runs/AgentTriggerDialog";
+import { useAgentTrigger } from "@/features/agent-runs/useAgentTrigger";
 
 type Patch = Partial<Omit<IncidentPatch, "$typeName" | "$unknown">>;
 const STATUSES = [IncidentStatus.INVESTIGATING, IncidentStatus.IDENTIFIED, IncidentStatus.MONITORING, IncidentStatus.RESOLVED, IncidentStatus.CLOSED];
@@ -199,7 +206,7 @@ function Resolution({ inc, onSaved, onAgent }: { inc: Incident; onSaved: (i: Inc
           <Button onClick={save} disabled={!dirty}>Save</Button>
         </div>
       )}
-      {trigger.dialog}
+      <AgentTriggerDialog trigger={trigger} />
     </div>
   );
 }
@@ -267,7 +274,7 @@ function PostmortemTab({ inc, onSaved }: { inc: Incident; onSaved: (i: Incident)
           <Button onClick={save} disabled={!dirty}>Save postmortem</Button>
         </div>
       )}
-      {trigger.dialog}
+      <AgentTriggerDialog trigger={trigger} />
     </div>
   );
 }
