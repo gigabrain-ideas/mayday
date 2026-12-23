@@ -67,6 +67,21 @@ class ToolCallsTest
         ) = Principal(Actor.Agent(INTERNAL_AGENT_ID, "Mayday agent"), null, role, scopes.toSet(), Ids.new())
 
         private val viewer = agent(OrgRole.VIEWER, TokenScope.READ)
+        private val admin = agent(OrgRole.ADMIN, *Principal.ALL.toTypedArray())
+
+        private val now = Instant.parse("2026-12-01T10:00:00Z")
+        private val runbook get() =
+            Runbook(
+                Ids.new(),
+                listOf(f.team.id),
+                "Disk full",
+                "1. Delete old logs.",
+                AlertMatch(source = "prometheus"),
+                listOf("resolve_alert"),
+                createdBy = Actor.system,
+                createdAt = now,
+                updatedAt = now,
+            )
 
         private suspend fun recorded(tool: String): AuditRecord {
             eventually { f.auditSink.records.any { it.action == "tool:$tool" } }
@@ -145,22 +160,8 @@ class ToolCallsTest
         fun `an agent that follows a runbook gets the Mayday read tools and the tools that the runbook names, whatever its rights`() =
             suspendTest {
                 f.extraTools.add(remote)
-                val now = Instant.parse("2026-12-01T10:00:00Z")
-                val runbook =
-                    Runbook(
-                        Ids.new(),
-                        listOf(f.team.id),
-                        "Disk full",
-                        "1. Delete old logs.",
-                        AlertMatch(source = "prometheus"),
-                        listOf("resolve_alert"),
-                        createdBy = Actor.system,
-                        createdAt = now,
-                        updatedAt = now,
-                    )
                 val raised = mutableListOf<String>()
                 val scope = RunbookScope(tools, runbook, { true }, { raised += it })
-                val admin = agent(OrgRole.ADMIN, *Principal.ALL.toTypedArray())
 
                 assertEquals(
                     setOf(
@@ -184,5 +185,40 @@ class ToolCallsTest
                 assertEquals("forbidden", scope.call(admin, "list_users", none, internal = true).code)
                 assertEquals(2, raised.size)
                 assertEquals(emptyList(), remote.calls)
+            }
+
+        @Test
+        fun `an agent that follows a runbook calls a tool outside the runbook, a person is paged and the audit says denied`() =
+            suspendTest {
+                val raised = mutableListOf<String>()
+                val scope = RunbookScope(tools, runbook, { true }, { raised += it })
+
+                assertEquals("forbidden", scope.call(admin, "set_setting", buildJsonObject { put("scope", "ORG") }, internal = true).code)
+
+                assertEquals(1, raised.size)
+                val r = recorded("set_setting")
+                assertEquals(AuditOutcome.DENIED, r.outcome)
+                assertEquals("not_allowed", r.reason)
+                assertEquals("false", r.details["visible"])
+                assertEquals("ORG", r.details["arg.scope"])
+                assertEquals("internal-agent", r.source.channel)
+                assertEquals(admin.runId.toString(), r.runId)
+            }
+
+        @Test
+        fun `a person revokes the runbook, the agent then resolves the alert, a person is paged and the audit says denied`() =
+            suspendTest {
+                val raised = mutableListOf<String>()
+                val scope = RunbookScope(tools, runbook, { false }, { raised += it })
+                val alert = Ids.new().toString()
+
+                assertEquals("forbidden", scope.call(admin, "resolve_alert", buildJsonObject { put("id", alert) }, internal = true).code)
+
+                assertEquals(1, raised.size)
+                val r = recorded("resolve_alert")
+                assertEquals(AuditOutcome.DENIED, r.outcome)
+                assertEquals("forbidden", r.reason)
+                assertEquals("true", r.details["write"])
+                assertEquals(alert, r.details["arg.id"])
             }
     }

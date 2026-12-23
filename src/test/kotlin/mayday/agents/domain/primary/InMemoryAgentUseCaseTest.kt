@@ -125,6 +125,14 @@ class InMemoryAgentUseCaseTest {
             calls += name
             return ToolOutcome("/var/log uses 80 GB")
         }
+
+        override suspend fun refused(
+            principal: Principal,
+            name: String,
+            args: JsonObject,
+            internal: Boolean,
+            visible: Boolean,
+        ) = Unit
     }
 
     private fun task(tools: ToolCalls) =

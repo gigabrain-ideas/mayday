@@ -41,6 +41,14 @@ class McpServerContractTest {
                     args: JsonObject,
                     internal: Boolean,
                 ) = answer()
+
+                override suspend fun refused(
+                    principal: Principal,
+                    name: String,
+                    args: JsonObject,
+                    internal: Boolean,
+                    visible: Boolean,
+                ) = Unit
             }
         val request =
             buildJsonObject {

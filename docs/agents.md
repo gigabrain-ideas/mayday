@@ -58,6 +58,7 @@ flowchart LR
 - An agent tries to start another agent, or the built-in agent without a person tries to declare an incident: Mayday refuses.
 - The organization grants no repository tool, or no repository keeps alert rules: the alert rule agent opens no pull request and says why. A tool outside the grant is unknown to the agent.
 - An agent calls a tool that it does not see: Mayday refuses the call and the audit stream records `denied`, over MCP and for the built-in agent.
+- An agent that follows a runbook calls a tool outside the runbook, or a write tool after the runbook was revoked: Mayday refuses the call, the audit stream records `denied`, and a person is paged.
 - An external agent adds a team that did not turn on MCP writes to an incident: Mayday refuses, and the team gets no alert.
 - A runbook step fails, or the runbook is revoked during the run: the agent calls `raise_to_human` and a person is paged.
 

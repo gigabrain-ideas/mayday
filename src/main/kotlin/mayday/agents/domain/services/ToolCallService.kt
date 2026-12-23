@@ -59,8 +59,19 @@ class ToolCallService(
             record(principal, name, args, internal, tool, AuditOutcome.of(error), error)
             return out
         }
-        record(principal, name, args, internal, null, AuditOutcome.DENIED, "not_allowed")
+        refused(principal, name, args, internal, visible = false)
         return ToolOutcome("Unknown tool '$name'", true, "not_found", visible = false)
+    }
+
+    override suspend fun refused(
+        principal: Principal,
+        name: String,
+        args: JsonObject,
+        internal: Boolean,
+        visible: Boolean,
+    ) {
+        val tool = if (visible) tools(principal, internal).firstOrNull { it.name == name } else null
+        record(principal, name, args, internal, tool, AuditOutcome.DENIED, if (tool == null) "not_allowed" else "forbidden")
     }
 
     /** [tool] is null when the caller does not see a tool with this name. */

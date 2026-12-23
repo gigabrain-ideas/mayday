@@ -20,4 +20,13 @@ interface ToolCalls {
         args: JsonObject,
         internal: Boolean,
     ): ToolOutcome
+
+    /** Records a call that the runbook of the agent refused. [visible] is false when the agent does not see the tool. */
+    suspend fun refused(
+        principal: Principal,
+        name: String,
+        args: JsonObject,
+        internal: Boolean,
+        visible: Boolean,
+    )
 }

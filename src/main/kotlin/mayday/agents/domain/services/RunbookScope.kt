@@ -49,10 +49,12 @@ class RunbookScope(
         }
         val reads = inner.tools(principal, internal).any { it.name == name && it.readsMayday }
         if (!reads && name !in runbook.allowedTools) {
+            refused(principal, name, args, internal, visible = false)
             raise("The agent tried '$name', which the runbook '${runbook.title}' does not allow.")
             return ToolOutcome("forbidden: '$name' is not in the runbook. A person is paged. Stop and give your report.", true, "forbidden")
         }
         if (!reads && !stillApproved()) {
+            refused(principal, name, args, internal, visible = true)
             raise("The runbook '${runbook.title}' was changed or revoked during the run.")
             return ToolOutcome(
                 "forbidden: the runbook is no longer approved. A person is paged. Stop and give your report.",
@@ -62,6 +64,14 @@ class RunbookScope(
         }
         return inner.call(principal, name, args, internal)
     }
+
+    override suspend fun refused(
+        principal: Principal,
+        name: String,
+        args: JsonObject,
+        internal: Boolean,
+        visible: Boolean,
+    ) = inner.refused(principal, name, args, internal, visible)
 
     companion object {
         const val RAISE = "raise_to_human"
