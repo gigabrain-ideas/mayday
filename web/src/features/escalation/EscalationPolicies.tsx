@@ -51,7 +51,7 @@ export function EscalationPolicies({ team, members, schedules }: { team: Team; m
         </div>
       )}
       <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
-        {editing && <PolicyForm team={team} members={members} schedules={schedules ?? []} policy={editing === "new" ? undefined : editing}
+        {editing && <PolicyForm team={team} members={members} schedules={schedules} policy={editing === "new" ? undefined : editing}
           first={!list.data?.length} onDone={() => { setEditing(null); list.reload(); }} />}
       </Dialog>
     </Card>

@@ -17,7 +17,7 @@ interface LevelDraft { delayMinutes: string; targets: EscalationTarget[] }
 const draftLevel = (l: EscalationLevel): LevelDraft => ({ delayMinutes: String(l.delayMinutes), targets: l.targets });
 
 export function PolicyForm({ team, members, schedules, policy, first, onDone }: {
-  team: Team; members: TeamMember[]; schedules: Schedule[]; policy?: EscalationPolicy; first: boolean; onDone: () => void;
+  team: Team; members: TeamMember[]; schedules?: Schedule[]; policy?: EscalationPolicy; first: boolean; onDone: () => void;
 }) {
   const toast = useToast();
   const { teamName } = useSession();
@@ -37,11 +37,11 @@ export function PolicyForm({ team, members, schedules, policy, first, onDone }: 
     [l[i], l[i + d]] = [l[i + d], l[i]];
     setF({ ...f, levels: l });
   };
-  const own = schedules.filter((s) => s.teamIds.includes(team.id));
-  const others = schedules.filter((s) => !s.teamIds.includes(team.id));
+  const own = (schedules ?? []).filter((s) => s.teamIds.includes(team.id));
+  const others = (schedules ?? []).filter((s) => !s.teamIds.includes(team.id));
   const memberIds = new Set(members.map((m) => m.userId));
   const people = [...found].sort((a, b) => Number(memberIds.has(b.id)) - Number(memberIds.has(a.id)) || a.name.localeCompare(b.name));
-  const label = (t: EscalationTarget) => (t.kind === TargetKind.SCHEDULE && schedules.some((s) => s.id === t.id) ? `${targetName(t)} (on call)` : targetName(t));
+  const label = (t: EscalationTarget) => (t.kind === TargetKind.SCHEDULE && schedules?.some((s) => s.id === t.id) ? `${targetName(t)} (on call)` : targetName(t));
   const save = async () => {
     const body = { teamId: team.id, name: f.name, description: f.description, repeat: Number(f.repeat), teamDefault: f.teamDefault,
       levels: f.levels.map((l) => ({ delayMinutes: Number(l.delayMinutes), targets: l.targets })) };

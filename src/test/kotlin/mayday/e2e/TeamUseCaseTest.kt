@@ -2,13 +2,18 @@ package mayday.e2e
 
 import com.microsoft.playwright.Locator
 import com.microsoft.playwright.Page
+import com.microsoft.playwright.Route
 import com.microsoft.playwright.options.AriaRole
 import com.microsoft.playwright.options.SelectOption
 import kotlinx.coroutines.runBlocking
 import mayday.incidents.domain.model.NewIncident
+import mayday.oncall.domain.model.EscalationLevel
+import mayday.oncall.domain.model.EscalationPolicyInput
+import mayday.oncall.domain.model.EscalationTarget
 import mayday.oncall.domain.model.OverrideInput
 import mayday.oncall.domain.model.ScheduleInput
 import mayday.oncall.domain.model.ScheduleRotation
+import mayday.oncall.domain.model.TargetKind
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.User
 import mayday.organization.domain.services.asCaller
@@ -243,5 +248,27 @@ class TeamUseCaseTest : BrowserContract() {
         button(schedule).click()
 
         assertThat(card("Overrides").getByText(reason)).isVisible()
+    }
+
+    @Test
+    fun `29 a team owner edits an escalation policy while the schedules do not load and no schedule shows as deleted`() {
+        val (schedule, _) = scheduleWithOverride()
+        val policy = unique("Night paging")
+        runBlocking {
+            asCaller(principal("admin")) {
+                val id = scheduleQueries.schedules(team.id).single { it.name == schedule }.id
+                val level = EscalationLevel(5, listOf(EscalationTarget(TargetKind.SCHEDULE, id)))
+                escalationService.create(EscalationPolicyInput(team.id, policy, levels = listOf(level)))
+            }
+        }
+        signIn()
+        page.route("**/mayday.v1.OnCallService/ListSchedules") { it.fulfill(Route.FulfillOptions().setStatus(503)) }
+        openOnCall("Checkout")
+        val row = card("Escalation policies").locator("div.px-4").filter(Locator.FilterOptions().setHasText(policy))
+        assertThat(row).containsText("…")
+        row.getByRole(AriaRole.BUTTON, Locator.GetByRoleOptions().setName("Edit")).click()
+
+        assertThat(page.getByRole(AriaRole.DIALOG)).containsText("Level 1")
+        assertThat(page.getByRole(AriaRole.DIALOG)).not().containsText("Deleted schedule")
     }
 }
