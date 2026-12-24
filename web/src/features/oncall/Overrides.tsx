@@ -13,7 +13,8 @@ import { OverrideForm } from "@/features/oncall/OverrideForm";
 
 export function Overrides({ schedule, members }: { schedule: Schedule; members: TeamMember[] }) {
   const toast = useToast();
-  const [range] = useState(() => ({ from: inDays(-1), to: inDays(92) }));
+  // One read of the clock: the server accepts at most 93 days.
+  const [range] = useState(() => { const now = Date.now(); return { from: inDays(-1, now), to: inDays(92, now) }; });
   const list = useLiveQuery(() => items(rpc.oncall.listOverrides({ scheduleId: schedule.id, ...range })), [schedule.id], ["oncall.changed"]);
   const userName = useUserName((list.data ?? []).map((o) => o.userId));
   const [open, setOpen] = useState(false);

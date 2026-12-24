@@ -7,7 +7,7 @@ export const DAY = 86_400_000;
 export const UNITS = [PeriodUnit.HOURS, PeriodUnit.DAYS, PeriodUnit.WEEKS];
 export const unitName = (u: PeriodUnit) => PeriodUnit[u].toLowerCase();
 export const ms = (t: Timestamp | undefined) => (t ? timestampMs(t) : 0);
-export const inDays = (days: number) => timestampFromDate(new Date(Date.now() + days * DAY));
+export const inDays = (days: number, now = Date.now()) => timestampFromDate(new Date(now + days * DAY));
 
 function every(r: ScheduleRotation) {
   const unit = unitName(r.periodUnit);

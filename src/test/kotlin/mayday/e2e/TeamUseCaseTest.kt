@@ -6,6 +6,7 @@ import com.microsoft.playwright.options.AriaRole
 import com.microsoft.playwright.options.SelectOption
 import kotlinx.coroutines.runBlocking
 import mayday.incidents.domain.model.NewIncident
+import mayday.oncall.domain.model.OverrideInput
 import mayday.oncall.domain.model.ScheduleInput
 import mayday.oncall.domain.model.ScheduleRotation
 import mayday.organization.domain.model.TeamRole
@@ -215,5 +216,32 @@ class TeamUseCaseTest : BrowserContract() {
         // A dismissed dialog keeps the page open. With no dialog the page closes and the wait fails.
         page.waitForCondition { dialogs.isNotEmpty() }
         assertEquals(listOf("beforeunload"), dialogs.toList())
+    }
+
+    private fun scheduleWithOverride(): Pair<String, String> {
+        val name = unique("Nights")
+        val reason = unique("Lead is sick")
+        runBlocking {
+            asCaller(principal("admin")) {
+                val lead = userOf("lead").id
+                val rotation = ScheduleRotation(startsAt = Instant.now(), participants = listOf(lead))
+                val schedule = onCallService.create(ScheduleInput(listOf(team.id), name, rotations = listOf(rotation)))
+                val start = Instant.now().plus(1, ChronoUnit.HOURS)
+                onCallService.createOverride(OverrideInput(schedule.id, lead, start, start.plus(1, ChronoUnit.DAYS), reason))
+            }
+        }
+        return name to reason
+    }
+
+    @Test
+    fun `28 a responder opens the on-call page on a slow computer and sees the overrides of the schedule`() {
+        val (schedule, reason) = scheduleWithOverride()
+        signIn()
+        // Each read of the clock is 1 ms after the one before it, as on a slow computer.
+        page.addInitScript("(() => { const now = Date.now.bind(Date); let reads = 0; Date.now = () => now() + reads++; })()")
+        openOnCall("Checkout")
+        button(schedule).click()
+
+        assertThat(card("Overrides").getByText(reason)).isVisible()
     }
 }
