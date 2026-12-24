@@ -12,8 +12,13 @@ import { AlertHistory } from "@/features/alerts/AlertHistory";
 import { AlertIncident } from "@/features/alerts/AlertIncident";
 import { AlertDetails } from "@/features/alerts/AlertDetails";
 
+/** Another alert is a new page: no action, draft or data of the previous alert stays. */
 export function AlertPage() {
   const { id = "" } = useParams();
+  return <OneAlert key={id} id={id} />;
+}
+
+function OneAlert({ id }: { id: string }) {
   const { alert: a, error, reload, incident, history, actions } = useAlert(id);
   if (error && !a) return error.code === Code.NotFound ? <Empty title="Alert not found">{error.rawMessage}</Empty> : <LoadFailed what="alert" error={error} onRetry={reload} />;
   if (!a) return <div className="flex justify-center p-16"><Spinner /></div>;

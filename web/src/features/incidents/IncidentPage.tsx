@@ -14,9 +14,14 @@ import { PostmortemTab } from "@/features/incidents/PostmortemTab";
 import { IncidentDetails } from "@/features/incidents/IncidentDetails";
 import { LinkedAlerts } from "@/features/incidents/LinkedAlerts";
 
+/** Another incident is a new page: no action, draft or data of the previous incident stays. */
 export function IncidentPage() {
   const { key = "" } = useParams();
-  const { incident: inc, error, reload, timeline, actions } = useIncident(key);
+  return <OneIncident key={key} incidentRef={key} />;
+}
+
+function OneIncident({ incidentRef }: { incidentRef: string }) {
+  const { incident: inc, error, reload, timeline, actions } = useIncident(incidentRef);
   const [tab, setTab] = useState("timeline");
 
   if (error && !inc) return error.code === Code.NotFound ? <Empty title="Incident not found">{error.rawMessage}</Empty> : <LoadFailed what="incident" error={error} onRetry={reload} />;
