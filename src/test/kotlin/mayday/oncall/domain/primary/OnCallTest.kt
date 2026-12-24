@@ -72,6 +72,23 @@ class OnCallTest
             }
 
         @Test
+        fun `a team lead renames a schedule and its rotations and description stay until the lead clears the description`() =
+            suspendTest {
+                val s =
+                    asCaller(f.lead) {
+                        oncall.create(
+                            ScheduleInput(listOf(f.team.id), "Nights", "UTC", rotation(f.memberUser.id), "Call the database vendor first"),
+                        )
+                    }
+                val renamed = asCaller(f.lead) { oncall.update(s.id, ScheduleInput(name = "Weekends"), s.version) }
+                assertEquals("Weekends", renamed.name)
+                assertEquals("Call the database vendor first", renamed.description)
+                assertEquals(s.rotations, renamed.rotations)
+                val cleared = asCaller(f.lead) { oncall.update(s.id, ScheduleInput(name = "Weekends", description = ""), renamed.version) }
+                assertEquals("", cleared.description)
+            }
+
+        @Test
         fun `a schedule of two teams needs a lead of each team and serves both`() =
             suspendTest {
                 val input = ScheduleInput(listOf(f.team.id, f.other.id), "Shared", "UTC", rotation(f.teamAdminUser.id))

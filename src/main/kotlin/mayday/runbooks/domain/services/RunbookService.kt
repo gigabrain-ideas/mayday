@@ -66,7 +66,7 @@ class RunbookService(
                     input.body.trim(),
                     input.match.trimmed(),
                     input.allowedTools.map { it.trim() }.distinct(),
-                    proposedByTeam = proposingTeam(by, input.proposingTeam, teamIds),
+                    proposedByTeam = input.proposingTeam?.let { namedTeam(by, it, teamIds) } ?: ownTeam(by, teamIds),
                     createdBy = by.actor,
                     createdAt = now,
                     updatedAt = now,
@@ -85,8 +85,9 @@ class RunbookService(
     ): Runbook {
         val by = caller()
         val cur = runbooks.get(id) ?: throw NotFound("Runbook")
-        val proposing = proposingTeam(by, input.proposingTeam, cur.teamIds)
-        if (!canEdit(by, cur, proposing, teamsOf(cur))) throw Forbidden("Only an admin of the proposing team changes an approved runbook")
+        val teams = teamsOf(cur)
+        val proposing = input.proposingTeam?.let { namedTeam(by, it, cur.teamIds) } ?: defaultProposingTeam(by, cur, teams)
+        if (!canEdit(by, cur, proposing, teams)) throw Forbidden("Only an admin of the proposing team changes an approved runbook")
         if (expectedVersion != null && expectedVersion != cur.version) throw Conflict("The runbook changed. Reload and try again.")
         val next =
             validated(
@@ -185,7 +186,7 @@ class RunbookService(
         return runbooks.associate { rb ->
             rb.id to
                 RunbookPermissions(
-                    edit = write && canEdit(by, rb, defaultProposingTeam(by, rb.teamIds), teams),
+                    edit = write && canEdit(by, rb, defaultProposingTeam(by, rb, teams), teams),
                     approve =
                         write && !rb.approved && person(by) != null &&
                             (approvesAsProposer(by, rb, teams) || approvesAsAmender(by, rb, teams)),
@@ -257,26 +258,32 @@ class RunbookService(
         teams: Map<UUID, Team>,
     ) = (by.teams.containsKey(teamId) && by.has(TokenScope.WRITE)) || isAdmin(by, teamId, teams)
 
-    /**
-     * The team that proposes a text: [ref] when the caller belongs to it, else the first runbook team of the caller, else the first runbook team.
-     * An admin of that team approves the text, so a proposal of an outsider changes nothing alone.
-     */
-    private suspend fun proposingTeam(
+    /** The proposing team that the caller names. An admin of it approves the text, so a proposal of an outsider changes nothing alone. */
+    private suspend fun namedTeam(
         by: Principal,
-        ref: UUID?,
+        ref: UUID,
         teamIds: List<UUID>,
     ): UUID {
-        if (ref != null) {
-            val named = directory.team(ref)
-            val team = named.id
-            if (team !in teamIds) throw Invalid("The proposing team must be a team of the runbook")
-            if (!isMember(by, team, mapOf(team to named))) throw Forbidden("Only a member of a team proposes a text for it")
-            return team
-        }
-        return defaultProposingTeam(by, teamIds)
+        val named = directory.team(ref)
+        val team = named.id
+        if (team !in teamIds) throw Invalid("The proposing team must be a team of the runbook")
+        if (!isMember(by, team, mapOf(team to named))) throw Forbidden("Only a member of a team proposes a text for it")
+        return team
     }
 
+    /** An approved runbook changes for a team that the caller leads, with the own teams of the caller first. */
     private fun defaultProposingTeam(
+        by: Principal,
+        rb: Runbook,
+        teams: Map<UUID, Team>,
+    ): UUID {
+        val own = ownTeam(by, rb.teamIds)
+        if (!rb.approved || isAdmin(by, own, teams)) return own
+        return rb.teamIds.firstOrNull { isAdmin(by, it, teams) } ?: own
+    }
+
+    /** The first runbook team of the caller, else the first runbook team. */
+    private fun ownTeam(
         by: Principal,
         teamIds: List<UUID>,
     ) = teamIds.firstOrNull { by.teams.containsKey(it) } ?: teamIds.first()

@@ -20,6 +20,7 @@ import mayday.organization.domain.services.asCaller
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
+import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Severity
 import org.springframework.test.context.TestPropertySource
@@ -28,6 +29,7 @@ import java.time.temporal.ChronoUnit
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 /** Administrators set up projects, teams and people, and everyone sees who is on call. */
 @TestPropertySource(properties = ["mayday.test.context=e2e-teams"])
@@ -202,6 +204,103 @@ class TeamUseCaseTest : BrowserContract() {
     }
 
     @Test
+    fun `25 a member of one team of a shared schedule opens the page of the other team and covers in person`() {
+        val name = unique("Shared cover")
+        val admin = principal("admin")
+        val schedule =
+            runBlocking {
+                asCaller(admin) {
+                    onCallService.create(
+                        ScheduleInput(
+                            listOf(team.id, other.id),
+                            name,
+                            rotations = listOf(ScheduleRotation(startsAt = Instant.now(), participants = listOf(userOf("lead").id))),
+                        ),
+                    )
+                }
+            }
+        signIn("member")
+        val dialog = page.getByRole(AriaRole.DIALOG)
+        for (openTeam in listOf("Checkout", "SRE")) {
+            openOnCall(openTeam)
+            button(name, exact = true).click()
+            button("Add override").click()
+            assertThat(dialog.getByRole(AriaRole.COMBOBOX)).hasValue(userOf("member").id.toString())
+            assertThat(dialog.getByRole(AriaRole.OPTION)).hasCount(1)
+        }
+        dialog.getByRole(AriaRole.BUTTON, Locator.GetByRoleOptions().setName("Add override")).click()
+
+        assertThat(card("Overrides").getByRole(AriaRole.BUTTON, Locator.GetByRoleOptions().setName("Remove override"))).isVisible()
+        val now = Instant.now()
+        val onCall = runBlocking { asCaller(admin) { onCallService.periods(schedule.id, now, now.plusSeconds(60)) } }
+        assertEquals(userOf("member").id, onCall.first().userId)
+    }
+
+    @Test
+    fun `26 a viewer reads the policies and sees no button to request a change`() {
+        assertFailsWith<Forbidden> {
+            runBlocking {
+                asCaller(principal("viewer")) { policyService.requestChange(Scope.ORG, null, Keys.POSTMORTEM_DUE_DAYS, "3", "Audit") }
+            }
+        }
+        signIn("viewer")
+        page.navigate("/settings/policies")
+        assertThat(page.getByLabel("Postmortem due (days)")).isVisible()
+        assertThat(button("Request change")).hasCount(0)
+    }
+
+    @Test
+    fun `28 a member asks the administrators to change a policy of the organization`() {
+        val reason = unique("The audit needs it")
+        signIn("member")
+        page.navigate("/settings/policies")
+        button("Request change").first().click()
+        val dialog = page.getByRole(AriaRole.DIALOG)
+        dialog.locator("textarea").fill(reason)
+        dialog.getByRole(AriaRole.BUTTON, Locator.GetByRoleOptions().setName("Send request")).click()
+
+        assertThat(page.getByText("Request sent to the administrators.")).isVisible()
+        val requests = runBlocking { asCaller(principal("admin")) { policyService.changeRequests(null) } }
+        assertEquals(userOf("member").id, requests.single { it.reason == reason }.requestedBy.id)
+    }
+
+    @Test
+    fun `27 an administrator renames a schedule and its description stays`() {
+        val before = unique("Described nights")
+        val after = unique("Described weekends")
+        val admin = principal("admin")
+        val schedule =
+            runBlocking {
+                asCaller(admin) {
+                    onCallService.create(
+                        ScheduleInput(
+                            listOf(team.id),
+                            before,
+                            rotations = listOf(ScheduleRotation(startsAt = Instant.now(), participants = listOf(userOf("lead").id))),
+                            description = "Call the database vendor first",
+                        ),
+                    )
+                }
+            }
+        signIn()
+        openOnCall("Checkout")
+        button(before, exact = true).click()
+        card("Schedules").getByRole(AriaRole.BUTTON, Locator.GetByRoleOptions().setName("Edit")).click()
+        page
+            .getByRole(AriaRole.DIALOG)
+            .locator("input")
+            .first()
+            .fill(after)
+        button("Save schedule").click()
+
+        assertThat(button(after, exact = true)).isVisible()
+        assertEquals(
+            "Call the database vendor first",
+            runBlocking { asCaller(admin) { scheduleQueries.schedule(schedule.id) } }.description,
+        )
+    }
+
+    @Test
     fun `16 an administrator deletes a project and the browser asks before it closes the tab while the delete waits for undo`() {
         signIn()
         page.navigate("/settings/directory")
@@ -239,7 +338,7 @@ class TeamUseCaseTest : BrowserContract() {
     }
 
     @Test
-    fun `28 a responder opens the on-call page on a slow computer and sees the overrides of the schedule`() {
+    fun `30 a responder opens the on-call page on a slow computer and sees the overrides of the schedule`() {
         val (schedule, reason) = scheduleWithOverride()
         signIn()
         // Each read of the clock is 1 ms after the one before it, as on a slow computer.
@@ -251,7 +350,7 @@ class TeamUseCaseTest : BrowserContract() {
     }
 
     @Test
-    fun `29 a team owner edits an escalation policy while the schedules do not load and no schedule shows as deleted`() {
+    fun `31 a team owner edits an escalation policy while the schedules do not load and no schedule shows as deleted`() {
         val (schedule, _) = scheduleWithOverride()
         val policy = unique("Night paging")
         runBlocking {

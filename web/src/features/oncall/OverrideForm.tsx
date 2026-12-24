@@ -13,7 +13,10 @@ export function OverrideForm({ schedule, members, onDone }: { schedule: Schedule
   const { user } = useSession();
   const toast = useToast();
   const anyone = schedule.canCoverOthers;
-  const choices = members.filter((m) => canCover(m) && (anyone || m.userId === user.id));
+  const listed = members.filter((m) => canCover(m) && (anyone || m.userId === user.id));
+  // On a shared schedule the caller can be a member of another team than the open one.
+  const addSelf = schedule.canCoverSelf && !listed.some((m) => m.userId === user.id);
+  const choices = addSelf ? [{ userId: user.id, name: user.name }, ...listed] : listed;
   const [f, setF] = useState(() => ({
     userId: (choices.find((m) => m.userId === user.id) ?? choices[0])?.userId ?? "",
     startsAt: toLocalInput(timestampNow()),

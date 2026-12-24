@@ -478,7 +478,7 @@ class ProtoJsonContractTest {
         SettingCatalog.defs.forEach { assertEquals(it.toJson(), roundTrip(it.toJson(), SettingDefProto.newBuilder())) }
         val def = SettingDef("k", "K", "d", SettingType.INT, "3", setOf(Scope.ORG, Scope.TEAM), Strictness.LOWER, 1, 30)
         assertEquals(def.toJson(), roundTrip(def.toJson(), SettingDefProto.newBuilder()))
-        val can = SettingPermissions(editable = true, resettable = false)
+        val can = SettingPermissions(editable = true, resettable = false, requestable = true)
         val eff = EffectiveSetting("k", "3", Scope.TEAM, Scope.ORG, Enforcement.MINIMUM, "5").toJson(can)
         assertEquals(eff, roundTrip(eff, EffectiveSettingProto.newBuilder()))
         val defaulted = EffectiveSetting("k", "3", null).toJson(can)

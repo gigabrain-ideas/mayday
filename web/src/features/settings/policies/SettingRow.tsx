@@ -40,7 +40,7 @@ export function SettingRow(props: {
         )}
         {eff.editable && <Button size="sm" onClick={() => props.onSave(value, enf)} disabled={!dirty}>Save</Button>}
         {eff.resettable && <Tip content="Remove the value at this level and inherit again"><Button size="sm" variant="ghost" onClick={props.onClear}><LockOpen /> Reset</Button></Tip>}
-        {!eff.editable && !isAdmin && <Button size="sm" variant="outline" onClick={() => props.onRequest(value)}><MessageSquarePlus /> Request change</Button>}
+        {!eff.editable && eff.requestable && !isAdmin && <Button size="sm" variant="outline" onClick={() => props.onRequest(value)}><MessageSquarePlus /> Request change</Button>}
       </div>
     </div>
   );

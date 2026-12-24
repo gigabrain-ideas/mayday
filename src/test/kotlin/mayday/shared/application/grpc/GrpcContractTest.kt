@@ -719,7 +719,7 @@ class GrpcContractTest : ServerContract() {
                 )
             val eff = after.effectiveList.single { it.key == Keys.ALERT_DEDUP_MINUTES }
             assertEquals("15", eff.value)
-            assertEquals(listOf(false, false), listOf(eff.editable, eff.resettable))
+            assertEquals(listOf(false, false, false), listOf(eff.editable, eff.resettable, eff.requestable))
             val forLead =
                 policy
                     .getSettings(
@@ -731,8 +731,8 @@ class GrpcContractTest : ServerContract() {
                         auth("lead"),
                     ).effectiveList
             assertEquals(
-                listOf(true, true),
-                forLead.single { it.key == Keys.ALERT_DEDUP_MINUTES }.let { listOf(it.editable, it.resettable) },
+                listOf(true, true, true),
+                forLead.single { it.key == Keys.ALERT_DEDUP_MINUTES }.let { listOf(it.editable, it.resettable, it.requestable) },
             )
             assertFalse(forLead.single { it.key == Keys.POSTMORTEM_DUE_DAYS }.resettable)
             assertEquals(Scope.SCOPE_TEAM, eff.source)
@@ -881,6 +881,7 @@ class GrpcContractTest : ServerContract() {
                 .addTeamIds(team.id.toString())
                 .setName("Primary ${unique()}")
                 .setTimeZone("Europe/Berlin")
+                .setDescription("Call the database vendor first")
                 .addRotations(
                     ScheduleRotation
                         .newBuilder()
@@ -961,6 +962,19 @@ class GrpcContractTest : ServerContract() {
                     auth("lead"),
                 )
             assertEquals("Renamed", updated.name)
+            assertEquals("Call the database vendor first", updated.description)
+            val cleared =
+                oncall.updateSchedule(
+                    SaveScheduleRequest
+                        .newBuilder()
+                        .setId(s.id)
+                        .setName("Renamed")
+                        .setTimeZone(s.timeZone)
+                        .setDescription("")
+                        .build(),
+                    auth("lead"),
+                )
+            assertEquals("", cleared.description)
             assertStatus(Status.Code.ABORTED, "conflict") {
                 oncall.updateSchedule(
                     SaveScheduleRequest
