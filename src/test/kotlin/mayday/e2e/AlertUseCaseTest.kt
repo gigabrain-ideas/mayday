@@ -15,6 +15,8 @@ import mayday.oncall.domain.model.EscalationTarget
 import mayday.oncall.domain.model.TargetKind
 import mayday.oncall.domain.secondary.inmemory.RecordingPager
 import mayday.organization.domain.services.asCaller
+import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Severity
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource
@@ -195,5 +197,26 @@ class AlertUseCaseTest
 
             val status = runBlocking { asCaller(principal("admin")) { listOf(first, second).map { alertQueries.get(it.id).status } } }
             assertEquals(listOf(AlertStatus.ACKNOWLEDGED, AlertStatus.FIRING), status, "only the alert on the screen is acknowledged")
+        }
+
+        @Test
+        fun `30 a responder opens an alert that the monitoring tool closed and sees for whom an agent worked on it`() {
+            val title = unique("Queue is full")
+            val lead = userOf("lead")
+            val agent = principal("lead").copy(actor = Actor.Agent(Ids.new(), "Ops bot", onBehalfOf = lead.id))
+            val signal = AlertSignal(title, Severity.SEV4, listOf("checkout"), source = "prometheus", fingerprint = title)
+            val alert =
+                runBlocking {
+                    val firing = asCaller(principal("admin")) { alertService.ingest(signal).alert }
+                    asCaller(agent) { alertService.addUpdate(firing.id, "The queue drains.") }
+                    asCaller(principal("admin")) { alertService.ingest(signal.copy(status = AlertStatus.RESOLVED)).alert }
+                }
+            signIn()
+            val refused = CopyOnWriteArrayList<String>()
+            page.onResponse { if (it.url().endsWith("/ListUsers")) it.headers()["grpc-message"]?.let(refused::add) }
+            page.navigate("/alerts/${alert.id}")
+            assertThat(detailRow(card("Details"), "Resolved by")).containsText("prometheus")
+            assertThat(card("History").getByText("for ${lead.name}")).isVisible()
+            assertEquals(emptyList(), refused.toList(), "a refused lookup leaves each name that it asked for as …")
         }
     }

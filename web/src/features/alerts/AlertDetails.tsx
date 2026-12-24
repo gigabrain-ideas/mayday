@@ -7,7 +7,7 @@ import { Badge, Card, CardHeader } from "@/components/ui";
 
 export function AlertDetails({ alert: a }: { alert: Alert }) {
   const { teamName } = useSession();
-  const userName = useUserName([a.resolvedBy?.id]);
+  const userName = useUserName([a.resolvedBy?.kind === ActorKind.USER ? a.resolvedBy.id : undefined]);
   return (
     <Card>
       <CardHeader title="Details" />
