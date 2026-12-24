@@ -3,6 +3,7 @@ package mayday.shared.domain.secondary
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.joinAll
 import kotlinx.coroutines.launch
 import mayday.agents.domain.model.Agent
@@ -95,6 +96,7 @@ import java.time.Instant
 import java.time.LocalTime
 import java.time.temporal.ChronoUnit
 import java.util.UUID
+import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -1350,6 +1352,70 @@ abstract class StoreContract {
             assertEquals(listOf(org), settings.all())
             assertEquals(u.copy(teams = mapOf(kept to TeamRole.MEMBER), projectAdmin = emptySet()), users.byEmail(u.email))
             assertEquals(a.copy(teams = mapOf(kept to TeamRole.MEMBER)), agentStore.get(a.id))
+        }
+
+    /** Starts [delete] and the [changes] at the same moment on two threads. */
+    protected suspend fun race(
+        changes: List<suspend () -> Unit>,
+        delete: suspend () -> Unit,
+    ) = coroutineScope {
+        val ready = AtomicInteger()
+        for (side in listOf(changes, listOf(delete))) {
+            launch(Dispatchers.Default) {
+                ready.incrementAndGet()
+                while (ready.get() < 2) Thread.onSpinWait()
+                side.forEach { it() }
+            }
+        }
+    }
+
+    @Test
+    fun `an administrator disables people while another one deletes their team, and the people stay disabled`() =
+        suspendTest {
+            repeat(3) { round ->
+                val t = team()
+                val people =
+                    List(80) { User(Ids.new(), "ana$round-$it@example.com", "Ana", teams = mapOf(t to TeamRole.MEMBER), createdAt = now) }
+                coroutineScope { people.forEach { launch(Dispatchers.Default) { users.save(it) } } }
+                race(people.map { u -> { users.save(u.copy(disabled = true, teams = emptyMap())) } }) { teams.delete(t) }
+                assertEquals(emptyList(), users.byIds(people.map { it.id }).filter { !it.disabled || it.teams.isNotEmpty() })
+            }
+        }
+
+    @Test
+    fun `an administrator disables people while another one deletes the project they manage, and the people stay disabled`() =
+        suspendTest {
+            repeat(3) { round ->
+                val p = Project(Ids.new(), "Payments", createdAt = now).also { projects.save(it) }.id
+                val people = List(80) { User(Ids.new(), "ana$round-$it@example.com", "Ana", projectAdmin = setOf(p), createdAt = now) }
+                coroutineScope { people.forEach { launch(Dispatchers.Default) { users.save(it) } } }
+                race(people.map { u -> { users.save(u.copy(disabled = true, projectAdmin = emptySet())) } }) { projects.delete(p) }
+                assertEquals(emptyList(), users.byIds(people.map { it.id }).filter { !it.disabled || it.projectAdmin.isNotEmpty() })
+            }
+        }
+
+    @Test
+    fun `an administrator disables agents while another one deletes their team, and the agents stay disabled`() =
+        suspendTest {
+            repeat(3) {
+                val t = team()
+                val bots =
+                    List(80) {
+                        Agent(
+                            Ids.new(),
+                            "Bot",
+                            kind = AgentKind.INTERNAL,
+                            actions = setOf(AgentAction.ANALYZE),
+                            teams = mapOf(t to TeamRole.MEMBER),
+                            createdAt = now,
+                            updatedAt = now,
+                        )
+                    }
+                coroutineScope { bots.forEach { launch(Dispatchers.Default) { agentStore.save(it) } } }
+                race(bots.map { a -> { agentStore.save(a.copy(enabled = false, teams = emptyMap())) } }) { teams.delete(t) }
+                val ids = bots.map { it.id }.toSet()
+                assertEquals(emptyList(), agentStore.list().filter { it.id in ids && (it.enabled || it.teams.isNotEmpty()) })
+            }
         }
 
     @Test

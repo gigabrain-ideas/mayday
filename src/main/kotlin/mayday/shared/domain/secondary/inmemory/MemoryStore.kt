@@ -155,8 +155,15 @@ class Coll<K : Any, T>(
         id: K,
         v: T,
     ) {
-        map[id] = v
-        journal.write(name, id.toString(), ser.encodeToElement(v))
+        map.compute(id) { _, _ -> v.also { journal.write(name, id.toString(), ser.encodeToElement(it)) } }
+    }
+
+    /** Reads, changes and journals the value as one step. */
+    fun update(
+        id: K,
+        change: (T) -> T,
+    ) {
+        map.computeIfPresent(id) { _, v -> change(v).also { journal.write(name, id.toString(), ser.encodeToElement(it)) } }
     }
 
     fun remove(id: K) {
@@ -375,9 +382,11 @@ class MemoryStore(
                 settingsC.map.values
                     .filter { it.scope == Scope.PROJECT && it.scopeId == id }
                     .forEach { settingsC.remove(it.id) }
-                usersC.map.values
-                    .filter { id in it.projectAdmin }
-                    .forEach { usersC.put(it.id, it.copy(projectAdmin = it.projectAdmin - id)) }
+                synchronized(users) {
+                    usersC.map.values
+                        .filter { id in it.projectAdmin }
+                        .forEach { usersC.put(it.id, it.copy(projectAdmin = it.projectAdmin - id)) }
+                }
             }
         }
 
@@ -404,12 +413,14 @@ class MemoryStore(
                 settingsC.map.values
                     .filter { it.scope == Scope.TEAM && it.scopeId == id }
                     .forEach { settingsC.remove(it.id) }
-                usersC.map.values
-                    .filter { id in it.teams }
-                    .forEach { usersC.put(it.id, it.copy(teams = it.teams - id)) }
+                synchronized(users) {
+                    usersC.map.values
+                        .filter { id in it.teams }
+                        .forEach { usersC.put(it.id, it.copy(teams = it.teams - id)) }
+                }
                 agentsC.map.values
                     .filter { id in it.teams }
-                    .forEach { agentsC.put(it.id, it.copy(teams = it.teams - id)) }
+                    .forEach { a -> agentsC.update(a.id) { it.copy(teams = it.teams - id) } }
             }
         }
 
