@@ -881,6 +881,7 @@ class GrpcContractTest : ServerContract() {
                 .addTeamIds(team.id.toString())
                 .setName("Primary ${unique()}")
                 .setTimeZone("Europe/Berlin")
+                .setDescription("Call the database vendor first")
                 .addRotations(
                     ScheduleRotation
                         .newBuilder()
@@ -961,6 +962,19 @@ class GrpcContractTest : ServerContract() {
                     auth("lead"),
                 )
             assertEquals("Renamed", updated.name)
+            assertEquals("Call the database vendor first", updated.description)
+            val cleared =
+                oncall.updateSchedule(
+                    SaveScheduleRequest
+                        .newBuilder()
+                        .setId(s.id)
+                        .setName("Renamed")
+                        .setTimeZone(s.timeZone)
+                        .setDescription("")
+                        .build(),
+                    auth("lead"),
+                )
+            assertEquals("", cleared.description)
             assertStatus(Status.Code.ABORTED, "conflict") {
                 oncall.updateSchedule(
                     SaveScheduleRequest

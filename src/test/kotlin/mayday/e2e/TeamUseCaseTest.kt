@@ -259,6 +259,42 @@ class TeamUseCaseTest : BrowserContract() {
     }
 
     @Test
+    fun `27 an administrator renames a schedule and its description stays`() {
+        val before = unique("Described nights")
+        val after = unique("Described weekends")
+        val admin = principal("admin")
+        val schedule =
+            runBlocking {
+                asCaller(admin) {
+                    onCallService.create(
+                        ScheduleInput(
+                            listOf(team.id),
+                            before,
+                            rotations = listOf(ScheduleRotation(startsAt = Instant.now(), participants = listOf(userOf("lead").id))),
+                            description = "Call the database vendor first",
+                        ),
+                    )
+                }
+            }
+        signIn()
+        openOnCall("Checkout")
+        button(before, exact = true).click()
+        card("Schedules").getByRole(AriaRole.BUTTON, Locator.GetByRoleOptions().setName("Edit")).click()
+        page
+            .getByRole(AriaRole.DIALOG)
+            .locator("input")
+            .first()
+            .fill(after)
+        button("Save schedule").click()
+
+        assertThat(button(after, exact = true)).isVisible()
+        assertEquals(
+            "Call the database vendor first",
+            runBlocking { asCaller(admin) { scheduleQueries.schedule(schedule.id) } }.description,
+        )
+    }
+
+    @Test
     fun `16 an administrator deletes a project and the browser asks before it closes the tab while the delete waits for undo`() {
         signIn()
         page.navigate("/settings/directory")

@@ -74,9 +74,11 @@ message SaveScheduleRequest {
   string time_zone = 4;
   reserved 5, 6, 7, 8;
   reserved "rotation_start", "shift_length", "shift_unit", "participants";
-  string description = 9;
+  // Unset on update keeps the description. An empty text clears it.
+  optional string description = 9;
   // On update: the version you read. A different current version is a conflict.
   optional int64 version = 10;
+  // Empty on update keeps the rotations.
   repeated ScheduleRotation rotations = 11;
 }
 

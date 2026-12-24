@@ -9,7 +9,7 @@ data class ScheduleInputJson(
     val name: String,
     val timeZone: String = "UTC",
     val rotations: List<ScheduleRotationJson> = emptyList(),
-    val description: String = "",
+    val description: String? = null,
 )
 
 fun ScheduleInput.toJson() = ScheduleInputJson(teamIds, name, timeZone, rotations.map { it.toJson() }, description)
