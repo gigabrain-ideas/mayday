@@ -266,6 +266,35 @@ class AuditStreamContractTest
             }
 
         @Test
+        fun `a client with a refused token writes the path with an encoded letter and the audit records the denied request`() =
+            suspendTest {
+                val channels = mapOf("/%61pi/v1/alerts" to "http", "/%6Dcp" to "mcp", "/%73cim/v2/Users" to "scim")
+                for ((path, channel) in channels) {
+                    val client = "encoded-${unique()}"
+                    val answer = send("POST", path, "{}", mapOf("Authorization" to "Bearer not-a-token", "User-Agent" to client))
+                    assertEquals(401, answer.statusCode(), answer.body())
+
+                    val r = await("request to $path") { it.action.startsWith("http:") && it.source.userAgent == client }
+                    assertEquals(AuditOutcome.DENIED, r.outcome)
+                    assertEquals(channel, r.source.channel)
+                }
+            }
+
+        @Test
+        fun `a member sends an alert to a path with an encoded letter and the audit records the alert request`() =
+            suspendTest {
+                val client = "encoded-${unique()}"
+                val headers = mapOf("Authorization" to "Bearer ${token("member")}", "User-Agent" to client)
+                val answer = send("POST", "/%61pi/v1/alerts", """{"title":"Disk full","team":"checkout"}""", headers)
+                assertEquals(201, answer.statusCode(), answer.body())
+
+                val r = await("alert request with an encoded path") { it.action.startsWith("http:") && it.source.userAgent == client }
+                assertEquals("http:POST /api/v1/alerts", r.action)
+                assertEquals(AuditOutcome.SUCCESS, r.outcome)
+                assertEquals("member@example.com", r.actor.email)
+            }
+
+        @Test
         fun `gRPC calls through the gateway are recorded with the peer, the forwarded address and the user agent`() =
             suspendTest {
                 val md =

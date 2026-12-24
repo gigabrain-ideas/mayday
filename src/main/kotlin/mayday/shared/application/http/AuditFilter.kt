@@ -17,6 +17,7 @@ import org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilte
 import org.springframework.core.annotation.Order
 import org.springframework.http.HttpHeaders
 import org.springframework.security.core.context.SecurityContextHolder
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher
 import org.springframework.stereotype.Component
 import org.springframework.web.filter.OncePerRequestFilter
 import org.springframework.web.servlet.HandlerMapping
@@ -35,7 +36,7 @@ class AuditFilter(
 ) : OncePerRequestFilter() {
     override fun shouldNotFilterAsyncDispatch() = false
 
-    override fun shouldNotFilter(request: HttpServletRequest) = AUDITED.none { path(request).startsWith(it) }
+    override fun shouldNotFilter(request: HttpServletRequest) = AUDITED.none { it.matches(request) }
 
     override fun doFilterInternal(
         request: HttpServletRequest,
@@ -57,11 +58,10 @@ class AuditFilter(
     }
 
     private fun start(request: HttpServletRequest): AuditContext {
-        val path = path(request)
         val channel =
             when {
-                path.startsWith("/mcp") -> "mcp"
-                path.startsWith("/scim/") -> "scim"
+                MCP.matches(request) -> "mcp"
+                SCIM.matches(request) -> "scim"
                 else -> "http"
             }
         val ctx =
@@ -85,10 +85,11 @@ class AuditFilter(
         ctx: AuditContext,
         failed: Boolean,
     ) {
-        val path = path(request)
         val method = request.method
         val status = if (failed && response.status < 400) 500 else response.status
-        val pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE)?.toString() ?: path
+        val pattern =
+            request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE)?.toString()
+                ?: request.requestURI.removePrefix(request.contextPath)
 
         @Suppress("UNCHECKED_CAST")
         val vars = (request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE) as? Map<String, String>).orEmpty()
@@ -114,18 +115,22 @@ class AuditFilter(
                 reason = reason,
                 source = ctx.source,
                 traceId = request.getAttribute(TRACE_ID) as? String,
-                read = method == "GET" || method == "HEAD" || path == "/mcp",
+                read = method == "GET" || method == "HEAD" || MCP_ENDPOINT.matches(request),
             ),
         )
     }
-
-    private fun path(request: HttpServletRequest) = request.requestURI.removePrefix(request.contextPath)
 
     companion object {
         const val REASON = "mayday.audit.reason"
         const val CONTEXT = "mayday.audit.context"
         private const val TRACE_ID = "mayday.audit.trace-id"
-        private val AUDITED = listOf("/api/", "/mcp", "/scim/")
+
+        /** The path patterns of Spring MVC, so a path that Spring decodes and serves is recorded too. */
+        private val paths = PathPatternRequestMatcher.withDefaults()
+        private val MCP_ENDPOINT = paths.matcher("/mcp")
+        private val MCP = paths.matcher("/mcp/**")
+        private val SCIM = paths.matcher("/scim/**")
+        private val AUDITED = listOf(paths.matcher("/api/**"), MCP, SCIM)
     }
 }
 
