@@ -348,6 +348,36 @@ class RunbookTest
             }
 
         @Test
+        fun `a member of Checkout who leads SRE changes their approved runbook for SRE and an SRE lead and a Checkout member approve it`() =
+            suspendTest {
+                val shared = approved(input().copy(teamIds = listOf(f.team.id, f.other.id)))
+                val sreLead = f.signedIn(f.memberUser.copy(teams = mapOf(f.team.id to TeamRole.MEMBER, f.other.id to TeamRole.ADMIN)))
+                assertTrue(may(sreLead, shared).edit)
+                assertFalse(may(f.member, shared).edit, "a person who leads no team of the runbook")
+                val saved = asCaller(sreLead) { runbooks.update(shared.id, input(), shared.version) }
+                assertEquals(RunbookStatus.DRAFT, saved.status)
+                assertEquals(f.other.id, saved.proposedByTeam)
+                assertFalse(
+                    may(f.lead, asCaller(f.member) { runbooks.approve(saved.id, saved.version) }).approve,
+                    "a Checkout lead for SRE",
+                )
+                val approved = asCaller(sreLead) { runbooks.approve(saved.id, saved.version + 1) }
+                assertEquals(RunbookStatus.APPROVED, approved.status)
+                assertEquals(f.other.id, approved.amendedByTeam)
+            }
+
+        @Test
+        fun `a member of Checkout who leads SRE changes a draft of both teams and the change stays a Checkout proposal`() =
+            suspendTest {
+                val draft = asCaller(f.member) { runbooks.create(input().copy(teamIds = listOf(f.team.id, f.other.id))) }
+                val sreLead = f.signedIn(f.memberUser.copy(teams = mapOf(f.team.id to TeamRole.MEMBER, f.other.id to TeamRole.ADMIN)))
+                val saved = asCaller(sreLead) { runbooks.update(draft.id, input(), draft.version) }
+                assertEquals(f.team.id, saved.proposedByTeam)
+                assertFalse(may(sreLead, saved).approve)
+                assertTrue(may(f.lead, saved).approve)
+            }
+
+        @Test
         fun `a team sees whether agents follow its runbooks alone and which level keeps them from it`() =
             suspendTest {
                 suspend fun organization(enforcement: Enforcement) =

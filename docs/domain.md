@@ -104,7 +104,7 @@ Negative cases:
 
 A runbook text needs two approvals before agents follow it:
 
-- An admin of the proposing team. The proposing team is a runbook team that the author belongs to.
+- An admin of the proposing team. The proposing team is a runbook team that the author belongs to. If the author names no team, it is the first runbook team of the author. For a change of an approved runbook, it is the first runbook team that the author leads.
 - A member of the team that proposed the last approved text. A new runbook has no such team.
 
 One person who is both gives both approvals. When the text is approved, the proposing team becomes the team that amended it last. A change of an approved runbook needs an admin of the proposing team and makes it a draft again. Only a person approves.
