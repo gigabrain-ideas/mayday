@@ -141,6 +141,7 @@ class PolicyService(
     ): Map<String, SettingPermissions> {
         val by = caller()
         val manages = canManage(by, scope, scopeId)
+        val write = Access.canWrite(by)
         val idx = index()
         val above = chain(scope, scopeId).dropLast(1)
         return SettingCatalog.defs.associate { def ->
@@ -148,7 +149,8 @@ class PolicyService(
             val mayReplace = manages && (own == null || canRemove(by, own))
             // Below a locked value, a value of this level has no effect.
             val open = SettingRules.resolve(def, above, idx).enforcement != Enforcement.LOCKED
-            def.key to SettingPermissions(mayReplace && open && scope in def.scopes, mayReplace && own != null)
+            val here = scope in def.scopes
+            def.key to SettingPermissions(mayReplace && open && here, mayReplace && own != null, requestable = write && here)
         }
     }
 

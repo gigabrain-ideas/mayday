@@ -176,27 +176,32 @@ class PolicyTest
             suspendTest {
                 val key = Keys.POSTMORTEM_DUE_DAYS
                 asCaller(f.admin) { policy.set(Scope.ORG, null, key, "5", Enforcement.MINIMUM) }
-                assertEquals(SettingPermissions(editable = true, resettable = false), may(f.lead, key))
+                assertEquals(SettingPermissions(editable = true, resettable = false, requestable = true), may(f.lead, key))
                 asCaller(f.lead) { policy.set(Scope.TEAM, f.team.id, key, "3", Enforcement.NONE) }
-                assertEquals(SettingPermissions(editable = true, resettable = true), may(f.lead, key))
+                assertEquals(SettingPermissions(editable = true, resettable = true, requestable = true), may(f.lead, key))
                 asCaller(f.admin) { policy.set(Scope.ORG, null, key, "5", Enforcement.LOCKED) }
-                assertEquals(SettingPermissions(editable = false, resettable = true), may(f.lead, key))
-                assertEquals(SettingPermissions(editable = true, resettable = true), may(f.admin, key, Scope.ORG, null))
+                assertEquals(SettingPermissions(editable = false, resettable = true, requestable = true), may(f.lead, key))
+                assertEquals(SettingPermissions(editable = true, resettable = true, requestable = true), may(f.admin, key, Scope.ORG, null))
             }
 
         @Test
-        fun `only the people who manage a level edit its settings, and a setting only at its own levels`() =
+        fun `only the people who manage a level edit its settings, other members request a change, each setting at its own levels`() =
             suspendTest {
-                val nothing = SettingPermissions(editable = false, resettable = false)
+                val requestOnly = SettingPermissions(editable = false, resettable = false, requestable = true)
+                val nothing = requestOnly.copy(requestable = false)
                 val key = Keys.POSTMORTEM_DUE_DAYS
-                assertEquals(nothing, may(f.member, key))
-                assertEquals(nothing, may(f.lead, key, id = f.other.id))
-                assertEquals(nothing, may(f.lead, key, Scope.ORG, null))
+                assertEquals(nothing, may(f.viewer, key))
+                assertEquals(requestOnly, may(f.member, key))
+                assertEquals(requestOnly, may(f.lead, key, id = f.other.id))
+                assertEquals(requestOnly, may(f.lead, key, Scope.ORG, null))
                 assertEquals(nothing, may(f.admin, Keys.INCIDENT_PREFIX), "the prefix exists only for the organization")
-                assertEquals(SettingPermissions(editable = true, resettable = false), may(f.admin, Keys.INCIDENT_PREFIX, Scope.ORG, null))
+                assertEquals(
+                    SettingPermissions(editable = true, resettable = false, requestable = true),
+                    may(f.admin, Keys.INCIDENT_PREFIX, Scope.ORG, null),
+                )
                 asCaller(f.admin) { policy.set(Scope.TEAM, f.team.id, key, "3", Enforcement.LOCKED) }
-                assertEquals(nothing, may(f.lead, key), "an administrator enforced the value of the team")
-                assertEquals(SettingPermissions(editable = true, resettable = true), may(f.admin, key))
+                assertEquals(requestOnly, may(f.lead, key), "an administrator enforced the value of the team")
+                assertEquals(SettingPermissions(editable = true, resettable = true, requestable = true), may(f.admin, key))
             }
 
         @Test

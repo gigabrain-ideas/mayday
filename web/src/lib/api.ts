@@ -152,7 +152,7 @@ export interface SettingDef {
   key: string; label: string; description: string; type: "BOOL" | "INT" | "SEVERITY" | "STRING"; default: string;
   scopes: Scope[]; strictness: string; min?: number; max?: number;
 }
-export interface EffectiveSetting { key: string; value: string; source?: Scope; enforcedBy?: Scope; enforcement: Enforcement; enforcedValue?: string; editable: boolean; resettable: boolean }
+export interface EffectiveSetting { key: string; value: string; source?: Scope; enforcedBy?: Scope; enforcement: Enforcement; enforcedValue?: string; editable: boolean; resettable: boolean; requestable: boolean }
 export interface SettingValue { scope: Scope; scopeId: string; key: string; value: string; enforcement: Enforcement; exception: boolean; updatedBy: Actor; updatedAt: string }
 export interface SettingsView { schema: SettingDef[]; effective: EffectiveSetting[]; raw: SettingValue[] }
 export interface ChangeRequest {

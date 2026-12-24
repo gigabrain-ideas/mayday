@@ -14,6 +14,7 @@ import mayday.organization.domain.services.asCaller
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
+import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Severity
 import org.springframework.test.context.TestPropertySource
@@ -22,6 +23,7 @@ import java.time.temporal.ChronoUnit
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 /** Administrators set up projects, teams and people, and everyone sees who is on call. */
 @TestPropertySource(properties = ["mayday.test.context=e2e-teams"])
@@ -226,6 +228,34 @@ class TeamUseCaseTest : BrowserContract() {
         val now = Instant.now()
         val onCall = runBlocking { asCaller(admin) { onCallService.periods(schedule.id, now, now.plusSeconds(60)) } }
         assertEquals(userOf("member").id, onCall.first().userId)
+    }
+
+    @Test
+    fun `26 a viewer reads the policies and sees no button to request a change`() {
+        assertFailsWith<Forbidden> {
+            runBlocking {
+                asCaller(principal("viewer")) { policyService.requestChange(Scope.ORG, null, Keys.POSTMORTEM_DUE_DAYS, "3", "Audit") }
+            }
+        }
+        signIn("viewer")
+        page.navigate("/settings/policies")
+        assertThat(page.getByLabel("Postmortem due (days)")).isVisible()
+        assertThat(button("Request change")).hasCount(0)
+    }
+
+    @Test
+    fun `28 a member asks the administrators to change a policy of the organization`() {
+        val reason = unique("The audit needs it")
+        signIn("member")
+        page.navigate("/settings/policies")
+        button("Request change").first().click()
+        val dialog = page.getByRole(AriaRole.DIALOG)
+        dialog.locator("textarea").fill(reason)
+        dialog.getByRole(AriaRole.BUTTON, Locator.GetByRoleOptions().setName("Send request")).click()
+
+        assertThat(page.getByText("Request sent to the administrators.")).isVisible()
+        val requests = runBlocking { asCaller(principal("admin")) { policyService.changeRequests(null) } }
+        assertEquals(userOf("member").id, requests.single { it.reason == reason }.requestedBy.id)
     }
 
     @Test

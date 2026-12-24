@@ -16,6 +16,7 @@ data class EffectiveSettingJson(
     val enforcedValue: String? = null,
     val editable: Boolean? = null,
     val resettable: Boolean? = null,
+    val requestable: Boolean? = null,
 )
 
 fun EffectiveSetting.toJson(can: SettingPermissions? = null) =
@@ -28,4 +29,5 @@ fun EffectiveSetting.toJson(can: SettingPermissions? = null) =
         enforcedValue = enforcedValue,
         editable = can?.editable,
         resettable = can?.resettable,
+        requestable = can?.requestable,
     )

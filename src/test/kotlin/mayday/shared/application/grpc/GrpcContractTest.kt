@@ -719,7 +719,7 @@ class GrpcContractTest : ServerContract() {
                 )
             val eff = after.effectiveList.single { it.key == Keys.ALERT_DEDUP_MINUTES }
             assertEquals("15", eff.value)
-            assertEquals(listOf(false, false), listOf(eff.editable, eff.resettable))
+            assertEquals(listOf(false, false, false), listOf(eff.editable, eff.resettable, eff.requestable))
             val forLead =
                 policy
                     .getSettings(
@@ -731,8 +731,8 @@ class GrpcContractTest : ServerContract() {
                         auth("lead"),
                     ).effectiveList
             assertEquals(
-                listOf(true, true),
-                forLead.single { it.key == Keys.ALERT_DEDUP_MINUTES }.let { listOf(it.editable, it.resettable) },
+                listOf(true, true, true),
+                forLead.single { it.key == Keys.ALERT_DEDUP_MINUTES }.let { listOf(it.editable, it.resettable, it.requestable) },
             )
             assertFalse(forLead.single { it.key == Keys.POSTMORTEM_DUE_DAYS }.resettable)
             assertEquals(Scope.SCOPE_TEAM, eff.source)

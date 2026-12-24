@@ -233,6 +233,7 @@ data class EffectiveSetting(
 data class SettingPermissions(
     val editable: Boolean,
     val resettable: Boolean,
+    val requestable: Boolean,
 )
 
 class SettingLocked(

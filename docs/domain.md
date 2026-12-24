@@ -130,7 +130,7 @@ The service that enforces a rule also answers what the caller can do: `Identity`
 - **Team**: manage members, manage on-call (create schedules, change escalation policies).
 - **Schedule**: manage (a lead of every team), cover in person (a member), put another person on call (a lead of one team). An override: remove.
 - **Runbook**: edit, approve, revoke, in its current state.
-- **Setting at one level**: edit, reset. A value below a minimum of a higher level stays editable. A value below a lock does not. Only an administrator changes a value that an administrator enforced at this level.
+- **Setting at one level**: edit, reset, request a change (a member or administrator, with a write token). A value below a minimum of a higher level stays editable. A value below a lock does not. Only an administrator changes a value that an administrator enforced at this level.
 
 The list of runbooks also says whether agents follow them alone, and which level above the team keeps that off.
 
