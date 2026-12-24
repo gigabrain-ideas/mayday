@@ -196,6 +196,39 @@ class TeamUseCaseTest : BrowserContract() {
     }
 
     @Test
+    fun `25 a member of one team of a shared schedule opens the page of the other team and covers in person`() {
+        val name = unique("Shared cover")
+        val admin = principal("admin")
+        val schedule =
+            runBlocking {
+                asCaller(admin) {
+                    onCallService.create(
+                        ScheduleInput(
+                            listOf(team.id, other.id),
+                            name,
+                            rotations = listOf(ScheduleRotation(startsAt = Instant.now(), participants = listOf(userOf("lead").id))),
+                        ),
+                    )
+                }
+            }
+        signIn("member")
+        val dialog = page.getByRole(AriaRole.DIALOG)
+        for (openTeam in listOf("Checkout", "SRE")) {
+            openOnCall(openTeam)
+            button(name, exact = true).click()
+            button("Add override").click()
+            assertThat(dialog.getByRole(AriaRole.COMBOBOX)).hasValue(userOf("member").id.toString())
+            assertThat(dialog.getByRole(AriaRole.OPTION)).hasCount(1)
+        }
+        dialog.getByRole(AriaRole.BUTTON, Locator.GetByRoleOptions().setName("Add override")).click()
+
+        assertThat(card("Overrides").getByRole(AriaRole.BUTTON, Locator.GetByRoleOptions().setName("Remove override"))).isVisible()
+        val now = Instant.now()
+        val onCall = runBlocking { asCaller(admin) { onCallService.periods(schedule.id, now, now.plusSeconds(60)) } }
+        assertEquals(userOf("member").id, onCall.first().userId)
+    }
+
+    @Test
     fun `16 an administrator deletes a project and the browser asks before it closes the tab while the delete waits for undo`() {
         signIn()
         page.navigate("/settings/directory")
