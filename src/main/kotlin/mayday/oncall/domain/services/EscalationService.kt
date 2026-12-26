@@ -1,6 +1,5 @@
 package mayday.oncall.domain.services
 
-import mayday.AppSettings
 import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.primary.AlertQueries
@@ -36,11 +35,13 @@ import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
+import mayday.shared.domain.model.Severity
 import mayday.shared.domain.secondary.EventPublisher
 import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Duration
 import java.time.Instant
+import java.time.temporal.ChronoUnit
 import java.util.UUID
 import java.util.logging.Level
 import java.util.logging.Logger
@@ -49,6 +50,7 @@ private const val MAX_LEVELS = 10
 private const val MAX_TARGETS = 10
 private const val MAX_REPEAT = 9
 private const val TICK_BATCH = 500
+private const val MAX_BATCHES = 10
 private val CLAIM_LEASE: Duration = Duration.ofSeconds(30)
 private val log = Logger.getLogger("mayday.oncall")
 
@@ -63,12 +65,9 @@ class EscalationService(
     private val settings: PolicyReader,
     private val events: EventPublisher,
     private val clock: Clock,
-    app: AppSettings,
     private val pager: Pager?,
 ) : Escalations,
     AlertLifecycle {
-    private val publicUrl = app.publicUrl
-
     override suspend fun create(input: EscalationPolicyInput): EscalationPolicy {
         val by = caller()
         val team = directory.team(input.teamId ?: throw Invalid("A team is required"))
@@ -156,6 +155,15 @@ class EscalationService(
         begin(alert, policy, cur, manual = false)
     }
 
+    /** An alert that had the paging severity before was paged then, so the raise pages nobody again. */
+    override suspend fun severityRaised(
+        alert: Alert,
+        from: Severity,
+    ) {
+        val min = settings.severity(Keys.ESCALATION_MIN_SEVERITY, alert.teamIds) ?: return
+        if (!from.atLeast(min)) opened(alert)
+    }
+
     override suspend fun closed(alert: Alert) {
         val status = if (alert.status == AlertStatus.RESOLVED) EscalationStatus.RESOLVED else EscalationStatus.ACKNOWLEDGED
         stop(alert.id, status)
@@ -171,6 +179,16 @@ class EscalationService(
     }
 
     override suspend fun tick(): Int {
+        var handled = 0
+        repeat(MAX_BATCHES) {
+            val batch = pageDue()
+            handled += batch
+            if (batch < TICK_BATCH) return handled
+        }
+        return handled
+    }
+
+    private suspend fun pageDue(): Int {
         val due = escalations.claimDue(clock.instant(), TICK_BATCH, CLAIM_LEASE)
         for (e in due) {
             runCatching {
@@ -284,12 +302,13 @@ class EscalationService(
         policy: EscalationPolicy,
         manual: Boolean,
     ): Escalation? {
-        val now = clock.instant()
+        // The precision that stores keep, so markFailed finds the page again.
+        val now = clock.instant().truncatedTo(ChronoUnit.MICROS)
         val lvl = policy.levels[next.level]
         val recipients = resolve(lvl.targets, now)
         val page = EscalationPage(now, next.level + 1, next.cycle, recipients.map { it.id }, manual)
         val nextAt = if (recipients.isEmpty()) now else now.plus(Duration.ofMinutes(lvl.delayMinutes.toLong()))
-        val saved = next.copy(nextAt = nextAt, pages = (next.pages + page).takeLast(100))
+        val saved = next.copy(nextAt = nextAt, pages = next.pages + page)
         if (!trySave(saved, expectedVersion)) return null
         events.publish(
             DomainEvent(
@@ -306,7 +325,6 @@ class EscalationService(
                 PageNotice(
                     alert.id,
                     alert.title,
-                    "${publicUrl.trimEnd('/')}/alerts/${alert.id}",
                     alert.severity,
                     policy.teamId,
                     policy.id,
@@ -399,9 +417,13 @@ class EscalationService(
         teamIds.firstNotNullOfOrNull { t -> policies.byTeam(t).firstOrNull { it.teamDefault && it.levels.isNotEmpty() } }
 
     private suspend fun clearOtherDefaults(p: EscalationPolicy) {
-        for (o in policies.byTeam(p.teamId)) {
-            if (o.id == p.id || !o.teamDefault) continue
-            runCatching { policies.save(o.copy(teamDefault = false, updatedAt = clock.instant(), version = o.version + 1), o.version) }
+        val others =
+            retryLostRace("Read the escalation policies of team ${p.teamId}") { policies.byTeam(p.teamId).map { it.id } - p.id }.orEmpty()
+        for (id in others) {
+            retryLostRace("Save escalation policy $id without the team default") {
+                val o = policies.get(id)?.takeIf { it.teamDefault } ?: return@retryLostRace
+                policies.save(o.copy(teamDefault = false, updatedAt = clock.instant(), version = o.version + 1), o.version)
+            }
         }
     }
 

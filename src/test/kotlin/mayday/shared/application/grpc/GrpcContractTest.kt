@@ -14,8 +14,8 @@ import kotlinx.coroutines.withTimeout
 import mayday.AGENT_CLIENT
 import mayday.ServerContract
 import mayday.agents.domain.model.BudgetDepletedError
+import mayday.agents.domain.model.BudgetExhausted
 import mayday.agents.domain.model.INTERNAL_AGENT_ID
-import mayday.agents.infrastructure.llm.BudgetExhausted
 import mayday.alerting.domain.secondary.AlertRepository
 import mayday.api.v1.ActionItem
 import mayday.api.v1.ActorKind

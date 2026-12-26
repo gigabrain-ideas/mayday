@@ -46,6 +46,7 @@ import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.model.Page
+import mayday.shared.domain.model.Severity
 import mayday.shared.domain.secondary.EventPublisher
 import mayday.shared.domain.secondary.SpanScope
 import mayday.shared.domain.secondary.Telemetry
@@ -79,6 +80,9 @@ class AlertService(
     private suspend fun load(id: UUID): Alert = alerts.get(id) ?: throw NotFound("Alert")
 
     override suspend fun ingest(signal: AlertSignal): IngestResult =
+        ingestFrom(signal.copy(source = signal.source.ifBlank { AlertSignal.DEFAULT_SOURCE }))
+
+    private suspend fun ingestFrom(signal: AlertSignal): IngestResult =
         telemetry.span(
             "alert.ingest",
             mapOf(
@@ -192,67 +196,71 @@ class AlertService(
             span.set(OUTCOME, if (reopened) "reopened" else "deduplicated")
             if (reopened) note(next, ActivityKind.STATUS, sourceActor, "Firing again.")
             if (reopened) next.incidentId?.let { incidentTimeline(it, sourceActor, "Alert firing again: ${next.title}") }
-            if (reopened || next.severity != target.severity || repeats.due(next.id, now)) publish("alert.updated", next)
-            if (reopened) runCatching { lifecycle.opened(next) }
-            return IngestResult(next, false)
+            // One save raises the severity, so only one of many concurrent signals gets here with a raise.
+            val raised = next.severity != target.severity
+            val opened = runCatching { openIncident(next) }
+            val result = opened.getOrNull()?.alert ?: next
+            if (reopened || raised || result.incidentId != next.incidentId || repeats.due(next.id, now)) publish("alert.updated", result)
+            val worse = raised && result.status == AlertStatus.FIRING
+            if (reopened) {
+                runCatching { lifecycle.opened(result) }
+            } else if (worse) {
+                runCatching { lifecycle.severityRaised(result, target.severity) }
+            }
+            if (worse) runCatching { automation.onSeverityRaised(result.copy(severity = next.severity), target.severity) }
+            return IngestResult(result, false, opened.getOrThrow()?.incidentKey)
         }
 
         val created = createAlert(signal, fp, teamIds, now)
         span.set(OUTCOME, "created")
-        var result = created
-        var incidentKey: String? = null
-        val threshold = policy.severity(Keys.ALERT_AUTO_INCIDENT_SEVERITY, teamIds)
-        if (threshold != null && created.severity.atLeast(threshold)) {
-            val inc =
-                incidents.declareFromAlert(
-                    NewIncident(
-                        title = created.title,
-                        description = created.description,
-                        severity = created.severity,
-                        teamIds = teamIds,
-                        discoveredAt = created.firstSeenAt,
-                        impactStartedAt = created.firstSeenAt,
-                        labels = created.labels,
-                        alertIds = listOf(created.id),
-                    ),
-                )
-            result = alerts.get(created.id) ?: created
-            incidentKey = inc.key
-            incidents.systemEntry(
-                inc.id,
-                ActivityKind.ALERT,
-                Actor.system,
-                "Alert from ${created.source}: ${created.title}",
-                mapOf("alertId" to created.id.toString()),
-            )
-        }
+        val opened = runCatching { openIncident(created) }
+        val result = opened.getOrNull()?.alert ?: created
         publish("alert.created", result)
         runCatching { lifecycle.opened(result) }
-        runCatching { automation.onAlertCreated(result) }
-        return IngestResult(result, true, incidentKey)
+        // A concurrent signal that raises the severity starts the triggers of the higher severity itself.
+        runCatching { automation.onAlertCreated(result.copy(severity = created.severity)) }
+        return IngestResult(result, true, opened.getOrThrow()?.incidentKey)
     }
 
-    override suspend fun link(
-        incident: Incident,
-        alertIds: List<UUID>,
-    ): List<UUID> = alertIds.distinct().filter { alerts.get(it) != null }.onEach { linkNew(it, incident.id) }
+    private class Opened(
+        val alert: Alert,
+        val incidentKey: String?,
+    )
 
-    /** A concurrent signal may count a new alert before its incident is linked, so the link reads the alert again on a conflict. */
-    private suspend fun linkNew(
-        id: UUID,
-        incidentId: UUID,
-    ): Alert {
-        repeat(INGEST_ATTEMPTS) {
-            val cur = alerts.get(id) ?: throw NotFound("Alert")
-            val next = cur.copy(incidentId = incidentId, version = cur.version + 1)
+    /**
+     * A severe alert that has no incident opens one, on whichever signal finds it so. Null when no incident is due.
+     * When this fails, the caller first pages and starts the agents, then reports the failure, so the sender tries again.
+     */
+    private suspend fun openIncident(alert: Alert): Opened? {
+        if (alert.incidentId != null || !caller().opensIncidents) return null
+        val threshold = policy.severity(Keys.ALERT_AUTO_INCIDENT_SEVERITY, alert.teamIds) ?: return null
+        if (!alert.severity.atLeast(threshold)) return null
+        val inc =
             try {
-                alerts.save(next, cur.version)
-                return next
+                incidents.declareFromAlert(
+                    NewIncident(
+                        title = alert.title,
+                        description = alert.description,
+                        severity = alert.severity,
+                        teamIds = alert.teamIds,
+                        discoveredAt = alert.lastSeenAt,
+                        impactStartedAt = alert.lastSeenAt,
+                        labels = alert.labels,
+                    ),
+                    alert.id,
+                )
             } catch (_: Conflict) {
-                delay(Random.nextLong(1, 10))
+                // A concurrent signal opened it.
+                return Opened(alerts.get(alert.id) ?: alert, null)
             }
-        }
-        throw Conflict("The alert changed. Reload and try again.")
+        incidents.systemEntry(
+            inc.id,
+            ActivityKind.ALERT,
+            Actor.system,
+            "Alert from ${alert.source}: ${alert.title}",
+            mapOf("alertId" to alert.id.toString()),
+        )
+        return Opened(alerts.get(alert.id) ?: alert, inc.key)
     }
 
     /** One alert for each responder team, linked to the incident. Escalation pages as for any new alert. No agent automation: the incident already starts agent work. */
@@ -374,7 +382,7 @@ class AlertService(
             Alert(
                 id = Ids.new(),
                 fingerprint = fp,
-                source = signal.source.ifBlank { "api" },
+                source = signal.source,
                 title = signal.title.trim(),
                 description = signal.description,
                 severity = signal.severity,
@@ -547,7 +555,6 @@ class AlertService(
         val inc = incidentQueries.get(incidentId)
         val next = cur.copy(incidentId = inc.id, version = cur.version + 1)
         alerts.save(next, cur.version)
-        incidents.linkAlert(inc.id, cur.id)
         incidents.systemEntry(inc.id, ActivityKind.ALERT, by.actor, "Alert linked: ${cur.title}", mapOf("alertId" to cur.id.toString()))
         publish("alert.updated", next)
         return next

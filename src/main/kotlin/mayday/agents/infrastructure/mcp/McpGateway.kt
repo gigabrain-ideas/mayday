@@ -9,20 +9,19 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import mayday.agents.domain.model.AuthStyle
 import mayday.agents.domain.model.McpServerConfig
+import mayday.agents.domain.model.ToolAccess
 import mayday.agents.domain.model.ToolOutcome
 import mayday.agents.domain.model.ToolSpec
-import mayday.agents.domain.secondary.McpServerRepository
+import mayday.agents.domain.primary.McpConnections
 import mayday.agents.domain.secondary.ToolCatalog
-import mayday.agents.infrastructure.ratelimit.DEFAULT_COOLDOWN
+import mayday.agents.domain.services.BudgetPause
 import mayday.organization.domain.model.Principal
 import mayday.shared.domain.secondary.SpanKind
 import mayday.shared.domain.secondary.SpanScope
 import mayday.shared.domain.secondary.Telemetry
-import mayday.shared.domain.services.SecretBox
 import mayday.shared.infrastructure.credentials.CredentialProvider
 import mayday.shared.infrastructure.credentials.GatewayAuth
 import mayday.shared.infrastructure.credentials.GatewayIdentity
-import org.springframework.context.annotation.Fallback
 import org.springframework.core.annotation.Order
 import org.springframework.stereotype.Component
 import java.net.URI
@@ -35,20 +34,19 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.logging.Logger
 
 /**
- * Tool gateway: exposes the tools of the configured MCP servers to the built-in agent only.
+ * Tool gateway: the tools of the MCP servers that [McpConnections] gives.
  * With [McpServerConfig.useAgentIdentity] every request carries the agent identity headers from [identity].
  * The remote gateway grants tools per identity. A refused tool answers `isError: true` with a message; that result goes
  * to the model unchanged. Error messages are never parsed. HTTP 429 pauses the server.
  */
 @Component
-@Fallback
 @Order(2)
 class McpGateway(
-    private val servers: McpServerRepository,
-    private val box: SecretBox,
+    private val servers: McpConnections,
     private val identity: GatewayIdentity,
     private val telemetry: Telemetry,
     private val clock: Clock,
+    private val budget: BudgetPause,
     private val http: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
 ) : ToolCatalog {
     /** What changes the headers apart from the token value. A change drops the cached tools and the session. */
@@ -70,7 +68,6 @@ class McpGateway(
 
     private val cache = ConcurrentHashMap<UUID, Cached>()
     private val locks = ConcurrentHashMap<UUID, Mutex>()
-    private val paused = ConcurrentHashMap<UUID, Instant>()
     private val failing = ConcurrentHashMap<UUID, String>()
 
     private suspend fun auth(s: McpServerConfig): Pair<IdentityKey, GatewayAuth?> {
@@ -86,17 +83,14 @@ class McpGateway(
         if (auth != null) {
             return McpClient(s.url, http, { auth.headers() + telemetry.propagationHeaders() }, { auth.invalidate() })
         }
-        val credential = box.open(s.credentialSealed)
+        val credential = servers.credential(s)
         val static = if (credential.isNotEmpty()) mapOf(s.headerName to credential) else emptyMap()
         return McpClient(s.url, http, { static + telemetry.propagationHeaders() })
     }
 
-    private fun pausedUntil(s: McpServerConfig): Instant? {
-        val until = paused[s.id] ?: return null
-        if (clock.instant().isBefore(until)) return until
-        paused.remove(s.id, until)
-        return null
-    }
+    private fun pausedUntil(s: McpServerConfig): Instant? = budget.current(resource(s))?.until
+
+    private fun resource(s: McpServerConfig) = "mcp:${s.id}"
 
     private suspend fun load(s: McpServerConfig): Cached? {
         val (key, auth) = auth(s)
@@ -124,13 +118,17 @@ class McpGateway(
                 val tools =
                     client.listTools(span).mapNotNull { t ->
                         val name = t["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
-                        if (s.toolAllowlist.isNotEmpty() && name !in s.toolAllowlist) return@mapNotNull null
+                        if (!s.grants(name)) return@mapNotNull null
                         val exposed = "${prefix}__$name".take(64)
-                        names[exposed] = name
+                        if (names.putIfAbsent(exposed, name) != null) {
+                            log.warning("MCP server '${s.name}': tool '$name' is not offered, another tool already has the name '$exposed'")
+                            return@mapNotNull null
+                        }
                         ToolSpec(
                             exposed,
                             "[${s.name}] " + (t["description"]?.jsonPrimitive?.content ?: name),
                             (t["inputSchema"] as? JsonObject) ?: buildJsonObject { put("type", "object") },
+                            ToolAccess.REMOTE,
                         )
                     }
                 failing.remove(s.id)
@@ -150,11 +148,9 @@ class McpGateway(
     override suspend fun tools(
         principal: Principal,
         internal: Boolean,
-    ): List<ToolSpec> {
-        if (!internal) return emptyList()
-        return servers
-            .list()
-            .filter { it.enabled }
+    ): List<ToolSpec> =
+        servers
+            .connections(internal)
             .mapNotNull { s ->
                 val c =
                     try {
@@ -166,7 +162,6 @@ class McpGateway(
                     } ?: return@mapNotNull null
                 c.tools
             }.flatten()
-    }
 
     override suspend fun call(
         principal: Principal,
@@ -174,8 +169,7 @@ class McpGateway(
         args: JsonObject,
         internal: Boolean,
     ): ToolOutcome {
-        if (!internal) return ToolOutcome("Unknown tool '$name'", true)
-        for (s in servers.list().filter { it.enabled }) {
+        for (s in servers.connections(internal)) {
             val c =
                 try {
                     load(s)
@@ -218,11 +212,7 @@ class McpGateway(
     private fun pause(
         s: McpServerConfig,
         e: McpHttpException,
-    ): Instant {
-        val now = clock.instant()
-        val wait = (e.cooldown ?: DEFAULT_COOLDOWN).coerceIn(Duration.ofSeconds(1), MAX_PAUSE)
-        return now.plus(wait).also { paused[s.id] = it }
-    }
+    ): Instant = budget.start(resource(s), e.cooldown, e.message.orEmpty()).until
 
     private fun record(
         span: SpanScope,
@@ -251,7 +241,6 @@ class McpGateway(
     companion object {
         private val log = Logger.getLogger("mayday.mcp")
         const val CACHE_SECONDS = 120L
-        val MAX_PAUSE: Duration = Duration.ofHours(24)
         private const val BUDGET = "budget_exhausted"
         private const val TOOL_ERROR = "tool_error"
         private const val UNAUTHORIZED = "unauthorized"

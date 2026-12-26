@@ -13,10 +13,15 @@ import mayday.agents.domain.model.AuthStyle
 import mayday.agents.domain.model.McpServerConfig
 import mayday.agents.domain.model.ToolOutcome
 import mayday.agents.domain.secondary.McpServerRepository
+import mayday.agents.domain.services.BudgetPause
+import mayday.agents.domain.services.McpServerService
+import mayday.audit.domain.primary.AuditTrail
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.Principal
 import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Ids
+import mayday.shared.domain.secondary.EventPublisher
 import mayday.shared.domain.secondary.SpanKind
 import mayday.shared.domain.secondary.SpanScope
 import mayday.shared.domain.secondary.Telemetry
@@ -273,6 +278,10 @@ class McpGatewayContractTest {
         override fun propagationHeaders() = mapOf("traceparent" to "00-0af7651916cd43dd8448eb211c80319c-b7ad6b7169203331-01")
     }
 
+    private val noEvents =
+        object : EventPublisher {
+            override suspend fun publish(event: DomainEvent) = Unit
+        }
     private val box = SecretBox("test-master-key".toByteArray())
     private val principal = Principal(Actor.system, null, OrgRole.ADMIN, emptySet())
     private val fakes = mutableListOf<FakeMcp>()
@@ -306,7 +315,7 @@ class McpGatewayContractTest {
         vararg servers: McpServerConfig,
         telemetry: Telemetry = Telemetry.noop,
         clock: Clock = Clock.systemUTC(),
-    ) = McpGateway(Repo(*servers), box, identity, telemetry, clock)
+    ) = McpGateway(McpServerService(Repo(*servers), box, noEvents, clock, AuditTrail.none), identity, telemetry, clock, BudgetPause(clock))
 
     @Test
     fun `identity mode sends fresh identity headers and trace context on every request`() =
@@ -361,6 +370,22 @@ class McpGatewayContractTest {
             assertTrue(gw.call(principal, "grafana_prod__delete_all", JsonObject(emptyMap()), true).isError)
             assertEquals(0, f.requests.count { it.tool == "delete_all" })
             assertTrue(gw.tools(principal, false).isEmpty(), "external agents never see gateway tools")
+        }
+
+    @Test
+    fun `an agent calls the tool that it sees when the names of two long tools are cut to the same name`() =
+        suspendTest {
+            val long = "search_the_repositories_of_the_organization_for_a_text_in"
+            val f = fake("${long}_files", "${long}_issues")
+            val gw = gateway(server(f, agent = false))
+
+            val tools = gw.tools(principal, true)
+            val tool = tools.first()
+
+            assertEquals(64, tool.name.length)
+            assertEquals("[Tools] Tool ${long}_files", tool.description)
+            assertEquals("called ${long}_files", gw.call(principal, tool.name, JsonObject(emptyMap()), true).content)
+            assertEquals(1, tools.size, "a name is offered once")
         }
 
     @Test

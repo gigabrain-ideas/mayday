@@ -135,7 +135,6 @@ class SchedulePeriodsTest {
             ScheduleOverride(
                 idO1,
                 idS,
-                listOf(idT),
                 idX,
                 t0.plus(Duration.ofDays(1)),
                 t0.plus(Duration.ofDays(4)),
@@ -163,7 +162,6 @@ class SchedulePeriodsTest {
             ScheduleOverride(
                 idO,
                 idS,
-                listOf(idT),
                 idX,
                 t0.minus(Duration.ofDays(3)),
                 t0.plus(Duration.ofDays(3)),
@@ -184,7 +182,6 @@ class SchedulePeriodsTest {
             ScheduleOverride(
                 idO,
                 idS,
-                listOf(idT),
                 idX,
                 day.plus(Duration.ofHours(17)),
                 day.plus(Duration.ofHours(20)),

@@ -6,7 +6,7 @@ import mayday.organization.domain.model.Principal
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.model.Unavailable
-import mayday.shared.domain.services.otlpSignalUrl
+import mayday.shared.infrastructure.telemetry.otlpSignalUrl
 import org.springframework.http.HttpHeaders
 import org.springframework.http.HttpStatus
 import org.springframework.http.ResponseEntity

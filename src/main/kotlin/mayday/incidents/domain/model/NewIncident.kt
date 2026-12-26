@@ -13,5 +13,4 @@ data class NewIncident(
     val impactStartedAt: Instant? = null,
     val discoveredAt: Instant? = null,
     val labels: Map<String, String> = emptyMap(),
-    val alertIds: List<UUID> = emptyList(),
 )

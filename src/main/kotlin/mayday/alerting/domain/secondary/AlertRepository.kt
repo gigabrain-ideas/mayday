@@ -2,6 +2,7 @@ package mayday.alerting.domain.secondary
 
 import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertFilter
+import mayday.alerting.domain.model.AlertPosition
 import mayday.shared.domain.model.Page
 import org.springframework.cache.annotation.CacheEvict
 import org.springframework.cache.annotation.Cacheable
@@ -25,6 +26,7 @@ interface AlertRepository {
         expectedVersion: Long?,
     )
 
+    /** In [AlertPosition] order, newest first. A [cursor] that is not a position fails with Invalid. */
     @Cacheable(ALERT_PAGES_CACHE, key = "{#filter, #limit}", condition = "#cursor == null", sync = true)
     suspend fun list(
         filter: AlertFilter,

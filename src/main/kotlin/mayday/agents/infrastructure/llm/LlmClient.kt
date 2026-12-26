@@ -1,5 +1,6 @@
 package mayday.agents.infrastructure.llm
 
+import mayday.agents.domain.model.BudgetExhausted
 import mayday.agents.domain.model.LlmConfig
 import mayday.agents.domain.model.LlmRequest
 import mayday.agents.domain.model.LlmResponse

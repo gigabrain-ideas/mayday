@@ -2,7 +2,7 @@ package mayday.policy.domain.primary
 
 import mayday.ComponentTest
 import mayday.Fixture
-import mayday.agents.domain.secondary.ToolCatalog
+import mayday.agents.domain.primary.ToolCalls
 import mayday.alerting.domain.primary.Alerts
 import mayday.audit.domain.primary.AuditTrail
 import mayday.incidents.domain.primary.Incidents
@@ -29,13 +29,13 @@ class PolicyReplicaTest
         private val identity: Identity,
         private val incidents: Incidents,
         private val maydayTools: MaydayTools,
-        private val tools: ToolCatalog,
+        private val tools: ToolCalls,
     ) {
         private val replica by lazy {
             PolicyService(
                 f.store.settings,
                 f.store.changeRequests,
-                OrganizationService(f.store.projects, f.store.teams, f.clock),
+                OrganizationService(f.store.projects, f.store.teams),
                 f.events,
                 f.clock,
                 AuditTrail.none,

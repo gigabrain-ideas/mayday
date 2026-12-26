@@ -1,7 +1,7 @@
 package mayday.oncall.domain.primary
 
 import mayday.oncall.domain.model.Schedule
-import mayday.oncall.domain.model.ScheduleOverride
+import mayday.oncall.domain.model.ScheduleOverrideView
 import java.time.Instant
 import java.util.UUID
 
@@ -17,5 +17,5 @@ interface ScheduleQueries {
         scheduleId: UUID,
         from: Instant,
         to: Instant,
-    ): List<ScheduleOverride>
+    ): List<ScheduleOverrideView>
 }

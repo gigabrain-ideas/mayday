@@ -11,7 +11,6 @@ import mayday.agents.domain.model.OAuthGrant
 import mayday.agents.domain.primary.Agents
 import mayday.agents.domain.primary.LlmSettings
 import mayday.agents.domain.primary.McpServers
-import mayday.agents.infrastructure.ratelimit.DEFAULT_COOLDOWN
 import mayday.agents.infrastructure.ratelimit.parseRetryAfter
 import mayday.agents.infrastructure.ratelimit.statedCooldown
 import mayday.alerting.domain.primary.Alerts
@@ -198,6 +197,5 @@ class GatewaySettingsTest
             assertNull(of(body = """{"error":{"message":"try again in 30 seconds"}}"""))
             assertNull(of("Retry-After" to "soon"))
             assertNull(of())
-            assertEquals(Duration.ofMinutes(15), DEFAULT_COOLDOWN)
         }
     }

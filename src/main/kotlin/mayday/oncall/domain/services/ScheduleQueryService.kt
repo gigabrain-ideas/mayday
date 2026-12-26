@@ -1,7 +1,7 @@
 package mayday.oncall.domain.services
 
 import mayday.oncall.domain.model.Schedule
-import mayday.oncall.domain.model.ScheduleOverride
+import mayday.oncall.domain.model.ScheduleOverrideView
 import mayday.oncall.domain.primary.ScheduleQueries
 import mayday.oncall.domain.secondary.OverrideRepository
 import mayday.oncall.domain.secondary.ScheduleRepository
@@ -32,8 +32,9 @@ class ScheduleQueryService(
         scheduleId: UUID,
         from: Instant,
         to: Instant,
-    ): List<ScheduleOverride> {
+    ): List<ScheduleOverrideView> {
         SchedulePeriods.window(from, to)
-        return overrides.overlapping(scheduleId, from, to).sortedBy { it.startsAt }
+        val teamIds = schedules.get(scheduleId)?.teamIds ?: return emptyList()
+        return overrides.overlapping(scheduleId, from, to).sortedBy { it.startsAt }.map { ScheduleOverrideView(it, teamIds) }
     }
 }
