@@ -21,7 +21,7 @@ The C4 diagrams (system context, containers, components, code) are in [c4.md](c4
   - `shared/infrastructure/json`: `*Json` DTOs, the wire format of gRPC, MCP tools, HTTP edges, run subjects and claimed runs. `toJson()` maps a domain object to its DTO; input DTOs also have `toDomain()`.
   - `shared/domain/secondary/inmemory/documents`: `*Document` DTOs, the stored JSON of the journal of `MemoryStore`. `Documents` holds one `DocumentCodec` per stored type.
   - `shared/domain/secondary/postgres`: `Tables.kt` maps each table of the normalized schema to a Ktorm table object. `PostgresStore` queries with the Ktorm DSL and maps rows to domain objects at the port.
-  - Adapter-local messages: `AuditRecordLine` (audit line and hash chain), `DomainEventMessage` (Postgres event bus), `PageNoticeMessage` (paging webhook), `WebhookPayload` (push agents).
+  - Adapter-local messages: `AuditRecordLine` (audit line; the hash of a record covers it), `DomainEventMessage` (Postgres event bus), `PageNoticeMessage` (paging webhook), `WebhookPayload` (push agents).
 - A context calls another context only through its primary port, never through its repositories.
 - The domain uses Spring stereotypes (`@Service`, `@Component`) and constructor injection only. `@Lazy` on a callback port breaks a cycle between two contexts. A port with more than one adapter has one main bean; the other beans are `@Fallback`.
 - Each infrastructure package has its own `@Configuration`. Spring Boot is the composition root. `MaydayApplication.kt` binds the settings and runs the start-up task only.
@@ -112,8 +112,8 @@ flowchart TB
   SVC -- AgentDispatcher --> WH
   SVC -- ToolCatalog --> GW
   SVC -- EventBus --> BUS
-  SVC -- AuditSink --> AUDS
-  GRPC & EDGE & MCPS -. "call records<br/>(AuditInterceptor, AuditFilter, AuditedTools)" .-> AUDS
+  SVC -- AuditDelivery --> AUDS
+  GRPC & EDGE & MCPS -. "call records<br/>(AuditInterceptor, AuditFilter, AuditedTools)" .-> SVC
 ```
 
 | Driving adapter | Port | Clients |

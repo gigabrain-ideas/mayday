@@ -3,6 +3,8 @@ package mayday
 import mayday.agents.domain.model.LlmEnvironment
 import mayday.audit.application.cli.AuditVerify
 import mayday.audit.domain.model.AuditSettings
+import mayday.audit.domain.services.AuditChain
+import mayday.audit.infrastructure.JsonAuditRecordCodec
 import mayday.organization.domain.model.GroupSyncSettings
 import mayday.shared.application.sidecar.TokenProxy
 import org.springframework.boot.SpringBootConfiguration
@@ -14,6 +16,7 @@ import org.springframework.boot.runApplication
 import org.springframework.context.annotation.ComponentScan
 import org.springframework.context.annotation.ComponentScan.Filter
 import org.springframework.context.annotation.FilterType
+import kotlin.system.exitProcess
 
 const val VERSION = "0.1.0"
 
@@ -24,7 +27,7 @@ data class AppSettings(
     val adminEmails: Set<String> = emptySet(),
     val llm: LlmEnvironment = LlmEnvironment(),
     val groups: GroupSyncSettings = GroupSyncSettings(),
-    val audit: AuditSettings = AuditSettings(),
+    val audit: AuditSettings,
     /** MAYDAY_AUDIT_KEY. Empty: derived from [secretKey]. */
     val auditKey: String = "",
 ) {
@@ -46,6 +49,9 @@ class App
 
 fun main(args: Array<String>) {
     if (args.firstOrNull() == "token-proxy") return TokenProxy.main(args.drop(1).toTypedArray())
-    if (args.firstOrNull() == "audit-verify") kotlin.system.exitProcess(AuditVerify.main(args.drop(1).toTypedArray()))
+    if (args.firstOrNull() == "audit-verify") {
+        val verify = AuditVerify(AuditChain(JsonAuditRecordCodec()))
+        exitProcess(verify.main(args.drop(1).toTypedArray()))
+    }
     runApplication<App>(*args)
 }

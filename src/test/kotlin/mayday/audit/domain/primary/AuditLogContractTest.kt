@@ -11,14 +11,17 @@ import mayday.audit.domain.model.AuditSettings
 import mayday.audit.domain.secondary.AuditBatch
 import mayday.audit.domain.secondary.AuditSink
 import mayday.audit.domain.secondary.inmemory.RecordingSink
-import mayday.audit.infrastructure.AuditChain
-import mayday.audit.infrastructure.AuditLog
+import mayday.audit.domain.services.AuditChain
+import mayday.audit.domain.services.AuditLog
+import mayday.audit.domain.services.hash
 import mayday.audit.infrastructure.AuditRecordLine
+import mayday.audit.infrastructure.BufferedAuditDelivery
+import mayday.audit.infrastructure.JsonAuditRecordCodec
 import mayday.audit.infrastructure.toDomain
 import mayday.audit.infrastructure.toLine
 import mayday.shared.domain.services.Crypto
 import mayday.shared.infrastructure.json.JSON
-import java.util.concurrent.CountDownLatch
+import org.springframework.core.task.SimpleAsyncTaskExecutor
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -27,7 +30,10 @@ import kotlin.test.assertTrue
 
 /** The audit stream port: order, completeness, tamper evidence, isolation of sinks and the reads switch. */
 class AuditLogContractTest {
-    private val key = AuditChain.key("log-contract")
+    private val codec = JsonAuditRecordCodec()
+    private val chain = AuditChain(codec)
+    private val executor = SimpleAsyncTaskExecutor("audit-test-").apply { isDaemon = true }
+    private val key = chain.key("log-contract")
 
     private fun entry(
         action: String,
@@ -38,7 +44,8 @@ class AuditLogContractTest {
     private fun log(
         vararg sinks: AuditSink,
         settings: AuditSettings = AuditSettings(instance = "i/1"),
-    ) = AuditLog(sinks.toList(), settings, key)
+        key: ByteArray = this.key,
+    ) = AuditLog(BufferedAuditDelivery(sinks.toList(), settings.sinkBuffer, executor), settings, key, codec, executor)
 
     @Test
     fun `records arrive numbered, chained and verifiable, starting with audit started`() {
@@ -49,7 +56,7 @@ class AuditLogContractTest {
         assertEquals("audit.started", sink.records.first().action)
         assertEquals((1L..1001L).toList(), sink.records.map { it.seq })
         assertEquals(List(1000) { "a$it" }, sink.records.drop(1).map { it.action })
-        val report = AuditChain.verify(sink.lines.asSequence(), key)
+        val report = chain.verify(sink.lines.asSequence(), key)
         assertTrue(report.ok, report.problems.toString())
         log.close()
         assertEquals("audit.stopped", sink.records.last().action)
@@ -65,18 +72,18 @@ class AuditLogContractTest {
         }
         val lines = sink.lines.toList()
         val changed = lines.toMutableList().also { it[2] = it[2].replace("\"a1\"", "\"a9\"") }
-        assertFalse(AuditChain.verify(changed.asSequence(), key).ok)
+        assertFalse(chain.verify(changed.asSequence(), key).ok)
         val removed = lines.filterIndexed { i, _ -> i != 3 }
-        assertTrue(AuditChain.verify(removed.asSequence(), key).problems.any { "missing" in it.problem })
+        assertTrue(chain.verify(removed.asSequence(), key).problems.any { "missing" in it.problem })
         val forged =
             lines.toMutableList().also {
                 val r = JSON.decodeFromString(AuditRecordLine.serializer(), it[2]).toDomain().copy(action = "x")
                 it[2] =
-                    JSON.encodeToString(AuditRecordLine.serializer(), r.copy(hash = AuditChain.hash(AuditChain.key("other"), r)).toLine())
+                    JSON.encodeToString(AuditRecordLine.serializer(), r.copy(hash = codec.hash(chain.key("other"), r)).toLine())
             }
-        assertFalse(AuditChain.verify(forged.asSequence(), key).ok, "a record signed with another key fails")
-        assertTrue(AuditChain.verify(lines.reversed().asSequence(), key).ok, "arrival order does not matter")
-        assertFalse(AuditChain.verify(lines.asSequence(), AuditChain.key("wrong")).ok)
+        assertFalse(chain.verify(forged.asSequence(), key).ok, "a record signed with another key fails")
+        assertTrue(chain.verify(lines.reversed().asSequence(), key).ok, "arrival order does not matter")
+        assertFalse(chain.verify(lines.asSequence(), chain.key("wrong")).ok)
     }
 
     @Test
@@ -111,7 +118,7 @@ class AuditLogContractTest {
                             tamper(original).toLine(),
                         )
                 }
-            assertFalse(AuditChain.verify(changed.asSequence(), key).ok, "a change of the $field is detected")
+            assertFalse(chain.verify(changed.asSequence(), key).ok, "a change of the $field is detected")
         }
     }
 
@@ -125,8 +132,8 @@ class AuditLogContractTest {
         }
         val lines = sink.lines.toMutableList()
         val r = JSON.decodeFromString(AuditRecordLine.serializer(), lines[2]).toDomain().copy(prev = "0".repeat(64))
-        lines[2] = JSON.encodeToString(AuditRecordLine.serializer(), r.copy(hash = AuditChain.hash(key, r)).toLine())
-        val report = AuditChain.verify(lines.asSequence(), key)
+        lines[2] = JSON.encodeToString(AuditRecordLine.serializer(), r.copy(hash = codec.hash(key, r)).toLine())
+        val report = chain.verify(lines.asSequence(), key)
         assertFalse(report.ok)
         assertTrue(report.problems.any { it.seq == r.seq })
     }
@@ -159,7 +166,7 @@ class AuditLogContractTest {
         assertEquals(listOf("16"), reported.map { it.details.getValue("count") })
         assertEquals(AuditOutcome.FAILURE, reported.single().outcome)
         assertEquals(listOf("e0", "e1", "e2", "e3"), sink.records.map { it.action }.filter { it.startsWith("e") })
-        assertTrue(AuditChain.verify(sink.lines.asSequence(), key).ok)
+        assertTrue(chain.verify(sink.lines.asSequence(), key).ok)
     }
 
     @Test
@@ -183,7 +190,7 @@ class AuditLogContractTest {
         assertEquals("0", reported.details.getValue("security"))
         assertEquals(16, log.stats().dropped)
         assertEquals(0, log.stats().securityDropped)
-        assertTrue(AuditChain.verify(sink.lines.asSequence(), key).ok)
+        assertTrue(chain.verify(sink.lines.asSequence(), key).ok)
     }
 
     @Test
@@ -259,7 +266,7 @@ class AuditLogContractTest {
             flush()
             close()
         }
-        val report = AuditChain.verify(sink.lines.asSequence(), key)
+        val report = chain.verify(sink.lines.asSequence(), key)
         assertTrue(report.ok, report.problems.toString())
         assertEquals(setOf("a/1", "b/1"), report.instances.keys)
     }
@@ -267,7 +274,7 @@ class AuditLogContractTest {
     @Test
     fun `the verify command accepts an intact export and refuses a changed one`() {
         val sink = RecordingSink()
-        AuditLog(listOf(sink), AuditSettings(instance = "cli/1"), AuditChain.key("s3cret")).apply {
+        log(sink, settings = AuditSettings(instance = "cli/1"), key = chain.key("s3cret")).apply {
             emit(entry("x"))
             flush()
             close()
@@ -278,19 +285,19 @@ class AuditLogContractTest {
         java.nio.file.Files
             .write(file, sink.lines)
         val out = java.io.ByteArrayOutputStream()
-        assertEquals(0, AuditVerify.main(arrayOf(file.toString()), mapOf("MAYDAY_SECRET_KEY" to "s3cret"), java.io.PrintStream(out)))
+        assertEquals(0, AuditVerify(chain).main(arrayOf(file.toString()), mapOf("MAYDAY_SECRET_KEY" to "s3cret"), java.io.PrintStream(out)))
         assertTrue("OK" in out.toString())
         java.nio.file.Files
             .write(file, sink.lines.map { it.replace("\"x\"", "\"y\"") })
         assertEquals(
             1,
-            AuditVerify.main(
+            AuditVerify(chain).main(
                 arrayOf(file.toString()),
                 mapOf("MAYDAY_SECRET_KEY" to "s3cret"),
                 java.io.PrintStream(java.io.ByteArrayOutputStream()),
             ),
         )
-        assertEquals(2, AuditVerify.main(arrayOf(file.toString()), emptyMap(), java.io.PrintStream(java.io.ByteArrayOutputStream())))
+        assertEquals(2, AuditVerify(chain).main(arrayOf(file.toString()), emptyMap(), java.io.PrintStream(java.io.ByteArrayOutputStream())))
     }
 
     /** Token hashes and the audit chain store lowercase hex; a changed encoding would break every stored hash. */
