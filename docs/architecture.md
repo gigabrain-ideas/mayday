@@ -9,7 +9,7 @@ The C4 diagrams (system context, containers, components, code) are in [c4.md](c4
 - Each bounded context (`mayday.<context>`) is a hexagon with the same layout:
   - `application`: the driving adapters of the context (for example `organization/application/scim`, `oncall/application/scheduling`).
   - `infrastructure`: the driven adapters of the context (for example `agents/infrastructure/llm`, `oncall/infrastructure/paging`).
-  - `domain/primary`: the interfaces that drive the context (use cases). Adapters and other contexts call only these. A read with no domain rule (a list, a lookup, a timeline) is on a query port (`AlertQueries`, `IncidentQueries`, `RunQueries`, `RunbookQueries`, `EscalationQueries`, `ScheduleQueries`, `OrganizationQueries`, `AuditQueries`). The command port keeps only the use cases that apply rules.
+  - `domain/primary`: the interfaces that drive the context (use cases). Adapters and other contexts call only these. A read with no domain rule (a list, a lookup) is on a query port (`AlertQueries`, `IncidentQueries`, `RunQueries`, `RunbookQueries`, `EscalationQueries`, `ScheduleQueries`, `OrganizationQueries`, `AuditQueries`). The command port keeps only the use cases that apply rules.
   - `domain/secondary`: the interfaces that the context drives (repositories, providers, callbacks to other contexts).
     - `domain/secondary/inmemory`: in-memory adapters, for example the memory store and the fake LLM.
     - `domain/secondary/postgres`: the PostgreSQL adapter.
@@ -150,7 +150,7 @@ erDiagram
   - The team of an escalation comes from its policy. The team of a schedule override comes from its schedule.
   - The agent name, subject label and runbook title of a run come from their rows.
   - The names of user and agent actors come from `users` and `agents`. The memory store keeps the saved name.
-- An incident has its own ID. Its key (for example `INC-42`) is `key_prefix` plus `number`, and `number` is unique. Callers can name an incident by its key, its number or its ID. The edge finds the ID by the number. The domain uses only the ID.
+- An incident has its own ID. Its key (for example `INC-42`) is `key_prefix` plus `number`, and `number` is unique. Callers can name an incident by its key, its number or its ID. `IncidentQueries.byRef` and `idOf` find the incident by the number and ignore the prefix, so an old key works after the prefix changes. `IncidentKey` has the format, the prefix rule (1 to 16 letters or digits) and the parser.
 - ID columns are `uuid`. The domain uses `java.util.UUID` for each ID. The API, MCP and SCIM edges parse each ID once. A value that is not a UUID is `Invalid`, and the error names the field. The stores do not validate IDs.
 - An actor is stored as columns: kind, user or agent foreign key, reference, name and `on_behalf_of`. The check `actor_valid` accepts only complete sets.
 - History is never deleted. A team, project, agent, runbook, schedule or escalation policy that incidents, alerts, activity entries, runs or escalations refer to cannot be deleted: both stores answer `Conflict`. Deleting an unused one works.

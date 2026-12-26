@@ -10,12 +10,6 @@ import java.util.UUID
  * The alerts of an incident are the alerts that point to it, so the incident is saved first.
  */
 interface IncidentAlerts {
-    /** After a new incident is saved: point the existing [alertIds] to it. Returns the ids of the alerts that exist. */
-    suspend fun link(
-        incident: Incident,
-        alertIds: List<UUID>,
-    ): List<UUID>
-
     /** After a new incident is saved: save one alert for each responder team that points to it. */
     suspend fun raiseFor(incident: Incident): List<RaisedAlert>
 

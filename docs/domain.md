@@ -82,7 +82,7 @@ Each alert and each incident has a history: a list of `ActivityEntry` items, old
 
 Mayday records the changes it makes: alert created, firing again, acknowledged, resolved, raised to a person; incident declared, status, severity, fields, postmortem; agent started (by a person or automatically) and runbook opened by an agent.
 
-Callers report what Mayday cannot see, with `History.report` or the `report_activity` tool: a note, runbook opened, runbook step run, tool call, code run, analysis, or a web interface action.
+Callers report what Mayday cannot see, with `History.report` or the `report_activity` tool: a note, runbook opened, runbook step run, tool call, code run, analysis, or a web interface action. A timeline entry on an incident follows the same rules: the text is required, text and data have at most 20,000 characters, and an entry dated in the future gets the time it arrives.
 
 Each history entry also goes to the organization audit log (category `ALERT` or `INCIDENT`, action `alert.acknowledged`, `incident.status` and so on), with the teams of the subject. The audit log also records the members, agents, tokens, settings and every API call.
 
@@ -98,6 +98,24 @@ Negative cases:
 - A viewer cannot add to a history.
 - An entry for an alert or incident that does not exist is refused.
 
+## Incidents
+
+An incident has a key, for example `INC-42`: the prefix setting of the organization at declaration time and a number that is never used again. People and agents name an incident by its key, its number or its id. The lookup ignores the prefix, so an old key works after the setting changes. A prefix is 1 to 16 letters or digits.
+
+The incident commander is a user. A postmortem starts as a draft. A new text replaces the current text. It keeps the current status when the caller names no status, and it keeps the finished state of an action item with the same text and owner when the caller does not say whether the item is done. An action item with a new owner keeps its state when no other item has the same text.
+
+The filter for open incidents (investigating, identified, monitoring) and a status filter work together: an incident must match both. A report with no period covers the last 30 days.
+
+Positive cases:
+
+- An administrator changes the prefix from `INC` to `OPS`. `INC-1` and `OPS-1` name the same incident.
+- An agent corrects the summary of a published postmortem. The postmortem stays published, and its finished actions stay finished.
+
+Negative cases:
+
+- A prefix with a hyphen, or with 17 characters, is refused.
+- An incident with a commander who is not a user is refused.
+
 ## Alert intake, alert definitions and runbook links
 
 Monitoring systems send alerts to typed webhooks:
@@ -106,7 +124,11 @@ Monitoring systems send alerts to typed webhooks:
 - `POST /api/v1/integrations/grafana`: the Grafana alerting webhook body. The panel link (or the dashboard link) is the source link. When the alert has no description, `valueString` is the description.
 - `POST /api/v1/integrations/loki/api/v2/alerts`: the Alertmanager API v2 for the Loki ruler. Set the ruler `alertmanager_url` to `/api/v1/integrations/loki`. An end time in the past resolves the alert.
 
-The team comes from `?team=`, the `team` label or an alert definition, in this order. `?team=` and the `team` label hold the alert label of a team. An unknown alert label is refused (`not_found`) with the label in the message. The `runbook_url` annotation becomes the runbook link of the alert. Mayday keeps only `http` and `https` links. When a person opens the link, the alert history gets a "runbook opened" entry.
+The team comes from `?team=`, the `team` label or an alert definition, in this order. `?team=` and the `team` label hold the alert label of a team. An empty `?team=` counts as absent. An alert with no source has the source `api`. An alert with no severity, or with a `severity` label that Mayday does not know, is SEV3. An unknown alert label is refused (`not_found`) with the label in the message. The `runbook_url` annotation becomes the runbook link of the alert. Mayday keeps only `http` and `https` links. When a person opens the link, the alert history gets a "runbook opened" entry.
+
+A repeated signal can raise the severity of an alert, and it never lowers it. The first signal that brings the alert to the severity of a policy or an agent trigger does the same work as a new alert of that severity: it pages the team and starts the agent. The next signals only count. An alert that a person acknowledged pages nobody and starts no agent.
+
+Each signal of a severe alert that has no incident opens one. The incident and its link to the alert are one save, so an alert opens one incident at most, also when many signals arrive at once. If the save fails, Mayday pages the team, answers with an error, and the next signal opens the incident. A severe alert from the built-in agent that works without a person opens no incident; the next signal from a monitoring system does.
 
 An `AlertDefinition` describes one type of alert:
 

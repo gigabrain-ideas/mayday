@@ -27,13 +27,13 @@ import mayday.history.domain.model.ActivityKind
 import mayday.history.domain.model.Subject
 import mayday.history.domain.model.SubjectType
 import mayday.history.domain.primary.History
-import mayday.incidents.domain.model.ActionItem
+import mayday.incidents.domain.model.ActionItemInput
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.IncidentPatch
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
-import mayday.incidents.domain.model.Postmortem
+import mayday.incidents.domain.model.PostmortemInput
 import mayday.incidents.domain.model.PostmortemStatus
 import mayday.incidents.domain.primary.IncidentQueries
 import mayday.incidents.domain.primary.Incidents
@@ -53,7 +53,6 @@ import mayday.runbooks.domain.model.AlertMatch
 import mayday.runbooks.domain.model.RunbookInput
 import mayday.runbooks.domain.primary.RunbookQueries
 import mayday.runbooks.domain.primary.Runbooks
-import mayday.shared.application.byRef
 import mayday.shared.domain.model.DomainException
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
@@ -191,19 +190,17 @@ class MaydayTools(
                         "team" to S.str("Team id"),
                         "query" to S.str("Text to search in key and title"),
                         "open_only" to S.bool("Only open incidents"),
-                        "limit" to S.int("Maximum number of results, 1-100"),
+                        "limit" to S.int("Maximum number of results, 1-200"),
                     ),
                 ),
             ) { p, a, _ ->
-                val statuses =
-                    a.enum<IncidentStatus>("status")?.let { setOf(it) }
-                        ?: if (a.bool("open_only") == true) IncidentStatus.entries.filter { it.open }.toSet() else emptySet()
                 val f =
                     IncidentFilter(
-                        statuses,
+                        a.enum<IncidentStatus>("status")?.let { setOf(it) } ?: emptySet(),
                         a.enum<Severity>("severity")?.let { setOf(it) } ?: emptySet(),
                         setOfNotNull(a.idOrNull("team")),
                         a.str("query"),
+                        openOnly = a.bool("open_only") == true,
                     )
                 JSON.encodeToJsonElement(incidentQueries.list(f, null, a.int("limit") ?: 25).items.map { summary(it) })
             },
@@ -217,7 +214,7 @@ class MaydayTools(
                 val inc = incidentQueries.byRef(a.req("ref"))
                 buildJsonObject {
                     put("incident", JSON.encodeToJsonElement(inc.toJson()))
-                    put("timeline", JSON.encodeToJsonElement(incidentQueries.timeline(inc.id).takeLast(300).map { it.toJson() }))
+                    put("timeline", JSON.encodeToJsonElement(history.list(Subject.incident(inc.id)).takeLast(300).map { it.toJson() }))
                 }
             },
             Tool(
@@ -230,7 +227,7 @@ class MaydayTools(
                         "severity" to S.str("Severity", sevs),
                         "team" to S.str("Team id"),
                         "query" to S.str("Text to search in the title"),
-                        "limit" to S.int("Maximum number of results, 1-100"),
+                        "limit" to S.int("Maximum number of results, 1-200"),
                     ),
                 ),
             ) { p, a, _ ->
@@ -424,7 +421,7 @@ class MaydayTools(
             Tool(
                 ToolSpec(
                     "set_postmortem",
-                    "Create or replace the postmortem of an incident.",
+                    "Create the postmortem of an incident or replace its text.",
                     S.obj(
                         listOf("ref", "summary"),
                         "ref" to S.str("Incident key, number or id"),
@@ -435,19 +432,29 @@ class MaydayTools(
                         "resolution" to S.str("How the incident was resolved"),
                         "lessons" to S.str("What went well, what went wrong, where we got lucky"),
                         "actionItems" to
-                            S.arr("Follow-up actions", S.obj(listOf("text"), "text" to S.str("Action"), "owner" to S.str("Owner"))),
-                        "status" to S.str("Postmortem status", PostmortemStatus.entries.map { it.name }),
+                            S.arr(
+                                "Follow-up actions",
+                                S.obj(
+                                    listOf("text"),
+                                    "text" to S.str("Action"),
+                                    "owner" to S.str("Owner"),
+                                    "done" to S.bool("Finished. Default: the state of the current action with the same text and owner."),
+                                ),
+                            ),
+                        "status" to S.str("Postmortem status. Default: the current status.", PostmortemStatus.entries.map { it.name }),
                     ),
                     write = true,
                 ),
             ) { p, a, g ->
                 val inc = g.incident(a.req("ref"))
                 val items =
-                    (a["actionItems"] as? JsonArray)?.map { it.jsonObject }?.map { ActionItem(it.req("text"), it.str("owner").orEmpty()) }
+                    (a["actionItems"] as? JsonArray)?.map { it.jsonObject }?.map {
+                        ActionItemInput(it.req("text"), it.str("owner").orEmpty(), it.bool("done"))
+                    }
                         ?: emptyList()
                 val pm =
-                    Postmortem(
-                        status = a.enum<PostmortemStatus>("status") ?: PostmortemStatus.DRAFT,
+                    PostmortemInput(
+                        status = a.enum<PostmortemStatus>("status"),
                         summary = a.req("summary"),
                         impact = a.str("impact").orEmpty(),
                         rootCause = a.str("rootCause").orEmpty(),
@@ -491,7 +498,7 @@ class MaydayTools(
                         .ingest(
                             AlertSignal(
                                 a.req("title"),
-                                a.enum<Severity>("severity") ?: Severity.SEV3,
+                                a.enum<Severity>("severity") ?: AlertSignal.DEFAULT_SEVERITY,
                                 teamIds = listOf(team.id),
                                 source = "mcp:${p.actor.name}",
                                 fingerprint = a.str("fingerprint"),

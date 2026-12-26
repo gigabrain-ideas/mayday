@@ -10,6 +10,7 @@ import mayday.policy.domain.model.SettingType
 import mayday.policy.domain.model.SettingValue
 import mayday.policy.domain.model.Strictness
 import mayday.policy.domain.model.settingId
+import mayday.shared.domain.model.IncidentKey
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.Severity
 import java.util.UUID
@@ -50,11 +51,8 @@ object SettingRules {
 
             SettingType.STRING -> {
                 v.also {
-                    if (it.isEmpty() || it.length > 16 ||
-                        !it.all { c -> c.isLetterOrDigit() }
-                    ) {
-                        throw Invalid("'${def.label}' must be 1-16 letters or digits")
-                    }
+                    // The incident key prefix is the only text setting.
+                    if (!IncidentKey.isPrefix(it)) throw Invalid("'${def.label}' must be 1-16 letters or digits")
                 }
             }
         }

@@ -33,8 +33,10 @@ class ReportService(
     @CanRead
     override suspend fun report(q: ReportQuery): Report {
         val now = clock.instant()
-        if (!q.to.isAfter(q.from)) throw Invalid("The end of the period must be after the start")
-        if (Duration.between(q.from, q.to).toDays() > 731) throw Invalid("The period can be at most two years")
+        val to = q.to ?: now
+        val from = q.from ?: to.minus(DEFAULT_PERIOD)
+        if (!to.isAfter(from)) throw Invalid("The end of the period must be after the start")
+        if (Duration.between(from, to).toDays() > 731) throw Invalid("The period can be at most two years")
         val teamIds = q.teamIds.map { directory.team(it).id }.toSet()
         val teams = directory.teams().associateBy { it.id }
         val sevs = q.severities.toSet()
@@ -57,13 +59,13 @@ class ReportService(
         val dayAlerts = HashMap<LocalDate, Int>()
         val longest = PriorityQueue<IncidentDuration>(compareBy { it.durationMinutes ?: 0.0 })
 
-        var day = q.from.truncatedTo(ChronoUnit.DAYS)
-        while (day.isBefore(q.to)) {
+        var day = from.truncatedTo(ChronoUnit.DAYS)
+        while (day.isBefore(to)) {
             days[day.atOffset(ZoneOffset.UTC).toLocalDate()] = Severity.entries.associateWith { 0 }.toMutableMap()
             day = day.plus(1, ChronoUnit.DAYS)
         }
 
-        source.incidents(IncidentFilter(severities = sevs, teamIds = teamIds, from = q.from, to = q.to)) { inc ->
+        source.incidents(IncidentFilter(severities = sevs, teamIds = teamIds, from = from, to = to)) { inc ->
             count++
             if (inc.isOpen) open++ else resolved++
             bySeverity.merge(inc.severity, 1, Int::plus)
@@ -93,7 +95,7 @@ class ReportService(
 
         var alertCount = 0
         var alertsLinked = 0
-        for (c in source.alertCounts(AlertFilter(severities = sevs, teamIds = teamIds, from = q.from, to = q.to))) {
+        for (c in source.alertCounts(AlertFilter(severities = sevs, teamIds = teamIds, from = from, to = to))) {
             alertCount += c.alerts
             alertsLinked += c.withIncident
             teamAlerts.merge(c.teamId, c.alerts, Int::plus)
@@ -115,7 +117,7 @@ class ReportService(
                 }.sortedByDescending { it.incidents }
 
         return Report(
-            query = q.copy(teamIds = teamIds.toList()),
+            query = q.copy(teamIds = teamIds.toList(), from = from, to = to),
             incidents = count,
             open = open,
             resolved = resolved,
@@ -151,5 +153,9 @@ class ReportService(
         }
 
         fun value(): Double? = if (n == 0) null else Math.round(sum / n * 10) / 10.0
+    }
+
+    private companion object {
+        val DEFAULT_PERIOD: Duration = Duration.ofDays(30)
     }
 }

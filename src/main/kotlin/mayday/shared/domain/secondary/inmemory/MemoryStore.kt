@@ -492,6 +492,21 @@ class MemoryStore(
             val cur = incidentsC.map[incident.id]
             if (expectedVersion == null && cur != null) throw Conflict("Incident exists")
             if (expectedVersion != null && cur?.version != expectedVersion) throw Conflict("The incident changed. Reload and try again.")
+            put(incident)
+        }
+
+        override suspend fun saveOpenedBy(
+            alertId: UUID,
+            incident: Incident,
+        ) = synchronized(alertRows) {
+            val alert = alertsC.map[alertId]?.takeIf { it.incidentId == null } ?: throw Conflict("The alert already has an incident")
+            put(incident)
+            val linked = alert.copy(incidentId = incident.id, version = alert.version + 1)
+            alertsC.put(alertId, linked)
+            indexAlert(linked, alert)
+        }
+
+        private fun put(incident: Incident) {
             incidentsC.put(incident.id, incident)
             incidentOrder[incident.number] = incident.id
         }

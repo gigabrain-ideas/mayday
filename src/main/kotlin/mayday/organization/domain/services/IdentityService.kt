@@ -54,7 +54,7 @@ import java.util.UUID
 class IdentityService(
     private val users: UserRepository,
     private val directory: Organization,
-    private val agents: AgentIdentityLookup,
+    @Lazy private val agents: AgentIdentityLookup,
     private val delegation: DelegationTokens,
     private val clock: Clock,
     app: AppSettings,

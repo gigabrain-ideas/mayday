@@ -36,6 +36,7 @@ import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
+import mayday.shared.domain.model.Severity
 import mayday.shared.domain.secondary.EventPublisher
 import org.springframework.stereotype.Service
 import java.time.Clock
@@ -154,6 +155,15 @@ class EscalationService(
         val cur = escalations.get(alert.id)
         if (cur?.status == EscalationStatus.ACTIVE) return
         begin(alert, policy, cur, manual = false)
+    }
+
+    /** An alert that had the paging severity before was paged then, so the raise pages nobody again. */
+    override suspend fun severityRaised(
+        alert: Alert,
+        from: Severity,
+    ) {
+        val min = settings.severity(Keys.ESCALATION_MIN_SEVERITY, alert.teamIds) ?: return
+        if (!from.atLeast(min)) opened(alert)
     }
 
     override suspend fun closed(alert: Alert) {

@@ -11,6 +11,8 @@ import mayday.agents.domain.primary.AgentRuns
 import mayday.agents.domain.primary.Agents
 import mayday.agents.domain.primary.RunQueries
 import mayday.eventually
+import mayday.history.domain.model.Subject
+import mayday.history.domain.primary.History
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.primary.IncidentQueries
 import mayday.incidents.domain.primary.Incidents
@@ -43,6 +45,7 @@ class PatchApprovalTest
     constructor(
         private val agents: Agents,
         private val f: Fixture,
+        private val history: History,
         private val agentRuns: AgentRuns,
         private val agentRunsQ: RunQueries,
         private val invocation: AgentInvocation,
@@ -102,7 +105,7 @@ class PatchApprovalTest
                 assertFailsWith<Conflict> { asCaller(agent) { agentRuns.complete(run.id, true, "merged", "") } }
                 assertFailsWith<Conflict> { asCaller(agent) { agentRuns.progress(run.id, "merging") } }
                 assertTrue(
-                    asCaller(f.viewer) { incidentsQ.timeline(i.id) }.any {
+                    asCaller(f.viewer) { history.list(Subject.incident(i.id)) }.any {
                         it.text.contains("PR #12 opened") &&
                             it.text.contains("approval")
                     },
@@ -146,7 +149,7 @@ class PatchApprovalTest
                 assertTrue(rejected.status.terminal)
                 assertTrue(rejected.error.contains("Changes the wrong service"))
                 assertTrue(
-                    asCaller(f.viewer) { incidentsQ.timeline(i.id) }.any {
+                    asCaller(f.viewer) { history.list(Subject.incident(i.id)) }.any {
                         it.text.contains("rejected") &&
                             it.text.contains("Changes the wrong service")
                     },

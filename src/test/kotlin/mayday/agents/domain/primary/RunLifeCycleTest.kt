@@ -12,8 +12,9 @@ import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.SubjectKind
 import mayday.agents.domain.services.RunExecutor
 import mayday.eventually
+import mayday.history.domain.model.Subject
+import mayday.history.domain.primary.History
 import mayday.incidents.domain.model.NewIncident
-import mayday.incidents.domain.primary.IncidentQueries
 import mayday.incidents.domain.primary.Incidents
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.primary.agentSignIn
@@ -41,7 +42,7 @@ class RunLifeCycleTest
         private val invocation: AgentInvocation,
         private val identity: Identity,
         private val incidents: Incidents,
-        private val incidentsQ: IncidentQueries,
+        private val histories: History,
         private val executor: RunExecutor,
         @Value("\${mayday.agent-concurrency}") private val concurrency: Int,
     ) {
@@ -71,7 +72,7 @@ class RunLifeCycleTest
 
         private suspend fun status(runId: UUID) = f.runs.get(runId)!!.status
 
-        private suspend fun history(incidentId: UUID) = asCaller(f.viewer) { incidentsQ.timeline(incidentId) }.map { it.text }
+        private suspend fun history(incidentId: UUID) = asCaller(f.viewer) { histories.list(Subject.incident(incidentId)) }.map { it.text }
 
         @Test
         fun `a person cancels a run while the model thinks and the built-in agent does no further step`() =
