@@ -8,10 +8,10 @@ import mayday.shared.domain.model.Severity
 @Serializable
 data class AlertSignalJson(
     val title: String,
-    val severity: Severity = Severity.SEV3,
+    val severity: Severity = AlertSignal.DEFAULT_SEVERITY,
     /** The alert label of a team. */
     val team: String = "",
-    val source: String = "api",
+    val source: String = "",
     val fingerprint: String? = null,
     val status: AlertStatus = AlertStatus.FIRING,
     val description: String = "",

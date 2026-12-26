@@ -22,10 +22,10 @@ import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.secondary.inmemory.InProcessEventBus
 import mayday.shared.domain.services.TracedEventBus
-import mayday.shared.domain.services.otlpSignalUrl
 import mayday.shared.infrastructure.telemetry.MaydaySampler
 import mayday.shared.infrastructure.telemetry.OtelTelemetry
 import mayday.shared.infrastructure.telemetry.TelemetryConfiguration
+import mayday.shared.infrastructure.telemetry.otlpSignalUrl
 import mayday.suspendTest
 import org.junit.jupiter.api.AfterEach
 import kotlin.test.Test

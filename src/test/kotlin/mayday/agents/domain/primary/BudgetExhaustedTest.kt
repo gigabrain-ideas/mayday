@@ -6,6 +6,7 @@ import kotlinx.serialization.json.put
 import mayday.ComponentTest
 import mayday.Fixture
 import mayday.agents.domain.model.AgentAction
+import mayday.agents.domain.model.BudgetExhausted
 import mayday.agents.domain.model.LlmBlock
 import mayday.agents.domain.model.LlmInput
 import mayday.agents.domain.model.RunStatus
@@ -17,7 +18,6 @@ import mayday.agents.domain.primary.AgentInvocation
 import mayday.agents.domain.primary.AgentRuns
 import mayday.agents.domain.primary.LlmSettings
 import mayday.agents.domain.secondary.ToolCatalog
-import mayday.agents.infrastructure.llm.BudgetExhausted
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.primary.Alerts
 import mayday.eventually

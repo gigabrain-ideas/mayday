@@ -6,7 +6,9 @@ import java.util.UUID
 
 data class ReportQuery(
     val teamIds: List<UUID> = emptyList(),
-    val from: Instant,
-    val to: Instant,
+    /** Null is 30 days before the end. */
+    val from: Instant? = null,
+    /** Null is now. */
+    val to: Instant? = null,
     val severities: List<Severity> = emptyList(),
 )

@@ -4,6 +4,7 @@ import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.put
 import mayday.ComponentTest
 import mayday.Fixture
+import mayday.agents.domain.model.INTERNAL_AGENT_ID
 import mayday.agents.domain.primary.ToolCalls
 import mayday.alerting.domain.model.AlertFilter
 import mayday.alerting.domain.model.AlertSignal
@@ -11,11 +12,16 @@ import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.primary.AlertQueries
 import mayday.alerting.domain.primary.Alerts
 import mayday.history.domain.model.ActivityKind
+import mayday.history.domain.model.Subject
+import mayday.history.domain.primary.History
+import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.IncidentPatch
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.primary.IncidentQueries
 import mayday.incidents.domain.primary.Incidents
+import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.primary.signInAs
@@ -24,16 +30,19 @@ import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
 import mayday.shared.application.mcp.MaydayTools
+import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.ITEM_MAX_BYTES
 import mayday.shared.domain.model.ITEM_TITLE_CHARS
+import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Severity
 import mayday.shared.domain.secondary.inmemory.TestClock
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import java.time.Duration
+import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -48,6 +57,7 @@ class AlertTest
     @Autowired
     constructor(
         private val f: Fixture,
+        private val history: History,
         private val clock: TestClock,
         private val alerts: Alerts,
         private val alertsQ: AlertQueries,
@@ -89,7 +99,7 @@ class AlertTest
         @Test
         fun `every alert change announces the number of firing alerts`() =
             suspendTest {
-                val events = java.util.concurrent.CopyOnWriteArrayList<DomainEvent>()
+                val events = CopyOnWriteArrayList<DomainEvent>()
                 f.events.subscribe { events += it }
                 val a = asCaller(f.member) { svc.ingest(AlertSignal("Disk 80%", Severity.SEV4, listOf("checkout"))) }.alert
                 asCaller(f.member) { svc.ingest(AlertSignal("Disk 90%", Severity.SEV4, listOf("checkout"))) }
@@ -103,7 +113,7 @@ class AlertTest
         @Test
         fun `alert events carry the list row and nothing beyond the allow-list`() =
             suspendTest {
-                val events = java.util.concurrent.CopyOnWriteArrayList<DomainEvent>()
+                val events = CopyOnWriteArrayList<DomainEvent>()
                 f.events.subscribe { events += it }
                 val secret = "s3cret-" + "x".repeat(5_000)
                 asCaller(f.member) {
@@ -264,7 +274,7 @@ class AlertTest
                     assertEquals("mayday", it.source)
                     assertEquals("${inc.key}: Checkout returns errors", it.title)
                 }
-                assertEquals(2, asCaller(f.admin) { incidentsQ.timeline(inc.id) }.count { it.kind == ActivityKind.ALERT })
+                assertEquals(2, asCaller(f.admin) { history.list(Subject.incident(inc.id)) }.count { it.kind == ActivityKind.ALERT })
             }
 
         @Test
@@ -282,7 +292,7 @@ class AlertTest
                 assertEquals(inc.id, added.incidentId)
                 assertEquals(
                     2,
-                    asCaller(f.admin) { incidentsQ.timeline(inc.id) }
+                    asCaller(f.admin) { history.list(Subject.incident(inc.id)) }
                         .count { it.kind == ActivityKind.ALERT },
                 )
             }
@@ -406,5 +416,110 @@ class AlertTest
             suspendTest {
                 val p = identity.signInAs(f.memberUser, setOf(TokenScope.READ))
                 assertFailsWith<Forbidden> { asCaller(p) { svc.ingest(AlertSignal("x", Severity.SEV3, listOf("checkout"))) } }
+            }
+
+        /** A severe alert from [by]: the key of the incident that it opens, or null. The alert is always kept. */
+        private suspend fun severeAlertFrom(
+            by: Principal,
+            title: String,
+        ): String? {
+            val r = asCaller(by) { svc.ingest(AlertSignal(title, Severity.SEV1, listOf("checkout"))) }
+            assertEquals(AlertStatus.FIRING, asCaller(f.viewer) { alertsQ.get(r.alert.id) }.status)
+            return r.incidentKey
+        }
+
+        @Test
+        fun `the built-in agent on an automatic run sends a severe alert and the alert opens no incident`() =
+            suspendTest {
+                val scopes = setOf(TokenScope.READ, TokenScope.WRITE)
+                val alone = Principal(Actor.Agent(INTERNAL_AGENT_ID, "Mayday agent"), null, OrgRole.MEMBER, scopes, Ids.new())
+                assertNull(severeAlertFrom(alone, "Pool exhausted"))
+                assertTrue(asCaller(f.viewer) { incidentsQ.list(IncidentFilter(), null, 10) }.items.isEmpty())
+
+                val forPerson =
+                    alone.copy(actor = Actor.Agent(INTERNAL_AGENT_ID, "Mayday agent", onBehalfOf = f.memberUser.id), user = f.memberUser)
+                assertEquals("INC-1", severeAlertFrom(forPerson, "Cache down"), "a run on behalf of a person opens one")
+                val external = alone.copy(actor = Actor.Agent(Ids.new(), "Watcher"), runId = null)
+                assertEquals("INC-2", severeAlertFrom(external, "Queue down"), "an external agent opens one")
+            }
+
+        @Test
+        fun `a warning opens no incident, and the same alert opens one when it fires again as critical`() =
+            suspendTest {
+                val warning = AlertSignal("Pool exhausted", Severity.SEV3, listOf("checkout"), source = "grafana", fingerprint = "pool")
+                assertNull(asCaller(f.member) { svc.ingest(warning) }.incidentKey)
+                clock.advance(Duration.ofMinutes(30))
+                val critical = asCaller(f.member) { svc.ingest(warning.copy(severity = Severity.SEV1)) }
+                assertEquals(Severity.SEV1, critical.alert.severity)
+                assertNull(
+                    asCaller(f.member) { svc.ingest(warning.copy(severity = Severity.SEV1)) }.incidentKey,
+                    "the next repeat only counts",
+                )
+                val incident = asCaller(f.viewer) { incidentsQ.list(IncidentFilter(), null, 10) }.items.single()
+                assertEquals(critical.incidentKey, incident.key)
+                assertEquals(critical.alert.incidentId, incident.id)
+                assertEquals(listOf(critical.alert.id), incident.alertIds)
+                assertEquals(clock.instant(), incident.discoveredAt, "the incident starts when the alert becomes critical")
+            }
+
+        @Test
+        fun `a member links a warning to an incident, and the warning opens no second incident when it becomes critical`() =
+            suspendTest {
+                val inc =
+                    asCaller(f.member) {
+                        incidents.declare(NewIncident("Checkout slow", severity = Severity.SEV3, teamIds = listOf(f.team.id)))
+                    }
+                val warning = AlertSignal("Pool exhausted", Severity.SEV3, listOf("checkout"), fingerprint = "pool")
+                val alert = asCaller(f.member) { svc.ingest(warning) }.alert
+                asCaller(f.member) { svc.linkIncident(alert.id, inc.id) }
+                val critical = asCaller(f.member) { svc.ingest(warning.copy(severity = Severity.SEV1)) }
+                assertEquals(inc.id, critical.alert.incidentId)
+                assertEquals(listOf(inc.id), asCaller(f.viewer) { incidentsQ.list(IncidentFilter(), null, 10) }.items.map { it.id })
+            }
+
+        @Test
+        fun `the built-in agent on an automatic run raises a warning to critical and the alert opens no incident`() =
+            suspendTest {
+                val scopes = setOf(TokenScope.READ, TokenScope.WRITE)
+                val alone = Principal(Actor.Agent(INTERNAL_AGENT_ID, "Mayday agent"), null, OrgRole.MEMBER, scopes, Ids.new())
+                val warning = AlertSignal("Pool exhausted", Severity.SEV3, listOf("checkout"), fingerprint = "pool")
+                asCaller(f.member) { svc.ingest(warning) }
+                assertNull(asCaller(alone) { svc.ingest(warning.copy(severity = Severity.SEV1)) }.incidentKey)
+                assertTrue(asCaller(f.viewer) { incidentsQ.list(IncidentFilter(), null, 10) }.items.isEmpty())
+            }
+
+        @Test
+        fun `the built-in agent alone reports a severe alert, monitoring reports the same alert, and one incident opens`() =
+            suspendTest {
+                val scopes = setOf(TokenScope.READ, TokenScope.WRITE)
+                val alone = Principal(Actor.Agent(INTERNAL_AGENT_ID, "Mayday agent"), null, OrgRole.MEMBER, scopes, Ids.new())
+                val severe = AlertSignal("Pool exhausted", Severity.SEV1, listOf("checkout"), fingerprint = "pool")
+                assertNull(asCaller(alone) { svc.ingest(severe) }.incidentKey)
+                assertNull(asCaller(f.viewer) { alertsQ.list(AlertFilter(), null, 10) }.items.single().incidentId)
+
+                val seen = asCaller(f.member) { svc.ingest(severe) }
+                assertNull(asCaller(f.member) { svc.ingest(severe) }.incidentKey, "the next repeat only counts")
+                val incident = asCaller(f.viewer) { incidentsQ.list(IncidentFilter(), null, 10) }.items.single()
+                assertEquals(incident.key, seen.incidentKey)
+                assertEquals(listOf(seen.alert.id), incident.alertIds)
+                assertEquals(incident.id, asCaller(f.viewer) { alertsQ.list(AlertFilter(), null, 10) }.items.single().incidentId)
+            }
+
+        @Test
+        fun `a member links an alert to an incident, the incident shows the alert and its open page hears of it`() =
+            suspendTest {
+                val inc =
+                    asCaller(f.member) {
+                        incidents.declare(NewIncident("Checkout down", severity = Severity.SEV3, teamIds = listOf(f.team.id)))
+                    }
+                val a = asCaller(f.member) { svc.ingest(AlertSignal("Disk 80%", Severity.SEV4, listOf("checkout"))) }.alert
+                val events = CopyOnWriteArrayList<DomainEvent>()
+                f.events.subscribe { events += it }
+                asCaller(f.member) { svc.linkIncident(a.id, inc.id) }
+                val linked = asCaller(f.viewer) { incidentsQ.get(inc.id) }
+                assertEquals((inc.alertIds + a.id).toSet(), linked.alertIds.toSet())
+                assertEquals("Alert linked: Disk 80%", asCaller(f.viewer) { history.list(Subject.incident(inc.id)) }.last().text)
+                assertEquals(listOf("incident.timeline"), events.filter { it.subjectId == inc.id }.map { it.type })
+                assertEquals(inc.version, linked.version, "the link is on the alert, so the incident does not change")
             }
     }

@@ -17,15 +17,43 @@ Positive cases:
 
 - A team lead adds a person or an agent to the team, promotes a member to lead, or removes a member.
 - An agent that is a team lead manages its team with its own identity.
+- An administrator creates, changes and deletes projects and teams, and links identity provider groups to a team. The team and its groups are saved together.
 - Identity provider groups (the groups claim at sign-in, or SCIM) keep the people of a linked team up to date.
 
 Negative cases:
 
 - A responder cannot change the members of the team.
 - A team lead cannot change the members of another team.
+- A person who is not an administrator cannot change projects or teams.
+- A project that has teams cannot be deleted.
 - A manual change cannot add or remove a person in a team whose membership the identity provider owns.
 
 **Sign-in.** Spring Security verifies the access token. Mayday builds the principal straight from the `Jwt`: a person (found or created by the `iss|sub` subject), an agent (its OAuth client), an integration (client credentials with only the alert scope) or an agent run (a token that Mayday exchanged).
+
+## Provisioning from the identity provider
+
+A SCIM client creates, changes and deactivates users and groups through the `Provisioning` port. The SCIM adapter only parses: it knows the SCIM names and paths, and it turns a request into a `ProvisionedUser`, a list of `GroupEdit` steps, a `UserFilter` or a `GroupFilter`. The rules are in the domain:
+
+- Each use case needs a token with the SCIM scope of an administrator.
+- The account email is the userName when it is an email address, or else the primary email.
+- Two users cannot have the same email, the same sign-in subject or the same SCIM externalId. A user who has a duplicate SCIM externalId from an earlier version keeps it, and all other changes to that user stay possible.
+- The steps of a group change apply in their order. Mayday checks all steps before it saves the first one.
+- A group change adds and removes only the people that it names. Only a replacement of the members removes other people.
+- Mayday saves the groups of a person and the team roles that they give in one step. After a failure, the identity provider can repeat the request.
+- A deleted user stays, disabled and with no SCIM groups, for the history of incidents.
+- The audit log records `user.created` and `user.updated`, as for a change by an administrator. A new SCIM externalId is also a change in `user.updated`.
+
+Positive cases:
+
+- One PATCH renames a group, adds a person and removes a person. The team of the group follows.
+- An empty member list on a replace operation empties the group.
+
+Negative cases:
+
+- A group change with an unknown member, an empty name or the key of another group is refused, and the group does not change.
+- A remove operation with no path gets `noTarget`. An unknown operation or members in a wrong shape get `invalidValue`.
+- A PATCH that removes `active`, or gives it no value, does not enable a disabled user.
+- A PATCH of only the work email does not change the account email: the stored userName is an email address and wins.
 
 ## Teams of alerts, runbooks and schedules
 
@@ -54,7 +82,7 @@ Each alert and each incident has a history: a list of `ActivityEntry` items, old
 
 Mayday records the changes it makes: alert created, firing again, acknowledged, resolved, raised to a person; incident declared, status, severity, fields, postmortem; agent started (by a person or automatically) and runbook opened by an agent.
 
-Callers report what Mayday cannot see, with `History.report` or the `report_activity` tool: a note, runbook opened, runbook step run, tool call, code run, analysis, or a web interface action.
+Callers report what Mayday cannot see, with `History.report` or the `report_activity` tool: a note, runbook opened, runbook step run, tool call, code run, analysis, or a web interface action. A timeline entry on an incident follows the same rules: the text is required, text and data have at most 20,000 characters, and an entry dated in the future gets the time it arrives.
 
 Each history entry also goes to the organization audit log (category `ALERT` or `INCIDENT`, action `alert.acknowledged`, `incident.status` and so on), with the teams of the subject. The audit log also records the members, agents, tokens, settings and every API call.
 
@@ -70,6 +98,24 @@ Negative cases:
 - A viewer cannot add to a history.
 - An entry for an alert or incident that does not exist is refused.
 
+## Incidents
+
+An incident has a key, for example `INC-42`: the prefix setting of the organization at declaration time and a number that is never used again. People and agents name an incident by its key, its number or its id. The lookup ignores the prefix, so an old key works after the setting changes. A prefix is 1 to 16 letters or digits.
+
+The incident commander is a user. A postmortem starts as a draft. A new text replaces the current text. It keeps the current status when the caller names no status, and it keeps the finished state of an action item with the same text and owner when the caller does not say whether the item is done. An action item with a new owner keeps its state when no other item has the same text.
+
+The filter for open incidents (investigating, identified, monitoring) and a status filter work together: an incident must match both. A report with no period covers the last 30 days.
+
+Positive cases:
+
+- An administrator changes the prefix from `INC` to `OPS`. `INC-1` and `OPS-1` name the same incident.
+- An agent corrects the summary of a published postmortem. The postmortem stays published, and its finished actions stay finished.
+
+Negative cases:
+
+- A prefix with a hyphen, or with 17 characters, is refused.
+- An incident with a commander who is not a user is refused.
+
 ## Alert intake, alert definitions and runbook links
 
 Monitoring systems send alerts to typed webhooks:
@@ -78,7 +124,11 @@ Monitoring systems send alerts to typed webhooks:
 - `POST /api/v1/integrations/grafana`: the Grafana alerting webhook body. The panel link (or the dashboard link) is the source link. When the alert has no description, `valueString` is the description.
 - `POST /api/v1/integrations/loki/api/v2/alerts`: the Alertmanager API v2 for the Loki ruler. Set the ruler `alertmanager_url` to `/api/v1/integrations/loki`. An end time in the past resolves the alert.
 
-The team comes from `?team=`, the `team` label or an alert definition, in this order. `?team=` and the `team` label hold the alert label of a team. An unknown alert label is refused (`not_found`) with the label in the message. The `runbook_url` annotation becomes the runbook link of the alert. Mayday keeps only `http` and `https` links. When a person opens the link, the alert history gets a "runbook opened" entry.
+The team comes from `?team=`, the `team` label or an alert definition, in this order. `?team=` and the `team` label hold the alert label of a team. An empty `?team=` counts as absent. An alert with no source has the source `api`. An alert with no severity, or with a `severity` label that Mayday does not know, is SEV3. An unknown alert label is refused (`not_found`) with the label in the message. The `runbook_url` annotation becomes the runbook link of the alert. Mayday keeps only `http` and `https` links. When a person opens the link, the alert history gets a "runbook opened" entry.
+
+A repeated signal can raise the severity of an alert, and it never lowers it. The first signal that brings the alert to the severity of a policy or an agent trigger does the same work as a new alert of that severity: it pages the team and starts the agent. The next signals only count. An alert that a person acknowledged pages nobody and starts no agent.
+
+Each signal of a severe alert that has no incident opens one. The incident and its link to the alert are one save, so an alert opens one incident at most, also when many signals arrive at once. If the save fails, Mayday pages the team, answers with an error, and the next signal opens the incident. A severe alert from the built-in agent that works without a person opens no incident; the next signal from a monitoring system does.
 
 An `AlertDefinition` describes one type of alert:
 
@@ -143,7 +193,9 @@ flowchart LR
   N --> E[Escalation level]
 ```
 
-A person who leaves a team leaves every rotation of the schedules of that team. Their future overrides end.
+A person who leaves a team leaves every rotation of the schedules of that team. Their future overrides end. A concurrent edit of the schedule does not keep them on call: Mayday reads the schedule again and decides again. If the schedule then has another team of that person, the person and their overrides stay. Mayday also repeats the change when the database is busy for a moment. If one schedule or override cannot be saved, the log records it, the other schedules and overrides still change, and the person still leaves the team.
+
+An override belongs to its schedule. When the schedule moves to other teams, the leads of those teams control its overrides. A schedule that an escalation policy pages cannot be deleted, and a refused delete keeps its overrides.
 
 Positive cases:
 

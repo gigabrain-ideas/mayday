@@ -42,6 +42,7 @@ import mayday.oncall.domain.model.OnCall
 import mayday.oncall.domain.model.PeriodUnit
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleOverride
+import mayday.oncall.domain.model.ScheduleOverrideView
 import mayday.oncall.domain.model.SchedulePeriod
 import mayday.oncall.domain.model.ScheduleRotation
 import mayday.oncall.domain.model.TargetKind
@@ -328,7 +329,7 @@ class ProtoJsonContractTest {
                 3,
             )
         assertEquals(s.toJson(), roundTrip(s.toJson(), ScheduleProto.newBuilder()))
-        val o = ScheduleOverride(idO1, idS1, listOf(idT1), idU2, t0, t1, "sick", idU1, t0)
+        val o = ScheduleOverrideView(ScheduleOverride(idO1, idS1, idU2, t0, t1, "sick", idU1, t0), listOf(idT1))
         assertEquals(o.toJson(), roundTrip(o.toJson(), ScheduleOverrideProto.newBuilder()))
         listOf(
             SchedulePeriod(idS1, idU1, t0, t1, idO1),

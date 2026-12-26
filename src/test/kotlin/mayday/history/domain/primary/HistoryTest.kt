@@ -9,7 +9,6 @@ import mayday.eventually
 import mayday.history.domain.model.ActivityKind
 import mayday.history.domain.model.Subject
 import mayday.incidents.domain.model.NewIncident
-import mayday.incidents.domain.primary.IncidentQueries
 import mayday.incidents.domain.primary.Incidents
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.services.asCaller
@@ -39,7 +38,6 @@ class HistoryTest
         private val history: History,
         private val alerts: Alerts,
         private val incidents: Incidents,
-        private val incidentsQ: IncidentQueries,
     ) {
         private suspend fun alert() =
             asCaller(f.member) {
@@ -149,8 +147,7 @@ class HistoryTest
                         f.member,
                     ) { incidents.declare(NewIncident("Checkout down", severity = Severity.SEV2, teamIds = listOf(f.team.id))) }
                 asCaller(f.member) { history.report(Subject.incident(i.id), ActivityKind.ANALYSIS, "Card processor timeouts.") }
-                val timeline = asCaller(f.viewer) { incidentsQ.timeline(i.id) }
-                assertEquals(timeline, asCaller(f.viewer) { history.list(Subject.incident(i.id)) })
+                val timeline = asCaller(f.viewer) { history.list(Subject.incident(i.id)) }
                 assertEquals(ActivityKind.STATUS, timeline.first().kind)
                 assertEquals(ActivityKind.ANALYSIS, timeline.last().kind)
             }
@@ -176,5 +173,22 @@ class HistoryTest
                         }
                 }
                 assertTrue(f.auditSink.records.none { it.category == AuditCategory.ALERT && it.details["text"].orEmpty().length > 500 })
+            }
+
+        @Test
+        fun `a timeline entry follows the rules of a report - no future time and at most 20000 characters`() =
+            suspendTest {
+                val i =
+                    asCaller(f.member) {
+                        incidents.declare(NewIncident("Checkout down", severity = Severity.SEV3, teamIds = listOf(f.team.id)))
+                    }
+                val now = clock.instant()
+                asCaller(f.member) {
+                    assertEquals(now, incidents.addEntry(i.id, "Future.", at = now.plusSeconds(1)).at)
+                    assertEquals(now.minusSeconds(1), incidents.addEntry(i.id, "Past.", at = now.minusSeconds(1)).at)
+                    assertEquals(20_000, incidents.addEntry(i.id, "x".repeat(20_000)).text.length)
+                    assertFailsWith<Invalid> { incidents.addEntry(i.id, "x".repeat(20_001)) }
+                    assertFailsWith<Invalid> { incidents.addEntry(i.id, " ") }
+                }
             }
     }

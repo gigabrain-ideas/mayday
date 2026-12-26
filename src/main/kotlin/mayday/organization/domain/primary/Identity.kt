@@ -16,11 +16,15 @@ import java.util.UUID
 interface Identity {
     suspend fun user(id: UUID): User
 
-    /** Administrators browse the directory. Everyone else finds a person with [query] of at least 2 characters. */
+    /**
+     * Administrators browse the directory. Everyone else finds a person with [query] of at least 2 characters.
+     * With [ids], the answer is these people and there is no search.
+     */
     suspend fun list(
         query: String?,
         cursor: String?,
         limit: Int,
+        ids: Collection<UUID> = emptyList(),
     ): Page<User>
 
     suspend fun byIds(ids: Collection<UUID>): List<User>
@@ -31,8 +35,21 @@ interface Identity {
      */
     suspend fun signIn(jwt: Jwt): Principal
 
-    /** Refuses the caller when an administrator disabled its account or its agent after it signed in. Long-lived calls check it again. */
-    suspend fun requireActive()
+    /**
+     * The principal of [agent] in its run [runId]. With [onBehalfOf] it has the rights of that person, never to administer. Without it, the
+     * agent has its own role and team roles. A person who is disabled or unknown is refused: the agent never falls back to its own rights.
+     */
+    suspend fun principalForRun(
+        agent: AgentIdentity,
+        runId: UUID,
+        onBehalfOf: UUID?,
+    ): Principal
+
+    /**
+     * Refuses a caller that may not read, whose token expired, or whose account or agent an administrator disabled after the sign-in.
+     * Long-lived calls check it again and again.
+     */
+    suspend fun requireLiveAccess()
 
     suspend fun createUser(
         email: String,

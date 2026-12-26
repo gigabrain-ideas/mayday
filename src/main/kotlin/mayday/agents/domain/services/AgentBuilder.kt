@@ -1,8 +1,8 @@
 package mayday.agents.domain.services
 
-import mayday.AppSettings
 import mayday.agents.domain.model.Agent
 import mayday.agents.domain.model.AgentAction
+import mayday.agents.domain.model.AgentLinks
 import mayday.agents.domain.model.AgentRun
 import mayday.agents.domain.model.RunSubject
 import mayday.agents.domain.model.SubjectKind
@@ -10,8 +10,6 @@ import mayday.agents.domain.primary.ToolCalls
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.primary.Identity
 import mayday.runbooks.domain.model.Runbook
-import mayday.shared.domain.model.Actor
-import mayday.shared.domain.model.ActorKind
 import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Component
 import java.time.Clock
@@ -36,10 +34,8 @@ class AgentBuilder(
     @Lazy private val tools: ToolCalls,
     @Lazy private val identity: Identity,
     private val clock: Clock,
-    app: AppSettings,
+    private val links: AgentLinks,
 ) {
-    private val runbookLinks = "${app.publicUrl.trimEnd('/')}/runbooks/"
-
     suspend fun build(
         agent: Agent,
         run: AgentRun,
@@ -56,7 +52,7 @@ class AgentBuilder(
             Prompts.system(run.action, runbook != null, agent.instructions),
             task(run, runbook),
             subject,
-            principal(agent, run),
+            identity.principalForRun(agent.identity(), run.id, run.onBehalfOf),
             catalog,
         )
     }
@@ -76,7 +72,7 @@ class AgentBuilder(
             ) {
                 append("\nA person must approve the patch in Mayday before anyone applies it.")
             }
-            if (run.action == AgentAction.ALERT_RULE) append("\nRunbook link: $runbookLinks<runbook id>")
+            if (run.action == AgentAction.ALERT_RULE) append("\nRunbook link: ${links.runbooks}<runbook id>")
             if (run.prompt.isNotBlank()) append("\n\nInstructions from the person who started this run:\n${run.prompt}")
             if (runbook !=
                 null
@@ -84,14 +80,4 @@ class AgentBuilder(
                 append("\n\nApproved runbook \"${runbook.title}\" for the alert with id ${run.alertId}:\n${runbook.body}")
             }
         }
-
-    private suspend fun principal(
-        agent: Agent,
-        run: AgentRun,
-    ): Principal {
-        val user = run.onBehalfOf?.let { runCatching { identity.user(it) }.getOrNull() }
-        val actor = Actor.Agent(agent.id, agent.name, onBehalfOf = user?.id)
-        val scopes = if (user != null) Principal.DELEGATED else agent.role.agentScopes()
-        return Principal(actor, user, agent.role, scopes, run.id)
-    }
 }

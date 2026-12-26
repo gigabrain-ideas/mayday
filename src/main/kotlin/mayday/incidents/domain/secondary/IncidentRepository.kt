@@ -1,5 +1,6 @@
 package mayday.incidents.domain.secondary
 
+import mayday.alerting.domain.secondary.ALERT_PAGES_CACHE
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.shared.domain.model.Page
@@ -23,6 +24,16 @@ interface IncidentRepository {
     suspend fun save(
         incident: Incident,
         expectedVersion: Long?,
+    )
+
+    /**
+     * Saves a new [incident] and points [alertId] to it, both or neither. An alert opens at most one incident: fails with Conflict when
+     * it already has one. The version of the alert goes up.
+     */
+    @CacheEvict(INCIDENT_PAGES_CACHE, ALERT_PAGES_CACHE, allEntries = true)
+    suspend fun saveOpenedBy(
+        alertId: UUID,
+        incident: Incident,
     )
 
     /** Newest first. Cursor is opaque to callers. */

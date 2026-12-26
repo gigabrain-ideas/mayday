@@ -5,6 +5,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
 import mayday.agents.domain.model.AuthStyle
+import mayday.agents.domain.model.BudgetExhausted
 import mayday.agents.domain.model.LlmApi
 import mayday.agents.domain.model.LlmBlock
 import mayday.agents.domain.model.LlmConfig
@@ -14,7 +15,6 @@ import mayday.agents.domain.model.LlmRole
 import mayday.agents.domain.model.StopReason
 import mayday.agents.domain.model.ToolAccess
 import mayday.agents.domain.model.ToolSpec
-import mayday.agents.infrastructure.llm.BudgetExhausted
 import mayday.agents.infrastructure.llm.FakeGateway
 import mayday.agents.infrastructure.llm.LlmProviders
 import mayday.agents.infrastructure.llm.RetryPolicy

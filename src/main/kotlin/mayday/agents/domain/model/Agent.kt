@@ -1,5 +1,6 @@
 package mayday.agents.domain.model
 
+import mayday.organization.domain.model.AgentIdentity
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.TeamRole
 import java.time.Instant
@@ -24,7 +25,10 @@ data class Agent(
     val teams: Map<UUID, TeamRole> = emptyMap(),
     val createdAt: Instant,
     val updatedAt: Instant,
-)
+) {
+    /** What the organization context knows about the agent. */
+    fun identity() = AgentIdentity(id, name, role, enabled, teams)
+}
 
 /** A fixed uuid for the built-in agent. */
 val INTERNAL_AGENT_ID: UUID = UUID.fromString("00000000-0000-0000-0000-000000000001")

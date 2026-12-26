@@ -1,7 +1,7 @@
 package mayday.shared.infrastructure.json
 
 import kotlinx.serialization.Serializable
-import mayday.oncall.domain.model.ScheduleOverride
+import mayday.oncall.domain.model.ScheduleOverrideView
 
 @Serializable
 data class ScheduleOverrideJson(
@@ -16,15 +16,15 @@ data class ScheduleOverrideJson(
     val createdAt: Ts,
 )
 
-fun ScheduleOverride.toJson() =
+fun ScheduleOverrideView.toJson() =
     ScheduleOverrideJson(
-        id = id,
-        scheduleId = scheduleId,
+        id = override.id,
+        scheduleId = override.scheduleId,
         teamIds = teamIds,
-        userId = userId,
-        startsAt = startsAt,
-        endsAt = endsAt,
-        reason = reason,
-        createdBy = createdBy,
-        createdAt = createdAt,
+        userId = override.userId,
+        startsAt = override.startsAt,
+        endsAt = override.endsAt,
+        reason = override.reason,
+        createdBy = override.createdBy,
+        createdAt = override.createdAt,
     )

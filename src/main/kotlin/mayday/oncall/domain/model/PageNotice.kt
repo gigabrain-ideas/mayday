@@ -6,7 +6,6 @@ import java.util.UUID
 data class PageNotice(
     val alertId: UUID,
     val alertTitle: String,
-    val alertUrl: String,
     val severity: Severity,
     val teamId: UUID,
     val policyId: UUID,

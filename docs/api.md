@@ -130,7 +130,7 @@ Mayday sends each page once and does not retry it. A failed delivery does not st
 
 ## Pull agents
 
-The agent claims queued runs with its agent token: `AgentRunService.ClaimRuns {limit}` (gRPC) or the MCP tool `claim_agent_runs`. The response is a list of `{run, delegated_token, subject, instructions, task}`. `instructions` is the system prompt of the task, `task` holds the facts of the run. Each run is handed out once. The agent reports with `ReportProgress` and `CompleteRun`, or with `report_agent_run`.
+The agent claims queued runs with its agent token: `AgentRunService.ClaimRuns {limit}` (gRPC) or the MCP tool `claim_agent_runs`. The limit is 1 to 50, and 5 when the agent states none. A push agent gets `forbidden`: its webhook delivers the runs. When an administrator changes a pull agent to push, the webhook also delivers the runs that wait. The response is a list of `{run, delegated_token, subject, instructions, task}`. `instructions` is the system prompt of the task, `task` holds the facts of the run. Each run is handed out once. The agent reports with `ReportProgress` and `CompleteRun`, or with `report_agent_run`.
 
 ## grpcurl
 

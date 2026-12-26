@@ -11,7 +11,6 @@ import mayday.agents.domain.model.TriggerEvent
 import mayday.agents.domain.primary.AgentInvocation
 import mayday.agents.domain.primary.Agents
 import mayday.agents.domain.secondary.AgentRepository
-import mayday.agents.domain.secondary.LlmProvider
 import mayday.agents.domain.secondary.RunRepository
 import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.secondary.AlertAutomation
@@ -20,7 +19,6 @@ import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.primary.AuditTrail
 import mayday.audit.domain.services.record
 import mayday.history.domain.model.ActivityKind
-import mayday.organization.domain.model.AgentIdentity
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.services.Access
@@ -39,6 +37,7 @@ import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
+import mayday.shared.domain.model.Severity
 import mayday.shared.domain.model.Unavailable
 import mayday.shared.domain.services.SecretBox
 import org.springframework.context.annotation.Lazy
@@ -54,7 +53,7 @@ class AgentInvoker(
     private val configs: Agents,
     private val subjects: RunSubjects,
     private val executor: RunExecutor,
-    private val llm: LlmProvider,
+    private val llm: BudgetedLlm,
     private val policy: PolicyReader,
     private val runbooks: Runbooks,
     private val clock: Clock,
@@ -108,13 +107,19 @@ class AgentInvoker(
         runs.save(run, null)
         audit.record(AuditCategory.AGENT, "run.started", by.audit(), run.target(), run.auditDetails())
         subjects.note(run, "${by.actor.name} started ${agent.name}: ${action.label}.", by.actor)
-        executor.start(agent, run)
+        executor.start(run)
         return runs.get(run.id) ?: run
     }
 
     /** Returns at once. Alert ingestion and incident creation never wait for agents. */
     override suspend fun onAlertCreated(alert: Alert) =
-        executor.background("agent.alert_triggers", mapOf("mayday.alert.id" to alert.id)) { startTriggered(alert) }
+        executor.background("agent.alert_triggers", mapOf("mayday.alert.id" to alert.id)) { startTriggered(alert, null) }
+
+    /** Starts the triggers that the alert did not reach with its severity before. */
+    override suspend fun onSeverityRaised(
+        alert: Alert,
+        from: Severity,
+    ) = executor.background("agent.alert_triggers", mapOf("mayday.alert.id" to alert.id)) { startTriggered(alert, from) }
 
     /** An external agent acts for the person who invokes it: the identity provider exchanges the token of that person for one with fewer scopes. */
     private suspend fun delegated(
@@ -124,11 +129,14 @@ class AgentInvoker(
     ): AgentRun {
         if (agent.kind != AgentKind.EXTERNAL) return run
         val delegation =
-            identity.delegate(AgentIdentity(agent.id, agent.name, agent.role, agent.enabled), run.id, Principal.DELEGATED) ?: return run
+            identity.delegate(agent.identity(), run.id, Principal.DELEGATED) ?: return run
         return run.copy(delegationId = delegation.id, delegatedTokenSealed = box.seal(delegation.token))
     }
 
-    private suspend fun startTriggered(alert: Alert) {
+    private suspend fun startTriggered(
+        alert: Alert,
+        before: Severity?,
+    ) {
         val alertTeams = alert.teamIds
         val autonomous = policy.bool(Keys.AGENT_AUTO_REMEDIATION, alertTeams)
         val runbook = if (autonomous) runCatching { runbooks.matchFor(alert) }.getOrNull() else null
@@ -136,7 +144,7 @@ class AgentInvoker(
             if (!agent.enabled) continue
             if (agent.kind == AgentKind.INTERNAL && !configs.internalReady()) continue
             for (t in agent.triggers) {
-                if (!t.fires(alert)) continue
+                if (!t.fires(alert) || before?.atLeast(t.minSeverity) == true) continue
                 val allowed = if (t.action.writes) autonomous else policy.bool(Keys.AGENT_AUTO_ANALYSIS, alertTeams)
                 if (allowed) startAutomatic(agent, t, alert, runbook)
             }
@@ -186,6 +194,6 @@ class AgentInvoker(
                 ActivityKind.RUNBOOK_OPENED,
             )
         }
-        executor.start(agent, run)
+        executor.start(run)
     }
 }
