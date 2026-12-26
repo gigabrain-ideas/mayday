@@ -17,7 +17,7 @@ Conventions (`common.proto`):
 - A field has the JSON name of the domain property (`team_ids` = `teamIds`).
 - An enum value has the enum type as prefix (`SEVERITY_SEV1` = `SEV1`). Value 0 (`*_UNSPECIFIED`) means "not set".
 - Times are `google.protobuf.Timestamp`. Free-form objects (labels, run subjects) are `google.protobuf.Struct` or `map<string, string>`.
-- In update messages, an unset field keeps its value.
+- In update messages, an unset field keeps its value. A schedule update always needs the name and the time zone.
 - A field that starts with `can_` (and `editable`, `resettable`, `requestable` of a setting) says what the caller of this request can do with the object. The server computes it with the rule that the write call enforces. Clients show their controls from these fields and do not compute roles.
 
 ## Authentication
