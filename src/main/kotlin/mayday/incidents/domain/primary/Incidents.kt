@@ -15,8 +15,14 @@ import java.util.UUID
 interface Incidents {
     suspend fun declare(input: NewIncident): Incident
 
-    /** Used by the alerting context; the trigger is a policy decision, not a user action. */
-    suspend fun declareFromAlert(input: NewIncident): Incident
+    /**
+     * Used by the alerting context; the trigger is a policy decision, not a user action.
+     * The incident and its link to [alertId] are one save. Fails with Conflict when the alert already has an incident.
+     */
+    suspend fun declareFromAlert(
+        input: NewIncident,
+        alertId: UUID,
+    ): Incident
 
     suspend fun update(
         id: UUID,

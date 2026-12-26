@@ -14,7 +14,6 @@ data class NewIncidentJson(
     val impactStartedAt: Ts? = null,
     val discoveredAt: Ts? = null,
     val labels: Map<String, String> = emptyMap(),
-    val alertIds: List<Id> = emptyList(),
 )
 
 fun NewIncident.toJson() =
@@ -27,7 +26,6 @@ fun NewIncident.toJson() =
         impactStartedAt = impactStartedAt,
         discoveredAt = discoveredAt,
         labels = labels,
-        alertIds = alertIds,
     )
 
 fun NewIncidentJson.toDomain() =
@@ -40,5 +38,4 @@ fun NewIncidentJson.toDomain() =
         impactStartedAt = impactStartedAt,
         discoveredAt = discoveredAt,
         labels = labels,
-        alertIds = alertIds,
     )

@@ -489,6 +489,23 @@ class AlertTest
             }
 
         @Test
+        fun `the built-in agent alone reports a severe alert, monitoring reports the same alert, and one incident opens`() =
+            suspendTest {
+                val scopes = setOf(TokenScope.READ, TokenScope.WRITE)
+                val alone = Principal(Actor.Agent(INTERNAL_AGENT_ID, "Mayday agent"), null, OrgRole.MEMBER, scopes, Ids.new())
+                val severe = AlertSignal("Pool exhausted", Severity.SEV1, listOf("checkout"), fingerprint = "pool")
+                assertNull(asCaller(alone) { svc.ingest(severe) }.incidentKey)
+                assertNull(asCaller(f.viewer) { alertsQ.list(AlertFilter(), null, 10) }.items.single().incidentId)
+
+                val seen = asCaller(f.member) { svc.ingest(severe) }
+                assertNull(asCaller(f.member) { svc.ingest(severe) }.incidentKey, "the next repeat only counts")
+                val incident = asCaller(f.viewer) { incidentsQ.list(IncidentFilter(), null, 10) }.items.single()
+                assertEquals(incident.key, seen.incidentKey)
+                assertEquals(listOf(seen.alert.id), incident.alertIds)
+                assertEquals(incident.id, asCaller(f.viewer) { alertsQ.list(AlertFilter(), null, 10) }.items.single().incidentId)
+            }
+
+        @Test
         fun `a member links an alert to an incident, the incident shows the alert and its open page hears of it`() =
             suspendTest {
                 val inc =

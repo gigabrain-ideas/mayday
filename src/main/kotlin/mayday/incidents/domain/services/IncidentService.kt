@@ -63,12 +63,15 @@ class IncidentService(
     override suspend fun declare(input: NewIncident): Incident {
         val by = caller()
         if (!by.opensIncidents) throw Forbidden("An agent declares incidents only on behalf of a person during a run")
-        return traced("incident.declare", input, by.actor.kind.name, "manual") { create(by.actor, input, raiseAlerts = true) }
+        return traced("incident.declare", input, by.actor.kind.name, "manual") { create(by.actor, input) }
     }
 
-    override suspend fun declareFromAlert(input: NewIncident): Incident =
+    override suspend fun declareFromAlert(
+        input: NewIncident,
+        alertId: UUID,
+    ): Incident =
         traced("incident.declare", input, ActorKind.SYSTEM.name, "alert") {
-            create(Actor.system, input, raiseAlerts = false)
+            create(Actor.system, input, openedBy = alertId)
         }
 
     private suspend fun traced(
@@ -95,7 +98,7 @@ class IncidentService(
     private suspend fun create(
         actor: Actor,
         input: NewIncident,
-        raiseAlerts: Boolean,
+        openedBy: UUID? = null,
     ): Incident {
         val teams = input.teamIds.distinct().map { directory.team(it).id }
         input.commanderId?.let { requireUser(it) }
@@ -115,16 +118,14 @@ class IncidentService(
                 discoveredAt = input.discoveredAt ?: now,
                 reportedAt = now,
                 postmortemRequired = postmortemRequired(input.severity, teams),
-                alertIds = input.alertIds,
                 labels = input.labels,
                 createdBy = actor,
                 createdAt = now,
                 updatedAt = now,
             )
-        incidents.save(draft.copy(alertIds = emptyList()), null)
-        val linked = alerts.link(draft, draft.alertIds)
-        val raised = if (raiseAlerts) runCatching { alerts.raiseFor(draft) }.getOrDefault(emptyList()) else emptyList()
-        val incident = draft.copy(alertIds = linked + raised.map { it.alertId })
+        if (openedBy == null) incidents.save(draft, null) else incidents.saveOpenedBy(openedBy, draft)
+        val raised = if (openedBy == null) runCatching { alerts.raiseFor(draft) }.getOrDefault(emptyList()) else emptyList()
+        val incident = draft.copy(alertIds = listOfNotNull(openedBy) + raised.map { it.alertId })
         record(incident, ActivityKind.STATUS, actor, "Incident declared as ${incident.severity} with status ${incident.status}.")
         raised.forEach { record(incident, ActivityKind.ALERT, Actor.system, it.note, mapOf("alertId" to it.alertId.toString())) }
         publish("incident.created", incident)

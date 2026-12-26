@@ -55,6 +55,7 @@ import mayday.oncall.domain.secondary.EscalationRepository
 import mayday.oncall.domain.secondary.OverrideRepository
 import mayday.oncall.domain.secondary.ScheduleRepository
 import mayday.organization.domain.model.DirectoryGroup
+import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.Team
 import mayday.organization.domain.model.TeamRole
@@ -432,6 +433,25 @@ abstract class StoreContract {
         }
 
     @Test
+    fun `a severe alert has no incident yet, many replicas report it at once, and one incident opens`() =
+        suspendTest {
+            val team = asCaller(Principal.system) { organization.createTeam("Ops", "ops-${Ids.new().toString().take(6)}", null) }
+            val severe = AlertSignal("Disk full", Severity.SEV1, teamIds = listOf(team.id), fingerprint = "late")
+            val agentAlone = Principal(Actor.Agent(agent(), "A"), null, OrgRole.MEMBER, setOf(TokenScope.READ, TokenScope.WRITE), Ids.new())
+            assertNull(asCaller(agentAlone) { alertService.ingest(severe) }.incidentKey)
+            val results =
+                (1..8)
+                    .map { async(Dispatchers.IO) { asCaller(Principal.system) { alertService.ingest(severe) } } }
+                    .awaitAll()
+            val alert = alerts.list(AlertFilter(teamIds = setOf(team.id)), null, 50).items.single()
+            assertEquals(9L, alert.count)
+            val incident = incidents.list(IncidentFilter(teamIds = setOf(team.id)), null, 50).items.single()
+            assertEquals(incident.id, alert.incidentId)
+            assertEquals(listOf(alert.id), incident.alertIds)
+            assertEquals(listOf(incident.key), results.mapNotNull { it.incidentKey })
+        }
+
+    @Test
     fun `an alert starts as major and becomes critical in the same moment, and one incident opens`() =
         suspendTest {
             val team = asCaller(Principal.system) { organization.createTeam("Ops", "ops-${Ids.new().toString().take(6)}", null) }
@@ -470,6 +490,41 @@ abstract class StoreContract {
                 }
             writer.await()
             readers.awaitAll().flatten().forEach { assertEquals(listOf(first.id), it.getOrThrow()) }
+        }
+
+    @Test
+    fun `an alert opens one incident, the lists show both at once, and a second incident for the alert is not kept`() =
+        suspendTest {
+            val t = team()
+            val alert = alert("opens", t).also { alerts.save(it, null) }
+            val byTeam = AlertFilter(teamIds = setOf(t))
+            assertNull(
+                alerts
+                    .list(byTeam, null, 10)
+                    .items
+                    .single()
+                    .incidentId,
+            )
+            assertEquals(emptyList(), incidents.list(IncidentFilter(teamIds = setOf(t)), null, 10).items)
+
+            val first = incident(incidents.nextNumber(), listOf(t))
+            incidents.saveOpenedBy(alert.id, first)
+            val second = incident(incidents.nextNumber(), listOf(t))
+            assertFailsWith<Conflict> { incidents.saveOpenedBy(alert.id, second) }
+
+            assertNull(incidents.get(second.id))
+            assertEquals(
+                first.id,
+                alerts
+                    .list(byTeam, null, 10)
+                    .items
+                    .single()
+                    .incidentId,
+            )
+            assertEquals(listOf(listOf(alert.id)), incidents.list(IncidentFilter(teamIds = setOf(t)), null, 10).items.map { it.alertIds })
+            assertFailsWith<Conflict>("a writer that read the alert before the link reads it again") {
+                alerts.save(alert.copy(count = 2, version = alert.version + 1), alert.version)
+            }
         }
 
     @Test

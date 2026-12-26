@@ -126,7 +126,9 @@ Monitoring systems send alerts to typed webhooks:
 
 The team comes from `?team=`, the `team` label or an alert definition, in this order. `?team=` and the `team` label hold the alert label of a team. An empty `?team=` counts as absent. An alert with no source has the source `api`. An alert with no severity, or with a `severity` label that Mayday does not know, is SEV3. An unknown alert label is refused (`not_found`) with the label in the message. The `runbook_url` annotation becomes the runbook link of the alert. Mayday keeps only `http` and `https` links. When a person opens the link, the alert history gets a "runbook opened" entry.
 
-A repeated signal can raise the severity of an alert, and it never lowers it. The first signal that brings the alert to the severity of a policy or an agent trigger does the same work as a new alert of that severity: the alert opens an incident, pages the team and starts the agent. The next signals only count. An alert that already has an incident opens no second one. An alert that a person acknowledged pages nobody and starts no agent.
+A repeated signal can raise the severity of an alert, and it never lowers it. The first signal that brings the alert to the severity of a policy or an agent trigger does the same work as a new alert of that severity: it pages the team and starts the agent. The next signals only count. An alert that a person acknowledged pages nobody and starts no agent.
+
+Each signal of a severe alert that has no incident opens one. The incident and its link to the alert are one save, so an alert opens one incident at most, also when many signals arrive at once. If the save fails, Mayday pages the team, answers with an error, and the next signal opens the incident. A severe alert from the built-in agent that works without a person opens no incident; the next signal from a monitoring system does.
 
 An `AlertDefinition` describes one type of alert:
 

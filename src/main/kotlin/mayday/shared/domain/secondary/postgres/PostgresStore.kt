@@ -919,96 +919,112 @@ class PostgresStore(
         override suspend fun save(
             incident: Incident,
             expectedVersion: Long?,
+        ) = io(unique = "Incident exists") { useTransaction { write(incident, expectedVersion) } }
+
+        override suspend fun saveOpenedBy(
+            alertId: UUID,
+            incident: Incident,
+        ) = io(unique = "Incident exists") {
+            useTransaction {
+                write(incident, null)
+                val linked =
+                    update(AlertsT) {
+                        set(AlertsT.incidentId, incident.id)
+                        set(AlertsT.version, AlertsT.version + 1L)
+                        where { (AlertsT.id eq alertId) and AlertsT.incidentId.isNull() }
+                    }
+                if (linked == 0) throw Conflict("The alert already has an incident")
+            }
+        }
+
+        private fun Database.write(
+            i: Incident,
+            expectedVersion: Long?,
         ) {
             val key =
-                IncidentKey.parse(incident.key)?.takeIf { it.number == incident.number }
+                IncidentKey.parse(i.key)?.takeIf { it.number == i.number }
                     ?: throw Invalid("The incident key must be the prefix and the number")
-            val i = incident
-            io(unique = "Incident exists") {
-                useTransaction {
-                    versioned(
-                        IncidentsT,
-                        IncidentsT.id,
-                        IncidentsT.version,
-                        i.id,
-                        expectedVersion,
-                        "The incident changed. Reload and try again.",
-                    ) {
-                        set(IncidentsT.id, i.id)
-                        set(IncidentsT.keyPrefix, key.prefix)
-                        set(IncidentsT.number, i.number)
-                        set(IncidentsT.title, i.title)
-                        set(IncidentsT.description, i.description)
-                        set(IncidentsT.severity, i.severity.name)
-                        set(IncidentsT.status, i.status.name)
-                        set(IncidentsT.commanderId, i.commanderId)
-                        set(IncidentsT.impactStartedAt, i.impactStartedAt)
-                        set(IncidentsT.impactEndedAt, i.impactEndedAt)
-                        set(IncidentsT.discoveredAt, i.discoveredAt)
-                        set(IncidentsT.reportedAt, i.reportedAt)
-                        set(IncidentsT.acknowledgedAt, i.acknowledgedAt)
-                        set(IncidentsT.resolvedAt, i.resolvedAt)
-                        set(IncidentsT.postmortemRequired, i.postmortemRequired)
-                        set(IncidentsT.postmortemDueAt, i.postmortemDueAt)
-                        set(IncidentsT.resolutionNotes, i.resolutionNotes)
-                        set(IncidentsT.createdBy, i.createdBy)
-                        set(IncidentsT.createdAt, i.createdAt)
-                        set(IncidentsT.updatedAt, i.updatedAt)
-                        set(IncidentsT.version, i.version)
+            versioned(
+                IncidentsT,
+                IncidentsT.id,
+                IncidentsT.version,
+                i.id,
+                expectedVersion,
+                "The incident changed. Reload and try again.",
+            ) {
+                set(IncidentsT.id, i.id)
+                set(IncidentsT.keyPrefix, key.prefix)
+                set(IncidentsT.number, i.number)
+                set(IncidentsT.title, i.title)
+                set(IncidentsT.description, i.description)
+                set(IncidentsT.severity, i.severity.name)
+                set(IncidentsT.status, i.status.name)
+                set(IncidentsT.commanderId, i.commanderId)
+                set(IncidentsT.impactStartedAt, i.impactStartedAt)
+                set(IncidentsT.impactEndedAt, i.impactEndedAt)
+                set(IncidentsT.discoveredAt, i.discoveredAt)
+                set(IncidentsT.reportedAt, i.reportedAt)
+                set(IncidentsT.acknowledgedAt, i.acknowledgedAt)
+                set(IncidentsT.resolvedAt, i.resolvedAt)
+                set(IncidentsT.postmortemRequired, i.postmortemRequired)
+                set(IncidentsT.postmortemDueAt, i.postmortemDueAt)
+                set(IncidentsT.resolutionNotes, i.resolutionNotes)
+                set(IncidentsT.createdBy, i.createdBy)
+                set(IncidentsT.createdAt, i.createdAt)
+                set(IncidentsT.updatedAt, i.updatedAt)
+                set(IncidentsT.version, i.version)
+            }
+            delete(IncidentTeamsT) { it.incidentId eq i.id }
+            batchInsert(IncidentTeamsT) {
+                i.teamIds.distinct().forEachIndexed {
+                    n,
+                    t,
+                    ->
+                    item {
+                        set(IncidentTeamsT.incidentId, i.id)
+                        set(IncidentTeamsT.teamId, t)
+                        set(IncidentTeamsT.ordinal, n)
                     }
-                    delete(IncidentTeamsT) { it.incidentId eq i.id }
-                    batchInsert(IncidentTeamsT) {
-                        i.teamIds.distinct().forEachIndexed {
-                            n,
-                            t,
-                            ->
+                }
+            }
+            delete(IncidentLabelsT) { it.incidentId eq i.id }
+            if (i.labels.isNotEmpty()) {
+                batchInsert(IncidentLabelsT) {
+                    i.labels.forEach { (k, v) ->
+                        item {
+                            set(IncidentLabelsT.incidentId, i.id)
+                            set(IncidentLabelsT.key, k)
+                            set(IncidentLabelsT.value, v)
+                        }
+                    }
+                }
+            }
+            delete(ActionItemsT) { it.incidentId eq i.id }
+            val pm = i.postmortem
+            if (pm == null) {
+                delete(PostmortemsT) { it.incidentId eq i.id }
+            } else {
+                upsert(PostmortemsT, PostmortemsT.incidentId) {
+                    set(PostmortemsT.incidentId, i.id)
+                    set(PostmortemsT.status, pm.status.name)
+                    set(PostmortemsT.summary, pm.summary)
+                    set(PostmortemsT.impact, pm.impact)
+                    set(PostmortemsT.rootCause, pm.rootCause)
+                    set(PostmortemsT.detection, pm.detection)
+                    set(PostmortemsT.resolution, pm.resolution)
+                    set(PostmortemsT.lessons, pm.lessons)
+                    set(PostmortemsT.updatedBy, pm.updatedBy)
+                    set(PostmortemsT.updatedAt, pm.updatedAt)
+                }
+                if (pm.actionItems.isNotEmpty()) {
+                    batchInsert(ActionItemsT) {
+                        pm.actionItems.forEachIndexed { n, a ->
                             item {
-                                set(IncidentTeamsT.incidentId, i.id)
-                                set(IncidentTeamsT.teamId, t)
-                                set(IncidentTeamsT.ordinal, n)
-                            }
-                        }
-                    }
-                    delete(IncidentLabelsT) { it.incidentId eq i.id }
-                    if (i.labels.isNotEmpty()) {
-                        batchInsert(IncidentLabelsT) {
-                            i.labels.forEach { (k, v) ->
-                                item {
-                                    set(IncidentLabelsT.incidentId, i.id)
-                                    set(IncidentLabelsT.key, k)
-                                    set(IncidentLabelsT.value, v)
-                                }
-                            }
-                        }
-                    }
-                    delete(ActionItemsT) { it.incidentId eq i.id }
-                    val pm = i.postmortem
-                    if (pm == null) {
-                        delete(PostmortemsT) { it.incidentId eq i.id }
-                    } else {
-                        upsert(PostmortemsT, PostmortemsT.incidentId) {
-                            set(PostmortemsT.incidentId, i.id)
-                            set(PostmortemsT.status, pm.status.name)
-                            set(PostmortemsT.summary, pm.summary)
-                            set(PostmortemsT.impact, pm.impact)
-                            set(PostmortemsT.rootCause, pm.rootCause)
-                            set(PostmortemsT.detection, pm.detection)
-                            set(PostmortemsT.resolution, pm.resolution)
-                            set(PostmortemsT.lessons, pm.lessons)
-                            set(PostmortemsT.updatedBy, pm.updatedBy)
-                            set(PostmortemsT.updatedAt, pm.updatedAt)
-                        }
-                        if (pm.actionItems.isNotEmpty()) {
-                            batchInsert(ActionItemsT) {
-                                pm.actionItems.forEachIndexed { n, a ->
-                                    item {
-                                        set(ActionItemsT.incidentId, i.id)
-                                        set(ActionItemsT.ordinal, n)
-                                        set(ActionItemsT.text, a.text)
-                                        set(ActionItemsT.owner, a.owner)
-                                        set(ActionItemsT.done, a.done)
-                                    }
-                                }
+                                set(ActionItemsT.incidentId, i.id)
+                                set(ActionItemsT.ordinal, n)
+                                set(ActionItemsT.text, a.text)
+                                set(ActionItemsT.owner, a.owner)
+                                set(ActionItemsT.done, a.done)
                             }
                         }
                     }
