@@ -27,7 +27,7 @@ oidc:
   jwksUri: ""                 # signing keys for Envoy; default: <issuer>/protocol/openid-connect/certs (Keycloak)
   groupsClaim: "groups"       # claim with the groups of the person; dotted path for nested claims; "" turns sync from sign-in off
 
-# Teams from identity provider groups (groups claim and SCIM at /scim/v2). See docs/domains/provisioning.md.
+# Teams from identity provider groups (groups claim and SCIM at /scim/v2). See docs/deployment.md (Teams from your identity provider).
 groups:
   autoCreate: false
   filter: ""                  # regular expression, for example ^oncall-
@@ -98,7 +98,7 @@ otel:
   browser: false              # relay spans of the web interface to the endpoint (needs endpoint)
   latencyHistograms: false    # histogram buckets for http_server_requests and grpc_server (p95/p99 in PromQL)
 # Audit stream for your SIEM: every authorization decision, token event, policy change and agent action.
-# See docs/domains/audit.md. Secrets (auditKey, auditLokiPassword, auditLokiToken, auditSentinelClientSecret,
+# See docs/deployment.md (Audit stream). Secrets (auditKey, auditLokiPassword, auditLokiToken, auditSentinelClientSecret,
 # auditHttpHeaders) go in the chart secret or in existingSecret.
 audit:
   sinks: ""                   # default stdout; comma separated: stdout, file, http, loki, sentinel, none
@@ -125,7 +125,7 @@ audit:
     clientSecret: ""          # stored in the secret; leave empty with Azure workload identity
     assertionFile: ""         # empty: AZURE_FEDERATED_TOKEN_FILE from the Azure workload identity webhook
 
-# Escalation pages: POST JSON to a chat bridge, SMS gateway or push service. See docs/domains/escalation.md.
+# Escalation pages: POST JSON to a chat bridge, SMS gateway or push service. See docs/api.md (Page webhook).
 # webhookSecret and webhookHeaders go in the chart secret or in existingSecret.
 paging:
   webhookUrl: ""

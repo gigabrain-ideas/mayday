@@ -7,6 +7,7 @@ import com.microsoft.playwright.options.AriaRole
 import com.microsoft.playwright.options.RequestOptions
 import kotlinx.coroutines.runBlocking
 import mayday.alerting.domain.model.AlertSignal
+import mayday.alerting.domain.model.AlertStatus
 import mayday.incidents.domain.model.NewIncident
 import mayday.oncall.domain.model.EscalationLevel
 import mayday.oncall.domain.model.EscalationPolicyInput
@@ -14,6 +15,8 @@ import mayday.oncall.domain.model.EscalationTarget
 import mayday.oncall.domain.model.TargetKind
 import mayday.oncall.domain.secondary.inmemory.RecordingPager
 import mayday.organization.domain.services.asCaller
+import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Severity
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource
@@ -161,5 +164,59 @@ class AlertUseCaseTest
             }
             assertThat(page.getByText(incident)).isVisible()
             assertEquals(0, lists.get(), "the lists patched themselves from the events")
+        }
+
+        @Test
+        fun `29 a responder goes back in the history to another alert, and the buttons of the previous alert are gone while it loads`() {
+            val (first, second) =
+                runBlocking {
+                    asCaller(principal("admin")) {
+                        List(2) { alertService.ingest(AlertSignal(unique("Cache misses $it"), Severity.SEV4, listOf("checkout"))).alert }
+                    }
+                }
+            signIn()
+            val alerts = page.getByRole(AriaRole.LINK, Page.GetByRoleOptions().setName("Alerts")).first()
+            for (alert in listOf(first, second)) {
+                alerts.click()
+                page.getByText(alert.title).click()
+                assertThat(page.getByRole(AriaRole.HEADING, Page.GetByRoleOptions().setName(alert.title))).isVisible()
+            }
+
+            val loading = CopyOnWriteArrayList<Route>()
+            page.route("**/mayday.v1.AlertService/GetAlert") { loading += it }
+            // The history menu of the back button goes back two pages at one time.
+            page.evaluate("() => history.go(-2)")
+            page.waitForCondition { loading.isNotEmpty() }
+            assertThat(page.getByRole(AriaRole.HEADING, Page.GetByRoleOptions().setName(second.title))).hasCount(0)
+            assertThat(button("Acknowledge", exact = true)).hasCount(0)
+
+            page.unroute("**/mayday.v1.AlertService/GetAlert")
+            loading.forEach { it.resume() }
+            assertThat(page.getByRole(AriaRole.HEADING, Page.GetByRoleOptions().setName(first.title))).isVisible()
+            page.waitForResponse("**/mayday.v1.AlertService/AcknowledgeAlert") { button("Acknowledge", exact = true).click() }
+
+            val status = runBlocking { asCaller(principal("admin")) { listOf(first, second).map { alertQueries.get(it.id).status } } }
+            assertEquals(listOf(AlertStatus.ACKNOWLEDGED, AlertStatus.FIRING), status, "only the alert on the screen is acknowledged")
+        }
+
+        @Test
+        fun `30 a responder opens an alert that the monitoring tool closed and sees for whom an agent worked on it`() {
+            val title = unique("Queue is full")
+            val lead = userOf("lead")
+            val agent = principal("lead").copy(actor = Actor.Agent(Ids.new(), "Ops bot", onBehalfOf = lead.id))
+            val signal = AlertSignal(title, Severity.SEV4, listOf("checkout"), source = "prometheus", fingerprint = title)
+            val alert =
+                runBlocking {
+                    val firing = asCaller(principal("admin")) { alertService.ingest(signal).alert }
+                    asCaller(agent) { alertService.addUpdate(firing.id, "The queue drains.") }
+                    asCaller(principal("admin")) { alertService.ingest(signal.copy(status = AlertStatus.RESOLVED)).alert }
+                }
+            signIn()
+            val refused = CopyOnWriteArrayList<String>()
+            page.onResponse { if (it.url().endsWith("/ListUsers")) it.headers()["grpc-message"]?.let(refused::add) }
+            page.navigate("/alerts/${alert.id}")
+            assertThat(detailRow(card("Details"), "Resolved by")).containsText("prometheus")
+            assertThat(card("History").getByText("for ${lead.name}")).isVisible()
+            assertEquals(emptyList(), refused.toList(), "a refused lookup leaves each name that it asked for as …")
         }
     }

@@ -1,5 +1,6 @@
-import { createContext, useCallback, useContext, useRef, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useMemo, useRef, useState, type ReactNode } from "react";
 import { CircleAlert, CircleCheck, Undo2 } from "lucide-react";
+import { errorText } from "./api";
 
 interface Toast { id: number; text: string; tone: "info" | "error" | "success"; undo?: () => void }
 interface ToastApi {
@@ -36,9 +37,9 @@ export function ToastProvider({ children }: { children: ReactNode }) {
     window.setTimeout(() => remove(id), ms);
     return id;
   }, [remove]);
-  const apiValue: ToastApi = {
+  const apiValue = useMemo<ToastApi>(() => ({
     show: (text, tone = "info") => push({ text, tone }),
-    error: (e) => push({ text: e instanceof Error ? e.message : String(e), tone: "error" }, 7000),
+    error: (e) => push({ text: errorText(e), tone: "error" }, 7000),
     undoable: (text, action) => {
       let cancelled = false;
       hold();
@@ -46,10 +47,10 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       window.setTimeout(async () => {
         if (cancelled) return;
         cancelled = true;
-        try { await action(); } catch (e) { push({ text: e instanceof Error ? e.message : String(e), tone: "error" }, 7000); } finally { release(); }
+        try { await action(); } catch (e) { push({ text: errorText(e), tone: "error" }, 7000); } finally { release(); }
       }, 5000);
     },
-  };
+  }), [push, remove]);
   return (
     <Ctx.Provider value={apiValue}>
       {children}

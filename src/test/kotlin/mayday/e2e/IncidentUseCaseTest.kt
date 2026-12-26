@@ -197,4 +197,36 @@ class IncidentUseCaseTest : BrowserContract() {
         assertThat(suggestions).hasCount(0)
         assertThat(commander).hasValue("Quinn Commander · $email")
     }
+
+    @Test
+    fun `28 a responder edits a title, goes back in the history to another incident, and that incident keeps its title`() {
+        val (first, second) = unique("Orders are slow") to unique("Search is down")
+        val (id, other) =
+            runBlocking {
+                asCaller(principal("admin")) {
+                    listOf(first, second).map {
+                        incidentService.declare(NewIncident(it, severity = Severity.SEV3, teamIds = listOf(team.id))).id
+                    }
+                }
+            }
+        signIn()
+        page.getByText(first).click()
+        assertThat(page.getByRole(AriaRole.HEADING, Page.GetByRoleOptions().setName(first))).isVisible()
+        page.getByRole(AriaRole.LINK, Page.GetByRoleOptions().setName("Incidents")).first().click()
+        page.getByText(second).click()
+        button("Edit title").click()
+        val title = page.locator("form input").first()
+        assertThat(title).hasValue(second)
+        title.fill("$second again")
+
+        // The history menu of the back button goes back two pages at one time.
+        page.evaluate("() => history.go(-2)")
+        assertThat(page.getByRole(AriaRole.HEADING, Page.GetByRoleOptions().setName(first))).isVisible()
+        button("Edit title").click()
+        assertThat(title).hasValue(first)
+        page.waitForResponse("**/mayday.v1.IncidentService/UpdateIncident") { button("Save", exact = true).click() }
+
+        val titles = runBlocking { asCaller(principal("admin")) { listOf(id, other).map { incidentQueries.get(it).title } } }
+        assertEquals(listOf(first, second), titles)
+    }
 }

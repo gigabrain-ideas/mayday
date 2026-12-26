@@ -1,15 +1,19 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
-import { items, rpc, type Me, type Page, type Project, type Team } from "./api";
-import { RELOAD_SPREAD, closeLive, useLive } from "./hooks";
+import { create } from "@bufbuild/protobuf";
+import type { Project, Team } from "@/gen/mayday/v1/directory_pb";
+import { UserSchema, type Me, type User } from "@/gen/mayday/v1/identity_pb";
+import { items, rpc } from "./api";
+import { useLive } from "./hooks";
+import { closeLive, RELOAD_SPREAD } from "./live";
 import { signOut } from "./oidc";
-import { forgetPeople, person, usePeopleVersion } from "./people";
+import { forgetPeople } from "./people";
 
 interface Session {
   me: Me;
+  user: User;
   teams: Team[];
   projects: Project[];
   teamName(id: string): string;
-  userName(id?: string | null): string;
   isAdmin: boolean;
   canWrite: boolean;
   reloadDirectory(): void;
@@ -23,24 +27,18 @@ export function SessionProvider({ me, onLogout, onReloadMe, children }: { me: Me
   const [teams, setTeams] = useState<Team[]>([]);
   const [projects, setProjects] = useState<Project[]>([]);
   const reloadDirectory = useCallback(() => {
-    items(rpc.directory.listTeams<Page<Team>>()).then(setTeams).catch(() => {});
-    items(rpc.directory.listProjects<Page<Project>>()).then(setProjects).catch(() => {});
+    items(rpc.directory.listTeams({})).then(setTeams).catch(() => {});
+    items(rpc.directory.listProjects({})).then(setProjects).catch(() => {});
     forgetPeople();
   }, []);
   useEffect(reloadDirectory, [reloadDirectory]);
   useLive({ types: ["agent.changed"] }, (t) => t === "agent.changed", onReloadMe, RELOAD_SPREAD);
-  const people = usePeopleVersion();
 
   const value = useMemo<Session>(() => {
     const teamById = new Map(teams.map((t) => [t.id, t]));
     return {
-      me, teams, projects,
+      me, user: me.user ?? create(UserSchema), teams, projects,
       teamName: (id) => teamById.get(id)?.name ?? id.slice(0, 8),
-      userName: (id) => {
-        if (!id) return "—";
-        const u = person(id);
-        return u ? u.name : u === null ? "Unknown" : "…";
-      },
       isAdmin: me.canAdminister,
       canWrite: me.canWrite,
       reloadDirectory,
@@ -51,7 +49,7 @@ export function SessionProvider({ me, onLogout, onReloadMe, children }: { me: Me
         await signOut();
       },
     };
-  }, [me, teams, projects, people, reloadDirectory, onLogout, onReloadMe]);
+  }, [me, teams, projects, reloadDirectory, onLogout, onReloadMe]);
   return <Ctx.Provider value={value}>{children}</Ctx.Provider>;
 }
 

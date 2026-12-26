@@ -9,7 +9,7 @@ import mayday.shared.infrastructure.credentials.CredentialProviderFactory
 import java.net.URI
 import java.nio.file.Path
 
-/** Sink settings from the MAYDAY_AUDIT_* environment variables. See docs/domains/audit.md. */
+/** Sink settings from the MAYDAY_AUDIT_* environment variables. See docs/deployment.md (Audit stream). */
 data class AuditSinkConfig(
     val sinks: List<String> = listOf("stdout"),
     val file: String = "",
