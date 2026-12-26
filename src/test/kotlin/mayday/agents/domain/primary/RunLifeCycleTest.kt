@@ -21,6 +21,7 @@ import mayday.organization.domain.primary.agentSignIn
 import mayday.organization.domain.services.asCaller
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Severity
+import mayday.shared.domain.secondary.inmemory.TestClock
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.beans.factory.annotation.Value
@@ -44,6 +45,7 @@ class RunLifeCycleTest
         private val incidents: Incidents,
         private val histories: History,
         private val executor: RunExecutor,
+        private val clock: TestClock,
         @Value("\${mayday.agent-concurrency}") private val concurrency: Int,
     ) {
         private suspend fun incident() =
@@ -215,5 +217,24 @@ class RunLifeCycleTest
                 assertFailsWith<Conflict> { asCaller(f.lead) { agentRuns.approve(run.id) } }
                 agentRuns.reapStale(Duration.ZERO)
                 assertEquals(RunStatus.CANCELLED, cancel(run.id).status, "a second cancel changes nothing")
+            }
+
+        @Test
+        fun `an agent reports progress on a long run and the run fails only when the agent then reports nothing for 30 minutes`() =
+            suspendTest {
+                val agent = external(Delivery.PULL)
+                val run = analyze(incident().id, agent.id)
+                val signedIn = identity.agentSignIn(agent)
+                asCaller(signedIn) { agentRuns.claim(5) }
+                clock.advance(Duration.ofMinutes(20))
+                asCaller(signedIn) { agentRuns.progress(run.id, "Reading logs") }
+
+                clock.advance(Duration.ofMinutes(30))
+                agentRuns.reapStale(Duration.ofMinutes(30))
+                assertEquals(RunStatus.RUNNING, status(run.id), f.runs.get(run.id)!!.error)
+
+                clock.advance(Duration.ofSeconds(1))
+                agentRuns.reapStale(Duration.ofMinutes(30))
+                assertEquals(RunStatus.FAILED, status(run.id))
             }
     }

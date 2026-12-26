@@ -56,6 +56,7 @@ stateDiagram-v2
 ```
 
 - `RunStatus.canBecome` holds the permitted changes. A run in QUEUED or DISPATCHED can also end: an agent can report before its webhook answers, and a person can cancel.
+- The reaper marks an active run as failed when its agent reported nothing for `MAYDAY_AGENTS_STALE_AFTER`. The time starts again with each progress report. Without a report it starts when the run starts, or when the run is created if it did not start.
 - A finished run does not change. A late result, a failed webhook or the reaper adds no history note and no audit record. An agent that reports on a finished run gets `conflict`.
 - The built-in agent reads the status before each LLM turn and each tool call. After a cancel it does no further step.
 

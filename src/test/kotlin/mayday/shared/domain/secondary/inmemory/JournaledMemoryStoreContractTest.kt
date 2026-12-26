@@ -4,9 +4,14 @@ import mayday.ComponentTest
 import mayday.agents.domain.model.Agent
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentKind
+import mayday.agents.domain.model.AgentRun
+import mayday.agents.domain.model.RunStatus
+import mayday.agents.domain.model.RunTrigger
+import mayday.agents.domain.model.SubjectKind
 import mayday.organization.domain.model.Team
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.User
+import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.secondary.StoreContract
 import mayday.suspendTest
@@ -113,5 +118,32 @@ class JournaledMemoryStoreContractTest : StoreContract() {
             upgraded.users.save(upgraded.users.get(renamed.id)!!.copy(disabled = true))
             assertEquals(true, upgraded.users.get(renamed.id)!!.disabled)
             upgraded.close()
+        }
+
+    @Test
+    fun `Mayday restarts and a run keeps the time of its last report`() =
+        suspendTest {
+            val dir = Files.createTempDirectory("mayday")
+            val now = Instant.parse("2026-01-01T12:00:00Z")
+            val run =
+                AgentRun(
+                    Ids.new(),
+                    Ids.new(),
+                    "Analyst",
+                    AgentAction.ANALYZE,
+                    SubjectKind.INCIDENT,
+                    Ids.new(),
+                    "INC-1",
+                    status = RunStatus.RUNNING,
+                    trigger = RunTrigger.MANUAL,
+                    requestedBy = Actor.system,
+                    createdAt = now,
+                    startedAt = now,
+                    lastReportAt = now.plusSeconds(1200),
+                )
+            MemoryStore(dir).apply { runs.save(run, null) }.close()
+            val second = MemoryStore(dir)
+            assertEquals(now.plusSeconds(1200), second.runs.get(run.id)!!.lastReportAt)
+            second.close()
         }
 }

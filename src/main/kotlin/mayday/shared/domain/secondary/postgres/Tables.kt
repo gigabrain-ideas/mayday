@@ -389,6 +389,7 @@ object RunsT : Rows("agent_runs") {
     val error = varchar("error")
     val createdAt = timestamp("created_at")
     val startedAt = timestamp("started_at")
+    val lastReportAt = timestamp("last_report_at")
     val finishedAt = timestamp("finished_at")
     val traceId = varchar("trace_id")
     val requiresApproval = boolean("requires_approval")
