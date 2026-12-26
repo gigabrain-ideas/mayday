@@ -35,7 +35,7 @@ class PolicyReplicaTest
             PolicyService(
                 f.store.settings,
                 f.store.changeRequests,
-                OrganizationService(f.store.projects, f.store.teams, f.clock),
+                OrganizationService(f.store.projects, f.store.teams),
                 f.events,
                 f.clock,
                 AuditTrail.none,

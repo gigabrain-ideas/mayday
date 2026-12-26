@@ -1,6 +1,7 @@
 package mayday.shared.application.security
 
 import mayday.organization.application.security.SignIn
+import mayday.organization.domain.model.OrgRole
 import mayday.shared.application.http.errorBody
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.context.annotation.Bean
@@ -70,7 +71,8 @@ class SecurityConfiguration {
 
     /** Organization roles: an administrator has every right of a member, a member every right of a viewer. */
     @Bean
-    fun roleHierarchy(): RoleHierarchy = RoleHierarchyImpl.fromHierarchy("ROLE_ADMIN > ROLE_MEMBER\nROLE_MEMBER > ROLE_VIEWER")
+    fun roleHierarchy(): RoleHierarchy =
+        RoleHierarchyImpl.fromHierarchy(OrgRole.entries.sortedByDescending { it.rank }.joinToString(" > ") { it.authority })
 
     /** 401 with `WWW-Authenticate: Bearer` (RFC 6750) and the error body of every Mayday HTTP error. */
     private fun unauthenticated() =

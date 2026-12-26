@@ -118,8 +118,8 @@ private fun signal(
     description: String,
 ) = AlertSignal(
     title = annotations["summary"] ?: labels["alertname"] ?: "Alert",
-    severity = severityOf(labels["severity"]),
-    alertLabels = listOfNotNull(team ?: labels["team"]),
+    severity = severityOf(labels["severity"]) ?: AlertSignal.DEFAULT_SEVERITY,
+    alertLabels = listOfNotNull(team?.takeIf { it.isNotBlank() } ?: labels["team"]),
     source = source,
     fingerprint = fingerprint?.takeIf { it.isNotBlank() },
     status = if (resolved) AlertStatus.RESOLVED else AlertStatus.FIRING,
@@ -129,12 +129,13 @@ private fun signal(
     runbookUrl = annotations["runbook_url"],
 )
 
-fun severityOf(s: String?): Severity =
+/** Null for a word that Mayday does not know. */
+private fun severityOf(s: String?): Severity? =
     when (s?.lowercase()) {
         "critical", "page", "p1", "sev1", "fatal" -> Severity.SEV1
         "high", "error", "major", "p2", "sev2" -> Severity.SEV2
         "warning", "warn", "medium", "p3", "sev3" -> Severity.SEV3
         "low", "minor", "p4", "sev4" -> Severity.SEV4
         "info", "informational", "p5", "sev5" -> Severity.SEV5
-        else -> Severity.SEV3
+        else -> null
     }

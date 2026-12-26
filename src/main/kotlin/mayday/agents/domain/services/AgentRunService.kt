@@ -91,6 +91,8 @@ class AgentRunService(
         return DelegatedRun(run.id, find(run.agentId) ?: return null, run.onBehalfOf ?: return null)
     }
 
+    override suspend fun runActive(runId: UUID): Boolean = runs.get(runId)?.status?.active == true
+
     override suspend fun claim(limit: Int?): List<ClaimedRun> {
         val by = caller()
         if (!by.isAgent || by.isDelegated) throw Forbidden("Only an agent identity can claim runs")

@@ -6,6 +6,7 @@ import mayday.oncall.domain.model.PeriodUnit
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleInput
 import mayday.oncall.domain.model.ScheduleOverride
+import mayday.oncall.domain.model.ScheduleOverrideView
 import mayday.oncall.domain.model.SchedulePeriod
 import mayday.oncall.domain.model.ScheduleRotation
 import mayday.oncall.domain.primary.OnCallSchedules
@@ -33,7 +34,6 @@ import java.time.Duration
 import java.time.Instant
 import java.util.UUID
 
-private val MAX_WINDOW: Duration = Duration.ofDays(93)
 private val MAX_OVERRIDE: Duration = Duration.ofDays(366)
 private const val MAX_ROTATIONS = 10
 private const val MAX_WINDOWS = 12
@@ -114,13 +114,12 @@ class OnCallService(
         val by = caller()
         val s = schedules.get(id) ?: throw NotFound("Schedule")
         requireOwner(by, s.teamIds.map { directory.team(it) })
-        overrides.deleteBySchedule(s.id)
         schedules.delete(s.id)
         changed(s.teamIds, s.id)
     }
 
     @CanWrite
-    override suspend fun createOverride(input: OverrideInput): ScheduleOverride {
+    override suspend fun createOverride(input: OverrideInput): ScheduleOverrideView {
         val by = caller()
         val s = schedules.get(input.scheduleId) ?: throw NotFound("Schedule")
         val teams = s.teamIds.map { directory.team(it) }
@@ -138,7 +137,6 @@ class OnCallService(
             ScheduleOverride(
                 Ids.new(),
                 s.id,
-                s.teamIds,
                 target.id,
                 input.startsAt,
                 input.endsAt,
@@ -148,18 +146,19 @@ class OnCallService(
             )
         overrides.save(o)
         changed(s.teamIds, s.id)
-        return o
+        return ScheduleOverrideView(o, s.teamIds)
     }
 
     @CanWrite
     override suspend fun deleteOverride(id: UUID) {
         val by = caller()
         val o = overrides.get(id) ?: throw NotFound("Override")
-        if (!isLead(by, o.teamIds.map { directory.team(it) }) && by.user?.id != o.userId) {
+        val s = schedules.get(o.scheduleId) ?: throw NotFound("Schedule")
+        if (!isLead(by, s.teamIds.map { directory.team(it) }) && by.user?.id != o.userId) {
             throw Forbidden("Only a team lead and the person who covers can remove an override")
         }
         overrides.delete(o.id)
-        changed(o.teamIds, o.scheduleId)
+        changed(s.teamIds, s.id)
     }
 
     @CanRead
@@ -213,26 +212,34 @@ class OnCallService(
     ) {
         val now = clock.instant()
         val stays =
-            identity
-                .byIds(listOf(userId))
-                .firstOrNull()
-                ?.teams
-                ?.keys
-                .orEmpty() - teamId
-        for (s in schedules.byTeam(teamId)) {
-            if (userId !in s.participants || s.teamIds.any { it in stays }) continue
-            val updated =
-                s.copy(
-                    rotations = s.rotations.map { it.copy(participants = it.participants - userId) },
-                    updatedAt = now,
-                    version =
-                        s.version + 1,
-                )
-            runCatching { schedules.save(updated, s.version) }
+            retryLostRace("Read the other teams of user $userId") {
+                identity
+                    .byIds(listOf(userId))
+                    .firstOrNull()
+                    ?.teams
+                    ?.keys
+                    .orEmpty() - teamId
+            } ?: return
+
+        fun leavesWith(s: Schedule) = s.teamIds.none { it in stays }
+        val left = mutableSetOf<UUID>()
+        for (listed in retryLostRace("Read the schedules of team $teamId") { schedules.byTeam(teamId) }.orEmpty()) {
+            var leaves = leavesWith(listed)
+            retryLostRace("Save schedule ${listed.id} without user $userId") {
+                val s = schedules.get(listed.id)
+                leaves = s != null && leavesWith(s)
+                if (s == null || !leaves || userId !in s.participants) return@retryLostRace
+                val rotations = s.rotations.map { it.copy(participants = it.participants - userId) }
+                schedules.save(s.copy(rotations = rotations, updatedAt = now, version = s.version + 1), s.version)
+            }
+            if (leaves) left += listed.id
         }
-        for (o in overrides.endingAfter(teamId, userId, now)) {
-            if (o.teamIds.any { it in stays }) continue
-            if (o.startsAt >= now) overrides.delete(o.id) else overrides.save(o.copy(endsAt = now))
+        val ending = retryLostRace("Read the overrides of user $userId") { overrides.endingAfter(teamId, userId, now) }.orEmpty()
+        for (o in ending) {
+            if (o.scheduleId !in left) continue
+            retryLostRace("End override ${o.id} of user $userId") {
+                if (o.startsAt >= now) overrides.delete(o.id) else overrides.save(o.copy(endsAt = now))
+            }
         }
         changed(listOf(teamId), null)
     }
@@ -248,7 +255,7 @@ class OnCallService(
             s.rotations.maxOfOrNull {
                 SchedulePeriods.length(it)
             } ?: Duration.ZERO
-        ).multipliedBy(2).coerceAtLeast(Duration.ofDays(2)).coerceAtMost(MAX_WINDOW)
+        ).multipliedBy(2).coerceAtLeast(Duration.ofDays(2)).coerceAtMost(SchedulePeriods.MAX_WINDOW)
 
     private fun ScheduleRotation.trimmed() = copy(name = name.trim())
 

@@ -25,6 +25,7 @@ import mayday.agents.domain.secondary.RunRepository
 import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertDefinition
 import mayday.alerting.domain.model.AlertFilter
+import mayday.alerting.domain.model.AlertPosition
 import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.secondary.AlertDefinitionRepository
 import mayday.alerting.domain.secondary.AlertRepository
@@ -81,6 +82,7 @@ import mayday.runbooks.domain.model.RunbookStatus
 import mayday.runbooks.domain.secondary.RunbookRepository
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Ids
+import mayday.shared.domain.model.IncidentKey
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.Page
 import mayday.shared.domain.model.Severity
@@ -159,8 +161,9 @@ class PostgresStore(
         const val MISSING = "It refers to a record that does not exist."
         const val IN_USE = "It is in use. The audit trail keeps its references."
         const val SCAN_BATCH = 500
+        val LIKE_SYNTAX = Regex("""[\\%_]""")
         val translator = SQLErrorCodeSQLExceptionTranslator("PostgreSQL")
-        val ACTIVE_RUNS = listOf(RunStatus.QUEUED, RunStatus.DISPATCHED, RunStatus.RUNNING).map { it.name }
+        val ACTIVE_RUNS = RunStatus.entries.filter { it.active }.map { it.name }
     }
 
     // ---- helpers ----
@@ -249,6 +252,10 @@ class PostgresStore(
         }
     }
 
+    /** The LIKE pattern of a value that contains the trimmed text as it is. Null when it is blank. */
+    private fun containing(text: String?) =
+        text?.trim()?.takeIf { it.isNotEmpty() }?.let { "%${LIKE_SYNTAX.replace(it) { c -> "\\${c.value}" }}%" }
+
     private fun <T> List<T>.page(
         limit: Int,
         cursor: (T) -> String,
@@ -281,7 +288,8 @@ class PostgresStore(
                         .firstOrNull()
                 }
 
-            override suspend fun list() = io { from(ProjectsT).select().orderBy(ProjectsT.createdAt.asc()).map { it.project() } }
+            override suspend fun list() =
+                io { from(ProjectsT).select().orderBy(ProjectsT.createdAt.asc(), ProjectsT.id.asc()).map { it.project() } }
 
             override suspend fun save(project: Project) {
                 io {
@@ -304,7 +312,7 @@ class PostgresStore(
             from(TeamsT)
                 .select()
                 .where(where)
-                .orderBy(TeamsT.createdAt.asc())
+                .orderBy(TeamsT.createdAt.asc(), TeamsT.id.asc())
                 .rows(TeamsT.columns)
         if (rows.isEmpty()) return emptyList()
         val groups =
@@ -489,7 +497,7 @@ class PostgresStore(
             cursor: String?,
             limit: Int,
         ): Page<User> {
-            val q = query?.trim()?.takeIf { it.isNotEmpty() }?.let { "%${it.replace("%", "")}%" }
+            val q = containing(query)
             return io {
                 users({
                     listOfNotNull<ColumnDeclaring<Boolean>>(
@@ -504,7 +512,7 @@ class PostgresStore(
         }
 
         override suspend fun save(user: User) {
-            io(unique = "A user with this email exists") {
+            io(unique = "A user with this email or external ID exists") {
                 useTransaction {
                     upsert(UsersT, UsersT.id) {
                         set(UsersT.id, user.id)
@@ -672,7 +680,7 @@ class PostgresStore(
                     from(ChangeRequestsT)
                         .select()
                         .where(where)
-                        .orderBy(ChangeRequestsT.createdAt.asc())
+                        .orderBy(ChangeRequestsT.createdAt.asc(), ChangeRequestsT.id.asc())
                         .rows(ChangeRequestsT.columns)
                 val names =
                     names(
@@ -795,7 +803,7 @@ class PostgresStore(
             Incident(
                 id = id,
                 number = number,
-                key = "${r[IncidentsT.keyPrefix]}-$number",
+                key = IncidentKey(r[IncidentsT.keyPrefix]!!, number).toString(),
                 title = r[IncidentsT.title]!!,
                 description = r[IncidentsT.description]!!,
                 severity = Severity.valueOf(r[IncidentsT.severity]!!),
@@ -851,10 +859,7 @@ class PostgresStore(
         }
         f.from?.let { c += IncidentsT.reportedAt greaterEq it }
         f.to?.let { c += IncidentsT.reportedAt less it }
-        f.query
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-            ?.let { c += IncidentsT.search like "%${it.lowercase().replace("%", "")}%" }
+        containing(f.query)?.let { c += IncidentsT.search like it.lowercase() }
         return c
     }
 
@@ -918,95 +923,112 @@ class PostgresStore(
         override suspend fun save(
             incident: Incident,
             expectedVersion: Long?,
+        ) = io(unique = "Incident exists") { useTransaction { write(incident, expectedVersion) } }
+
+        override suspend fun saveOpenedBy(
+            alertId: UUID,
+            incident: Incident,
+        ) = io(unique = "Incident exists") {
+            useTransaction {
+                write(incident, null)
+                val linked =
+                    update(AlertsT) {
+                        set(AlertsT.incidentId, incident.id)
+                        set(AlertsT.version, AlertsT.version + 1L)
+                        where { (AlertsT.id eq alertId) and AlertsT.incidentId.isNull() }
+                    }
+                if (linked == 0) throw Conflict("The alert already has an incident")
+            }
+        }
+
+        private fun Database.write(
+            i: Incident,
+            expectedVersion: Long?,
         ) {
-            val prefix = incident.key.substringBeforeLast('-')
-            if (incident.key != "$prefix-${incident.number}") throw Invalid("The incident key must be the prefix and the number")
-            val i = incident
-            io(unique = "Incident exists") {
-                useTransaction {
-                    versioned(
-                        IncidentsT,
-                        IncidentsT.id,
-                        IncidentsT.version,
-                        i.id,
-                        expectedVersion,
-                        "The incident changed. Reload and try again.",
-                    ) {
-                        set(IncidentsT.id, i.id)
-                        set(IncidentsT.keyPrefix, prefix)
-                        set(IncidentsT.number, i.number)
-                        set(IncidentsT.title, i.title)
-                        set(IncidentsT.description, i.description)
-                        set(IncidentsT.severity, i.severity.name)
-                        set(IncidentsT.status, i.status.name)
-                        set(IncidentsT.commanderId, i.commanderId)
-                        set(IncidentsT.impactStartedAt, i.impactStartedAt)
-                        set(IncidentsT.impactEndedAt, i.impactEndedAt)
-                        set(IncidentsT.discoveredAt, i.discoveredAt)
-                        set(IncidentsT.reportedAt, i.reportedAt)
-                        set(IncidentsT.acknowledgedAt, i.acknowledgedAt)
-                        set(IncidentsT.resolvedAt, i.resolvedAt)
-                        set(IncidentsT.postmortemRequired, i.postmortemRequired)
-                        set(IncidentsT.postmortemDueAt, i.postmortemDueAt)
-                        set(IncidentsT.resolutionNotes, i.resolutionNotes)
-                        set(IncidentsT.createdBy, i.createdBy)
-                        set(IncidentsT.createdAt, i.createdAt)
-                        set(IncidentsT.updatedAt, i.updatedAt)
-                        set(IncidentsT.version, i.version)
+            val key =
+                IncidentKey.parse(i.key)?.takeIf { it.number == i.number }
+                    ?: throw Invalid("The incident key must be the prefix and the number")
+            versioned(
+                IncidentsT,
+                IncidentsT.id,
+                IncidentsT.version,
+                i.id,
+                expectedVersion,
+                "The incident changed. Reload and try again.",
+            ) {
+                set(IncidentsT.id, i.id)
+                set(IncidentsT.keyPrefix, key.prefix)
+                set(IncidentsT.number, i.number)
+                set(IncidentsT.title, i.title)
+                set(IncidentsT.description, i.description)
+                set(IncidentsT.severity, i.severity.name)
+                set(IncidentsT.status, i.status.name)
+                set(IncidentsT.commanderId, i.commanderId)
+                set(IncidentsT.impactStartedAt, i.impactStartedAt)
+                set(IncidentsT.impactEndedAt, i.impactEndedAt)
+                set(IncidentsT.discoveredAt, i.discoveredAt)
+                set(IncidentsT.reportedAt, i.reportedAt)
+                set(IncidentsT.acknowledgedAt, i.acknowledgedAt)
+                set(IncidentsT.resolvedAt, i.resolvedAt)
+                set(IncidentsT.postmortemRequired, i.postmortemRequired)
+                set(IncidentsT.postmortemDueAt, i.postmortemDueAt)
+                set(IncidentsT.resolutionNotes, i.resolutionNotes)
+                set(IncidentsT.createdBy, i.createdBy)
+                set(IncidentsT.createdAt, i.createdAt)
+                set(IncidentsT.updatedAt, i.updatedAt)
+                set(IncidentsT.version, i.version)
+            }
+            delete(IncidentTeamsT) { it.incidentId eq i.id }
+            batchInsert(IncidentTeamsT) {
+                i.teamIds.distinct().forEachIndexed {
+                    n,
+                    t,
+                    ->
+                    item {
+                        set(IncidentTeamsT.incidentId, i.id)
+                        set(IncidentTeamsT.teamId, t)
+                        set(IncidentTeamsT.ordinal, n)
                     }
-                    delete(IncidentTeamsT) { it.incidentId eq i.id }
-                    batchInsert(IncidentTeamsT) {
-                        i.teamIds.distinct().forEachIndexed {
-                            n,
-                            t,
-                            ->
+                }
+            }
+            delete(IncidentLabelsT) { it.incidentId eq i.id }
+            if (i.labels.isNotEmpty()) {
+                batchInsert(IncidentLabelsT) {
+                    i.labels.forEach { (k, v) ->
+                        item {
+                            set(IncidentLabelsT.incidentId, i.id)
+                            set(IncidentLabelsT.key, k)
+                            set(IncidentLabelsT.value, v)
+                        }
+                    }
+                }
+            }
+            delete(ActionItemsT) { it.incidentId eq i.id }
+            val pm = i.postmortem
+            if (pm == null) {
+                delete(PostmortemsT) { it.incidentId eq i.id }
+            } else {
+                upsert(PostmortemsT, PostmortemsT.incidentId) {
+                    set(PostmortemsT.incidentId, i.id)
+                    set(PostmortemsT.status, pm.status.name)
+                    set(PostmortemsT.summary, pm.summary)
+                    set(PostmortemsT.impact, pm.impact)
+                    set(PostmortemsT.rootCause, pm.rootCause)
+                    set(PostmortemsT.detection, pm.detection)
+                    set(PostmortemsT.resolution, pm.resolution)
+                    set(PostmortemsT.lessons, pm.lessons)
+                    set(PostmortemsT.updatedBy, pm.updatedBy)
+                    set(PostmortemsT.updatedAt, pm.updatedAt)
+                }
+                if (pm.actionItems.isNotEmpty()) {
+                    batchInsert(ActionItemsT) {
+                        pm.actionItems.forEachIndexed { n, a ->
                             item {
-                                set(IncidentTeamsT.incidentId, i.id)
-                                set(IncidentTeamsT.teamId, t)
-                                set(IncidentTeamsT.ordinal, n)
-                            }
-                        }
-                    }
-                    delete(IncidentLabelsT) { it.incidentId eq i.id }
-                    if (i.labels.isNotEmpty()) {
-                        batchInsert(IncidentLabelsT) {
-                            i.labels.forEach { (k, v) ->
-                                item {
-                                    set(IncidentLabelsT.incidentId, i.id)
-                                    set(IncidentLabelsT.key, k)
-                                    set(IncidentLabelsT.value, v)
-                                }
-                            }
-                        }
-                    }
-                    delete(ActionItemsT) { it.incidentId eq i.id }
-                    val pm = i.postmortem
-                    if (pm == null) {
-                        delete(PostmortemsT) { it.incidentId eq i.id }
-                    } else {
-                        upsert(PostmortemsT, PostmortemsT.incidentId) {
-                            set(PostmortemsT.incidentId, i.id)
-                            set(PostmortemsT.status, pm.status.name)
-                            set(PostmortemsT.summary, pm.summary)
-                            set(PostmortemsT.impact, pm.impact)
-                            set(PostmortemsT.rootCause, pm.rootCause)
-                            set(PostmortemsT.detection, pm.detection)
-                            set(PostmortemsT.resolution, pm.resolution)
-                            set(PostmortemsT.lessons, pm.lessons)
-                            set(PostmortemsT.updatedBy, pm.updatedBy)
-                            set(PostmortemsT.updatedAt, pm.updatedAt)
-                        }
-                        if (pm.actionItems.isNotEmpty()) {
-                            batchInsert(ActionItemsT) {
-                                pm.actionItems.forEachIndexed { n, a ->
-                                    item {
-                                        set(ActionItemsT.incidentId, i.id)
-                                        set(ActionItemsT.ordinal, n)
-                                        set(ActionItemsT.text, a.text)
-                                        set(ActionItemsT.owner, a.owner)
-                                        set(ActionItemsT.done, a.done)
-                                    }
-                                }
+                                set(ActionItemsT.incidentId, i.id)
+                                set(ActionItemsT.ordinal, n)
+                                set(ActionItemsT.text, a.text)
+                                set(ActionItemsT.owner, a.owner)
+                                set(ActionItemsT.done, a.done)
                             }
                         }
                     }
@@ -1193,10 +1215,7 @@ class PostgresStore(
         }
         f.from?.let { c += AlertsT.firstSeenAt greaterEq it }
         f.to?.let { c += AlertsT.firstSeenAt less it }
-        f.query
-            ?.trim()
-            ?.takeIf { it.isNotEmpty() }
-            ?.let { c += AlertsT.title ilike "%${it.replace("%", "")}%" }
+        containing(f.query)?.let { c += AlertsT.title ilike it }
         return c
     }
 
@@ -1282,17 +1301,11 @@ class PostgresStore(
             limit: Int,
         ): Page<Alert> {
             val c = alertConditions(filter) ?: return Page(emptyList())
-            val at = cursor?.let { runCatching { Instant.parse(it.substringBefore('|')) }.getOrNull() }
-            val after = cursor?.substringAfter('|')?.let { Ids.of(it, "cursor") }
             val all =
                 c +
                     listOfNotNull(
-                        if (at != null &&
-                            after != null
-                        ) {
-                            (AlertsT.firstSeenAt less at) or ((AlertsT.firstSeenAt eq at) and (AlertsT.id less after))
-                        } else {
-                            null
+                        cursor?.let(AlertPosition::of)?.let { (at, id) ->
+                            (AlertsT.firstSeenAt less at) or ((AlertsT.firstSeenAt eq at) and (AlertsT.id less id))
                         },
                     )
             return io {
@@ -1305,7 +1318,7 @@ class PostgresStore(
                         .limit(limit + 1)
                         .rows(AlertsT.columns),
                 )
-            }.page(limit) { "${it.firstSeenAt}|${it.id}" }
+            }.page(limit) { AlertPosition(it).toString() }
         }
 
         override suspend fun count(filter: AlertFilter): Long {
@@ -1364,7 +1377,7 @@ class PostgresStore(
             from(AgentsT)
                 .select()
                 .where(where)
-                .orderBy(AgentsT.createdAt.asc())
+                .orderBy(AgentsT.createdAt.asc(), AgentsT.id.asc())
                 .rows(AgentsT.columns)
         if (rows.isEmpty()) return emptyList()
         val keys = rows.map { it[AgentsT.id]!! }
@@ -1531,7 +1544,7 @@ class PostgresStore(
                     .where { IncidentsT.id inList incidentIds }
                     .associate {
                         it[IncidentsT.id]!! to
-                            "${it[IncidentsT.keyPrefix]}-${it[IncidentsT.number]}"
+                            IncidentKey(it[IncidentsT.keyPrefix]!!, it[IncidentsT.number]!!).toString()
                     }
             }
         val alertTitles =
@@ -1703,7 +1716,7 @@ class PostgresStore(
                     from(McpServersT)
                         .select()
                         .where(where)
-                        .orderBy(McpServersT.createdAt.asc())
+                        .orderBy(McpServersT.createdAt.asc(), McpServersT.id.asc())
                         .rows(McpServersT.columns)
                 if (rows.isEmpty()) return emptyList()
                 val tools =
@@ -2022,7 +2035,6 @@ class PostgresStore(
             }
         }
 
-    /** The teams of an override are the teams of its schedule. */
     override val overrides =
         object : OverrideRepository {
             private fun Database.load(where: () -> ColumnDeclaring<Boolean>): List<ScheduleOverride> {
@@ -2033,13 +2045,10 @@ class PostgresStore(
                         .where(where)
                         .orderBy(OverridesT.createdAt.asc(), OverridesT.id.asc())
                         .rows(OverridesT.columns)
-                if (rows.isEmpty()) return emptyList()
-                val teams = teamsOf(ScheduleTeamsT, rows.map { it[OverridesT.scheduleId]!! }.distinct())
                 return rows.map { r ->
                     ScheduleOverride(
                         r[OverridesT.id]!!,
                         r[OverridesT.scheduleId]!!,
-                        teams[r[OverridesT.scheduleId]!!].orEmpty(),
                         r[OverridesT.userId]!!,
                         r[OverridesT.startsAt]!!,
                         r[OverridesT.endsAt]!!,
@@ -2094,15 +2103,6 @@ class PostgresStore(
                             )
                     ) and (OverridesT.userId eq userId) and
                         (OverridesT.endsAt greater after)
-                }
-            }
-
-            override suspend fun deleteBySchedule(scheduleId: UUID) {
-                io {
-                    delete(OverridesT) {
-                        it.scheduleId eq
-                            scheduleId
-                    }
                 }
             }
         }
@@ -2284,14 +2284,21 @@ class PostgresStore(
         }
     }
 
-    private fun Database.addPages(e: Escalation) {
-        val stored =
+    /** The ordinal of a page is its position. */
+    private fun Database.savePages(e: Escalation) {
+        val failed =
             from(PagesT)
-                .select(count())
+                .select(PagesT.failed)
                 .where { PagesT.alertId eq e.id }
-                .map { it.getInt(1) }
-                .first()
-        val added = e.pages.withIndex().drop(stored)
+                .orderBy(PagesT.ordinal.asc())
+                .map { it[PagesT.failed]!! }
+        failed.zip(e.pages).withIndex().filter { (_, p) -> p.first != p.second.failed }.forEach { (n, p) ->
+            update(PagesT) {
+                set(PagesT.failed, p.second.failed)
+                where { (PagesT.alertId eq e.id) and (PagesT.ordinal eq n) }
+            }
+        }
+        val added = e.pages.withIndex().drop(failed.size)
         if (added.isEmpty()) return
         batchInsert(PagesT) {
             added.forEach { (n, p) ->
@@ -2350,7 +2357,7 @@ class PostgresStore(
                             set(EscalationsT.updatedAt, e.updatedAt)
                             set(EscalationsT.version, e.version)
                         }
-                        addPages(e)
+                        savePages(e)
                     }
                 }
             }

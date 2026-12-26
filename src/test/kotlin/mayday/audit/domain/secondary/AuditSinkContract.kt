@@ -9,10 +9,13 @@ import mayday.audit.domain.model.AuditOutcome
 import mayday.audit.domain.model.AuditParty
 import mayday.audit.domain.model.AuditSettings
 import mayday.audit.domain.secondary.inmemory.RecordingSink
-import mayday.audit.infrastructure.AuditChain
-import mayday.audit.infrastructure.AuditLog
+import mayday.audit.domain.services.AuditChain
+import mayday.audit.domain.services.AuditLog
+import mayday.audit.infrastructure.BufferedAuditDelivery
+import mayday.audit.infrastructure.JsonAuditRecordCodec
 import mayday.shared.domain.model.Ids
 import mayday.shared.infrastructure.json.JSON
+import org.springframework.core.task.SimpleAsyncTaskExecutor
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
@@ -23,7 +26,9 @@ import kotlin.test.assertTrue
  * so the hash chain verifies there; a refused delivery throws, so the audit log retries it.
  */
 abstract class AuditSinkContract {
-    protected val key = AuditChain.key("sink-contract")
+    private val codec = JsonAuditRecordCodec()
+    private val chain = AuditChain(codec)
+    protected val key = chain.key("sink-contract")
 
     /** The sink under test that delivers to a working destination. */
     protected abstract fun sink(): AuditSink
@@ -39,7 +44,9 @@ abstract class AuditSinkContract {
         quote: String = "plain",
     ): AuditBatch {
         val rec = RecordingSink()
-        val log = AuditLog(listOf(rec), AuditSettings(instance = "contract/1"), key)
+        val executor = SimpleAsyncTaskExecutor("audit-test-").apply { isDaemon = true }
+        val settings = AuditSettings(instance = "contract/1")
+        val log = AuditLog(BufferedAuditDelivery(listOf(rec), settings.sinkBuffer, executor), settings, key, codec, executor)
         repeat(n) {
             log.emit(
                 AuditEntry(
@@ -75,7 +82,7 @@ abstract class AuditSinkContract {
                     .jsonPrimitive.content
             }
         assertEquals(b.records.map { it.id }, ids)
-        val report = AuditChain.verify(got.asSequence(), key)
+        val report = chain.verify(got.asSequence(), key)
         assertTrue(report.ok, report.problems.toString())
     }
 
@@ -83,7 +90,7 @@ abstract class AuditSinkContract {
     fun `special characters survive delivery`() {
         val b = batch(3, quote = "x\"y\\z</script>ü")
         sink().write(b)
-        assertTrue(AuditChain.verify(received().asSequence(), key).ok)
+        assertTrue(chain.verify(received().asSequence(), key).ok)
     }
 
     @Test

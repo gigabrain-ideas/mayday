@@ -14,6 +14,7 @@ class PagingConfiguration {
         with(props.paging) {
             WebhookPager(
                 webhookUrl.trim(),
+                props.baseUrl,
                 webhookSecret,
                 webhookHeaders
                     .takeIf {

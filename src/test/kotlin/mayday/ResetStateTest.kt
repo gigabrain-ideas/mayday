@@ -48,7 +48,7 @@ class ResetStateTest {
         val MUTABLE = listOf(java.util.Map::class.java, java.util.Collection::class.java)
 
         /** What [ResetState] puts back before each test. */
-        val RESET = listOf("AuditLog", "BackgroundWork", "BudgetPause", "MemoryStore", "PolicyService")
+        val RESET = listOf("AuditLog", "BackgroundWork", "BudgetPause", "BufferedAuditDelivery", "MemoryStore", "PolicyService")
 
         val NO_RESET =
             mapOf(

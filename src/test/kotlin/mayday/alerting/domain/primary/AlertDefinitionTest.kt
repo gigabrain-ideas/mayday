@@ -94,4 +94,22 @@ class AlertDefinitionTest
                 assertEquals(listOf(shared.id), asCaller(f.viewer) { definitions.list(f.team.id) }.map { it.id })
                 eventually { f.auditSink.records.any { it.action == "alert_definition.deleted" && it.target?.id == own.id.toString() } }
             }
+
+        @Test
+        fun `an alert with a blank source counts as source api, for its definition and for its duplicates`() =
+            suspendTest {
+                val direct =
+                    asCaller(f.lead) {
+                        definitions.create(AlertDefinitionInput("Direct", listOf(f.team.id), "api", groupBy = listOf("host")))
+                    }
+                val blank = asCaller(f.admin) { alerts.ingest(signal(mapOf("host" to "db-1"), source = " ")) }
+                assertEquals(listOf(f.team.id), blank.alert.teamIds, "the definition for the source api takes it")
+                assertEquals("api", blank.alert.source)
+                val unmatched = signal(mapOf("host" to "db-1"), team = "sre", source = "")
+                asCaller(f.lead) { definitions.delete(direct.id) }
+                val first = asCaller(f.admin) { alerts.ingest(unmatched) }
+                val again = asCaller(f.admin) { alerts.ingest(unmatched.copy(source = "api")) }
+                assertEquals(first.alert.id, again.alert.id)
+                assertEquals(2, again.alert.count)
+            }
     }

@@ -29,6 +29,9 @@ data class Principal(
     val isDelegated: Boolean get() = actor.kind == ActorKind.AGENT && user != null
     val isAgent: Boolean get() = actor.kind == ActorKind.AGENT
 
+    /** The built-in agent on an automatic run (a run with no person behind it) opens no incident, neither directly nor with an alert. */
+    val opensIncidents: Boolean get() = !(isAgent && !isDelegated && runId != null)
+
     fun has(scope: TokenScope) = scope in scopes
 
     companion object {
