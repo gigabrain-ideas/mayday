@@ -4,7 +4,7 @@ import mayday.oncall.domain.model.OnCall
 import mayday.oncall.domain.model.OverrideInput
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleInput
-import mayday.oncall.domain.model.ScheduleOverride
+import mayday.oncall.domain.model.ScheduleOverrideView
 import mayday.oncall.domain.model.SchedulePeriod
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.Team
@@ -24,7 +24,7 @@ interface OnCallSchedules {
     suspend fun delete(id: UUID)
 
     /** Team owners plug in any team member. Team members plug in only themselves. */
-    suspend fun createOverride(input: OverrideInput): ScheduleOverride
+    suspend fun createOverride(input: OverrideInput): ScheduleOverrideView
 
     suspend fun deleteOverride(id: UUID)
 

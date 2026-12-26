@@ -14,6 +14,7 @@ import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.primary.Incidents
 import mayday.oncall.domain.model.EscalationLevel
+import mayday.oncall.domain.model.EscalationPolicy
 import mayday.oncall.domain.model.EscalationPolicyInput
 import mayday.oncall.domain.model.EscalationStatus
 import mayday.oncall.domain.model.EscalationTarget
@@ -25,6 +26,8 @@ import mayday.oncall.domain.primary.EscalationQueries
 import mayday.oncall.domain.primary.Escalations
 import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.oncall.domain.primary.ScheduleQueries
+import mayday.oncall.domain.secondary.EscalationPolicyRepository
+import mayday.oncall.domain.services.EscalationService
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.TokenScope
@@ -43,6 +46,7 @@ import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.NotFound
 import mayday.shared.domain.model.Severity
+import mayday.shared.domain.model.Unavailable
 import mayday.shared.domain.secondary.inmemory.TestClock
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
@@ -247,6 +251,113 @@ class EscalationTest
                 assertEquals(b.id, asCaller(f.viewer) { escalationQ.policies(f.team.id) }.first().id)
             }
 
+        @Test
+        fun `a colleague edits the old default policy at the moment a lead sets a new one, and the team keeps one default`() =
+            suspendTest {
+                val levels = listOf(EscalationLevel(5, listOf(user(f.memberUser.id))))
+                val a = asCaller(f.lead) { esc.create(EscalationPolicyInput(f.team.id, "A", levels = levels, teamDefault = true)) }
+                val repository = f.store.escalationPolicies
+                val racing =
+                    object : EscalationPolicyRepository by repository {
+                        private var raced = false
+
+                        override suspend fun save(
+                            policy: EscalationPolicy,
+                            expectedVersion: Long?,
+                        ) {
+                            if (policy.id == a.id && !raced) {
+                                raced = true
+                                repository.save(a.copy(description = "Edited", version = a.version + 1), a.version)
+                            }
+                            repository.save(policy, expectedVersion)
+                        }
+                    }
+                val service =
+                    EscalationService(
+                        racing,
+                        f.store.escalations,
+                        alertsQ,
+                        onCall,
+                        f.identity,
+                        f.directory,
+                        f.policy,
+                        f.events,
+                        clock,
+                        f.pager,
+                    )
+                val b = asCaller(f.lead) { service.create(EscalationPolicyInput(f.team.id, "B", levels = levels, teamDefault = true)) }
+                val policies = asCaller(f.viewer) { escalationQ.policies(f.team.id) }
+                assertEquals(listOf(b.id), policies.filter { it.teamDefault }.map { it.id })
+                assertEquals("Edited", policies.single { it.id == a.id }.description)
+            }
+
+        @Test
+        fun `the database is busy for a moment while a lead sets a new default policy, and the team keeps one default`() =
+            suspendTest {
+                val levels = listOf(EscalationLevel(5, listOf(user(f.memberUser.id))))
+                val a = asCaller(f.lead) { esc.create(EscalationPolicyInput(f.team.id, "A", levels = levels, teamDefault = true)) }
+                val repository = f.store.escalationPolicies
+                val busy = mutableSetOf<String>()
+
+                fun busyOnce(step: String) {
+                    if (busy.add(step)) throw Unavailable("The database is busy. Try again.")
+                }
+                val busyPolicies =
+                    object : EscalationPolicyRepository by repository {
+                        override suspend fun byTeam(teamId: UUID) = busyOnce("list").let { repository.byTeam(teamId) }
+
+                        override suspend fun save(
+                            policy: EscalationPolicy,
+                            expectedVersion: Long?,
+                        ) {
+                            if (policy.id == a.id) busyOnce("old default")
+                            repository.save(policy, expectedVersion)
+                        }
+                    }
+                val service =
+                    EscalationService(
+                        busyPolicies,
+                        f.store.escalations,
+                        alertsQ,
+                        onCall,
+                        f.identity,
+                        f.directory,
+                        f.policy,
+                        f.events,
+                        clock,
+                        f.pager,
+                    )
+                val b = asCaller(f.lead) { service.create(EscalationPolicyInput(f.team.id, "B", levels = levels, teamDefault = true)) }
+                assertEquals(setOf("list", "old default"), busy)
+                val policies = asCaller(f.viewer) { escalationQ.policies(f.team.id) }
+                assertEquals(listOf(b.id), policies.filter { it.teamDefault }.map { it.id })
+            }
+
+        @Test
+        fun `one tick pages up to 5000 due escalations and the next tick pages the rest`() =
+            suspendTest {
+                val p = twoLevels()
+                val alert = fire()
+                val first = f.store.escalations.get(alert.id)!!
+                val copies = List(5000) { Ids.new() }
+                copies.forEach {
+                    f.store.alerts.save(asCaller(f.viewer) { alertsQ.get(alert.id) }.copy(id = it, fingerprint = "$it"), null)
+                    f.store.escalations.save(first.copy(id = it), null)
+                }
+                clock.advance(Duration.ofMinutes(5))
+                assertEquals(5000, esc.tick())
+                assertEquals(1, esc.tick())
+                assertEquals(0, esc.tick())
+                val levels =
+                    (copies + alert.id).map { id ->
+                        f.store.escalations
+                            .get(id)!!
+                            .pages
+                            .map { it.level }
+                    }
+                assertEquals(setOf(listOf(1, 2)), levels.toSet(), "each escalation of ${p.name} is paged once")
+            }
+
         private val automaticAgent =
             Principal(
                 Actor.Agent(Ids.new(), "Mayday agent"),
@@ -430,13 +541,6 @@ class EscalationTest
                         .recipients
                         .map { it.id },
                 )
-                assertEquals(
-                    "http://mayday.test/alerts/${alert.id}",
-                    f.pager.pages
-                        .single()
-                        .alertUrl,
-                )
-
                 clock.advance(Duration.ofMinutes(4))
                 esc.tick()
                 assertEquals(1, f.pager.pages.size)
@@ -611,6 +715,19 @@ class EscalationTest
                 asCaller(f.member) { alerts.resolve(alert.id) }
                 assertEquals(EscalationStatus.RESOLVED, asCaller(f.viewer) { escalationQ.escalation(alert.id) }.status)
                 assertFailsWith<Invalid> { asCaller(f.member) { esc.escalateNow(alert.id) } }
+            }
+
+        @Test
+        fun `a responder escalates an alert that has 100 pages and its history keeps the first page`() =
+            suspendTest {
+                twoLevels()
+                val alert = fire()
+                val e = f.store.escalations.get(alert.id)!!
+                val pages = List(100) { e.pages.single().copy(at = now.minusSeconds(100L - it)) }
+                f.store.escalations.save(e.copy(pages = pages, version = e.version + 1), e.version)
+                val next = asCaller(f.member) { esc.escalateNow(alert.id) }
+                assertEquals(pages, next.pages.dropLast(1))
+                assertEquals(2, next.pages.last().level)
             }
 
         @Test

@@ -13,10 +13,12 @@ import java.time.Duration
 
 /**
  * Sends each page as JSON to one endpoint (a chat bridge, an SMS gateway, a push service).
+ * The page links to the alert under [publicUrl], which has no slash at its end.
  * With a secret, X-Mayday-Signature = sha256=HMAC(secret, timestamp + "." + body), as for agent webhooks.
  */
 class WebhookPager(
     url: String,
+    private val publicUrl: String,
     private val secret: String = "",
     private val headers: Map<String, String> = emptyMap(),
     private val http: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
@@ -24,7 +26,7 @@ class WebhookPager(
     private val uri = URI(url)
 
     override suspend fun page(notice: PageNotice) {
-        val body = JSON.encodeToString(PageNoticeMessage.serializer(), notice.toMessage())
+        val body = JSON.encodeToString(PageNoticeMessage.serializer(), notice.toMessage(publicUrl))
         val ts = (System.currentTimeMillis() / 1000).toString()
         val req =
             HttpRequest

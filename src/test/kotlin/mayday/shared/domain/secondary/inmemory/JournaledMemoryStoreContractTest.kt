@@ -1,7 +1,11 @@
 package mayday.shared.domain.secondary.inmemory
 
 import mayday.ComponentTest
+import mayday.agents.domain.model.Agent
+import mayday.agents.domain.model.AgentAction
+import mayday.agents.domain.model.AgentKind
 import mayday.organization.domain.model.Team
+import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.User
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.secondary.StoreContract
@@ -33,6 +37,62 @@ class JournaledMemoryStoreContractTest : StoreContract() {
             assertEquals("X", second.teams.byAlertLabel("x")!!.name)
             assertEquals(n1 + 1, second.incidents.nextNumber())
             second.close()
+        }
+
+    @Test
+    fun `an administrator disables agents while another one deletes their team, and a restart keeps the agents as they are`() =
+        suspendTest {
+            val dir = Files.createTempDirectory("mayday")
+            val now = Instant.now()
+            val before =
+                MemoryStore(dir).use { store ->
+                    repeat(10) {
+                        val team = Team(Ids.new(), "x", "X", createdAt = now).also { store.teams.save(it) }.id
+                        val bots =
+                            List(200) {
+                                Agent(
+                                    Ids.new(),
+                                    "Bot",
+                                    kind = AgentKind.INTERNAL,
+                                    actions = setOf(AgentAction.ANALYZE),
+                                    teams = mapOf(team to TeamRole.MEMBER),
+                                    createdAt = now,
+                                    updatedAt = now,
+                                )
+                            }
+                        bots.forEach { store.agents.save(it) }
+                        race(bots.map { a -> { store.agents.save(a.copy(enabled = false)) } }) { store.teams.delete(team) }
+                    }
+                    store.agents.list()
+                }
+            MemoryStore(dir).use { store ->
+                assertEquals(emptyList(), store.agents.list() - before.toSet())
+            }
+        }
+
+    @Test
+    fun `an override that an earlier journal keeps with its teams still loads`() =
+        suspendTest {
+            val dir = Files.createTempDirectory("mayday")
+            val (one, many, schedule, team, person) = List(5) { Ids.new() }
+            val rest =
+                """"scheduleId":"$schedule","userId":"$person","startsAt":"2026-01-05T09:00:00Z","endsAt":"2026-01-06T09:00:00Z",""" +
+                    """"reason":"sick","createdBy":"$person","createdAt":"2026-01-05T08:00:00Z""""
+            Files.write(
+                dir.resolve("mayday.journal"),
+                listOf(
+                    """{"c":"schedule_overrides","id":"$one","v":{"id":"$one","teamId":"$team",$rest}}""",
+                    """{"c":"schedule_overrides","id":"$many","v":{"id":"$many","teamIds":["$team"],$rest}}""",
+                ),
+            )
+            MemoryStore(dir).use { store ->
+                for (id in listOf(one, many)) {
+                    val o = store.overrides.get(id)!!
+                    assertEquals(schedule, o.scheduleId)
+                    assertEquals(person, o.userId)
+                    assertEquals(Instant.parse("2026-01-06T09:00:00Z"), o.endsAt)
+                }
+            }
         }
 
     @Test

@@ -153,8 +153,8 @@ erDiagram
 - An incident has its own ID. Its key (for example `INC-42`) is `key_prefix` plus `number`, and `number` is unique. Callers can name an incident by its key, its number or its ID. `IncidentQueries.byRef` and `idOf` find the incident by the number and ignore the prefix, so an old key works after the prefix changes. `IncidentKey` has the format, the prefix rule (1 to 16 letters or digits) and the parser.
 - ID columns are `uuid`. The domain uses `java.util.UUID` for each ID. The API, MCP and SCIM edges parse each ID once. A value that is not a UUID is `Invalid`, and the error names the field. The stores do not validate IDs.
 - An actor is stored as columns: kind, user or agent foreign key, reference, name and `on_behalf_of`. The check `actor_valid` accepts only complete sets.
-- History is never deleted. A team, project, agent, runbook, schedule or escalation policy that incidents, alerts, activity entries, runs or escalations refer to cannot be deleted: both stores answer `Conflict`. Deleting an unused one works.
-- Search uses `pg_trgm` GIN indexes on user names and e-mails, alert titles and the generated column `incidents.search` (key and title).
+- History is never deleted. A team, project, agent, runbook, schedule or escalation policy that incidents, alerts, activity entries, runs or escalations refer to cannot be deleted: both stores answer `Conflict`. An agent trigger that is limited to a team also keeps the team: without the team, the trigger would fire for all teams. Deleting an unused one works. The settings and memberships of a team or project go with it, and the overrides of a schedule go with the schedule.
+- Search uses `pg_trgm` GIN indexes on user names and e-mails, alert titles and the generated column `incidents.search` (key, space, title). A search finds the literal text in any case: `%`, `_` and `\` are usual characters.
 - Activity (the history of alerts and incidents) and escalation pages only grow. `activity.subject_type` and `subject_id` name the alert or the incident.
 - Due runs and escalations are claimed with `FOR UPDATE SKIP LOCKED`, so parallel ticks claim each row once.
 

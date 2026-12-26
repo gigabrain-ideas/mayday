@@ -17,7 +17,7 @@ import java.util.UUID
 
 /** Pure resolution of rotations and overrides into schedule periods. No storage, no clock. */
 object SchedulePeriods {
-    private val MAX_WINDOW: Duration = Duration.ofDays(93)
+    val MAX_WINDOW: Duration = Duration.ofDays(93)
 
     fun window(
         from: Instant,

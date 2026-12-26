@@ -11,6 +11,7 @@ const val AGENT_CLIENTS_CACHE = "agent-clients"
 interface AgentRepository {
     suspend fun get(id: UUID): Agent?
 
+    /** In creation order: the triggers of an alert start runs in this order. */
     suspend fun list(): List<Agent>
 
     @Cacheable(AGENT_CLIENTS_CACHE, key = "#clientId", sync = true)
@@ -19,6 +20,7 @@ interface AgentRepository {
     @CacheEvict(AGENT_CLIENTS_CACHE, allEntries = true)
     suspend fun save(agent: Agent)
 
+    /** Fails with Conflict when a run refers to the agent, or anything that keeps who did it: history, settings, runbooks, postmortems. */
     @CacheEvict(AGENT_CLIENTS_CACHE, allEntries = true)
     suspend fun delete(id: UUID)
 }
