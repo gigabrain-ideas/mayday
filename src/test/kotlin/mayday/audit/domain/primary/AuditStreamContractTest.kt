@@ -30,8 +30,7 @@ import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.model.AuditOutcome
 import mayday.audit.domain.model.AuditRecord
 import mayday.audit.domain.secondary.inmemory.RecordingSink
-import mayday.audit.infrastructure.AuditChain
-import mayday.audit.infrastructure.AuditLog
+import mayday.audit.domain.services.AuditLog
 import mayday.eventually
 import mayday.incidents.domain.model.NewIncident
 import mayday.organization.domain.model.TokenScope
@@ -63,6 +62,7 @@ class AuditStreamContractTest
     constructor(
         private val sink: RecordingSink,
         private val auditLog: AuditLog,
+        private val verification: AuditVerification,
     ) : ServerContract() {
         private fun unique() = UUID.randomUUID().toString().take(8)
 
@@ -309,7 +309,7 @@ class AuditStreamContractTest
             suspendTest {
                 AuthServiceGrpcKt.AuthServiceCoroutineStub(channel).whoAmI(Empty.getDefaultInstance(), auth("member"))
                 await("any call") { it.action == "grpc:AuthService/WhoAmI" }
-                val report = AuditChain.verify(sink.lines.asSequence(), AuditChain.key("contract-test-secret"))
+                val report = verification.verify(sink.lines.asSequence(), verification.key("contract-test-secret"))
                 assertTrue(report.ok, report.problems.take(5).toString())
                 assertNotNull(report.instances.keys.singleOrNull())
                 assertEquals(
