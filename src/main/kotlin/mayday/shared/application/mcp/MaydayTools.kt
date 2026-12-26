@@ -44,6 +44,7 @@ import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.primary.Organization
+import mayday.organization.domain.primary.OrganizationQueries
 import mayday.organization.domain.services.asCaller
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Scope
@@ -148,6 +149,7 @@ class MaydayTools(
     private val incidents: Incidents,
     private val alerts: Alerts,
     private val directory: Organization,
+    private val organization: OrganizationQueries,
     private val policy: Policy,
     private val identity: Identity,
     @Lazy private val agents: AgentRuns,
@@ -279,8 +281,8 @@ class MaydayTools(
             },
             Tool(ToolSpec("list_teams", "List teams and projects.", S.obj())) { p, _, _ ->
                 buildJsonObject {
-                    put("teams", JSON.encodeToJsonElement(directory.teams().map { it.toJson() }))
-                    put("projects", JSON.encodeToJsonElement(directory.projects().map { it.toJson() }))
+                    put("teams", JSON.encodeToJsonElement(organization.teams().map { it.toJson() }))
+                    put("projects", JSON.encodeToJsonElement(organization.projects().map { it.toJson() }))
                 }
             },
             Tool(
@@ -334,7 +336,7 @@ class MaydayTools(
                 ),
             ) { p, a, _ ->
                 val r =
-                    a.idOrNull("team")?.let { policy.effectiveAt(Scope.TEAM, directory.team(it).id) } ?: policy.effectiveAt(Scope.ORG, null)
+                    a.idOrNull("team")?.let { policy.effectiveAt(Scope.TEAM, it) } ?: policy.effectiveAt(Scope.ORG, null)
                 JSON.encodeToJsonElement(r.map { it.toJson() })
             },
             Tool(

@@ -10,7 +10,6 @@ import mayday.organization.domain.model.GroupSyncSettings
 import mayday.organization.domain.model.Team
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.User
-import mayday.organization.domain.primary.Organization
 import mayday.organization.domain.secondary.TeamMembershipListener
 import mayday.organization.domain.secondary.UserRepository
 import mayday.organization.domain.services.target
@@ -22,7 +21,7 @@ import java.util.UUID
 @Service
 class GroupSync(
     private val users: UserRepository,
-    private val directory: Organization,
+    private val directory: TeamDirectory,
     private val settings: GroupSyncSettings,
     private val audit: AuditTrail,
     @Lazy private val membership: TeamMembershipListener,

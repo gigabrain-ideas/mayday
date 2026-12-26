@@ -17,10 +17,12 @@ import mayday.api.v1.DeclareIncidentRequest
 import mayday.api.v1.IncidentServiceGrpcKt
 import mayday.eventually
 import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.model.User
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.primary.Organization
+import mayday.organization.domain.primary.OrganizationAdmin
 import mayday.organization.domain.secondary.UserRepository
 import mayday.organization.domain.services.asCaller
 import mayday.policy.domain.model.Enforcement
@@ -89,6 +91,8 @@ class TracingServerTest {
 
     @Autowired private lateinit var directory: Organization
 
+    @Autowired private lateinit var organization: OrganizationAdmin
+
     @Autowired private lateinit var policy: Policy
 
     @Autowired private lateinit var exporter: InMemorySpanExporter
@@ -102,11 +106,9 @@ class TracingServerTest {
     private val teamId by lazy {
         runBlocking {
             (
-                directory.teams().firstOrNull { it.alertLabel == "checkout" } ?: directory.createTeam(
-                    "Checkout",
-                    "checkout",
-                    null,
-                )
+                directory.teams().firstOrNull { it.alertLabel == "checkout" } ?: asCaller(Principal.system) {
+                    organization.createTeam("Checkout", "checkout", null)
+                }
             ).id
         }
     }
