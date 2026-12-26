@@ -51,12 +51,14 @@ import mayday.shared.infrastructure.json.JSON
 import mayday.shared.infrastructure.testcontainers.Keycloak
 import mayday.shared.infrastructure.testcontainers.KeycloakTest
 import org.junit.jupiter.api.AfterAll
+import org.junit.jupiter.api.BeforeAll
 import org.junit.jupiter.api.BeforeEach
 import org.junit.jupiter.api.TestInstance
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.boot.test.context.SpringBootTest
 import org.springframework.boot.test.web.server.LocalManagementPort
 import org.springframework.boot.test.web.server.LocalServerPort
+import org.springframework.context.ApplicationContext
 import org.springframework.context.annotation.Import
 import java.net.URI
 import java.net.http.HttpClient
@@ -72,7 +74,7 @@ import kotlin.test.assertNull
 
 /**
  * Starts the real Spring Boot application on random HTTP and gRPC ports with in-memory storage, a fake LLM and a recording dispatcher.
- * Each subclass sets its own mayday.test.context with @TestPropertySource, so cached contexts (and their in-memory stores) do not collide.
+ * A mayday.test.context property gives a class its own context and store. Classes with equal properties share both, and [seed] resets the store.
  * Callers sign in with access tokens of the [Keycloak] realm: its users admin, lead, member and viewer are the seeded accounts.
  */
 @SpringBootTest(
@@ -175,10 +177,13 @@ abstract class ServerContract {
         }
     }
 
-    @BeforeEach
-    fun seed() =
+    /** Classes with the same context share its store. The first class seeds a new store, and each later class seeds it again after a reset. */
+    @BeforeAll
+    fun seed(
+        @Autowired context: ApplicationContext,
+    ) {
         runBlocking {
-            if (::team.isInitialized) return@runBlocking
+            if (directoryService.teams().isNotEmpty()) ResetState().reset(context)
             val project = directoryService.createProject("Payments")
             team = directoryService.createTeam("Checkout", "checkout", project.id)
             other = directoryService.createTeam("SRE", "sre", null)
@@ -187,6 +192,7 @@ abstract class ServerContract {
             user("member@example.com", OrgRole.MEMBER, mapOf(team.id to TeamRole.MEMBER))
             user("viewer@example.com", OrgRole.VIEWER)
         }
+    }
 
     /** One agent at a time may use the Keycloak client [AGENT_CLIENT]. The audit trail keeps earlier agents, so they stop and move to a retired client ID. */
     @BeforeEach

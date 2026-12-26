@@ -13,6 +13,7 @@ import org.springframework.boot.ApplicationArguments
 import org.springframework.boot.ApplicationRunner
 import org.springframework.boot.DefaultApplicationArguments
 import org.springframework.cache.CacheManager
+import org.springframework.context.ApplicationContext
 import org.springframework.core.Ordered
 import org.springframework.test.context.TestContext
 import org.springframework.test.context.TestExecutionListener
@@ -35,6 +36,11 @@ class ResetState :
 
     override fun beforeTestMethod(testContext: TestContext) {
         val ctx = testContext.applicationContext
+        reset(ctx)
+        if (testContext.testClass.declaredFields.any { it.type == Fixture::class.java }) ctx.getBean(Fixture::class.java).seed()
+    }
+
+    fun reset(ctx: ApplicationContext) {
         ctx.getBeanProvider(ScriptedLlm::class.java).ifAvailable { it.gate?.complete(Unit) }
         ctx.getBeanProvider(BackgroundWork::class.java).ifAvailable { runBlocking { it.awaitIdle() } }
         ctx.getBeanProvider(AuditLog::class.java).ifAvailable { it.flush() }
@@ -47,7 +53,6 @@ class ResetState :
         runBlocking { ctx.getBean(EventBus::class.java).publish(DomainEvent(EventBus.RESYNC, null, Instant.now())) }
         val args: ApplicationArguments = DefaultApplicationArguments()
         ctx.getBeansOfType(ApplicationRunner::class.java).values.forEach { it.run(args) }
-        if (testContext.testClass.declaredFields.any { it.type == Fixture::class.java }) ctx.getBean(Fixture::class.java).seed()
     }
 
     private fun truncate(dataSource: DataSource) =
