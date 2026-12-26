@@ -8,7 +8,7 @@ import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.contentOrNull
 import kotlinx.serialization.json.longOrNull
-import mayday.agents.infrastructure.llm.BudgetExhausted
+import mayday.agents.domain.model.BudgetExhausted
 import mayday.agents.infrastructure.ratelimit.statedCooldown
 import mayday.shared.domain.secondary.Telemetry
 import mayday.shared.infrastructure.credentials.GatewayAuth

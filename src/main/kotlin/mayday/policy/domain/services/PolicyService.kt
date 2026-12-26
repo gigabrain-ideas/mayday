@@ -7,6 +7,7 @@ import mayday.audit.domain.services.record
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.primary.Organization
 import mayday.organization.domain.services.Access
+import mayday.organization.domain.services.CanRead
 import mayday.organization.domain.services.CanWrite
 import mayday.organization.domain.services.IsAdmin
 import mayday.organization.domain.services.audit
@@ -85,12 +86,22 @@ class PolicyService(
 
     override fun schema() = SettingCatalog.defs
 
+    @CanRead
     override suspend fun raw(
         scope: Scope,
         scopeId: UUID?,
-    ): List<SettingValue> = index().values.filter { it.scope == scope && it.scopeId == scopeId }
+    ): List<SettingValue> {
+        val id = normalizeScopeId(scope, scopeId)
+        return index().values.filter { it.scope == scope && it.scopeId == id }
+    }
 
+    @CanRead
     override suspend fun effectiveAt(
+        scope: Scope,
+        scopeId: UUID?,
+    ): List<EffectiveSetting> = resolve(scope, normalizeScopeId(scope, scopeId))
+
+    private suspend fun resolve(
         scope: Scope,
         scopeId: UUID?,
     ): List<EffectiveSetting> {
@@ -100,8 +111,8 @@ class PolicyService(
     }
 
     override suspend fun effective(teamIds: List<UUID>): Map<String, String> {
-        if (teamIds.isEmpty()) return effectiveAt(Scope.ORG, null).associate { it.key to it.value }
-        val perTeam = teamIds.map { t -> effectiveAt(Scope.TEAM, t).associate { it.key to it.value } }
+        if (teamIds.isEmpty()) return resolve(Scope.ORG, null).associate { it.key to it.value }
+        val perTeam = teamIds.map { t -> resolve(Scope.TEAM, t).associate { it.key to it.value } }
         return SettingCatalog.defs.associate { def ->
             def.key to perTeam.map { it.getValue(def.key) }.reduce { a, b -> SettingRules.stricter(def, a, b) }
         }
@@ -234,6 +245,7 @@ class PolicyService(
         return cr
     }
 
+    @CanRead
     override suspend fun changeRequests(status: ChangeRequestStatus?) = requests.list(status).sortedByDescending { it.createdAt }
 
     @IsAdmin

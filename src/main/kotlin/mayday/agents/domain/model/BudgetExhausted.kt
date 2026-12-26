@@ -1,5 +1,6 @@
-package mayday.agents.infrastructure.llm
+package mayday.agents.domain.model
 
+import mayday.shared.domain.model.DomainException
 import java.time.Duration
 
 /**
@@ -9,7 +10,8 @@ import java.time.Duration
 class BudgetExhausted(
     val retryAfter: Duration?,
     detail: String = "",
-) : RuntimeException(
+) : DomainException(
+        "resource_exhausted",
         "The AI gateway refused the call (HTTP 429): the agent budget or rate limit is used up." +
             (retryAfter?.let { " Retry after ${it.seconds} s." } ?: "") + (if (detail.isNotBlank()) " $detail" else ""),
     )

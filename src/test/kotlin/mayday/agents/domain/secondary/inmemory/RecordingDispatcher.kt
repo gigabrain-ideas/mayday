@@ -17,9 +17,13 @@ class RecordingDispatcher :
 
     @Volatile var fail = false
 
+    /** What the agent does after it receives the webhook and before it answers. */
+    @Volatile var beforeAnswer: suspend (RunDispatch) -> Unit = {}
+
     override fun reset() {
         sent.clear()
         fail = false
+        beforeAnswer = {}
     }
 
     override suspend fun dispatch(
@@ -29,5 +33,6 @@ class RecordingDispatcher :
     ) {
         if (fail) throw IllegalStateException("endpoint down")
         sent += agent to dispatch
+        beforeAnswer(dispatch)
     }
 }

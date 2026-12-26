@@ -18,4 +18,18 @@ interface ActivityLog {
         teams: List<UUID> = emptyList(),
         at: Instant? = null,
     ): ActivityEntry
+
+    /**
+     * [append] for text that a caller writes: the text is required, text and data have a maximum length, and an entry dated in the
+     * future gets the time it arrives.
+     */
+    suspend fun appendWritten(
+        subject: Subject,
+        kind: ActivityKind,
+        actor: Actor,
+        text: String,
+        data: Map<String, String> = emptyMap(),
+        teams: List<UUID> = emptyList(),
+        at: Instant? = null,
+    ): ActivityEntry
 }

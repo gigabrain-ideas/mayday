@@ -616,6 +616,55 @@ class EscalationTest
             }
 
         @Test
+        fun `a minor alert pages nobody, and the same alert pages the person on call when it fires again as critical`() =
+            suspendTest {
+                twoLevels()
+                val minor = fire(Severity.SEV4)
+                assertTrue(f.pager.pages.isEmpty())
+                val critical = fire(Severity.SEV1)
+                assertEquals(minor.id to Severity.SEV1, critical.id to critical.severity)
+                val paged =
+                    f.pager.pages
+                        .flatMap { it.recipients }
+                        .map { it.id }
+                assertEquals(listOf(f.teamAdminUser.id), paged)
+            }
+
+        @Test
+        fun `a person acknowledged a minor alert, and nobody is paged when it becomes critical`() =
+            suspendTest {
+                twoLevels()
+                val minor = fire(Severity.SEV4)
+                asCaller(f.member) { alerts.acknowledge(minor.id) }
+                assertEquals(Severity.SEV1, fire(Severity.SEV1).severity)
+                assertTrue(f.pager.pages.isEmpty())
+            }
+
+        @Test
+        fun `a person escalated a minor alert, and the person on call gets no second page when it becomes critical`() =
+            suspendTest {
+                twoLevels()
+                val minor = fire(Severity.SEV4)
+                asCaller(f.member) { esc.escalateNow(minor.id) }
+                assertEquals(Severity.SEV1, fire(Severity.SEV1).severity)
+                assertEquals(listOf(1), f.pager.pages.map { it.level })
+            }
+
+        @Test
+        fun `an alert paged every level, and it does not start again at the first level when it becomes critical`() =
+            suspendTest {
+                twoLevels()
+                val alert = fire(Severity.SEV3)
+                repeat(2) {
+                    clock.advance(Duration.ofMinutes(10))
+                    esc.tick()
+                }
+                assertEquals(EscalationStatus.EXHAUSTED, asCaller(f.viewer) { escalationQ.escalation(alert.id) }.status)
+                assertEquals(Severity.SEV1, fire(Severity.SEV1).severity)
+                assertEquals(listOf(1, 2), f.pager.pages.map { it.level })
+            }
+
+        @Test
         fun `a level that reaches nobody moves to the next level on the next tick`() =
             suspendTest {
                 val empty =

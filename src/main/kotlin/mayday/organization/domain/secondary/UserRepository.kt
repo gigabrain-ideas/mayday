@@ -33,6 +33,7 @@ interface UserRepository {
 
     suspend fun count(): Long
 
+    /** A [User.email], a [User.externalId] or a [User.scimExternalId] that another user has is a Conflict, and nothing changes. */
     @Caching(evict = [CacheEvict(USERS_CACHE, key = "#user.id"), CacheEvict(SIGN_INS_CACHE, allEntries = true)])
     suspend fun save(user: User)
 

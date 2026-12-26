@@ -38,4 +38,7 @@ data class AgentRun(
     val delegationId: String? = null,
     val delegatedTokenSealed: String = "",
     val version: Long = 1,
-)
+) {
+    /** The run in the status [next], or null when its status does not allow it. */
+    fun to(next: RunStatus): AgentRun? = takeIf { status.canBecome(next) }?.copy(status = next)
+}

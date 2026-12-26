@@ -467,8 +467,21 @@ class MemoryStore(
 
         override suspend fun save(user: User) =
             synchronized(this) {
-                usersC.map[user.id]?.let { old -> if (old.email != user.email) usersByEmail.remove(old.email) }
-                usersByEmail[user.email]?.let { if (it != user.id) throw Conflict("A user with this email exists") }
+                val sameKey =
+                    listOfNotNull(
+                        usersByEmail[user.email],
+                        user.externalId?.let { usersByExternal[it] },
+                        user.scimExternalId?.takeIf { it != usersC.map[user.id]?.scimExternalId }?.let { ext ->
+                            usersC.map.values
+                                .firstOrNull { it.scimExternalId == ext && it.id != user.id }
+                                ?.id
+                        },
+                    )
+                if (sameKey.any { it != user.id }) throw Conflict("A user with this email or external ID exists")
+                usersC.map[user.id]?.let { old ->
+                    if (old.email != user.email) usersByEmail.remove(old.email)
+                    if (old.externalId != null && old.externalId != user.externalId) usersByExternal.remove(old.externalId)
+                }
                 usersC.put(user.id, user)
                 indexUser(user)
             }
@@ -517,6 +530,21 @@ class MemoryStore(
             val cur = incidentsC.map[incident.id]
             if (expectedVersion == null && cur != null) throw Conflict("Incident exists")
             if (expectedVersion != null && cur?.version != expectedVersion) throw Conflict("The incident changed. Reload and try again.")
+            put(incident)
+        }
+
+        override suspend fun saveOpenedBy(
+            alertId: UUID,
+            incident: Incident,
+        ) = synchronized(alertRows) {
+            val alert = alertsC.map[alertId]?.takeIf { it.incidentId == null } ?: throw Conflict("The alert already has an incident")
+            put(incident)
+            val linked = alert.copy(incidentId = incident.id, version = alert.version + 1)
+            alertsC.put(alertId, linked)
+            indexAlert(linked, alert)
+        }
+
+        private fun put(incident: Incident) {
             incidentsC.put(incident.id, incident)
             incidentOrder[incident.number] = incident.id
         }

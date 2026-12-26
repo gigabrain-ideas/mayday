@@ -21,6 +21,8 @@ import mayday.agents.domain.secondary.ToolCatalog
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.primary.Alerts
 import mayday.eventually
+import mayday.history.domain.model.Subject
+import mayday.history.domain.primary.History
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.primary.IncidentQueries
@@ -63,6 +65,7 @@ class AgentTest
     constructor(
         private val agents: Agents,
         private val f: Fixture,
+        private val history: History,
         private val agentRuns: AgentRuns,
         private val agentRunsQ: RunQueries,
         private val invocation: AgentInvocation,
@@ -120,7 +123,7 @@ class AgentTest
                 val done = f.awaitRun(run.id)
                 assertEquals(RunStatus.SUCCEEDED, done.status, done.error)
                 assertEquals(f.memberUser.id, done.onBehalfOf)
-                val entries = asCaller(f.viewer) { incidentsQ.timeline(i.id) }
+                val entries = asCaller(f.viewer) { history.list(Subject.incident(i.id)) }
                 val toolEntry = entries.first { it.text == "Found errors in logs" }
                 assertEquals(ActorKind.AGENT, toolEntry.actor.kind)
                 assertEquals(f.memberUser.id, toolEntry.actor.onBehalfOf)
@@ -217,6 +220,11 @@ class AgentTest
                 val refused = tools.call(alone, "create_incident", teams, true)
                 assertTrue(refused.isError)
                 assertEquals("not_found", refused.code, "a hidden tool cannot be called")
+                assertFailsWith<Forbidden> {
+                    asCaller(alone) {
+                        incidents.declare(NewIncident("Another problem", severity = Severity.SEV2, teamIds = listOf(f.team.id)))
+                    }
+                }
                 assertTrue(asCaller(f.admin) { incidentsQ.list(IncidentFilter(), null, 100) }.items.isEmpty())
                 val forPerson =
                     Principal(
@@ -440,6 +448,21 @@ class AgentTest
             }
 
         @Test
+        fun `a minor alert starts no agent, and the same alert starts the agent once when it becomes major and then critical`() =
+            suspendTest {
+                val agent = puller(triggers = listOf(AgentTrigger(minSeverity = Severity.SEV2)))
+
+                suspend fun runsAfter(severity: Severity): Int {
+                    asCaller(f.member) { alerts.ingest(AlertSignal("Errors", severity, listOf("checkout"), fingerprint = "errors")) }
+                    f.awaitBackground()
+                    return asCaller(f.viewer) { agentRunsQ.recentRuns(10) }.count { it.agentId == agent.id }
+                }
+                assertEquals(0, runsAfter(Severity.SEV4))
+                assertEquals(1, runsAfter(Severity.SEV2))
+                assertEquals(1, runsAfter(Severity.SEV1))
+            }
+
+        @Test
         fun `the built-in agent that keeps calling tools stops after 24 steps and says so`() =
             suspendTest {
                 f.enableLlm()
@@ -460,5 +483,13 @@ class AgentTest
                 agentRuns.reapStale(Duration.ofMinutes(30))
                 assertEquals(RunStatus.FAILED, asCaller(f.viewer) { agentRunsQ.run(old.id) }.status)
                 assertEquals(RunStatus.QUEUED, asCaller(f.viewer) { agentRunsQ.run(fresh.id) }.status)
+            }
+
+        @Test
+        fun `a viewer sees the agents that can analyze and an integration that only sends alerts does not`() =
+            suspendTest {
+                f.enableLlm()
+                assertEquals(listOf(INTERNAL_AGENT_ID), asCaller(f.viewer) { f.agents.eligible(AgentAction.ANALYZE) }.map { it.id })
+                assertFailsWith<Forbidden> { asCaller(Principal.integration("grafana")) { f.agents.eligible(AgentAction.ANALYZE) } }
             }
     }

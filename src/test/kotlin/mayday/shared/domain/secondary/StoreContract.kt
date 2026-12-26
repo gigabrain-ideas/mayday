@@ -60,13 +60,14 @@ import mayday.oncall.domain.secondary.OverrideRepository
 import mayday.oncall.domain.secondary.ScheduleRepository
 import mayday.oncall.domain.secondary.inmemory.RecordingPager
 import mayday.organization.domain.model.DirectoryGroup
+import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.Project
 import mayday.organization.domain.model.Team
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.model.User
-import mayday.organization.domain.primary.Organization
+import mayday.organization.domain.primary.OrganizationAdmin
 import mayday.organization.domain.secondary.GroupRepository
 import mayday.organization.domain.secondary.ProjectRepository
 import mayday.organization.domain.secondary.TeamRepository
@@ -143,7 +144,7 @@ abstract class StoreContract {
 
     @Autowired private lateinit var reports: ReportSource
 
-    @Autowired private lateinit var directory: Organization
+    @Autowired private lateinit var organization: OrganizationAdmin
 
     @Autowired private lateinit var alertService: Alerts
 
@@ -431,7 +432,7 @@ abstract class StoreContract {
     @Test
     fun `concurrent signals with one fingerprint make one alert and one incident`() =
         suspendTest {
-            val team = directory.createTeam("Ops", "ops-${Ids.new().toString().take(6)}", null)
+            val team = asCaller(Principal.system) { organization.createTeam("Ops", "ops-${Ids.new().toString().take(6)}", null) }
             val signal = AlertSignal("Disk full", Severity.SEV1, teamIds = listOf(team.id), fingerprint = "race")
             val results =
                 (1..8)
@@ -450,7 +451,64 @@ abstract class StoreContract {
         }
 
     @Test
+    fun `a warning becomes critical, many replicas report it at once, and one incident opens`() =
+        suspendTest {
+            val team = asCaller(Principal.system) { organization.createTeam("Ops", "ops-${Ids.new().toString().take(6)}", null) }
+            val warning = AlertSignal("Disk full", Severity.SEV3, teamIds = listOf(team.id), fingerprint = "raise")
+            asCaller(Principal.system) { alertService.ingest(warning) }
+            val results =
+                (1..8)
+                    .map {
+                        async(Dispatchers.IO) {
+                            runCatching { asCaller(Principal.system) { alertService.ingest(warning.copy(severity = Severity.SEV1)) } }
+                        }
+                    }.awaitAll()
+                    .map { it.getOrThrow() }
+            val alert = alerts.list(AlertFilter(teamIds = setOf(team.id)), null, 50).items.single()
+            assertEquals(Severity.SEV1 to 9L, alert.severity to alert.count)
+            val incident = incidents.list(IncidentFilter(teamIds = setOf(team.id)), null, 50).items.single()
+            assertEquals(listOf(alert.id), incident.alertIds)
+            assertEquals(listOf(incident.key), results.mapNotNull { it.incidentKey })
+        }
+
+    @Test
+    fun `a severe alert has no incident yet, many replicas report it at once, and one incident opens`() =
+        suspendTest {
+            val team = asCaller(Principal.system) { organization.createTeam("Ops", "ops-${Ids.new().toString().take(6)}", null) }
+            val severe = AlertSignal("Disk full", Severity.SEV1, teamIds = listOf(team.id), fingerprint = "late")
+            val agentAlone = Principal(Actor.Agent(agent(), "A"), null, OrgRole.MEMBER, setOf(TokenScope.READ, TokenScope.WRITE), Ids.new())
+            assertNull(asCaller(agentAlone) { alertService.ingest(severe) }.incidentKey)
+            val results =
+                (1..8)
+                    .map { async(Dispatchers.IO) { asCaller(Principal.system) { alertService.ingest(severe) } } }
+                    .awaitAll()
+            val alert = alerts.list(AlertFilter(teamIds = setOf(team.id)), null, 50).items.single()
+            assertEquals(9L, alert.count)
+            val incident = incidents.list(IncidentFilter(teamIds = setOf(team.id)), null, 50).items.single()
+            assertEquals(incident.id, alert.incidentId)
+            assertEquals(listOf(alert.id), incident.alertIds)
+            assertEquals(listOf(incident.key), results.mapNotNull { it.incidentKey })
+        }
+
+    @Test
+    fun `an alert starts as major and becomes critical in the same moment, and one incident opens`() =
+        suspendTest {
+            val team = asCaller(Principal.system) { organization.createTeam("Ops", "ops-${Ids.new().toString().take(6)}", null) }
+            val major = AlertSignal("Disk full", Severity.SEV2, teamIds = listOf(team.id))
+            repeat(20) { n ->
+                listOf(Severity.SEV2, Severity.SEV1, Severity.SEV2, Severity.SEV1)
+                    .map {
+                        async(Dispatchers.IO) {
+                            asCaller(Principal.system) { alertService.ingest(major.copy(fingerprint = "$n", severity = it)) }
+                        }
+                    }.awaitAll()
+            }
+            assertEquals(20, incidents.list(IncidentFilter(teamIds = setOf(team.id)), null, 50).items.size)
+        }
+
+    @Test
     fun `an incident keeps its alert while the alert changes`() =
+
         suspendTest {
             val t = team("a")
             val inc = savedIncident(t)
@@ -471,6 +529,41 @@ abstract class StoreContract {
                 }
             writer.await()
             readers.awaitAll().flatten().forEach { assertEquals(listOf(first.id), it.getOrThrow()) }
+        }
+
+    @Test
+    fun `an alert opens one incident, the lists show both at once, and a second incident for the alert is not kept`() =
+        suspendTest {
+            val t = team()
+            val alert = alert("opens", t).also { alerts.save(it, null) }
+            val byTeam = AlertFilter(teamIds = setOf(t))
+            assertNull(
+                alerts
+                    .list(byTeam, null, 10)
+                    .items
+                    .single()
+                    .incidentId,
+            )
+            assertEquals(emptyList(), incidents.list(IncidentFilter(teamIds = setOf(t)), null, 10).items)
+
+            val first = incident(incidents.nextNumber(), listOf(t))
+            incidents.saveOpenedBy(alert.id, first)
+            val second = incident(incidents.nextNumber(), listOf(t))
+            assertFailsWith<Conflict> { incidents.saveOpenedBy(alert.id, second) }
+
+            assertNull(incidents.get(second.id))
+            assertEquals(
+                first.id,
+                alerts
+                    .list(byTeam, null, 10)
+                    .items
+                    .single()
+                    .incidentId,
+            )
+            assertEquals(listOf(listOf(alert.id)), incidents.list(IncidentFilter(teamIds = setOf(t)), null, 10).items.map { it.alertIds })
+            assertFailsWith<Conflict>("a writer that read the alert before the link reads it again") {
+                alerts.save(alert.copy(count = 2, version = alert.version + 1), alert.version)
+            }
         }
 
     @Test
@@ -619,6 +712,37 @@ abstract class StoreContract {
             assertFailsWith<Conflict> { users.save(User(Ids.new(), "a@example.com", "B", createdAt = now)) }
             users.save(u.copy(name = "A2"))
             assertEquals("A2", users.get(u.id)!!.name)
+        }
+
+    @Test
+    fun `a refused email change leaves both users with their own email`() =
+        suspendTest {
+            val a = User(Ids.new(), "a@example.com", "A", createdAt = now)
+            val b = User(Ids.new(), "b@example.com", "B", createdAt = now)
+            listOf(a, b).forEach { users.save(it) }
+            assertFailsWith<Conflict> { users.save(b.copy(email = a.email)) }
+            assertEquals(a, users.byEmail("a@example.com"))
+            assertEquals(b, users.byEmail("b@example.com"))
+            users.save(b.copy(email = "c@example.com"))
+            assertNull(users.byEmail("b@example.com"))
+        }
+
+    @Test
+    fun `two users cannot have the same sign-in subject or the same SCIM external id`() =
+        suspendTest {
+            val a = User(Ids.new(), "a@example.com", "A", externalId = "idp|a", scimExternalId = "ext-a", createdAt = now)
+            val b = User(Ids.new(), "b@example.com", "B", createdAt = now)
+            listOf(a, b).forEach { users.save(it) }
+            assertFailsWith<Conflict> { users.save(b.copy(externalId = "idp|a")) }
+            assertFailsWith<Conflict> { users.save(b.copy(scimExternalId = "ext-a")) }
+            assertEquals(b, users.get(b.id))
+            assertEquals(a, users.byExternalId("idp|a"))
+            users.save(a.copy(externalId = "idp|a2", scimExternalId = "ext-a2"))
+            assertNull(users.byExternalId("idp|a"))
+            val moved = b.copy(externalId = "idp|a", scimExternalId = "ext-a")
+            users.save(moved)
+            assertEquals(moved, users.byExternalId("idp|a"))
+            assertEquals(moved, users.byScimExternalId("ext-a"))
         }
 
     @Test
@@ -1065,7 +1189,7 @@ abstract class StoreContract {
     fun `a page that the pager cannot deliver stays marked as failed`() =
         suspendTest {
             clock.at = Instant.parse("2026-03-10T12:00:00.123456789Z")
-            val t = directory.createTeam("Ops", "ops", null)
+            val t = asCaller(Principal.system) { organization.createTeam("Ops", "ops", null) }
             savedPolicy(t.id)
             pager.fail = true
             val signal = AlertSignal("Disk full", Severity.SEV1, teamIds = listOf(t.id))

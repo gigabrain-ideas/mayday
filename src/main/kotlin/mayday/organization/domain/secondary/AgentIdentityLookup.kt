@@ -15,6 +15,9 @@ interface AgentIdentityLookup {
     /** The unfinished run of a delegation. A delegation token works only while its run is not finished. */
     suspend fun delegatedRun(delegationId: String): DelegatedRun?
 
+    /** False when the run is finished or does not exist. */
+    suspend fun runActive(runId: UUID): Boolean
+
     /** The agents that are members of the team. */
     suspend fun byTeam(teamId: UUID): List<AgentIdentity>
 
