@@ -60,7 +60,7 @@ import mayday.organization.domain.model.Team
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.model.User
-import mayday.organization.domain.primary.Organization
+import mayday.organization.domain.primary.OrganizationAdmin
 import mayday.organization.domain.secondary.GroupRepository
 import mayday.organization.domain.secondary.TeamRepository
 import mayday.organization.domain.secondary.UserRepository
@@ -131,7 +131,7 @@ abstract class StoreContract {
 
     @Autowired private lateinit var reports: ReportSource
 
-    @Autowired private lateinit var directory: Organization
+    @Autowired private lateinit var organization: OrganizationAdmin
 
     @Autowired private lateinit var alertService: Alerts
     private val now: Instant = Instant.now().truncatedTo(ChronoUnit.MILLIS)
@@ -392,7 +392,7 @@ abstract class StoreContract {
     @Test
     fun `concurrent signals with one fingerprint make one alert and one incident`() =
         suspendTest {
-            val team = directory.createTeam("Ops", "ops-${Ids.new().toString().take(6)}", null)
+            val team = asCaller(Principal.system) { organization.createTeam("Ops", "ops-${Ids.new().toString().take(6)}", null) }
             val signal = AlertSignal("Disk full", Severity.SEV1, teamIds = listOf(team.id), fingerprint = "race")
             val results =
                 (1..8)

@@ -10,11 +10,9 @@ import mayday.organization.domain.model.GroupFilter
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.ProvisionedUser
-import mayday.organization.domain.model.Team
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.model.User
 import mayday.organization.domain.model.UserFilter
-import mayday.organization.domain.primary.Organization
 import mayday.organization.domain.primary.Provisioning
 import mayday.organization.domain.secondary.GroupRepository
 import mayday.organization.domain.secondary.UserRepository
@@ -34,7 +32,7 @@ import java.util.UUID
 class ProvisioningService(
     private val users: UserRepository,
     private val groups: GroupRepository,
-    private val directory: Organization,
+    private val directory: TeamDirectory,
     private val sync: GroupSync,
     private val clock: Clock,
     private val audit: AuditTrail,
@@ -302,20 +300,6 @@ class ProvisioningService(
             val scimGroups = if (id in added) u.scimGroups + g.key else u.scimGroups - g.key
             sync.reconcile(u.copy(scimGroups = scimGroups), teams, stored = u)
         }
-    }
-
-    // ---- team links (administrators, from the web interface or gRPC) ----
-
-    @IsAdmin
-    override suspend fun linkTeam(
-        teamId: UUID,
-        memberGroups: Set<String>,
-        ownerGroups: Set<String>,
-    ): Team {
-        val before = directory.team(teamId)
-        val after = directory.setTeamGroups(before.id, memberGroups, ownerGroups)
-        sync.teamGroupsChanged(after, before.groups)
-        return after
     }
 
     private fun email(raw: String): String {

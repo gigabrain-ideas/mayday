@@ -52,7 +52,7 @@ class PolicyCacheTest {
                 PolicyService(
                     repo,
                     store.changeRequests,
-                    OrganizationService(store.projects, store.teams, Clock.systemUTC()),
+                    OrganizationService(store.projects, store.teams),
                     bus,
                     Clock.systemUTC(),
                     AuditTrail.none,
@@ -77,7 +77,7 @@ class PolicyCacheTest {
                 PolicyService(
                     store.settings,
                     store.changeRequests,
-                    OrganizationService(store.projects, store.teams, clock),
+                    OrganizationService(store.projects, store.teams),
                     InProcessEventBus(),
                     clock,
                     AuditTrail.none,

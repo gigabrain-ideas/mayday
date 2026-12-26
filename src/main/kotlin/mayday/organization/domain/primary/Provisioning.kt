@@ -4,13 +4,12 @@ import mayday.organization.domain.model.DirectoryGroup
 import mayday.organization.domain.model.GroupEdit
 import mayday.organization.domain.model.GroupFilter
 import mayday.organization.domain.model.ProvisionedUser
-import mayday.organization.domain.model.Team
 import mayday.organization.domain.model.User
 import mayday.organization.domain.model.UserFilter
 import mayday.shared.domain.model.Page
 import java.util.UUID
 
-/** SCIM 2.0 provisioning of users and groups (RFC 7644), and the links of teams to identity provider groups. */
+/** SCIM 2.0 provisioning of users and groups (RFC 7644). */
 interface Provisioning {
     fun requireScim()
 
@@ -58,10 +57,4 @@ interface Provisioning {
     ): DirectoryGroup
 
     suspend fun deleteGroup(id: UUID)
-
-    suspend fun linkTeam(
-        teamId: UUID,
-        memberGroups: Set<String>,
-        ownerGroups: Set<String>,
-    ): Team
 }

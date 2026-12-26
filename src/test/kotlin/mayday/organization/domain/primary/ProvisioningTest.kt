@@ -23,6 +23,7 @@ import mayday.organization.domain.secondary.TeamMembershipListener
 import mayday.organization.domain.secondary.UserRepository
 import mayday.organization.domain.services.GroupSync
 import mayday.organization.domain.services.ProvisioningService
+import mayday.organization.domain.services.TeamDirectory
 import mayday.organization.domain.services.asCaller
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Forbidden
@@ -49,6 +50,7 @@ class ProvisioningTest
     constructor(
         private val identity: Identity,
         private val directory: Organization,
+        private val teamDirectory: TeamDirectory,
         private val provisioning: Provisioning,
         private val users: UserRepository,
         private val groups: GroupRepository,
@@ -241,9 +243,9 @@ class ProvisioningTest
         private fun provisioningOver(
             users: UserRepository = this.users,
             groups: GroupRepository = this.groups,
-        ) = ProvisioningService(users, groups, directory, syncOver(users), clock, audit, app)
+        ) = ProvisioningService(users, groups, teamDirectory, syncOver(users), clock, audit, app)
 
-        private fun syncOver(users: UserRepository) = GroupSync(users, directory, syncSettings, audit, membership)
+        private fun syncOver(users: UserRepository) = GroupSync(users, teamDirectory, syncSettings, audit, membership)
 
         /** The store loses its connection once, at save number [save] of user [id]. */
         private fun failsOnceAt(

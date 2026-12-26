@@ -17,12 +17,15 @@ Positive cases:
 
 - A team lead adds a person or an agent to the team, promotes a member to lead, or removes a member.
 - An agent that is a team lead manages its team with its own identity.
+- An administrator creates, changes and deletes projects and teams, and links identity provider groups to a team. The team and its groups are saved together.
 - Identity provider groups (the groups claim at sign-in, or SCIM) keep the people of a linked team up to date.
 
 Negative cases:
 
 - A responder cannot change the members of the team.
 - A team lead cannot change the members of another team.
+- A person who is not an administrator cannot change projects or teams.
+- A project that has teams cannot be deleted.
 - A manual change cannot add or remove a person in a team whose membership the identity provider owns.
 
 **Sign-in.** Spring Security verifies the access token. Mayday builds the principal straight from the `Jwt`: a person (found or created by the `iss|sub` subject), an agent (its OAuth client), an integration (client credentials with only the alert scope) or an agent run (a token that Mayday exchanged).
