@@ -251,7 +251,7 @@ variable "trace_url_template" {
   default     = ""
 }
 
-# ---- Audit stream (docs/domains/audit.md) ----
+# ---- Audit stream (docs/deployment.md (Audit stream)) ----
 variable "audit_sinks" {
   description = "Audit sinks: stdout, file, http, loki, sentinel or none."
   type        = list(string)
@@ -342,7 +342,7 @@ variable "audit_sentinel_client_secret" {
   sensitive   = true
 }
 
-# ---- Escalation pages (docs/domains/escalation.md) ----
+# ---- Escalation pages (docs/api.md (Page webhook)) ----
 variable "paging_webhook_url" {
   description = "Endpoint that receives each escalation page as JSON (chat bridge, SMS gateway, push service). Empty: pages are only shown in Mayday."
   type        = string

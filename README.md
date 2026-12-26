@@ -133,12 +133,12 @@ make e2e HEADED=1
 
 ### Production
 
-1. Set `MAYDAY_SECRET_KEY`, `MAYDAY_PUBLIC_URL`, single sign-on (`MAYDAY_OIDC_ISSUER`, `MAYDAY_OIDC_CLIENT_ID`, `MAYDAY_OIDC_CLIENT_SECRET`) and `MAYDAY_DATABASE_URL`.
+1. Set `MAYDAY_SECRET_KEY`, `MAYDAY_PUBLIC_URL`, `MAYDAY_DATABASE_URL` and the sign-in settings of your identity provider (Helm `oidc.*`, Terraform `oidc_*`).
 2. Deploy with the Helm chart in [deploy/helm/mayday](deploy/helm/mayday) or the Terraform module in [deploy/terraform](deploy/terraform). The chart runs the front-end (web interface) in its own pods and Mayday with an Envoy sidecar (mTLS, token check, RBAC). A Gateway API route on one host splits the paths. Secrets can come from a vault through the External Secrets Operator.
 3. Optional: connect the built-in agent to your AI gateway with `MAYDAY_LLM_*` (base URL, provider, OAuth 2.0 issuer, custom headers) or in **Settings → LLM provider**. Add MCP servers and external agents in **Settings**.
-4. Optional: teams from your identity provider. Send a `groups` claim, and point your provider's SCIM app at `<public URL>/scim/v2` with an administrator token that has the SCIM scope. `MAYDAY_GROUPS_AUTO_CREATE=true` and `MAYDAY_GROUPS_FILTER=^oncall-` create teams from groups. Steps for Entra ID: [docs/domains/provisioning.md](docs/domains/provisioning.md).
-5. Audit stream: records go to standard output by default. Send them to your SIEM with `MAYDAY_AUDIT_SINKS=sentinel` or `loki` (or `http`, `file`) and the settings in [docs/domains/audit.md](docs/domains/audit.md).
-6. Optional: deliver escalation pages to your chat, SMS or push service with `MAYDAY_PAGING_WEBHOOK_URL` (and `MAYDAY_PAGING_WEBHOOK_SECRET` to sign them). Team owners create escalation policies on the **On-call** page. See [docs/domains/escalation.md](docs/domains/escalation.md).
+4. Optional: teams from your identity provider. Send a `groups` claim, and point your provider's SCIM app at `<public URL>/scim/v2` with an administrator token that has the SCIM scope. `MAYDAY_GROUPS_AUTO_CREATE=true` and `MAYDAY_GROUPS_FILTER=^oncall-` create teams from groups. Steps: [docs/deployment.md](docs/deployment.md#teams-from-your-identity-provider).
+5. Audit stream: records go to standard output by default. Send them to your SIEM with `MAYDAY_AUDIT_SINKS=sentinel` or `loki` (or `http`, `file`) and the settings in [docs/deployment.md](docs/deployment.md#audit-stream).
+6. Optional: deliver escalation pages to your chat, SMS or push service with `MAYDAY_PAGING_WEBHOOK_URL` (and `MAYDAY_PAGING_WEBHOOK_SECRET` to sign them). Team owners create escalation policies on the **On-call** page. See [docs/api.md](docs/api.md#page-webhook).
 7. Optional: send traces to your collector with `MAYDAY_OTEL_ENDPOINT`, and the spans of the web interface with `MAYDAY_OTEL_BROWSER=true`. The dashboard, alert rules and contact point in [deploy/grafana](deploy/grafana) work with any Grafana that has data sources with the uids `mimir` (Prometheus-compatible), `loki` and `tempo`.
 
 Details: [docs/deployment.md](docs/deployment.md) (enterprise AI gateway, Kubernetes workload identity, token proxy sidecar) and [docs/observability.md](docs/observability.md).

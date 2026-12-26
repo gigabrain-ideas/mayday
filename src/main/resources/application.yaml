@@ -107,7 +107,7 @@ mayday:
     stale-after: 30m
   escalation:
     tick-interval: 15s
-  # Audit stream for a SIEM (Microsoft Sentinel, Grafana Loki, any HTTP collector). See docs/domains/audit.md.
+  # Audit stream for a SIEM (Microsoft Sentinel, Grafana Loki, any HTTP collector). See docs/deployment.md (Audit stream).
   audit:
     sinks: stdout
     reads: true
