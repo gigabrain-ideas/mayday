@@ -370,4 +370,39 @@ class TeamUseCaseTest : BrowserContract() {
         assertThat(page.getByRole(AriaRole.DIALOG)).containsText("Level 1")
         assertThat(page.getByRole(AriaRole.DIALOG)).not().containsText("Deleted schedule")
     }
+
+    @Test
+    fun `32 an administrator picks another team and no policy or member of the previous team stays while it loads`() {
+        val policy = unique("Checkout paging")
+        runBlocking {
+            asCaller(principal("admin")) {
+                val level = EscalationLevel(5, listOf(EscalationTarget(TargetKind.USER, userOf("lead").id)))
+                escalationService.create(EscalationPolicyInput(team.id, policy, levels = listOf(level)))
+            }
+        }
+        signIn()
+        openOnCall("Checkout")
+        assertThat(card("Escalation policies").getByText(policy)).isVisible()
+        assertThat(card("Members").getByText("lead@example.com")).isVisible()
+
+        // The server does not answer these calls, so the page stays in the state "loading".
+        for (load in listOf("EscalationService/ListPolicies", "DirectoryService/ListTeamMembers")) page.route("**/mayday.v1.$load") {}
+        page.getByRole(AriaRole.COMBOBOX, Page.GetByRoleOptions().setName("Team")).selectOption(SelectOption().setLabel("SRE"))
+
+        assertThat(card("Escalation policies").getByText(policy)).hasCount(0)
+        assertThat(card("Members").getByText("lead@example.com")).hasCount(0)
+    }
+
+    @Test
+    fun `33 a manager picks a longer report period, the report does not load, and the page says so`() {
+        signIn()
+        page.navigate("/reports")
+        assertThat(page.getByText("Incidents per day by severity")).isVisible()
+
+        page.route("**/mayday.v1.ReportService/GetReport") { it.fulfill(Route.FulfillOptions().setStatus(503)) }
+        button("90 days").click()
+
+        assertThat(page.getByText("Mayday could not load the report")).isVisible()
+        assertThat(page.getByText("Incidents per day by severity")).hasCount(0)
+    }
 }

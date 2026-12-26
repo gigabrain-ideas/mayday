@@ -31,7 +31,7 @@ export function OnCallPage() {
           : now.data.map((c) => <NowCard key={c.scheduleId} entry={c} team={c.teamIds.map(teamName).join(", ")} />)}
       </section>
       {team ? (
-        <TeamOnCall team={team} />
+        <TeamOnCall key={team.id} team={team} />
       ) : <p className="text-[12px] text-muted-foreground">Select a team to see its schedules, overrides, escalation policies and members.</p>}
     </>
   );

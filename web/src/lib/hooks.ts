@@ -66,7 +66,8 @@ export function useSpreadReload(reload: () => void) {
 
 /**
  * Loads data with the loader, again when a dependency changes and on [reload]. A null loader loads nothing. The data of the last
- * load stays until the next one answers; an answer that a later load overtook is dropped.
+ * load stays until the next one answers. When that one fails, only data of the same dependencies stays. An answer that a later load
+ * overtook is dropped.
  */
 export function useQuery<T>(loader: (() => Promise<T>) | null, deps: (string | number | boolean | undefined)[] = []) {
   const key = loader && JSON.stringify(deps);
@@ -78,7 +79,7 @@ export function useQuery<T>(loader: (() => Promise<T>) | null, deps: (string | n
     let overtaken = false;
     load().then(
       (data) => { if (!overtaken) setState({ data, loaded: key }); },
-      (e: unknown) => { if (!overtaken) setState((s) => ({ ...s, error: ConnectError.from(e), loaded: key })); },
+      (e: unknown) => { if (!overtaken) setState((s) => ({ data: s.loaded === key ? s.data : undefined, error: ConnectError.from(e), loaded: key })); },
     );
     return () => { overtaken = true; };
   }, [key, round]);
