@@ -13,7 +13,7 @@ import mayday.agents.domain.model.ToolOutcome
 import mayday.agents.domain.model.ToolSpec
 import mayday.agents.domain.secondary.McpServerRepository
 import mayday.agents.domain.secondary.ToolCatalog
-import mayday.agents.infrastructure.ratelimit.DEFAULT_COOLDOWN
+import mayday.agents.domain.services.BudgetPause
 import mayday.organization.domain.model.Principal
 import mayday.shared.domain.secondary.SpanKind
 import mayday.shared.domain.secondary.SpanScope
@@ -49,6 +49,7 @@ class McpGateway(
     private val identity: GatewayIdentity,
     private val telemetry: Telemetry,
     private val clock: Clock,
+    private val budget: BudgetPause,
     private val http: HttpClient = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(5)).build(),
 ) : ToolCatalog {
     /** What changes the headers apart from the token value. A change drops the cached tools and the session. */
@@ -70,7 +71,6 @@ class McpGateway(
 
     private val cache = ConcurrentHashMap<UUID, Cached>()
     private val locks = ConcurrentHashMap<UUID, Mutex>()
-    private val paused = ConcurrentHashMap<UUID, Instant>()
     private val failing = ConcurrentHashMap<UUID, String>()
 
     private suspend fun auth(s: McpServerConfig): Pair<IdentityKey, GatewayAuth?> {
@@ -91,12 +91,9 @@ class McpGateway(
         return McpClient(s.url, http, { static + telemetry.propagationHeaders() })
     }
 
-    private fun pausedUntil(s: McpServerConfig): Instant? {
-        val until = paused[s.id] ?: return null
-        if (clock.instant().isBefore(until)) return until
-        paused.remove(s.id, until)
-        return null
-    }
+    private fun pausedUntil(s: McpServerConfig): Instant? = budget.current(resource(s))?.until
+
+    private fun resource(s: McpServerConfig) = "mcp:${s.id}"
 
     private suspend fun load(s: McpServerConfig): Cached? {
         val (key, auth) = auth(s)
@@ -218,11 +215,7 @@ class McpGateway(
     private fun pause(
         s: McpServerConfig,
         e: McpHttpException,
-    ): Instant {
-        val now = clock.instant()
-        val wait = (e.cooldown ?: DEFAULT_COOLDOWN).coerceIn(Duration.ofSeconds(1), MAX_PAUSE)
-        return now.plus(wait).also { paused[s.id] = it }
-    }
+    ): Instant = budget.start(resource(s), e.cooldown, e.message.orEmpty()).until
 
     private fun record(
         span: SpanScope,
@@ -251,7 +244,6 @@ class McpGateway(
     companion object {
         private val log = Logger.getLogger("mayday.mcp")
         const val CACHE_SECONDS = 120L
-        val MAX_PAUSE: Duration = Duration.ofHours(24)
         private const val BUDGET = "budget_exhausted"
         private const val TOOL_ERROR = "tool_error"
         private const val UNAUTHORIZED = "unauthorized"

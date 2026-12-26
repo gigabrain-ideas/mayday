@@ -13,6 +13,7 @@ import mayday.agents.domain.model.AuthStyle
 import mayday.agents.domain.model.McpServerConfig
 import mayday.agents.domain.model.ToolOutcome
 import mayday.agents.domain.secondary.McpServerRepository
+import mayday.agents.domain.services.BudgetPause
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.Principal
 import mayday.shared.domain.model.Actor
@@ -306,7 +307,7 @@ class McpGatewayContractTest {
         vararg servers: McpServerConfig,
         telemetry: Telemetry = Telemetry.noop,
         clock: Clock = Clock.systemUTC(),
-    ) = McpGateway(Repo(*servers), box, identity, telemetry, clock)
+    ) = McpGateway(Repo(*servers), box, identity, telemetry, clock, BudgetPause(clock))
 
     @Test
     fun `identity mode sends fresh identity headers and trace context on every request`() =

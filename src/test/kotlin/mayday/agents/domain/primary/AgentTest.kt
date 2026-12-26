@@ -484,4 +484,12 @@ class AgentTest
                 assertEquals(RunStatus.FAILED, asCaller(f.viewer) { agentRunsQ.run(old.id) }.status)
                 assertEquals(RunStatus.QUEUED, asCaller(f.viewer) { agentRunsQ.run(fresh.id) }.status)
             }
+
+        @Test
+        fun `a viewer sees the agents that can analyze and an integration that only sends alerts does not`() =
+            suspendTest {
+                f.enableLlm()
+                assertEquals(listOf(INTERNAL_AGENT_ID), asCaller(f.viewer) { f.agents.eligible(AgentAction.ANALYZE) }.map { it.id })
+                assertFailsWith<Forbidden> { asCaller(Principal.integration("grafana")) { f.agents.eligible(AgentAction.ANALYZE) } }
+            }
     }

@@ -10,6 +10,8 @@ import java.time.Duration
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNotEquals
+import kotlin.test.assertTrue
 
 /**
  * application.yaml holds every value of MaydayProperties. Spring Boot binds each MAYDAY_* variable to its setting by name,
@@ -206,5 +208,14 @@ class MaydayPropertiesContractTest {
         assertFailsWith<BindException> { props(mapOf("MAYDAY_SECRET_KEY" to "k"), yaml = false) }
         assertFailsWith<BindException> { props(mapOf("MAYDAY_DATABASE_POOL" to "many")) }
         assertFailsWith<BindException> { props(mapOf("MAYDAY_AGENTS_REAP_INTERVAL" to "soon")) }
+    }
+
+    @Test
+    fun `each start of a Mayday instance begins a new audit chain that names its host`() {
+        val first = props().appSettings().audit.instance
+        val second = props().appSettings().audit.instance
+        assertNotEquals(first, second)
+        assertEquals(first.substringBeforeLast('/'), second.substringBeforeLast('/'))
+        assertTrue(first.substringBeforeLast('/').isNotBlank())
     }
 }

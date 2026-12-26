@@ -30,14 +30,14 @@ class RunLedger(
     private val clock: Clock,
     private val audit: AuditTrail,
 ) {
-    /** Applies [f] with optimistic locking and retries a lost race. */
-    suspend fun transition(
+    /** Applies [f] with optimistic locking and retries a lost race. Null when [f] gives null: the run stays as it is. */
+    suspend fun update(
         runId: UUID,
-        f: (AgentRun) -> AgentRun,
-    ): AgentRun {
+        f: (AgentRun) -> AgentRun?,
+    ): AgentRun? {
         repeat(5) {
             val cur = runs.get(runId) ?: throw NotFound("Agent run")
-            val next = f(cur).copy(version = cur.version + 1)
+            val next = f(cur)?.copy(version = cur.version + 1) ?: return null
             try {
                 runs.save(next, cur.version)
                 publish(next)
@@ -48,24 +48,26 @@ class RunLedger(
         throw Conflict("The run changed too often; try again")
     }
 
-    /** A successful run that requires approval waits in AWAITING_APPROVAL. A failed runbook run raises its alert to a person. */
+    /**
+     * A successful run that requires approval waits in AWAITING_APPROVAL. A failed runbook run raises its alert to a person.
+     * Null when the run already finished: nothing is changed, audited or noted.
+     */
     suspend fun finish(
         runId: UUID,
         status: RunStatus,
         output: String,
         error: String,
         by: AuditActor? = null,
-    ): AgentRun {
+    ): AgentRun? {
         val done =
-            transition(runId) {
+            update(runId) {
                 val next = if (status == RunStatus.SUCCEEDED && it.requiresApproval) RunStatus.AWAITING_APPROVAL else status
-                it.copy(
-                    status = next,
+                it.to(next)?.copy(
                     output = output.take(100_000),
                     error = error.take(4000),
                     finishedAt = if (next.terminal) clock.instant() else null,
                 )
-            }
+            } ?: return null
         audit.record(
             AuditCategory.AGENT,
             "run.${done.status.name.lowercase()}",
@@ -107,13 +109,8 @@ class RunLedger(
         runId: UUID,
         reason: String,
     ) {
-        var first = false
         val run =
-            transition(runId) { cur ->
-                first = cur.raisedAt == null
-                if (first) cur.copy(raisedAt = clock.instant()) else cur
-            }
-        if (!first) return
+            update(runId) { cur -> cur.takeIf { it.raisedAt == null }?.copy(raisedAt = clock.instant()) } ?: return
         val actor = run.agent()
         audit.record(
             AuditCategory.AGENT,

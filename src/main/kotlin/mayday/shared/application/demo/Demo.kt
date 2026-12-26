@@ -33,11 +33,13 @@ import mayday.oncall.domain.secondary.EscalationRepository
 import mayday.oncall.domain.secondary.OverrideRepository
 import mayday.oncall.domain.secondary.ScheduleRepository
 import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.Team
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.User
-import mayday.organization.domain.primary.Organization
+import mayday.organization.domain.primary.OrganizationAdmin
 import mayday.organization.domain.secondary.UserRepository
+import mayday.organization.domain.services.asCaller
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
@@ -60,7 +62,7 @@ import kotlin.random.Random
 /** Sample data for local trials and screenshots. Runs only when the store has no incidents. */
 @Component
 class Demo(
-    private val directory: Organization,
+    private val organization: OrganizationAdmin,
     private val onCall: OnCallSchedules,
     private val users: UserRepository,
     private val settings: SettingRepository,
@@ -76,14 +78,18 @@ class Demo(
     suspend fun seed() {
         if (incidents.list(IncidentFilter(), null, 1).items.isNotEmpty()) return
         val now = Instant.now()
-        val d = directory
-        val payments = d.createProject("Payments", "Checkout, billing and payment processing")
-        val platform = d.createProject("Platform", "Shared infrastructure")
-        val checkout = d.createTeam("Checkout", "checkout", payments.id)
-        val billing = d.createTeam("Billing", "billing", payments.id)
-        val sre = d.createTeam("SRE", "sre", platform.id)
-        val identityTeam = d.createTeam("Identity", "identity", platform.id)
-        val teams = listOf(checkout, billing, sre, identityTeam)
+        val teams =
+            asCaller(Principal.system) {
+                val payments = organization.createProject("Payments", "Checkout, billing and payment processing")
+                val platform = organization.createProject("Platform", "Shared infrastructure")
+                listOf(
+                    organization.createTeam("Checkout", "checkout", payments.id),
+                    organization.createTeam("Billing", "billing", payments.id),
+                    organization.createTeam("SRE", "sre", platform.id),
+                    organization.createTeam("Identity", "identity", platform.id),
+                )
+            }
+        val (checkout, billing, sre, identityTeam) = teams
 
         suspend fun user(
             email: String,
@@ -148,7 +154,7 @@ class Demo(
             ),
         )
         settings.save(
-            SettingValue(Scope.PROJECT, payments.id, Keys.POSTMORTEM_MIN_SEVERITY, "SEV3", updatedBy = actorAdmin, updatedAt = now),
+            SettingValue(Scope.PROJECT, checkout.projectId, Keys.POSTMORTEM_MIN_SEVERITY, "SEV3", updatedBy = actorAdmin, updatedAt = now),
         )
         settings.save(SettingValue(Scope.ORG, null, Keys.MCP_WRITE, "true", updatedBy = actorAdmin, updatedAt = now))
         events.publish(DomainEvent(PolicyService.SETTING_CHANGED, null, now))
@@ -269,7 +275,7 @@ class Demo(
             val reported = discovered.plus(Duration.ofMinutes(rnd.nextLong(1, 10)))
             val ack = reported.plus(Duration.ofMinutes(rnd.nextLong(1, 15)))
             val resolved = ack.plus(Duration.ofMinutes(rnd.nextLong(10, 480)))
-            val required = sev.atLeast(if (team.projectId == payments.id) Severity.SEV3 else Severity.SEV2)
+            val required = sev.atLeast(if (team.projectId == checkout.projectId) Severity.SEV3 else Severity.SEV2)
             val published = required && rnd.nextInt(3) > 0
             val inc =
                 Incident(
