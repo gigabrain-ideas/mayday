@@ -42,6 +42,7 @@ import mayday.oncall.domain.model.OnCall
 import mayday.oncall.domain.model.PeriodUnit
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleOverride
+import mayday.oncall.domain.model.ScheduleOverrideView
 import mayday.oncall.domain.model.SchedulePeriod
 import mayday.oncall.domain.model.SchedulePermissions
 import mayday.oncall.domain.model.ScheduleRotation
@@ -332,7 +333,7 @@ class ProtoJsonContractTest {
             )
         val can = s.toJson(SchedulePermissions(manage = false, coverSelf = true, coverOthers = true))
         assertEquals(can, roundTrip(can, ScheduleProto.newBuilder()))
-        val o = ScheduleOverride(idO1, idS1, listOf(idT1), idU2, t0, t1, "sick", idU1, t0)
+        val o = ScheduleOverrideView(ScheduleOverride(idO1, idS1, idU2, t0, t1, "sick", idU1, t0), listOf(idT1))
         val removable = o.toJson(canRemove = true)
         assertEquals(removable, roundTrip(removable, ScheduleOverrideProto.newBuilder()))
         listOf(

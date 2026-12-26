@@ -7,6 +7,7 @@ import java.util.UUID
 interface ChangeRequestRepository {
     suspend fun get(id: UUID): ChangeRequest?
 
+    /** In creation order. */
     suspend fun list(status: ChangeRequestStatus?): List<ChangeRequest>
 
     suspend fun save(request: ChangeRequest)

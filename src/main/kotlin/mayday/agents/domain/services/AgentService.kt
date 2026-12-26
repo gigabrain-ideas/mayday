@@ -10,7 +10,6 @@ import mayday.agents.domain.model.Delivery
 import mayday.agents.domain.model.INTERNAL_AGENT_ID
 import mayday.agents.domain.primary.Agents
 import mayday.agents.domain.secondary.AgentRepository
-import mayday.agents.domain.secondary.LlmProvider
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.primary.AuditTrail
 import mayday.audit.domain.services.record
@@ -37,7 +36,8 @@ import java.util.UUID
 @Service
 class AgentService(
     private val agents: AgentRepository,
-    private val llm: LlmProvider,
+    private val llm: BudgetedLlm,
+    private val executor: RunExecutor,
     private val box: SecretBox,
     private val events: EventPublisher,
     private val clock: Clock,
@@ -134,6 +134,7 @@ class AgentService(
                 },
         )
         events.publish(DomainEvent("agent.changed", id, clock.instant()))
+        if (cur.delivery == Delivery.PULL && next.delivery == Delivery.PUSH) executor.deliverQueued(id)
         return redact(next)
     }
 
@@ -159,6 +160,7 @@ class AgentService(
         events.publish(DomainEvent("agent.changed", id, clock.instant()))
     }
 
+    @CanRead
     override suspend fun eligible(action: AgentAction): List<Agent> =
         agents
             .list()

@@ -14,4 +14,7 @@ data class McpServerConfig(
     val createdAt: Instant,
     /** Send the identity headers of the LLM settings (token and custom headers) instead of the static credential. */
     val useAgentIdentity: Boolean = false,
-)
+) {
+    /** The administrator grants the tools in the allowlist. An empty allowlist grants every tool of the server. */
+    fun grants(tool: String) = toolAllowlist.isEmpty() || tool in toolAllowlist
+}

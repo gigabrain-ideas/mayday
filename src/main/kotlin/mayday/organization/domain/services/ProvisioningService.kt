@@ -1,14 +1,18 @@
 package mayday.organization.domain.services
 
 import mayday.AppSettings
+import mayday.audit.domain.model.AuditCategory
+import mayday.audit.domain.primary.AuditTrail
+import mayday.audit.domain.services.record
 import mayday.organization.domain.model.DirectoryGroup
+import mayday.organization.domain.model.GroupEdit
+import mayday.organization.domain.model.GroupFilter
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.ProvisionedUser
-import mayday.organization.domain.model.Team
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.model.User
-import mayday.organization.domain.primary.Organization
+import mayday.organization.domain.model.UserFilter
 import mayday.organization.domain.primary.Provisioning
 import mayday.organization.domain.secondary.GroupRepository
 import mayday.organization.domain.secondary.UserRepository
@@ -28,9 +32,10 @@ import java.util.UUID
 class ProvisioningService(
     private val users: UserRepository,
     private val groups: GroupRepository,
-    private val directory: Organization,
+    private val directory: TeamDirectory,
     private val sync: GroupSync,
     private val clock: Clock,
+    private val audit: AuditTrail,
     app: AppSettings,
 ) : Provisioning {
     private val bootstrapAdmins = app.adminEmails
@@ -47,20 +52,17 @@ class ProvisioningService(
     // ---- users ----
 
     override suspend fun users(
-        attribute: String?,
-        value: String?,
+        filter: UserFilter?,
         startIndex: Int,
         count: Int,
     ): Page<User> {
-        val by = caller()
         requireScim()
-        if (attribute != null) {
+        if (filter != null) {
             val u =
-                when (attribute.lowercase()) {
-                    "username", "emails", "emails.value" -> users.byEmail(value.orEmpty().trim().lowercase())
-                    "externalid" -> users.byScimExternalId(value.orEmpty())
-                    "id" -> users.get(Ids.of(value.orEmpty(), "user id"))
-                    else -> throw Invalid("Filtering by '$attribute' is not supported")
+                when (filter) {
+                    is UserFilter.ByEmail -> users.byEmail(filter.email.trim().lowercase())
+                    is UserFilter.ByExternalId -> users.byScimExternalId(filter.externalId)
+                    is UserFilter.ById -> users.get(filter.id)
                 }
             return Page(listOfNotNull(u), total = if (u == null) 0 else 1)
         }
@@ -76,7 +78,6 @@ class ProvisioningService(
     }
 
     override suspend fun user(id: UUID): User {
-        val by = caller()
         requireScim()
         return users.get(id) ?: throw NotFound("User")
     }
@@ -85,7 +86,6 @@ class ProvisioningService(
         val by = caller()
         requireScim()
         val email = email(input.email)
-        if (users.byEmail(email) != null) throw Conflict("A user with this email exists")
         val role = if (email in bootstrapAdmins) OrgRole.ADMIN else OrgRole.MEMBER
         val u =
             User(
@@ -97,7 +97,15 @@ class ProvisioningService(
                 createdAt = clock.instant(),
                 scimExternalId = input.externalId?.ifBlank { null },
             )
+        requireUnique(u)
         users.save(u)
+        audit.record(
+            AuditCategory.IDENTITY,
+            "user.created",
+            by.audit(),
+            u.target(),
+            mapOf("email" to u.email, "role" to u.orgRole.name),
+        )
         return u
     }
 
@@ -116,7 +124,10 @@ class ProvisioningService(
                 disabled = !input.active,
                 scimExternalId = input.externalId?.ifBlank { null } ?: u.scimExternalId,
             )
-        if (next != u) users.save(next)
+        if (next == u) return u
+        requireUnique(next, before = u)
+        users.save(next)
+        recordUpdate(by, u, next)
         return next
     }
 
@@ -127,69 +138,130 @@ class ProvisioningService(
         if (u.id == by.user?.id) throw Conflict("You cannot delete the owner of this SCIM token")
         val next = u.copy(disabled = true, scimGroups = emptySet())
         users.save(next)
+        recordUpdate(by, u, next)
         sync.reconcile(next, directory.teamsWithGroups())
+    }
+
+    private suspend fun requireUnique(
+        u: User,
+        before: User? = null,
+    ) {
+        if (users.byEmail(u.email).let { it != null && it.id != u.id }) throw Conflict("A user with this email exists")
+        if (u.scimExternalId == before?.scimExternalId) return
+        if (u.scimExternalId?.let { users.byScimExternalId(it) }.let { it != null && it.id != u.id }) {
+            throw Conflict("A user with this externalId exists")
+        }
+    }
+
+    private suspend fun recordUpdate(
+        by: Principal,
+        before: User,
+        after: User,
+    ) {
+        val changes = changes(before, after)
+        if (changes.isEmpty()) return
+        audit.record(AuditCategory.IDENTITY, "user.updated", by.audit(), after.target(), changes, after.teams.keys.toList())
     }
 
     // ---- groups ----
 
     override suspend fun groups(
-        attribute: String?,
-        value: String?,
+        filter: GroupFilter?,
         startIndex: Int,
         count: Int,
     ): Page<DirectoryGroup> {
-        val by = caller()
         requireScim()
         val all = groups.list().sortedBy { it.displayName.lowercase() }
         val filtered =
-            when (attribute?.lowercase()) {
+            when (filter) {
                 null -> all
-                "displayname" -> all.filter { it.displayName == value }
-                "externalid" -> all.filter { it.externalId == value }
-                "id" -> value?.let { Ids.of(it, "group id") }.let { id -> all.filter { it.id == id } }
-                else -> throw Invalid("Filtering by '$attribute' is not supported")
+                is GroupFilter.ByDisplayName -> all.filter { it.displayName == filter.displayName }
+                is GroupFilter.ByExternalId -> all.filter { it.externalId == filter.externalId }
+                is GroupFilter.ById -> all.filter { it.id == filter.id }
             }
         return Page(filtered.drop(startIndex - 1).take(count), total = filtered.size.toLong())
     }
 
     override suspend fun group(id: UUID): DirectoryGroup {
-        val by = caller()
         requireScim()
         return groups.get(id) ?: throw NotFound("Group")
     }
 
-    override suspend fun members(group: DirectoryGroup): List<User> =
-        users.withGroups(setOf(group.key)).filter { group.key in it.scimGroups }
+    override suspend fun members(group: DirectoryGroup): List<User> {
+        requireScim()
+        return users.withGroups(setOf(group.key)).filter { group.key in it.scimGroups }
+    }
 
     override suspend fun createGroup(
         displayName: String,
         externalId: String?,
         memberIds: Set<UUID>,
     ): DirectoryGroup {
-        val by = caller()
         requireScim()
         if (displayName.isBlank()) throw Invalid("displayName is required")
         val now = clock.instant()
         val g = DirectoryGroup(Ids.new(), displayName.trim(), externalId?.trim()?.ifEmpty { null }, now, now)
         if (groups.list().any { it.key == g.key }) throw Conflict("A group with this key exists")
+        requireKnown(memberIds)
         groups.save(g)
         sync.ensureTeams(mapOf(g.key to g.displayName))
-        setMembers(g, memberIds)
+        editMembers(g, added = memberIds)
         return g
     }
 
-    override suspend fun updateGroup(
+    override suspend fun changeGroup(
         id: UUID,
-        displayName: String,
-        externalId: String?,
+        edits: List<GroupEdit>,
     ): DirectoryGroup {
-        val by = caller()
         requireScim()
         val g = groups.get(id) ?: throw NotFound("Group")
-        if (displayName.isBlank()) throw Invalid("displayName is required")
-        val next = g.copy(displayName = displayName.trim(), externalId = externalId?.trim()?.ifEmpty { null }, updatedAt = clock.instant())
+        var next = g
+        var added = emptySet<UUID>()
+        var removed = emptySet<UUID>()
+        var replace = false
+        for (edit in edits) {
+            when (edit) {
+                is GroupEdit.Rename -> {
+                    if (edit.displayName.isBlank()) throw Invalid("displayName is required")
+                    next = next.copy(displayName = edit.displayName.trim(), updatedAt = clock.instant())
+                }
+
+                is GroupEdit.SetExternalId -> {
+                    next = next.copy(externalId = edit.externalId?.trim()?.ifEmpty { null }, updatedAt = clock.instant())
+                }
+
+                is GroupEdit.AddMembers -> {
+                    requireKnown(edit.ids)
+                    added = added + edit.ids
+                    removed = removed - edit.ids
+                }
+
+                is GroupEdit.RemoveMembers -> {
+                    added = added - edit.ids
+                    removed = removed + edit.ids
+                }
+
+                is GroupEdit.ReplaceMembers -> {
+                    requireKnown(edit.ids)
+                    added = edit.ids
+                    removed = emptySet()
+                    replace = true
+                }
+            }
+        }
+        if (next.key != g.key && groups.list().any { it.id != g.id && it.key == next.key }) {
+            throw Conflict("A group with this key exists")
+        }
+        if (edits.any { it is GroupEdit.Rename || it is GroupEdit.SetExternalId }) save(g, next)
+        if (replace || added.isNotEmpty() || removed.isNotEmpty()) editMembers(next, added, removed, replace)
+        return next
+    }
+
+    private suspend fun save(
+        g: DirectoryGroup,
+        next: DirectoryGroup,
+    ) {
         if (next.key != g.key) {
-            if (groups.list().any { it.id != g.id && it.key == next.key }) throw Conflict("A group with this key exists")
             for (u in members(g)) users.save(u.copy(scimGroups = u.scimGroups - g.key + next.key))
             for (t in directory.teamsWithGroups().filter { g.key in it.groups }) {
                 directory.setTeamGroups(t.id, t.memberGroups.swap(g.key, next.key), t.ownerGroups.swap(g.key, next.key))
@@ -197,60 +269,37 @@ class ProvisioningService(
         }
         groups.save(next)
         sync.ensureTeams(mapOf(next.key to next.displayName))
-        return next
     }
 
-    override suspend fun changeMembers(
-        id: UUID,
-        add: Set<UUID>,
-        remove: Set<UUID>,
-        replace: Set<UUID>?,
-    ) {
-        val by = caller()
-        requireScim()
-        val g = groups.get(id) ?: throw NotFound("Group")
-        val current = members(g).map { it.id }.toSet()
-        setMembers(g, (replace ?: current) + add - remove)
+    private suspend fun requireKnown(memberIds: Set<UUID>) {
+        val unknown = memberIds - users.byIds(memberIds).map { it.id }.toSet()
+        if (unknown.isNotEmpty()) throw Invalid("Unknown member ${unknown.first()}")
     }
 
     override suspend fun deleteGroup(id: UUID) {
-        val by = caller()
         requireScim()
         val g = groups.get(id) ?: throw NotFound("Group")
-        setMembers(g, emptySet())
+        editMembers(g, replace = true)
         groups.delete(g.id)
     }
 
-    private suspend fun setMembers(
+    /** Adds and removes only the named people. [replace] also removes each member that [added] does not name. */
+    private suspend fun editMembers(
         g: DirectoryGroup,
-        wanted: Set<UUID>,
+        added: Set<UUID> = emptySet(),
+        removed: Set<UUID> = emptySet(),
+        replace: Boolean = false,
     ) {
-        val current = members(g).associateBy { it.id }
-        val changed = ArrayList<User>()
-        for (uid in wanted - current.keys) {
-            val u = users.get(uid) ?: throw Invalid("Unknown member $uid")
-            changed += u.copy(scimGroups = u.scimGroups + g.key).also { users.save(it) }
-        }
-        for ((uid, u) in current) {
-            if (uid !in wanted) changed += u.copy(scimGroups = u.scimGroups - g.key).also { users.save(it) }
-        }
+        val current = members(g).map { it.id }.toSet()
+        val leaving = if (replace) current - added else removed intersect current
+        val changed = (added - current) + leaving
         if (changed.isEmpty()) return
         val teams = directory.teamsWithGroups()
-        changed.forEach { sync.reconcile(it, teams) }
-    }
-
-    // ---- team links (administrators, from the web interface or gRPC) ----
-
-    @IsAdmin
-    override suspend fun linkTeam(
-        teamId: UUID,
-        memberGroups: Set<String>,
-        ownerGroups: Set<String>,
-    ): Team {
-        val before = directory.team(teamId)
-        val after = directory.setTeamGroups(before.id, memberGroups, ownerGroups)
-        sync.teamGroupsChanged(after, before.groups)
-        return after
+        for (id in changed) {
+            val u = users.byIds(setOf(id)).firstOrNull() ?: throw Invalid("Unknown member $id")
+            val scimGroups = if (id in added) u.scimGroups + g.key else u.scimGroups - g.key
+            sync.reconcile(u.copy(scimGroups = scimGroups), teams, stored = u)
+        }
     }
 
     private fun email(raw: String): String {

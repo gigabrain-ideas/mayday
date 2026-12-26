@@ -148,6 +148,7 @@ import mayday.api.v1.WindowRequest
 import mayday.audit.domain.model.AUDIT_SCHEMA
 import mayday.audit.domain.model.SinkStats
 import mayday.audit.domain.primary.AuditHealth
+import mayday.audit.domain.primary.AuditQueries
 import mayday.history.domain.model.ActivityKind
 import mayday.history.domain.model.Subject
 import mayday.history.domain.model.SubjectType
@@ -158,19 +159,18 @@ import mayday.incidents.domain.model.ReportQuery
 import mayday.incidents.domain.primary.IncidentQueries
 import mayday.incidents.domain.primary.Incidents
 import mayday.incidents.domain.primary.Reports
+import mayday.oncall.domain.model.ScheduleOverrideView
 import mayday.oncall.domain.primary.EscalationQueries
 import mayday.oncall.domain.primary.Escalations
 import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.oncall.domain.primary.ScheduleQueries
 import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.TeamGroups
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.primary.Identity
-import mayday.organization.domain.primary.Organization
-import mayday.organization.domain.primary.Provisioning
-import mayday.organization.domain.services.CallerToken
-import mayday.organization.domain.services.CanRead
-import mayday.organization.domain.services.IsAdmin
+import mayday.organization.domain.primary.OrganizationAdmin
+import mayday.organization.domain.primary.OrganizationQueries
 import mayday.organization.domain.services.caller
 import mayday.policy.domain.model.ChangeRequestStatus
 import mayday.policy.domain.model.Enforcement
@@ -178,8 +178,6 @@ import mayday.policy.domain.model.Scope
 import mayday.runbooks.domain.model.Runbook
 import mayday.runbooks.domain.primary.RunbookQueries
 import mayday.runbooks.domain.primary.Runbooks
-import mayday.shared.application.byRef
-import mayday.shared.application.idOf
 import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Ids
@@ -196,7 +194,7 @@ import mayday.shared.infrastructure.json.LlmInputJson
 import mayday.shared.infrastructure.json.McpServerInputJson
 import mayday.shared.infrastructure.json.NewIncidentJson
 import mayday.shared.infrastructure.json.OverrideInputJson
-import mayday.shared.infrastructure.json.PostmortemJson
+import mayday.shared.infrastructure.json.PostmortemInputJson
 import mayday.shared.infrastructure.json.RunbookInputJson
 import mayday.shared.infrastructure.json.RunbookJson
 import mayday.shared.infrastructure.json.ScheduleInputJson
@@ -212,9 +210,7 @@ import org.springframework.beans.factory.DisposableBean
 import org.springframework.beans.factory.ObjectProvider
 import org.springframework.boot.security.oauth2.server.resource.autoconfigure.OAuth2ResourceServerProperties
 import org.springframework.grpc.server.service.GrpcService
-import org.springframework.security.core.context.SecurityContextHolder
 import java.time.Instant
-import java.time.temporal.ChronoUnit
 import java.util.UUID
 import java.util.concurrent.atomic.AtomicInteger
 import kotlin.time.Duration.Companion.milliseconds
@@ -224,7 +220,6 @@ import mayday.api.v1.AlertDefinition as AlertDefinitionProto
 import mayday.api.v1.AlertDefinitions as AlertDefinitionsProto
 import mayday.incidents.domain.model.IncidentPatch as DomainIncidentPatch
 import mayday.oncall.domain.model.Schedule as DomainSchedule
-import mayday.oncall.domain.model.ScheduleOverride as DomainOverride
 import mayday.policy.domain.primary.Policy as DomainPolicy
 
 private val EMPTY: Empty = Empty.getDefaultInstance()
@@ -308,20 +303,10 @@ class AuthGrpc(
 class UserGrpc(
     private val identity: Identity,
 ) : UserServiceGrpcKt.UserServiceCoroutineImplBase() {
-    @CanRead
     override suspend fun listUsers(request: ListUsersRequest): UserPage {
-        if (request.idsCount >
-            0
-        ) {
-            return UserPage
-                .newBuilder()
-                .addAllItems(
-                    identity.byIds(Ids.of(request.idsList, "user id")).map { it.toJson().into(User.newBuilder()).build() },
-                ).build()
-        }
         val q = if (request.hasQ()) request.q else null
         val cursor = if (request.hasCursor()) request.cursor else null
-        return identity.list(q, cursor, request.limit.orDefault(50)).let { page ->
+        return identity.list(q, cursor, request.limit.orDefault(50), Ids.of(request.idsList, "user id")).let { page ->
             UserPage
                 .newBuilder()
                 .addAllItems(page.items.map { it.toJson().into(User.newBuilder()).build() })
@@ -373,20 +358,18 @@ class UserGrpc(
 @GrpcService
 class DirectoryGrpc(
     private val identity: Identity,
-    private val provisioning: Provisioning,
-    private val directory: Organization,
+    private val queries: OrganizationQueries,
+    private val admin: OrganizationAdmin,
 ) : DirectoryServiceGrpcKt.DirectoryServiceCoroutineImplBase() {
-    @CanRead
     override suspend fun listProjects(request: Empty): Projects =
-        directory
+        queries
             .projects()
             .map { it.toJson() }
             .itemsInto(Projects.newBuilder())
             .build()
 
-    @IsAdmin
     override suspend fun createProject(request: SaveProjectRequest): Project =
-        directory
+        admin
             .createProject(
                 request.name,
                 request.description,
@@ -394,60 +377,50 @@ class DirectoryGrpc(
             .into(Project.newBuilder())
             .build()
 
-    @IsAdmin
     override suspend fun updateProject(request: SaveProjectRequest): Project =
-        directory
+        admin
             .updateProject(Ids.of(request.id, "project id"), request.name, request.description)
             .toJson()
             .into(Project.newBuilder())
             .build()
 
-    @IsAdmin
-    override suspend fun deleteProject(request: IdRequest): Empty = EMPTY.also { directory.deleteProject(Ids.of(request.id, "project id")) }
+    override suspend fun deleteProject(request: IdRequest): Empty = EMPTY.also { admin.deleteProject(Ids.of(request.id, "project id")) }
 
-    @CanRead
     override suspend fun listTeams(request: Empty): Teams =
-        directory
+        queries
             .teams()
             .map { it.toJson(identity.permissions(it)) }
             .itemsInto(Teams.newBuilder())
             .build()
 
-    @IsAdmin
-    override suspend fun createTeam(request: SaveTeamRequest): Team {
-        val project = Ids.ofOrNull(request.projectId, "project id")
-        val created =
-            directory.createTeam(
+    override suspend fun createTeam(request: SaveTeamRequest): Team =
+        admin
+            .createTeam(
                 request.name,
                 if (request.hasAlertLabel()) request.alertLabel else null,
-                project,
+                Ids.ofOrNull(request.projectId, "project id"),
                 request.description,
-            )
-        val team = if (request.replaceGroups) linkGroups(created.id, request) else created
-        return team.toJson(identity.permissions(team)).into(Team.newBuilder()).build()
-    }
+                request.groups(),
+            ).let { it.toJson(identity.permissions(it)) }
+            .into(Team.newBuilder())
+            .build()
 
-    @IsAdmin
-    override suspend fun updateTeam(request: SaveTeamRequest): Team {
-        val updated =
-            directory.updateTeam(
+    override suspend fun updateTeam(request: SaveTeamRequest): Team =
+        admin
+            .updateTeam(
                 Ids.of(request.id, "team id"),
                 request.name,
                 Ids.ofOrNull(request.projectId, "project id"),
                 request.description,
                 keepProject = !request.hasProjectId(),
-            )
-        val team = if (request.replaceGroups) linkGroups(updated.id, request) else updated
-        return team.toJson(identity.permissions(team)).into(Team.newBuilder()).build()
-    }
+                groups = request.groups(),
+            ).let { it.toJson(identity.permissions(it)) }
+            .into(Team.newBuilder())
+            .build()
 
-    private suspend fun linkGroups(
-        id: UUID,
-        request: SaveTeamRequest,
-    ) = provisioning.linkTeam(id, request.memberGroupsList.toSet(), request.ownerGroupsList.toSet())
+    private fun SaveTeamRequest.groups() = if (replaceGroups) TeamGroups(memberGroupsList.toSet(), ownerGroupsList.toSet()) else null
 
-    @IsAdmin
-    override suspend fun deleteTeam(request: IdRequest): Empty = EMPTY.also { directory.deleteTeam(Ids.of(request.id, "team id")) }
+    override suspend fun deleteTeam(request: IdRequest): Empty = EMPTY.also { admin.deleteTeam(Ids.of(request.id, "team id")) }
 
     override suspend fun listTeamMembers(request: IdRequest): TeamMembers =
         identity
@@ -479,9 +452,9 @@ class OnCallGrpc(
 
     private suspend fun schedule(s: DomainSchedule): Schedule = schedules(listOf(s)).single().into(Schedule.newBuilder()).build()
 
-    private suspend fun overrides(list: List<DomainOverride>): List<ScheduleOverrideJson> {
+    private suspend fun overrides(list: List<ScheduleOverrideView>): List<ScheduleOverrideJson> {
         val removable = onCall.removable(list)
-        return list.map { it.toJson(canRemove = it.id in removable) }
+        return list.map { it.toJson(canRemove = it.override.id in removable) }
     }
 
     override suspend fun getSchedule(request: IdRequest): Schedule = schedule(queries.schedule(Ids.of(request.id, "schedule id")))
@@ -589,22 +562,19 @@ class EscalationGrpc(
 class IncidentGrpc(
     private val incidents: Incidents,
     private val queries: IncidentQueries,
+    private val history: History,
 ) : IncidentServiceGrpcKt.IncidentServiceCoroutineImplBase() {
     override suspend fun listIncidents(request: ListIncidentsRequest): IncidentPage {
         val p = caller()
         val filter =
             IncidentFilter(
-                statuses =
-                    if (request.open) {
-                        IncidentStatus.entries.filter { it.open }.toSet()
-                    } else {
-                        request.statusList.mapNotNull { it.toDomain<IncidentStatus>() }.toSet()
-                    },
+                statuses = request.statusList.mapNotNull { it.toDomain<IncidentStatus>() }.toSet(),
                 severities = request.severityList.mapNotNull { it.toDomain<Severity>() }.toSet(),
                 teamIds = Ids.of(request.teamList, "team id").toSet(),
                 query = if (request.hasQ()) request.q else null,
                 from = request.from.instant(request.hasFrom()),
                 to = request.to.instant(request.hasTo()),
+                openOnly = request.open,
             )
         return queries
             .list(filter, if (request.hasCursor()) request.cursor else null, request.limit.orDefault(50))
@@ -637,8 +607,8 @@ class IncidentGrpc(
     }
 
     override suspend fun listTimeline(request: IncidentRef): TimelineEntries =
-        queries
-            .timeline(queries.idOf(request.ref))
+        history
+            .list(Subject.incident(queries.idOf(request.ref)))
             .map { it.toJson() }
             .itemsInto(TimelineEntries.newBuilder())
             .build()
@@ -656,7 +626,7 @@ class IncidentGrpc(
     override suspend fun savePostmortem(request: SavePostmortemRequest): Incident {
         if (!request.hasPostmortem()) throw Invalid("postmortem is required")
         return ProtoMappers.incident(
-            incidents.savePostmortem(queries.idOf(request.ref), request.postmortem.decode<PostmortemJson>().toDomain()),
+            incidents.savePostmortem(queries.idOf(request.ref), request.postmortem.decode<PostmortemInputJson>().toDomain()),
         )
     }
 
@@ -718,14 +688,12 @@ class AlertGrpc(
             to = request.to.instant(request.hasTo()),
         )
 
-    override suspend fun ingestAlert(request: AlertSignal): IngestResult {
-        val signal = request.decode<AlertSignalJson>().toDomain().let { it.copy(source = it.source.ifBlank { "api" }) }
-        return alerts
-            .ingest(signal)
+    override suspend fun ingestAlert(request: AlertSignal): IngestResult =
+        alerts
+            .ingest(request.decode<AlertSignalJson>().toDomain())
             .toJson()
             .into(IngestResult.newBuilder())
             .build()
-    }
 
     override suspend fun getAlert(request: IdRequest): Alert = ProtoMappers.alert(queries.get(Ids.of(request.id, "alert id")))
 
@@ -747,9 +715,13 @@ class ReportGrpc(
     private val reports: Reports,
 ) : ReportServiceGrpcKt.ReportServiceCoroutineImplBase() {
     override suspend fun getReport(request: ReportRequest): Report {
-        val to = request.to.instant(request.hasTo()) ?: Instant.now()
-        val from = request.from.instant(request.hasFrom()) ?: to.minus(30, ChronoUnit.DAYS)
-        val query = ReportQuery(Ids.of(request.teamList, "team id"), from, to, request.severityList.mapNotNull { it.toDomain<Severity>() })
+        val query =
+            ReportQuery(
+                Ids.of(request.teamList, "team id"),
+                request.from.instant(request.hasFrom()),
+                request.to.instant(request.hasTo()),
+                request.severityList.mapNotNull { it.toDomain<Severity>() },
+            )
         return ProtoMappers.report(reports.report(query))
     }
 }
@@ -757,7 +729,6 @@ class ReportGrpc(
 @GrpcService
 class PolicyGrpc(
     private val policy: DomainPolicy,
-    private val directory: Organization,
 ) : PolicyServiceGrpcKt.PolicyServiceCoroutineImplBase() {
     /** The organization has no scope id. */
     private fun scopeId(
@@ -765,15 +736,9 @@ class PolicyGrpc(
         text: String,
     ) = if (scope == Scope.ORG) null else Ids.of(text, "${scope.name.lowercase()} id")
 
-    @CanRead
     override suspend fun getSettings(request: GetSettingsRequest): SettingsView {
         val scope = request.scope.toDomain<Scope>() ?: Scope.ORG
-        val id =
-            when (scope) {
-                Scope.ORG -> null
-                Scope.PROJECT -> directory.project(Ids.of(request.scopeId, "project id")).id
-                Scope.TEAM -> directory.team(Ids.of(request.scopeId, "team id")).id
-            }
+        val id = scopeId(scope, request.scopeId)
         val can = policy.permissions(scope, id)
         return SettingsViewData(
             policy.schema().map {
@@ -805,7 +770,6 @@ class PolicyGrpc(
         return EMPTY
     }
 
-    @CanRead
     override suspend fun listChangeRequests(request: ListChangeRequestsRequest): ChangeRequests =
         policy
             .changeRequests(request.status.toDomain<ChangeRequestStatus>())
@@ -844,7 +808,6 @@ class AgentGrpc(
             .itemsInto(AgentConfigs.newBuilder())
             .build()
 
-    @CanRead
     override suspend fun listEligibleAgents(request: EligibleAgentsRequest): AgentConfigs {
         val action = request.action.toDomain<AgentAction>() ?: throw Invalid("action is required")
         return agents
@@ -971,7 +934,7 @@ class AgentRunGrpc(
 
     override suspend fun claimRuns(request: ClaimRunsRequest): ClaimedRuns =
         agents
-            .claim(request.limit.orDefault(5))
+            .claim(request.limit.takeIf { it > 0 })
             .map { it.toJson() }
             .itemsInto(ClaimedRuns.newBuilder())
             .build()
@@ -1025,7 +988,8 @@ class AgentRunGrpc(
 
 @GrpcService
 class AuditGrpc(
-    private val auditLog: AuditHealth,
+    auditLog: AuditHealth,
+    private val queries: AuditQueries,
     registry: MeterRegistry,
 ) : AuditServiceGrpcKt.AuditServiceCoroutineImplBase() {
     init {
@@ -1053,13 +1017,13 @@ class AuditGrpc(
         }
     }
 
-    @IsAdmin
     override suspend fun getAuditStatus(request: Empty): AuditStatus {
-        val s = auditLog.stats()
+        val status = queries.status()
+        val s = status.stats
         return AuditStatusView(
             AUDIT_SCHEMA,
-            auditLog.instance,
-            auditLog.reads,
+            status.instance,
+            status.reads,
             s.accepted,
             s.dropped,
             s.sinks.map {
@@ -1139,7 +1103,7 @@ class EventGrpc(
     override fun subscribe(request: SubscribeRequest): Flow<Event> =
         flow {
             val caller = caller()
-            if (TokenScope.READ !in caller.scopes) throw Forbidden()
+            identity.requireLiveAccess()
             val mine = byPrincipal.computeIfAbsent(caller.actor.ref) { AtomicInteger() }
             if (mine.incrementAndGet() > perPrincipal) {
                 mine.decrementAndGet()
@@ -1169,8 +1133,7 @@ class EventGrpc(
         flow {
             while (true) {
                 delay(pingMillis.milliseconds)
-                (SecurityContextHolder.getContext().authentication as? CallerToken)?.requireUnexpired(Instant.now())
-                identity.requireActive()
+                identity.requireLiveAccess()
                 emit(ping())
             }
         }

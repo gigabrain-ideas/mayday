@@ -2,9 +2,6 @@ package mayday.agents.infrastructure.ratelimit
 
 import java.time.Duration
 
-/** Cooldown after HTTP 429 when the response states none. */
-val DEFAULT_COOLDOWN: Duration = Duration.ofMinutes(15)
-
 /**
  * The cooldown that a 429 response states, or null. [header] returns all values of a header (case-insensitive name).
  * The first source that has a value wins:

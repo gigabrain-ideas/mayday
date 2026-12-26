@@ -10,8 +10,8 @@ import java.util.UUID
 
 /** The life of agent runs after their invocation: pull agents claim and report, people approve, cancel and reject. */
 interface AgentRuns {
-    /** A pull agent takes up to [limit] queued runs. */
-    suspend fun claim(limit: Int): List<ClaimedRun>
+    /** A pull agent takes up to [limit] queued runs: 1 to 50, or 5 when it states none. A push agent is refused: Mayday delivers its runs. */
+    suspend fun claim(limit: Int? = null): List<ClaimedRun>
 
     suspend fun complete(
         runId: UUID,

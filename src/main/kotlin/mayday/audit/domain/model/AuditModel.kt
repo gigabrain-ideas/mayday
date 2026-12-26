@@ -25,6 +25,19 @@ enum class AuditOutcome {
     SUCCESS,
     DENIED,
     FAILURE,
+    ;
+
+    companion object {
+        private val REFUSALS = setOf("forbidden", "unauthenticated", "locked")
+
+        /** The outcome of a call that ended with the domain error [code]. A call without an error has no code. */
+        fun of(code: String?): AuditOutcome =
+            when (code) {
+                null -> SUCCESS
+                in REFUSALS -> DENIED
+                else -> FAILURE
+            }
+    }
 }
 
 /** A person, an agent, Mayday itself, or a caller without valid credentials. [type]: user, agent, system, anonymous. */

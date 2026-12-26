@@ -10,6 +10,7 @@ import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.LlmBlock
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.SubjectKind
+import mayday.agents.domain.model.ToolAccess
 import mayday.agents.domain.model.ToolOutcome
 import mayday.agents.domain.model.ToolSpec
 import mayday.agents.domain.secondary.ToolCatalog
@@ -50,8 +51,8 @@ class AlertRuleAgentTest
                     principal: Principal,
                     internal: Boolean,
                 ) = listOf(
-                    ToolSpec("repo__search_code", "Search code in the repositories", schema),
-                    ToolSpec("repo__create_pull_request", "Open a pull request", schema, write = true),
+                    ToolSpec("repo__search_code", "Search code in the repositories", schema, ToolAccess.REMOTE),
+                    ToolSpec("repo__create_pull_request", "Open a pull request", schema, ToolAccess.REMOTE),
                 )
 
                 override suspend fun call(

@@ -4,7 +4,7 @@ import mayday.oncall.domain.model.OnCall
 import mayday.oncall.domain.model.OverrideInput
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleInput
-import mayday.oncall.domain.model.ScheduleOverride
+import mayday.oncall.domain.model.ScheduleOverrideView
 import mayday.oncall.domain.model.SchedulePeriod
 import mayday.oncall.domain.model.SchedulePermissions
 import mayday.organization.domain.model.Principal
@@ -25,7 +25,7 @@ interface OnCallSchedules {
     suspend fun delete(id: UUID)
 
     /** Team owners plug in any team member. Team members plug in only themselves. */
-    suspend fun createOverride(input: OverrideInput): ScheduleOverride
+    suspend fun createOverride(input: OverrideInput): ScheduleOverrideView
 
     suspend fun deleteOverride(id: UUID)
 
@@ -33,7 +33,7 @@ interface OnCallSchedules {
     suspend fun permissions(schedules: List<Schedule>): Map<UUID, SchedulePermissions>
 
     /** The ids of the [overrides] that the caller can remove. */
-    suspend fun removable(overrides: List<ScheduleOverride>): Set<UUID>
+    suspend fun removable(overrides: List<ScheduleOverrideView>): Set<UUID>
 
     /** The resolved periods: at most 93 days. */
     suspend fun periods(

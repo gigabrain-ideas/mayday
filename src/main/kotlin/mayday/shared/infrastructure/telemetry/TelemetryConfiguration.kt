@@ -16,7 +16,6 @@ import io.opentelemetry.sdk.trace.samplers.SamplingResult
 import mayday.MaydayProperties
 import mayday.VERSION
 import mayday.shared.domain.secondary.Telemetry
-import mayday.shared.domain.services.otlpSignalUrl
 import org.slf4j.LoggerFactory
 import org.springframework.beans.factory.InitializingBean
 import org.springframework.beans.factory.annotation.Value

@@ -19,6 +19,7 @@ import mayday.agents.domain.secondary.RunRepository
 import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertDefinition
 import mayday.alerting.domain.model.AlertFilter
+import mayday.alerting.domain.model.AlertPosition
 import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.secondary.AlertDefinitionRepository
 import mayday.alerting.domain.secondary.AlertRepository
@@ -154,8 +155,15 @@ class Coll<K : Any, T>(
         id: K,
         v: T,
     ) {
-        map[id] = v
-        journal.write(name, id.toString(), ser.encodeToElement(v))
+        map.compute(id) { _, _ -> v.also { journal.write(name, id.toString(), ser.encodeToElement(it)) } }
+    }
+
+    /** Reads, changes and journals the value as one step. */
+    fun update(
+        id: K,
+        change: (T) -> T,
+    ) {
+        map.computeIfPresent(id) { _, v -> change(v).also { journal.write(name, id.toString(), ser.encodeToElement(it)) } }
     }
 
     fun remove(id: K) {
@@ -234,11 +242,11 @@ class MemoryStore(
     private val incidentOrder = ConcurrentSkipListMap<Long, UUID>(reverseOrder())
     private val counter = AtomicLong(0)
     private val activityBySubject = ConcurrentHashMap<String, CopyOnWriteArrayList<ActivityEntry>>()
-    private val alertOrder = ConcurrentSkipListMap<String, UUID>(reverseOrder())
+    private val alertOrder = ConcurrentSkipListMap<AlertPosition, UUID>(reverseOrder())
     private val alertByFingerprint = ConcurrentHashMap<String, UUID>()
     private val usersByEmail = ConcurrentHashMap<String, UUID>()
     private val usersByExternal = ConcurrentHashMap<String, UUID>()
-    private val alertsByIncident = ConcurrentHashMap<UUID, ConcurrentSkipListMap<String, UUID>>()
+    private val alertsByIncident = ConcurrentHashMap<UUID, ConcurrentSkipListMap<AlertPosition, UUID>>()
 
     init {
         val byName = all.associateBy { it.name }
@@ -275,18 +283,16 @@ class MemoryStore(
         counter.set(0)
     }
 
-    private fun alertKey(a: Alert) = "${a.firstSeenAt}|${a.id}"
-
     private fun indexAlert(
         a: Alert,
         old: Alert? = null,
     ) {
-        alertOrder[alertKey(a)] = a.id
-        a.incidentId?.let { alertsByIncident.computeIfAbsent(it) { ConcurrentSkipListMap() }[alertKey(a)] = a.id }
+        alertOrder[AlertPosition(a)] = a.id
+        a.incidentId?.let { alertsByIncident.computeIfAbsent(it) { ConcurrentSkipListMap() }[AlertPosition(a)] = a.id }
         if (old?.incidentId != null &&
-            (old.incidentId != a.incidentId || alertKey(old) != alertKey(a))
+            (old.incidentId != a.incidentId || AlertPosition(old) != AlertPosition(a))
         ) {
-            alertsByIncident[old.incidentId]?.remove(alertKey(old))
+            alertsByIncident[old.incidentId]?.remove(AlertPosition(old))
         }
         alertByFingerprint.merge("${a.teamIds.sorted()}|${a.fingerprint}", a.id) { cur, new ->
             if ((
@@ -319,6 +325,12 @@ class MemoryStore(
     /** The alerts of an incident are the alerts that point to it, oldest first. */
     private fun withAlerts(i: Incident) = i.copy(alertIds = alertsByIncident[i.id]?.values?.let(::ArrayList).orEmpty())
 
+    /** The creation order that the ports promise. */
+    private fun <T> Collection<T>.oldestFirst(
+        createdAt: (T) -> Instant,
+        id: (T) -> UUID,
+    ) = sortedWith(compareBy(createdAt, id))
+
     /** History is never deleted: a row that history refers to stays. */
     private fun keep(inUse: Boolean) {
         if (inUse) throw Conflict("It is in use. The audit trail keeps its references.")
@@ -333,7 +345,7 @@ class MemoryStore(
                 .map { it.actor } +
             incidentsC.map.values
                 .asSequence()
-                .map { it.createdBy } +
+                .flatMap { listOfNotNull(it.createdBy, it.postmortem?.updatedBy) } +
             runsC.map.values
                 .asSequence()
                 .flatMap { listOfNotNull(it.requestedBy, it.approvedBy) } +
@@ -342,7 +354,10 @@ class MemoryStore(
                 .flatMap { listOfNotNull(it.createdBy, it.approvedBy, it.revokedBy) } +
             requestsC.map.values
                 .asSequence()
-                .flatMap { listOfNotNull(it.requestedBy, it.decidedBy) }
+                .flatMap { listOfNotNull(it.requestedBy, it.decidedBy) } +
+            settingsC.map.values
+                .asSequence()
+                .map { it.updatedBy }
 
     private fun inRange(
         t: Instant,
@@ -354,7 +369,7 @@ class MemoryStore(
         object : ProjectRepository {
             override suspend fun get(id: UUID) = projectsC.map[id]
 
-            override suspend fun list() = projectsC.map.values.let(::ArrayList)
+            override suspend fun list() = projectsC.map.values.oldestFirst({ it.createdAt }, { it.id })
 
             override suspend fun save(project: Project) = projectsC.put(project.id, project)
 
@@ -364,6 +379,14 @@ class MemoryStore(
                         requestsC.map.values.any { it.scope == Scope.PROJECT && it.scopeId == id },
                 )
                 projectsC.remove(id)
+                settingsC.map.values
+                    .filter { it.scope == Scope.PROJECT && it.scopeId == id }
+                    .forEach { settingsC.remove(it.id) }
+                synchronized(users) {
+                    usersC.map.values
+                        .filter { id in it.projectAdmin }
+                        .forEach { usersC.put(it.id, it.copy(projectAdmin = it.projectAdmin - id)) }
+                }
             }
         }
 
@@ -373,19 +396,31 @@ class MemoryStore(
 
             override suspend fun byAlertLabel(label: String) = teamsC.map.values.firstOrNull { it.alertLabel == label }
 
-            override suspend fun list() = teamsC.map.values.let(::ArrayList)
+            override suspend fun list() = teamsC.map.values.oldestFirst({ it.createdAt }, { it.id })
 
             override suspend fun save(team: Team) = teamsC.put(team.id, team)
 
             override suspend fun delete(id: UUID) {
                 keep(
                     alertsC.map.values.any { id in it.teamIds } || incidentsC.map.values.any { id in it.teamIds } ||
-                        runbooksC.map.values.any { id in it.teamIds } ||
+                        runbooksC.map.values.any { id in it.teamIds || id == it.proposedByTeam || id == it.amendedByTeam } ||
+                        agentsC.map.values.any { a -> a.triggers.any { id in it.teamIds } } ||
                         definitionsC.map.values.any { id in it.teamIds } ||
                         schedulesC.map.values.any { id in it.teamIds } || escalationPoliciesC.map.values.any { it.teamId == id } ||
                         requestsC.map.values.any { it.scope == Scope.TEAM && it.scopeId == id },
                 )
                 teamsC.remove(id)
+                settingsC.map.values
+                    .filter { it.scope == Scope.TEAM && it.scopeId == id }
+                    .forEach { settingsC.remove(it.id) }
+                synchronized(users) {
+                    usersC.map.values
+                        .filter { id in it.teams }
+                        .forEach { usersC.put(it.id, it.copy(teams = it.teams - id)) }
+                }
+                agentsC.map.values
+                    .filter { id in it.teams }
+                    .forEach { a -> agentsC.update(a.id) { it.copy(teams = it.teams - id) } }
             }
         }
 
@@ -432,8 +467,21 @@ class MemoryStore(
 
         override suspend fun save(user: User) =
             synchronized(this) {
-                usersC.map[user.id]?.let { old -> if (old.email != user.email) usersByEmail.remove(old.email) }
-                usersByEmail[user.email]?.let { if (it != user.id) throw Conflict("A user with this email exists") }
+                val sameKey =
+                    listOfNotNull(
+                        usersByEmail[user.email],
+                        user.externalId?.let { usersByExternal[it] },
+                        user.scimExternalId?.takeIf { it != usersC.map[user.id]?.scimExternalId }?.let { ext ->
+                            usersC.map.values
+                                .firstOrNull { it.scimExternalId == ext && it.id != user.id }
+                                ?.id
+                        },
+                    )
+                if (sameKey.any { it != user.id }) throw Conflict("A user with this email or external ID exists")
+                usersC.map[user.id]?.let { old ->
+                    if (old.email != user.email) usersByEmail.remove(old.email)
+                    if (old.externalId != null && old.externalId != user.externalId) usersByExternal.remove(old.externalId)
+                }
                 usersC.put(user.id, user)
                 indexUser(user)
             }
@@ -452,7 +500,10 @@ class MemoryStore(
         object : ChangeRequestRepository {
             override suspend fun get(id: UUID) = requestsC.map[id]
 
-            override suspend fun list(status: ChangeRequestStatus?) = requestsC.map.values.filter { status == null || it.status == status }
+            override suspend fun list(status: ChangeRequestStatus?) =
+                requestsC.map.values
+                    .filter { status == null || it.status == status }
+                    .oldestFirst({ it.createdAt }, { it.id })
 
             override suspend fun save(request: ChangeRequest) = requestsC.put(request.id, request)
         }
@@ -479,6 +530,21 @@ class MemoryStore(
             val cur = incidentsC.map[incident.id]
             if (expectedVersion == null && cur != null) throw Conflict("Incident exists")
             if (expectedVersion != null && cur?.version != expectedVersion) throw Conflict("The incident changed. Reload and try again.")
+            put(incident)
+        }
+
+        override suspend fun saveOpenedBy(
+            alertId: UUID,
+            incident: Incident,
+        ) = synchronized(alertRows) {
+            val alert = alertsC.map[alertId]?.takeIf { it.incidentId == null } ?: throw Conflict("The alert already has an incident")
+            put(incident)
+            val linked = alert.copy(incidentId = incident.id, version = alert.version + 1)
+            alertsC.put(alertId, linked)
+            indexAlert(linked, alert)
+        }
+
+        private fun put(incident: Incident) {
             incidentsC.put(incident.id, incident)
             incidentOrder[incident.number] = incident.id
         }
@@ -522,7 +588,7 @@ class MemoryStore(
             if (f.teamIds.isNotEmpty() && i.teamIds.none { it in f.teamIds }) return false
             if (!inRange(i.reportedAt, f.from, f.to)) return false
             val q = f.query?.trim()?.lowercase()
-            if (!q.isNullOrEmpty() && !i.title.lowercase().contains(q) && !i.key.lowercase().contains(q)) return false
+            if (!q.isNullOrEmpty() && !"${i.key} ${i.title}".lowercase().contains(q)) return false
             return true
         }
     }
@@ -579,13 +645,13 @@ class MemoryStore(
             cursor: String?,
             limit: Int,
         ): Page<Alert> {
-            val src = if (cursor != null) alertOrder.tailMap(cursor, false) else alertOrder
+            val src = if (cursor != null) alertOrder.tailMap(AlertPosition.of(cursor), false) else alertOrder
             val seq =
                 src.values
                     .asSequence()
                     .mapNotNull { alertsC.map[it] }
                     .filter { matches(it, filter) }
-            return page(seq, limit) { alertKey(it) }
+            return page(seq, limit) { AlertPosition(it).toString() }
         }
 
         override suspend fun count(filter: AlertFilter) =
@@ -635,7 +701,7 @@ class MemoryStore(
     open inner class Agents : AgentRepository {
         override suspend fun get(id: UUID) = agentsC.map[id]
 
-        override suspend fun list() = agentsC.map.values.let(::ArrayList)
+        override suspend fun list() = agentsC.map.values.oldestFirst({ it.createdAt }, { it.id })
 
         override suspend fun byClientId(clientId: String) = agentsC.map.values.firstOrNull { it.clientId == clientId }
 
@@ -692,7 +758,7 @@ class MemoryStore(
         object : McpServerRepository {
             override suspend fun get(id: UUID) = mcpC.map[id]
 
-            override suspend fun list() = mcpC.map.values.let(::ArrayList)
+            override suspend fun list() = mcpC.map.values.oldestFirst({ it.createdAt }, { it.id })
 
             override suspend fun save(server: McpServerConfig) = mcpC.put(server.id, server)
 
@@ -703,9 +769,12 @@ class MemoryStore(
         object : ScheduleRepository {
             override suspend fun get(id: UUID) = schedulesC.map[id]
 
-            override suspend fun byTeam(teamId: UUID) = schedulesC.map.values.filter { teamId in it.teamIds }
+            override suspend fun byTeam(teamId: UUID) =
+                schedulesC.map.values
+                    .filter { teamId in it.teamIds }
+                    .oldestFirst({ it.createdAt }, { it.id })
 
-            override suspend fun list() = schedulesC.map.values.let(::ArrayList)
+            override suspend fun list() = schedulesC.map.values.oldestFirst({ it.createdAt }, { it.id })
 
             override suspend fun delete(id: UUID) {
                 keep(
@@ -748,27 +817,25 @@ class MemoryStore(
                 to: Instant,
             ) = overridesC.map.values
                 .filter { it.scheduleId == scheduleId && it.startsAt < to && it.endsAt > from }
-                .sortedWith(
-                    compareBy({ it.createdAt }, { it.id }),
-                )
+                .oldestFirst({ it.createdAt }, { it.id })
 
             override suspend fun endingAfter(
                 teamId: UUID,
                 userId: UUID,
                 after: Instant,
-            ) = overridesC.map.values.filter { teamId in it.teamIds && it.userId == userId && it.endsAt > after }
-
-            override suspend fun deleteBySchedule(scheduleId: UUID) =
-                overridesC.map.values
-                    .filter { it.scheduleId == scheduleId }
-                    .forEach { overridesC.remove(it.id) }
+            ) = overridesC.map.values
+                .filter { it.userId == userId && it.endsAt > after && teamId in schedulesC.map[it.scheduleId]?.teamIds.orEmpty() }
+                .oldestFirst({ it.createdAt }, { it.id })
         }
 
     override val escalationPolicies =
         object : EscalationPolicyRepository {
             override suspend fun get(id: UUID) = escalationPoliciesC.map[id]
 
-            override suspend fun byTeam(teamId: UUID) = escalationPoliciesC.map.values.filter { it.teamId == teamId }
+            override suspend fun byTeam(teamId: UUID) =
+                escalationPoliciesC.map.values
+                    .filter { it.teamId == teamId }
+                    .oldestFirst({ it.createdAt }, { it.id })
 
             override suspend fun delete(id: UUID) {
                 keep(escalationsC.map.values.any { it.policyId == id })
@@ -794,7 +861,10 @@ class MemoryStore(
         object : RunbookRepository {
             override suspend fun get(id: UUID) = runbooksC.map[id]
 
-            override suspend fun byTeam(teamId: UUID) = runbooksC.map.values.filter { teamId in it.teamIds }
+            override suspend fun byTeam(teamId: UUID) =
+                runbooksC.map.values
+                    .filter { teamId in it.teamIds }
+                    .oldestFirst({ it.createdAt }, { it.id })
 
             override suspend fun delete(id: UUID) {
                 keep(runsC.map.values.any { it.runbookId == id } || alertsC.map.values.any { it.resolvedUnderRunbook == id })
@@ -816,7 +886,7 @@ class MemoryStore(
         object : AlertDefinitionRepository {
             override suspend fun get(id: UUID) = definitionsC.map[id]
 
-            override suspend fun list() = definitionsC.map.values.sortedWith(compareBy({ it.createdAt }, { it.id }))
+            override suspend fun list() = definitionsC.map.values.oldestFirst({ it.createdAt }, { it.id })
 
             override suspend fun delete(id: UUID) {
                 definitionsC.remove(id)

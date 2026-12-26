@@ -13,25 +13,30 @@ import mayday.audit.domain.model.AuditTarget
 import mayday.audit.domain.primary.AuditTrail
 import mayday.organization.domain.services.CallerToken
 import mayday.shared.domain.secondary.Telemetry
+import org.springframework.boot.security.autoconfigure.web.servlet.SecurityFilterProperties
+import org.springframework.core.annotation.Order
+import org.springframework.http.HttpHeaders
 import org.springframework.security.core.context.SecurityContextHolder
+import org.springframework.security.web.servlet.util.matcher.PathPatternRequestMatcher
 import org.springframework.stereotype.Component
 import org.springframework.web.filter.OncePerRequestFilter
 import org.springframework.web.servlet.HandlerMapping
 
 /**
- * Records each request to the HTTP API (MCP transport, alert intake, SCIM) with the caller that Spring Security
- * signed in and the result. [AuditContext.current] holds the context on the request thread, and context propagation
+ * Records each request to the HTTP API (MCP transport, alert intake, SCIM) with its caller and the result.
+ * It runs outside Spring Security, so it records refused tokens too. [AuditContext.current] holds the context on the request thread, and context propagation
  * ([AuditContextAccessor]) gives it to the handler coroutine.
  * A suspend handler answers in an async dispatch, so the record is made when the last dispatch ends.
  */
 @Component
+@Order(SecurityFilterProperties.DEFAULT_FILTER_ORDER - 1)
 class AuditFilter(
     private val audit: AuditTrail,
     private val telemetry: Telemetry,
 ) : OncePerRequestFilter() {
     override fun shouldNotFilterAsyncDispatch() = false
 
-    override fun shouldNotFilter(request: HttpServletRequest) = AUDITED.none { path(request).startsWith(it) }
+    override fun shouldNotFilter(request: HttpServletRequest) = AUDITED.none { it.matches(request) }
 
     override fun doFilterInternal(
         request: HttpServletRequest,
@@ -53,11 +58,10 @@ class AuditFilter(
     }
 
     private fun start(request: HttpServletRequest): AuditContext {
-        val path = path(request)
         val channel =
             when {
-                path.startsWith("/mcp") -> "mcp"
-                path.startsWith("/scim/") -> "scim"
+                MCP.matches(request) -> "mcp"
+                SCIM.matches(request) -> "scim"
                 else -> "http"
             }
         val ctx =
@@ -69,7 +73,7 @@ class AuditFilter(
                     request.getHeader("User-Agent")?.take(300),
                 ),
             )
-        ctx.caller = (SecurityContextHolder.getContext().authentication as? CallerToken)?.audit()
+        if (request.getHeader(HttpHeaders.AUTHORIZATION) != null) ctx.caller = AuditActor.anonymous.copy(credential = "access_token")
         request.setAttribute(CONTEXT, ctx)
         request.setAttribute(TRACE_ID, telemetry.currentTraceId().ifEmpty { null })
         return ctx
@@ -81,26 +85,21 @@ class AuditFilter(
         ctx: AuditContext,
         failed: Boolean,
     ) {
-        val path = path(request)
         val method = request.method
         val status = if (failed && response.status < 400) 500 else response.status
-        val pattern = request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE)?.toString() ?: path
+        val pattern =
+            request.getAttribute(HandlerMapping.BEST_MATCHING_PATTERN_ATTRIBUTE)?.toString()
+                ?: request.requestURI.removePrefix(request.contextPath)
 
         @Suppress("UNCHECKED_CAST")
         val vars = (request.getAttribute(HandlerMapping.URI_TEMPLATE_VARIABLES_ATTRIBUTE) as? Map<String, String>).orEmpty()
-        val outcome =
-            when (status) {
-                in 200..399 -> AuditOutcome.SUCCESS
-                401, 403 -> AuditOutcome.DENIED
-                else -> AuditOutcome.FAILURE
-            }
         val reason = request.getAttribute(REASON) as? String ?: if (status >= 400) HttpErrors.codeOf(status) else null
         audit.emit(
             AuditEntry(
                 category = AuditCategory.AUTHORIZATION,
                 action = "http:$method $pattern",
                 by = ctx.caller ?: AuditActor.anonymous,
-                outcome = outcome,
+                outcome = AuditOutcome.of(reason),
                 target =
                     vars["id"]?.let {
                         AuditTarget(
@@ -116,17 +115,36 @@ class AuditFilter(
                 reason = reason,
                 source = ctx.source,
                 traceId = request.getAttribute(TRACE_ID) as? String,
-                read = method == "GET" || method == "HEAD" || path == "/mcp",
+                read = method == "GET" || method == "HEAD" || MCP_ENDPOINT.matches(request),
             ),
         )
     }
-
-    private fun path(request: HttpServletRequest) = request.requestURI.removePrefix(request.contextPath)
 
     companion object {
         const val REASON = "mayday.audit.reason"
         const val CONTEXT = "mayday.audit.context"
         private const val TRACE_ID = "mayday.audit.trace-id"
-        private val AUDITED = listOf("/api/", "/mcp", "/scim/")
+
+        /** The path patterns of Spring MVC, so a path that Spring decodes and serves is recorded too. */
+        private val paths = PathPatternRequestMatcher.withDefaults()
+        private val MCP_ENDPOINT = paths.matcher("/mcp")
+        private val MCP = paths.matcher("/mcp/**")
+        private val SCIM = paths.matcher("/scim/**")
+        private val AUDITED = listOf(paths.matcher("/api/**"), MCP, SCIM)
+    }
+}
+
+/** Gives the audit record of the request the caller that Spring Security signed in. */
+@Component
+class AuditCallerFilter : OncePerRequestFilter() {
+    override fun doFilterInternal(
+        request: HttpServletRequest,
+        response: HttpServletResponse,
+        chain: FilterChain,
+    ) {
+        (SecurityContextHolder.getContext().authentication as? CallerToken)?.let {
+            (request.getAttribute(AuditFilter.CONTEXT) as? AuditContext)?.caller = it.audit()
+        }
+        chain.doFilter(request, response)
     }
 }

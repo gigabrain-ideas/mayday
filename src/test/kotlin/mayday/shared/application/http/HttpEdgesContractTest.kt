@@ -19,6 +19,7 @@ import mayday.alerting.domain.model.AlertStatus
 import mayday.api.v1.AuthServiceGrpcKt
 import mayday.api.v1.SetAgentAdminRequest
 import mayday.api.v1.UserServiceGrpcKt
+import mayday.history.domain.model.Subject
 import mayday.incidents.domain.model.NewIncident
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.TokenScope
@@ -162,6 +163,19 @@ class HttpEdgesContractTest : ServerContract() {
                 "get_incident" in memberTools && "add_timeline_entry" in memberTools && "set_setting" !in memberTools,
                 memberTools.toString(),
             )
+            val readOnly =
+                json(mcp(rpc(2, "tools/list"), member))
+                    .jsonObject["result"]!!
+                    .jsonObject["tools"]!!
+                    .jsonArray
+                    .associate {
+                        it.jsonObject["name"]!!.jsonPrimitive.content to
+                            it.jsonObject["annotations"]!!
+                                .jsonObject["readOnlyHint"]!!
+                                .jsonPrimitive.content
+                    }
+            assertEquals("true", readOnly["get_incident"])
+            assertEquals("false", readOnly["add_timeline_entry"])
             val viewerTools = toolNames(bearerHeader(token("viewer")))
             assertTrue("get_incident" in viewerTools && "add_timeline_entry" !in viewerTools, viewerTools.toString())
             assertTrue("set_setting" in toolNames(bearerHeader(token("admin"))))
@@ -177,7 +191,7 @@ class HttpEdgesContractTest : ServerContract() {
             try {
                 val ok = json(mcp(call, member)).jsonObject["result"]!!.jsonObject
                 assertEquals("false", ok["isError"]!!.jsonPrimitive.content, ok.toString())
-                assertTrue(asCaller(principal("viewer")) { incidentQueries.timeline(i.id) }.any { it.text == "via mcp" })
+                assertTrue(asCaller(principal("viewer")) { historyService.list(Subject.incident(i.id)) }.any { it.text == "via mcp" })
                 val viewerCall = json(mcp(call, bearerHeader(token("viewer")))).jsonObject
                 assertEquals(-32602, viewerCall["error"]!!.jsonObject["code"]!!.jsonPrimitive.int)
             } finally {
@@ -513,4 +527,18 @@ class HttpEdgesContractTest : ServerContract() {
         assertTrue(metrics.body().contains("mayday_live_connections"), metrics.body().take(300))
         assertNotNull(metrics.body().lines().firstOrNull { it.startsWith("jvm_") })
     }
+
+    @Test
+    fun `an empty team parameter leaves the team label of the alert`() =
+        suspendTest {
+            val h = bearerHeader(scoped("admin", TokenScope.ALERTS_INGEST))
+            val fp = "am-${unique()}"
+            val body =
+                """{"alerts":[{"status":"firing","fingerprint":"$fp","labels":{"alertname":"Blank","team":"checkout","severity":"odd"}}]}"""
+            val r = send("POST", "/api/v1/integrations/alertmanager?team=", body, h)
+            assertEquals(200, r.statusCode(), r.body())
+            val alert = asCaller(principal("viewer")) { alertQueries.list(AlertFilter(), null, 200) }.items.single { it.fingerprint == fp }
+            assertEquals(listOf(team.id), alert.teamIds)
+            assertEquals(Severity.SEV3, alert.severity, "an unknown severity word gets the default")
+        }
 }

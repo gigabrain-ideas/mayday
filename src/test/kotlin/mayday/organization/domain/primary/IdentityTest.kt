@@ -6,17 +6,20 @@ import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentInput
 import mayday.agents.domain.model.Delivery
 import mayday.agents.domain.primary.Agents
-import mayday.agents.domain.secondary.ToolCatalog
+import mayday.agents.domain.primary.ToolCalls
 import mayday.alerting.domain.primary.Alerts
 import mayday.incidents.domain.primary.Incidents
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.services.CallerToken
 import mayday.organization.domain.services.asCaller
 import mayday.shared.application.mcp.MaydayTools
 import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Unauthenticated
+import mayday.shared.domain.secondary.inmemory.TestClock
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import kotlin.test.Test
@@ -30,11 +33,12 @@ class IdentityTest
     constructor(
         private val agents: Agents,
         private val f: Fixture,
+        private val clock: TestClock,
         private val alerts: Alerts,
         private val identity: Identity,
         private val incidents: Incidents,
         private val maydayTools: MaydayTools,
-        private val tools: ToolCatalog,
+        private val tools: ToolCalls,
     ) {
         @Test
         fun `a person signs in with the scopes of the token and the verified email links the account`() =
@@ -106,5 +110,52 @@ class IdentityTest
                     OrgRole.MEMBER,
                     asCaller(identity.principalForUser(second)) { identity.updateUser(id, role = OrgRole.MEMBER) }.orgRole,
                 )
+            }
+
+        @Test
+        fun `a viewer finds people by name or by id and a token with no read scope finds nobody`() =
+            suspendTest {
+                val lead = f.teamAdminUser
+                assertEquals(listOf(lead), asCaller(f.viewer) { identity.list("lead@", null, 50) }.items)
+                assertEquals(listOf(lead), asCaller(f.viewer) { identity.list(null, null, 50, listOf(lead.id)) }.items)
+                val writeOnly = identity.principalForUser(f.adminUser, setOf(TokenScope.WRITE, TokenScope.ADMIN))
+                assertFailsWith<Forbidden> { asCaller(writeOnly) { identity.list("lead@", null, 50) } }
+                assertFailsWith<Forbidden> { asCaller(writeOnly) { identity.list(null, null, 50, listOf(lead.id)) } }
+            }
+
+        @Test
+        fun `a person follows live events until the second that the token expires`() =
+            suspendTest {
+                val jwt = SignIns.of(f.viewerUser)
+                val token = CallerToken(identity.signIn(jwt), jwt = jwt)
+                clock.at = jwt.expiresAt!!.minusSeconds(1)
+                asCaller(token) { identity.requireLiveAccess() }
+                clock.at = jwt.expiresAt!!
+                assertFailsWith<Unauthenticated> { asCaller(token) { identity.requireLiveAccess() } }
+            }
+
+        @Test
+        fun `a person whose token has no read scope or whose account was disabled does not follow live events`() =
+            suspendTest {
+                val ingest = identity.principalForUser(f.memberUser, setOf(TokenScope.ALERTS_INGEST))
+                assertFailsWith<Forbidden> { asCaller(ingest) { identity.requireLiveAccess() } }
+                val member = f.member
+                asCaller(member) { identity.requireLiveAccess() }
+                asCaller(f.admin) { identity.updateUser(f.memberUser.id, disabled = true) }
+                assertFailsWith<Forbidden> { asCaller(member) { identity.requireLiveAccess() } }
+            }
+
+        @Test
+        fun `an administrator deletes an agent and the agent cannot sign in and follows no more live events`() =
+            suspendTest {
+                val creds =
+                    asCaller(f.admin) {
+                        agents.create(AgentInput("Bot", delivery = Delivery.PULL, actions = setOf(AgentAction.ANALYZE), clientId = "bot"))
+                    }
+                val bot = identity.agentSignIn(creds.agent)
+                asCaller(bot) { identity.requireLiveAccess() }
+                asCaller(f.admin) { agents.delete(creds.agent.id) }
+                assertFailsWith<Unauthenticated> { identity.agentSignIn(creds.agent) }
+                assertFailsWith<Unauthenticated> { asCaller(bot) { identity.requireLiveAccess() } }
             }
     }

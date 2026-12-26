@@ -53,14 +53,8 @@ class HistoryService(
         at: Instant?,
     ): ActivityEntry {
         if (!kind.reported) throw Invalid("Mayday records $kind itself. Report one of ${ActivityKind.REPORTED.joinToString()}.")
-        if (text.isBlank()) throw Invalid("Text is required")
-        if (text.length + data.entries.sumOf { it.key.length + it.value.length } >
-            MAX_CHARS
-        ) {
-            throw Invalid("The entry is longer than $MAX_CHARS characters")
-        }
         val (s, teams) = resolve(subject)
-        val e = append(s, kind, caller().actor, text.trim(), data, teams, at?.takeIf { !it.isAfter(clock.instant()) })
+        val e = appendWritten(s, kind, caller().actor, text, data, teams, at)
         events.publish(
             DomainEvent(
                 if (s.type ==
@@ -77,6 +71,22 @@ class HistoryService(
             ),
         )
         return e
+    }
+
+    override suspend fun appendWritten(
+        subject: Subject,
+        kind: ActivityKind,
+        actor: Actor,
+        text: String,
+        data: Map<String, String>,
+        teams: List<UUID>,
+        at: Instant?,
+    ): ActivityEntry {
+        if (text.isBlank()) throw Invalid("Text is required")
+        if (text.length + data.entries.sumOf { it.key.length + it.value.length } > MAX_CHARS) {
+            throw Invalid("The entry is longer than $MAX_CHARS characters")
+        }
+        return append(subject, kind, actor, text.trim(), data, teams, at?.takeIf { !it.isAfter(clock.instant()) })
     }
 
     override suspend fun append(
