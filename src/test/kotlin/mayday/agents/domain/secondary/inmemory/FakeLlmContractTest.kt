@@ -10,6 +10,7 @@ import mayday.Fixture
 import mayday.MaydayProperties
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AuthStyle
+import mayday.agents.domain.model.BudgetExhausted
 import mayday.agents.domain.model.LlmBlock
 import mayday.agents.domain.model.LlmConfig
 import mayday.agents.domain.model.LlmInput
@@ -21,7 +22,6 @@ import mayday.agents.domain.model.StopReason
 import mayday.agents.domain.model.SubjectKind
 import mayday.agents.domain.primary.AgentInvocation
 import mayday.agents.domain.primary.LlmSettings
-import mayday.agents.infrastructure.llm.BudgetExhausted
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.primary.Incidents
 import mayday.organization.domain.services.asCaller

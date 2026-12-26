@@ -932,7 +932,7 @@ class AgentRunGrpc(
 
     override suspend fun claimRuns(request: ClaimRunsRequest): ClaimedRuns =
         agents
-            .claim(request.limit.orDefault(5))
+            .claim(request.limit.takeIf { it > 0 })
             .map { it.toJson() }
             .itemsInto(ClaimedRuns.newBuilder())
             .build()

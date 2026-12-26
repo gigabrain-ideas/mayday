@@ -90,17 +90,52 @@ class IdentityService(
 
     override suspend fun signIn(jwt: Jwt): Principal {
         if (jwt.serviceAccount) {
-            agentOf(jwt.client)?.let { agent ->
-                return Principal(Actor.Agent(agent.id, agent.name), null, agent.role, jwt.scopes, agentTeams = agent.teams)
-            }
+            agentOf(jwt.client)?.let { return alone(it, jwt.scopes) }
         }
         jwt.integrationClient?.let { return Principal.integration(it) }
         if (delegation.issued(jwt)) return delegated(jwt, jwt.id ?: throw Unauthenticated("Invalid token"))
         val user = account(jwt)
         val agent = agentOf(jwt.client) ?: return principalForUser(user, jwt.scopes)
         val scopes = (if (agentAdminAllowed(user)) jwt.scopes else jwt.scopes - TokenScope.ADMIN) - TokenScope.SCIM
-        return Principal(Actor.Agent(agent.id, agent.name, onBehalfOf = user.id), user, agent.role, scopes)
+        return forPerson(agent, user, scopes)
     }
+
+    override suspend fun principalForRun(
+        agent: AgentIdentity,
+        runId: UUID,
+        onBehalfOf: UUID?,
+    ): Principal =
+        if (onBehalfOf == null) {
+            alone(agent, agent.role.agentScopes(), runId)
+        } else {
+            forPerson(agent, user(onBehalfOf), Principal.DELEGATED, runId)
+        }
+
+    /** The agent acts with its own identity: its role and its team roles. */
+    private fun alone(
+        agent: AgentIdentity,
+        scopes: Set<TokenScope>,
+        runId: UUID? = null,
+    ) = Principal(Actor.Agent(agent.id, agent.name), null, agent.role, scopes, runId, agent.teams)
+
+    /** The agent acts for [user], whose rights apply. */
+    private fun forPerson(
+        agent: AgentIdentity,
+        user: User,
+        scopes: Set<TokenScope>,
+        runId: UUID? = null,
+    ): Principal {
+        if (user.disabled) throw Forbidden("This account is disabled")
+        return Principal(Actor.Agent(agent.id, agent.name, onBehalfOf = user.id), user, agent.role, scopes, runId)
+    }
+
+    /** The token scopes of an agent that acts on its own in a run. */
+    private fun OrgRole.agentScopes(): Set<TokenScope> =
+        when (this) {
+            OrgRole.VIEWER -> setOf(TokenScope.READ)
+            OrgRole.MEMBER -> setOf(TokenScope.READ, TokenScope.WRITE)
+            OrgRole.ADMIN -> Principal.ALL
+        }
 
     @CanRead
     override suspend fun requireLiveAccess() {
@@ -123,16 +158,8 @@ class IdentityService(
     ): Principal {
         val run = agents.delegatedRun(delegationId) ?: throw Unauthenticated("The run of this token is finished")
         val user = users.byExternalId(claims.externalId)?.takeIf { it.id == run.userId } ?: throw Unauthenticated("Invalid token")
-        if (user.disabled) throw Forbidden("This account is disabled")
         if (!run.agent.enabled) throw Unauthenticated("Agent is disabled")
-        val agent = run.agent
-        return Principal(
-            Actor.Agent(agent.id, agent.name, onBehalfOf = user.id),
-            user,
-            agent.role,
-            claims.scopes intersect Principal.DELEGATED,
-            run.runId,
-        )
+        return forPerson(run.agent, user, claims.scopes intersect Principal.DELEGATED, run.runId)
     }
 
     private suspend fun account(claims: Jwt): User {

@@ -6,6 +6,7 @@ import mayday.agents.domain.model.AgentKind
 import mayday.agents.domain.model.AgentRun
 import mayday.agents.domain.model.AgentTrigger
 import mayday.agents.domain.model.ClaimedRun
+import mayday.agents.domain.model.Delivery
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.RunTrigger
 import mayday.agents.domain.model.SubjectKind
@@ -39,6 +40,7 @@ import mayday.runbooks.domain.primary.Runbooks
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.Conflict
+import mayday.shared.domain.model.DomainException
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Invalid
@@ -50,6 +52,9 @@ import org.springframework.stereotype.Service
 import java.time.Clock
 import java.time.Duration
 import java.util.UUID
+
+private const val DEFAULT_CLAIM = 5
+private const val MAX_CLAIM = 50
 
 @Service
 class AgentRunService(
@@ -81,8 +86,6 @@ class AgentRunService(
         return next.identity()
     }
 
-    private fun Agent.identity() = AgentIdentity(id, name, role, enabled, teams)
-
     override suspend fun delegatedRun(delegationId: String): DelegatedRun? {
         val run = runs.byDelegation(delegationId)?.takeIf { it.status.active } ?: return null
         return DelegatedRun(run.id, find(run.agentId) ?: return null, run.onBehalfOf ?: return null)
@@ -90,17 +93,30 @@ class AgentRunService(
 
     override suspend fun runActive(runId: UUID): Boolean = runs.get(runId)?.status?.active == true
 
-    override suspend fun claim(limit: Int): List<ClaimedRun> {
+    override suspend fun claim(limit: Int?): List<ClaimedRun> {
         val by = caller()
         if (!by.isAgent || by.isDelegated) throw Forbidden("Only an agent identity can claim runs")
         val agent = by.actor.id?.let { agents.get(it) } ?: throw NotFound("Agent")
-        return runs.claim(agent.id, limit.coerceIn(1, 50), clock.instant()).map {
+        if (agent.delivery != Delivery.PULL) throw Forbidden("Only a pull agent claims runs. Mayday delivers the runs of ${agent.name}.")
+        return runs.claim(agent.id, (limit ?: DEFAULT_CLAIM).coerceIn(1, MAX_CLAIM), clock.instant()).mapNotNull {
             ledger.publish(it)
             audit.record(AuditCategory.AGENT, "run.claimed", by.audit(), it.target(), it.auditDetails())
-            val task = builder.build(agent, it)
-            ClaimedRun(it, executor.delegatedToken(it), task.subject, task.instructions, task.task)
+            claimed(agent, it)
         }
     }
+
+    /** Null when the run cannot be set up, for example because its person is disabled: that run fails and the other claimed runs go on. */
+    private suspend fun claimed(
+        agent: Agent,
+        run: AgentRun,
+    ): ClaimedRun? =
+        try {
+            val task = builder.build(agent, run)
+            ClaimedRun(run, executor.delegatedToken(run), task.subject, task.instructions, task.task)
+        } catch (e: DomainException) {
+            ledger.finish(run.id, RunStatus.FAILED, "", e.message.orEmpty())
+            null
+        }
 
     override suspend fun complete(
         runId: UUID,
@@ -111,7 +127,7 @@ class AgentRunService(
         val by = caller()
         if (!by.isAgent) throw Forbidden("Only the agent that owns the run can complete it")
         ownActiveRun(by, runId)
-        return ledger.finish(runId, if (success) RunStatus.SUCCEEDED else RunStatus.FAILED, output, error, by.audit())
+        return ledger.finish(runId, if (success) RunStatus.SUCCEEDED else RunStatus.FAILED, output, error, by.audit()) ?: throw finished()
     }
 
     override suspend fun progress(
@@ -120,7 +136,8 @@ class AgentRunService(
     ): AgentRun {
         val by = caller()
         val run = ownActiveRun(by, runId)
-        val next = ledger.transition(runId) { it.copy(status = RunStatus.RUNNING, startedAt = it.startedAt ?: clock.instant()) }
+        val next =
+            ledger.update(runId) { it.to(RunStatus.RUNNING)?.copy(startedAt = it.startedAt ?: clock.instant()) } ?: throw finished()
         if (text.isNotBlank()) subjects.note(run, text.trim(), Actor.Agent(run.agentId, run.agentName, run.onBehalfOf))
         return next
     }
@@ -131,17 +148,19 @@ class AgentRunService(
         val run = runs.get(runId) ?: throw NotFound("Agent run")
         if (run.status.terminal) return run
         return ledger.finish(runId, RunStatus.CANCELLED, run.output, "Cancelled by ${by.actor.name}", by.audit())
+            ?: runs.get(runId)
+            ?: throw NotFound("Agent run")
     }
 
     override suspend fun approve(runId: UUID): AgentRun {
         val by = caller()
         val run = awaitingDecision(by, runId)
         val done =
-            ledger.transition(runId) {
-                decided(
-                    it,
-                ).copy(status = RunStatus.SUCCEEDED, approvedBy = by.actor, approvedAt = clock.instant(), finishedAt = clock.instant())
-            }
+            ledger.update(runId) {
+                decided(it)
+                    .to(RunStatus.SUCCEEDED)
+                    ?.copy(approvedBy = by.actor, approvedAt = clock.instant(), finishedAt = clock.instant())
+            } ?: throw finished()
         audit.record(AuditCategory.AGENT, "run.approved", by.audit(), done.target(), done.auditDetails())
         subjects.note(done, "${by.actor.name} approved the patch of ${run.agentName}.", by.actor)
         return done
@@ -155,11 +174,11 @@ class AgentRunService(
         val run = awaitingDecision(by, runId)
         val why = reason.trim().take(2000)
         val done =
-            ledger.transition(runId) {
-                decided(
-                    it,
-                ).copy(status = RunStatus.REJECTED, error = "Rejected by ${by.actor.name}: $why".take(4000), finishedAt = clock.instant())
-            }
+            ledger.update(runId) {
+                decided(it)
+                    .to(RunStatus.REJECTED)
+                    ?.copy(error = "Rejected by ${by.actor.name}: $why".take(4000), finishedAt = clock.instant())
+            } ?: throw finished()
         audit.record(AuditCategory.AGENT, "run.rejected", by.audit(), done.target(), done.auditDetails() + ("reason" to why))
         subjects.note(done, "${by.actor.name} rejected the patch of ${run.agentName}: $why", by.actor)
         return done
@@ -194,9 +213,11 @@ class AgentRunService(
     ): AgentRun {
         val run = runs.get(runId) ?: throw NotFound("Agent run")
         if (run.agentId != by.actor.id) throw Forbidden("This run belongs to another agent")
-        if (!run.status.active) throw Conflict("The run is already finished")
+        if (!run.status.active) throw finished()
         return run
     }
+
+    private fun finished() = Conflict("The run is already finished")
 
     private suspend fun awaitingDecision(
         by: Principal,

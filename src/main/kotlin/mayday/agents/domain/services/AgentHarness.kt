@@ -8,7 +8,6 @@ import mayday.agents.domain.model.LlmRequest
 import mayday.agents.domain.model.LlmRole
 import mayday.agents.domain.model.StopReason
 import mayday.agents.domain.model.ToolOutcome
-import mayday.agents.domain.secondary.LlmProvider
 import mayday.agents.domain.secondary.SubjectRenderer
 import mayday.shared.domain.secondary.Telemetry
 import org.springframework.stereotype.Service
@@ -19,17 +18,22 @@ import org.springframework.stereotype.Service
  */
 @Service
 class AgentHarness(
-    private val llm: LlmProvider,
+    private val llm: BudgetedLlm,
     private val telemetry: Telemetry,
     private val renderer: SubjectRenderer,
 ) {
     private val maxTurns = 24
 
-    suspend fun run(task: AgentTask): String {
+    /** Works until the LLM gives its result, or until [active] is false: a person cancelled the run, for example. */
+    suspend fun run(
+        task: AgentTask,
+        active: suspend () -> Boolean,
+    ): String {
         val tools = task.tools.tools(task.principal, internal = true)
         val messages = mutableListOf(LlmMessage(LlmRole.USER, listOf(LlmBlock.Text(task.task), LlmBlock.Text(untrusted(task)))))
         var result = ""
         repeat(maxTurns) {
+            if (!active()) return result
             val resp = llm.complete(LlmRequest(task.instructions, messages, tools))
             messages += resp.message
             val text =
@@ -45,7 +49,10 @@ class AgentHarness(
                             LlmRole.USER,
                             resp.message.blocks
                                 .filterIsInstance<LlmBlock.ToolUse>()
-                                .map { callTool(task, it) },
+                                .map {
+                                    if (!active()) return result
+                                    callTool(task, it)
+                                },
                         )
                 }
 

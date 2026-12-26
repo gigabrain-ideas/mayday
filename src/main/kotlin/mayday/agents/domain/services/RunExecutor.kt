@@ -2,15 +2,16 @@ package mayday.agents.domain.services
 
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
-import mayday.AppSettings
 import mayday.agents.domain.model.Agent
 import mayday.agents.domain.model.AgentKind
+import mayday.agents.domain.model.AgentLinks
 import mayday.agents.domain.model.AgentRun
 import mayday.agents.domain.model.BudgetDepletedError
 import mayday.agents.domain.model.Delivery
 import mayday.agents.domain.model.RunDispatch
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.secondary.AgentDispatcher
+import mayday.agents.domain.secondary.AgentRepository
 import mayday.agents.domain.secondary.RunRepository
 import mayday.shared.domain.secondary.SpanKind
 import mayday.shared.domain.secondary.SpanScope
@@ -34,6 +35,7 @@ private const val LINK = Telemetry.LINK
 /** Works on runs after the caller returns: the built-in agent runs its task, a push agent gets its task delivered. */
 @Component
 class RunExecutor(
+    private val agents: AgentRepository,
     private val runs: RunRepository,
     private val ledger: RunLedger,
     private val builder: AgentBuilder,
@@ -42,22 +44,33 @@ class RunExecutor(
     private val box: SecretBox,
     private val telemetry: Telemetry,
     private val clock: Clock,
-    app: AppSettings,
+    private val links: AgentLinks,
     @Qualifier(AGENT_RUN_EXECUTOR) private val internalRuns: TaskExecutor,
     @Qualifier(AGENT_TASK_EXECUTOR) private val tasks: TaskExecutor,
 ) {
-    private val publicUrl = app.publicUrl
-
     /** A pull agent claims the run itself. */
-    suspend fun start(
-        agent: Agent,
-        run: AgentRun,
-    ) {
+    suspend fun start(run: AgentRun) {
         ledger.publish(run)
+        val agent = agentFor(run) ?: return
         when {
-            agent.kind == AgentKind.INTERNAL -> detach(internalRuns) { link -> executeInternal(agent, run.id, link) }
-            agent.delivery == Delivery.PUSH -> detach(tasks) { link -> push(agent, run.id, link) }
+            agent.kind == AgentKind.INTERNAL -> detach(internalRuns) { link -> executeInternal(run.id, link) }
+            agent.delivery == Delivery.PUSH -> detach(tasks) { link -> push(run.id, link) }
         }
+    }
+
+    /** Delivers the runs that wait for a claim of [agentId], after the agent changed from pull to push. */
+    suspend fun deliverQueued(agentId: UUID) =
+        runs
+            .active()
+            .filter { it.agentId == agentId && it.status == RunStatus.QUEUED }
+            .sortedBy { it.createdAt }
+            .forEach { start(it) }
+
+    /** The agent as it is now, because a run can wait. Null when the agent is disabled: the run then fails. */
+    private suspend fun agentFor(run: AgentRun): Agent? {
+        agents.get(run.agentId)?.takeIf { it.enabled }?.let { return it }
+        ledger.finish(run.id, RunStatus.FAILED, "", "${run.agentName} is disabled")
+        return null
     }
 
     /** Runs [work] in a span of its own after the caller returns. */
@@ -86,11 +99,11 @@ class RunExecutor(
     }
 
     private suspend fun push(
-        agent: Agent,
         runId: UUID,
         link: String?,
     ) {
-        val run = runs.get(runId) ?: return
+        val run = runs.get(runId)?.takeIf { it.status == RunStatus.QUEUED } ?: return
+        val agent = agentFor(run)?.takeIf { it.delivery == Delivery.PUSH } ?: return
         telemetry.span(
             "agent.dispatch ${agent.name}",
             attributes(agent, run) + (LINK to link),
@@ -103,21 +116,22 @@ class RunExecutor(
         run: AgentRun,
         span: SpanScope,
     ) {
+        // The status changes before the webhook goes out, so that a run is delivered once.
+        ledger.update(run.id) { it.to(RunStatus.DISPATCHED)?.copy(startedAt = clock.instant(), traceId = span.traceId) } ?: return
         try {
             val task = builder.build(agent, run)
             val dispatch =
                 RunDispatch(
                     event = "agent_run.requested",
                     run = run,
-                    maydayUrl = publicUrl,
-                    mcpUrl = "$publicUrl/mcp",
+                    maydayUrl = links.mayday,
+                    mcpUrl = links.mcp,
                     delegatedToken = delegatedToken(run),
                     subject = task.subject,
                     instructions = task.instructions,
                     task = task.task,
                 )
             dispatcher.dispatch(agent, box.open(agent.secretSealed), dispatch)
-            ledger.transition(run.id) { it.copy(status = RunStatus.DISPATCHED, startedAt = clock.instant(), traceId = span.traceId) }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -127,16 +141,18 @@ class RunExecutor(
     }
 
     private suspend fun executeInternal(
-        agent: Agent,
         runId: UUID,
         link: String?,
     ) {
         val queued = runs.get(runId) ?: return
+        val agent = agentFor(queued) ?: return
         telemetry.span(
             "invoke_agent ${agent.name}",
             attributes(agent, queued) + mapOf("gen_ai.operation.name" to "invoke_agent", LINK to link),
         ) { span ->
-            val run = ledger.transition(runId) { it.copy(status = RunStatus.RUNNING, startedAt = clock.instant(), traceId = span.traceId) }
+            val run =
+                ledger.update(runId) { it.to(RunStatus.RUNNING)?.copy(startedAt = clock.instant(), traceId = span.traceId) }
+                    ?: return@span
             try {
                 val task = builder.build(agent, run)
                 if (run.runbookId != null &&
@@ -144,9 +160,9 @@ class RunExecutor(
                 ) {
                     throw IllegalStateException("The runbook \"${run.runbookTitle}\" is no longer approved for autonomous work")
                 }
-                val result = harness.run(task)
-                ledger.finish(runId, RunStatus.SUCCEEDED, result, "")
-                span.set("mayday.run.status", RunStatus.SUCCEEDED.name)
+                val result = harness.run(task) { runs.get(runId)?.status?.active == true }
+                val done = ledger.finish(runId, RunStatus.SUCCEEDED, result, "")
+                span.set("mayday.run.status", if (done == null) runs.get(runId)?.status?.name else RunStatus.SUCCEEDED.name)
             } catch (e: CancellationException) {
                 throw e
             } catch (e: BudgetDepletedError) {
