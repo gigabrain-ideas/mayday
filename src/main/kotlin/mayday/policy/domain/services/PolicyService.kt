@@ -177,12 +177,13 @@ class PolicyService(
         val id = normalizeScopeId(scope, scopeId)
         requireScope(def, scope)
         requireManage(by, scope, id)
+        val before = index()[settingId(scope, id, key)]
+        if (before != null && !canRemove(by, before)) throw Forbidden("Only administrators can change an enforced setting")
         if (enforcement != Enforcement.NONE && !Access.isAdmin(by)) throw Forbidden("Only administrators can enforce settings")
         val normalized = SettingRules.validate(def, value)
         val parent = parent(def, scope, id)
         if (!Access.isAdmin(by)) SettingRules.checkConstraint(def, parent, normalized)
         val sv = SettingValue(scope, id, key, normalized, enforcement, exception = false, updatedBy = by.actor, updatedAt = clock.instant())
-        val before = index()[sv.id]
         settings.save(sv)
         audit.record(
             AuditCategory.POLICY,

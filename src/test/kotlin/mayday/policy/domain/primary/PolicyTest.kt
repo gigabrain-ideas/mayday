@@ -165,6 +165,18 @@ class PolicyTest
                 assertEquals("7", policy.effective(listOf(f.team.id))[Keys.POSTMORTEM_DUE_DAYS])
             }
 
+        @Test
+        fun `an administrator enforces a value at the team and the team lead cannot replace it`() =
+            suspendTest {
+                val key = Keys.POSTMORTEM_DUE_DAYS
+                asCaller(f.admin) { policy.set(Scope.TEAM, f.team.id, key, "3", Enforcement.LOCKED) }
+                assertFailsWith<Forbidden> { asCaller(f.lead) { policy.set(Scope.TEAM, f.team.id, key, "30", Enforcement.NONE) } }
+                assertEquals("3", policy.effective(listOf(f.team.id))[key])
+                asCaller(f.admin) { policy.set(Scope.TEAM, f.team.id, key, "4", Enforcement.NONE) }
+                asCaller(f.lead) { policy.set(Scope.TEAM, f.team.id, key, "30", Enforcement.NONE) }
+                assertEquals("30", policy.effective(listOf(f.team.id))[key])
+            }
+
         private suspend fun may(
             by: Principal,
             key: String,
