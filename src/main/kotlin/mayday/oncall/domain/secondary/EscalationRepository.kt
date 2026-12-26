@@ -2,6 +2,7 @@ package mayday.oncall.domain.secondary
 
 import mayday.oncall.domain.model.Escalation
 import mayday.oncall.domain.model.EscalationPage
+import mayday.oncall.domain.model.UnpagedAlert
 import java.time.Duration
 import java.time.Instant
 import java.util.UUID
@@ -24,4 +25,13 @@ interface EscalationRepository {
         limit: Int,
         lease: Duration,
     ): List<Escalation>
+
+    /**
+     * The alerts that started to fire from [from] up to and including [to] and have no escalation that started since then, the
+     * oldest first. An alert that nobody has to be paged for is one of them, too.
+     */
+    suspend fun unpaged(
+        from: Instant,
+        to: Instant,
+    ): List<UnpagedAlert>
 }

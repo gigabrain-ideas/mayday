@@ -215,6 +215,8 @@ flowchart LR
   N --> E[Escalation level]
 ```
 
+A page is not lost when Mayday cannot start the escalation of an alert. Mayday tries again at once while the database is busy for a moment. After that, each escalation tick looks for alerts that started to fire 30 seconds to 1 hour ago and have no escalation since then, and it starts the escalation at level 1. The log records each late start. The tick pages nobody for an alert that a person took, an alert below the paging severity, or an alert that is older than the last change of the escalation policy. A raise to a person by an agent, for an alert below the paging severity, has only the immediate tries.
+
 A person who leaves a team leaves every rotation of the schedules of that team. Their future overrides end. A concurrent edit of the schedule does not keep them on call: Mayday reads the schedule again and decides again. If the schedule then has another team of that person, the person and their overrides stay. Mayday also repeats the change when the database is busy for a moment. If one schedule or override cannot be saved, the log records it, the other schedules and overrides still change, and the person still leaves the team.
 
 An override belongs to its schedule. When the schedule moves to other teams, the leads of those teams control its overrides. A schedule that an escalation policy pages cannot be deleted, and a refused delete keeps its overrides.

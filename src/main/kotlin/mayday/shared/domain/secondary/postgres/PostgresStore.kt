@@ -54,6 +54,7 @@ import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleOverride
 import mayday.oncall.domain.model.ScheduleRotation
 import mayday.oncall.domain.model.TargetKind
+import mayday.oncall.domain.model.UnpagedAlert
 import mayday.oncall.domain.secondary.EscalationPolicyRepository
 import mayday.oncall.domain.secondary.EscalationRepository
 import mayday.oncall.domain.secondary.OverrideRepository
@@ -110,6 +111,7 @@ import org.ktorm.dsl.innerJoin
 import org.ktorm.dsl.insert
 import org.ktorm.dsl.isNotNull
 import org.ktorm.dsl.isNull
+import org.ktorm.dsl.leftJoin
 import org.ktorm.dsl.less
 import org.ktorm.dsl.lessEq
 import org.ktorm.dsl.like
@@ -1192,6 +1194,7 @@ class PostgresStore(
                 incidentId = r[AlertsT.incidentId],
                 firstSeenAt = r[AlertsT.firstSeenAt]!!,
                 lastSeenAt = r[AlertsT.lastSeenAt]!!,
+                firingSince = r[AlertsT.firingSince],
                 count = r[AlertsT.count]!!,
                 acknowledgedBy = AlertsT.acknowledgedBy.read(r)?.actor(names),
                 resolvedAt = r[AlertsT.resolvedAt],
@@ -1271,6 +1274,7 @@ class PostgresStore(
                         set(AlertsT.incidentId, a.incidentId)
                         set(AlertsT.firstSeenAt, a.firstSeenAt)
                         set(AlertsT.lastSeenAt, a.lastSeenAt)
+                        set(AlertsT.firingSince, a.firingSince)
                         set(AlertsT.count, a.count)
                         set(AlertsT.acknowledgedBy, a.acknowledgedBy)
                         set(AlertsT.resolvedAt, a.resolvedAt)
@@ -2385,6 +2389,25 @@ class PostgresStore(
                         }
                         escalations { EscalationsT.alertId inList keys }.sortedBy { keys.indexOf(it.id) }
                     }
+                }
+
+            override suspend fun unpaged(
+                from: Instant,
+                to: Instant,
+            ): List<UnpagedAlert> =
+                io {
+                    val found =
+                        from(AlertsT)
+                            .leftJoin(EscalationsT, on = EscalationsT.alertId eq AlertsT.id)
+                            .select(AlertsT.id, AlertsT.severity, AlertsT.firingSince)
+                            .where {
+                                (AlertsT.firingSince greaterEq from) and (AlertsT.firingSince lessEq to) and
+                                    (EscalationsT.alertId.isNull() or (EscalationsT.startedAt less AlertsT.firingSince))
+                            }.orderBy(AlertsT.firingSince.asc(), AlertsT.id.asc())
+                            .map { Triple(it[AlertsT.id]!!, Severity.valueOf(it[AlertsT.severity]!!), it[AlertsT.firingSince]!!) }
+                    if (found.isEmpty()) return@io emptyList()
+                    val teams = teamsOf(AlertTeamsT, found.map { it.first })
+                    found.map { (id, severity, since) -> UnpagedAlert(id, severity, teams[id].orEmpty(), since) }
                 }
         }
 

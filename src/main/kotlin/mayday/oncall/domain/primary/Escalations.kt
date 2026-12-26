@@ -21,6 +21,9 @@ interface Escalations {
     /** Pages the next level now. An alert without an escalation starts the team default policy at level 1. */
     suspend fun escalateNow(alertId: UUID): Escalation
 
-    /** Pages the next level of the due escalations, at most 5000; the next tick takes the rest. Returns the number of escalations handled. */
+    /**
+     * Pages the next level of the due escalations, at most 5000; the next tick takes the rest. Then pages for the alerts of the last
+     * hour that should have paged and did not. Returns the number of escalations handled.
+     */
     suspend fun tick(): Int
 }

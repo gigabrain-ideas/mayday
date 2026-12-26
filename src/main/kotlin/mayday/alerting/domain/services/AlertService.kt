@@ -186,6 +186,7 @@ class AlertService(
                     resolvedBy = if (reopened) null else target.resolvedBy,
                     resolvedUnderRunbook = if (reopened) null else target.resolvedUnderRunbook,
                     lastSeenAt = now,
+                    firingSince = if (reopened) now else target.firingSince,
                     count = target.count + 1,
                     severity = if (signal.severity.rank < target.severity.rank) signal.severity else target.severity,
                     labels = target.labels + signal.labels,
@@ -320,6 +321,7 @@ class AlertService(
                 incidentId = incident.id,
                 firstSeenAt = now,
                 lastSeenAt = now,
+                firingSince = now,
             )
         alerts.save(a, null)
         note(a, ActivityKind.ALERT, actor, "Raised for incident ${incident.key}.")
@@ -392,6 +394,7 @@ class AlertService(
                 runbookUrl = signal.safeRunbookUrl,
                 firstSeenAt = now,
                 lastSeenAt = now,
+                firingSince = now,
             )
         alerts.save(a, null)
         note(a, ActivityKind.ALERT, callerOrNull()?.actor ?: Actor.system, "Alert from ${a.source}.")
