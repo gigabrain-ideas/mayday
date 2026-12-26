@@ -72,11 +72,12 @@ jobs:
           cache-dependency-path: web/package-lock.json
       # The browser leg builds the web interface while Gradle compiles, then waits for Chromium.
       - if: matrix.browser
-        name: Compile, build the web interface and wait for Chromium
+        name: Compile, build and lint the web interface, wait for Chromium
         run: |
           make web > "$RUNNER_TEMP/web.log" 2>&1 & web=$!
           ./gradlew testClasses
           wait $web || { cat "$RUNNER_TEMP/web.log"; exit 1; }
+          (cd web && npm run lint)
           until [ -f "$RUNNER_TEMP/chromium.rc" ]; do sleep 1; done
           [ "$(cat "$RUNNER_TEMP/chromium.rc")" = 0 ] || { cat "$RUNNER_TEMP/chromium.log"; exit 1; }
       - name: ${{ matrix.name }}

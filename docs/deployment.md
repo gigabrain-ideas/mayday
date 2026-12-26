@@ -55,32 +55,41 @@ Rules for migrations that are safe to roll back:
 | `MAYDAY_HOST` | `0.0.0.0` | Bind address of HTTP and gRPC. The Helm chart sets `127.0.0.1`, so only the Envoy sidecar reaches them. |
 | `MAYDAY_MANAGEMENT_HOST` | `0.0.0.0` | Bind address of the management port (probes, metrics) |
 | `MAYDAY_GRPC_PORT` | 9090 | Native gRPC port |
-| `MAYDAY_PUBLIC_URL` | `http://localhost:<port>` | External URL (OIDC callback, links for agents). With `https`, cookies are `Secure`. |
-| `MAYDAY_SECRET_KEY` | development key (single machine only) | Signs sessions and delegated tokens, encrypts stored secrets. Use 32+ random characters. Keep it stable. Required with `MAYDAY_DATABASE_URL` or `MAYDAY_OIDC_ISSUER`: without it Mayday does not start, because the development key is public. |
+| `MAYDAY_PUBLIC_URL` | `http://localhost:<port>` | External URL, for the links that agents and people get |
+| `MAYDAY_SECRET_KEY` | development key (single machine only) | Encrypts stored secrets and gives the key of the audit chain. Use 32+ random characters. Keep it stable. Required with `MAYDAY_DATABASE_URL`: without it Mayday does not start, because the development key is public. |
 | `MAYDAY_DATA_DIR` | `./data` | Journal directory. `none` = memory only. |
 | `MAYDAY_DATABASE_URL` | – | `postgresql://host:5432/db` or a JDBC URL |
 | `MAYDAY_DATABASE_USER`, `MAYDAY_DATABASE_PASSWORD`, `MAYDAY_DATABASE_POOL` | –, –, 20 | Database access. `MAYDAY_DATABASE_POOL` is the size of the main connection pool. |
 | `MAYDAY_DATABASE_REPORT_POOL` | 3 | Separate connections for report queries (statement timeout 15 s). Connections: pool + report pool. Keep that number below the database `max_connections`. |
 | `MAYDAY_DATABASE_REPORT_ACQUIRE_TIMEOUT` | 10s | Longest wait of a report query for a connection of the report pool |
-| `MAYDAY_OIDC_ISSUER`, `MAYDAY_OIDC_CLIENT_ID`, `MAYDAY_OIDC_CLIENT_SECRET` | – | Single sign-on. Redirect URI: `<public URL>/auth/callback` |
-| `MAYDAY_OIDC_SCOPES` | `openid email profile` | Requested scopes |
-| `MAYDAY_OIDC_AUDIENCES` | – | Extra audiences accepted on SSO access tokens (on-behalf-of) |
-| `MAYDAY_OIDC_GROUPS_CLAIM` | `groups` | Claim with the groups of the person. Dotted path for nested claims (`realm_access.roles`). Blank = no group sync from sign-in |
+| `SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI` | – | Issuer of the access tokens (for example a Keycloak realm). Turns sign-in on. |
+| `MAYDAY_OIDC_AUDIENCE` | `mayday` | Audience that each access token must name |
+| `MAYDAY_WEB_CLIENT_ID` | `mayday-web` | Public client of the web interface (authorization code flow with PKCE). Redirect URI: `<public URL>/signin-callback` |
+| `SPRING_SECURITY_OAUTH2_CLIENT_PROVIDER_KEYCLOAK_ISSUER_URI`, `SPRING_SECURITY_OAUTH2_CLIENT_REGISTRATION_KEYCLOAK_CLIENT_ID`, `..._CLIENT_SECRET`, `..._PROVIDER=keycloak`, `..._AUTHORIZATION_GRANT_TYPE=urn:ietf:params:oauth:grant-type:token-exchange` | – | Confidential client that exchanges tokens for agent runs. Helm: `oidc.issuer`, `oidc.clientId` and `oidc.clientSecret` set all of them. |
+| `MAYDAY_GROUPS_CLAIM` | `groups` | Claim with the groups of the person. Dotted path for nested claims (`realm_access.roles`). Blank = no group sync from sign-in |
 | `MAYDAY_GROUPS_AUTO_CREATE` | false | Groups that no team links to create teams |
 | `MAYDAY_GROUPS_FILTER` | – | Regular expression; only matching groups create teams (for example `^oncall-`) |
 | `MAYDAY_GROUPS_OWNER_SUFFIX` | – | Group `<name><suffix>` is the owner group of the team of group `<name>` (for example `-owners`) |
 | `MAYDAY_ADMIN_EMAILS` | – | These users become administrators at first login. The first user is always an administrator. |
 | `ANTHROPIC_API_KEY` | – | Fallback for `MAYDAY_LLM_API_KEY` |
 | `MAYDAY_DEMO` | false | Sample data when the store is empty. It does not turn on dev login. |
-| `MAYDAY_SESSION_HOURS` | 12 | Session lifetime |
 | `MAYDAY_MAX_STREAMS_PER_PRINCIPAL` | 10 | Live event streams of one user or token per instance (one per browser tab) |
 | `MAYDAY_LIVE_PING_INTERVAL` | 25s | Interval of the `ping` event on each live stream (`25s`, `300ms`; a number without a unit is seconds). Each ping checks the credentials again. Keep it below the stream idle timeout of Envoy (75 s) and of your load balancer. |
-| `MAYDAY_TRUSTED_PROXIES` | – | Addresses or CIDR ranges of your proxies and load balancers. Only behind them does `X-Forwarded-For` give the client address (the rightmost address that is not a proxy). |
 | `MAYDAY_AGENT_CONCURRENCY` | 16 | Parallel built-in agent runs per instance |
 | `MAYDAY_AGENTS_REAP_INTERVAL` / `MAYDAY_AGENTS_STALE_AFTER` | 5m / 30m | Every 5 minutes, agent runs that reported nothing for 30 minutes are marked as failed |
 | `MAYDAY_ESCALATION_TICK_INTERVAL` | 15s | Interval of the check that pages the next escalation level |
 | `MAYDAY_PAGING_WEBHOOK_URL` | – | Escalation pages as signed JSON to a chat bridge, SMS gateway or push service. Empty: pages show only in Mayday and on the event stream. See [api.md](api.md#page-webhook) |
 | `MAYDAY_PAGING_WEBHOOK_SECRET`, `MAYDAY_PAGING_WEBHOOK_HEADERS` | – | HMAC secret of `X-Mayday-Signature`; extra headers `name=value,name2=value2` |
+
+### Teams from your identity provider
+
+There are two ways, and you can use both. A person gets the groups at sign-in, or a SCIM client keeps users and groups up to date.
+
+1. Groups claim: send the groups of the person in the claim that `MAYDAY_GROUPS_CLAIM` names (default `groups`).
+2. SCIM 2.0: point the SCIM app of your provider at `<public URL>/scim/v2`. The bearer token is an access token of an administrator with the scope `mayday.scim`. Your identity provider issues it. Mayday issues no tokens, so replace the token before it expires.
+3. Link the groups to teams in Mayday, or set `MAYDAY_GROUPS_AUTO_CREATE=true` with a filter such as `^oncall-`.
+
+Microsoft Entra ID: add the groups claim and the optional claims `email` and `xms_edov` to the token configuration. Mayday links an account from SCIM to its first sign-in only when the email is verified, and Entra ID says so with `xms_edov`. In the provisioning, map `userPrincipalName` to `userName`.
 
 ### Built-in agent (LLM provider)
 
@@ -106,11 +115,11 @@ A set variable overrides the value in Settings → Agents → LLM provider. The 
 | `MAYDAY_LLM_FAKE` | Local runs and tests only. `reply` (one fixed answer) or `budget-exhausted` (every call refused as HTTP 429) replaces the LLM provider; no network call, no credential. Default empty (off). The `local` profile sets `reply`. |
 | `MAYDAY_LLM_FAKE_REPLY`, `MAYDAY_LLM_FAKE_LATENCY` | Text and delay of the fake answer. Defaults: a fixed note, `0ms` (`local` profile: `800ms`). |
 
-Mayday uses standard OAuth 2.0 only and works with any compliant authorization server. Details: [domains/gateway-identity.md](domains/gateway-identity.md).
+Mayday uses standard OAuth 2.0 only and works with any compliant authorization server. Details: [Enterprise AI gateway](#enterprise-ai-gateway).
 
 ### Audit stream
 
-Every authorization decision, token event, policy change and agent action, for your SIEM. Details, Sentinel table, queries and ISO/IEC 27001 mapping: [audit.md](domains/audit.md).
+Every authorization decision, token event, policy change and agent action, for your SIEM.
 
 | Variable | Default | Meaning |
 |---|---|---|
@@ -128,6 +137,15 @@ Every authorization decision, token event, policy change and agent action, for y
 | `MAYDAY_AUDIT_SENTINEL_CLIENT_SECRET` or `MAYDAY_AUDIT_SENTINEL_ASSERTION_FILE` | –, `AZURE_FEDERATED_TOKEN_FILE` | `sentinel`: client secret, or the workload identity token file |
 
 Helm: `audit.*` in `values.yaml` (secrets go to the chart secret). Terraform: `audit_*` variables.
+
+For Microsoft Sentinel, create the custom table `MaydayAudit_CL` and a data collection rule with the stream `Custom-MaydayAudit_CL`. Give the Mayday identity the role *Monitoring Metrics Publisher* on the rule. Columns:
+
+| Type | Columns |
+|---|---|
+| datetime | `TimeGenerated`, `time` |
+| long | `seq` |
+| string | `schema`, `id`, `instance`, `category`, `action`, `outcome`, `reason`, `role`, `runId`, `credential`, `traceId`, `prev`, `hash` |
+| dynamic | `actor`, `onBehalfOf`, `target`, `source`, `details`, `scopes`, `teams` |
 
 Verify an export (exit code 0 = intact):
 

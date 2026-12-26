@@ -2,12 +2,18 @@ package mayday.e2e
 
 import com.microsoft.playwright.Locator
 import com.microsoft.playwright.Page
+import com.microsoft.playwright.Route
 import com.microsoft.playwright.options.AriaRole
 import com.microsoft.playwright.options.SelectOption
 import kotlinx.coroutines.runBlocking
 import mayday.incidents.domain.model.NewIncident
+import mayday.oncall.domain.model.EscalationLevel
+import mayday.oncall.domain.model.EscalationPolicyInput
+import mayday.oncall.domain.model.EscalationTarget
+import mayday.oncall.domain.model.OverrideInput
 import mayday.oncall.domain.model.ScheduleInput
 import mayday.oncall.domain.model.ScheduleRotation
+import mayday.oncall.domain.model.TargetKind
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.User
 import mayday.organization.domain.services.asCaller
@@ -314,5 +320,89 @@ class TeamUseCaseTest : BrowserContract() {
         // A dismissed dialog keeps the page open. With no dialog the page closes and the wait fails.
         page.waitForCondition { dialogs.isNotEmpty() }
         assertEquals(listOf("beforeunload"), dialogs.toList())
+    }
+
+    private fun scheduleWithOverride(): Pair<String, String> {
+        val name = unique("Nights")
+        val reason = unique("Lead is sick")
+        runBlocking {
+            asCaller(principal("admin")) {
+                val lead = userOf("lead").id
+                val rotation = ScheduleRotation(startsAt = Instant.now(), participants = listOf(lead))
+                val schedule = onCallService.create(ScheduleInput(listOf(team.id), name, rotations = listOf(rotation)))
+                val start = Instant.now().plus(1, ChronoUnit.HOURS)
+                onCallService.createOverride(OverrideInput(schedule.id, lead, start, start.plus(1, ChronoUnit.DAYS), reason))
+            }
+        }
+        return name to reason
+    }
+
+    @Test
+    fun `30 a responder opens the on-call page on a slow computer and sees the overrides of the schedule`() {
+        val (schedule, reason) = scheduleWithOverride()
+        signIn()
+        // Each read of the clock is 1 ms after the one before it, as on a slow computer.
+        page.addInitScript("(() => { const now = Date.now.bind(Date); let reads = 0; Date.now = () => now() + reads++; })()")
+        openOnCall("Checkout")
+        button(schedule).click()
+
+        assertThat(card("Overrides").getByText(reason)).isVisible()
+    }
+
+    @Test
+    fun `31 a team owner edits an escalation policy while the schedules do not load and no schedule shows as deleted`() {
+        val (schedule, _) = scheduleWithOverride()
+        val policy = unique("Night paging")
+        runBlocking {
+            asCaller(principal("admin")) {
+                val id = scheduleQueries.schedules(team.id).single { it.name == schedule }.id
+                val level = EscalationLevel(5, listOf(EscalationTarget(TargetKind.SCHEDULE, id)))
+                escalationService.create(EscalationPolicyInput(team.id, policy, levels = listOf(level)))
+            }
+        }
+        signIn()
+        page.route("**/mayday.v1.OnCallService/ListSchedules") { it.fulfill(Route.FulfillOptions().setStatus(503)) }
+        openOnCall("Checkout")
+        val row = card("Escalation policies").locator("div.px-4").filter(Locator.FilterOptions().setHasText(policy))
+        assertThat(row).containsText("…")
+        row.getByRole(AriaRole.BUTTON, Locator.GetByRoleOptions().setName("Edit")).click()
+
+        assertThat(page.getByRole(AriaRole.DIALOG)).containsText("Level 1")
+        assertThat(page.getByRole(AriaRole.DIALOG)).not().containsText("Deleted schedule")
+    }
+
+    @Test
+    fun `32 an administrator picks another team and no policy or member of the previous team stays while it loads`() {
+        val policy = unique("Checkout paging")
+        runBlocking {
+            asCaller(principal("admin")) {
+                val level = EscalationLevel(5, listOf(EscalationTarget(TargetKind.USER, userOf("lead").id)))
+                escalationService.create(EscalationPolicyInput(team.id, policy, levels = listOf(level)))
+            }
+        }
+        signIn()
+        openOnCall("Checkout")
+        assertThat(card("Escalation policies").getByText(policy)).isVisible()
+        assertThat(card("Members").getByText("lead@example.com")).isVisible()
+
+        // The server does not answer these calls, so the page stays in the state "loading".
+        for (load in listOf("EscalationService/ListPolicies", "DirectoryService/ListTeamMembers")) page.route("**/mayday.v1.$load") {}
+        page.getByRole(AriaRole.COMBOBOX, Page.GetByRoleOptions().setName("Team")).selectOption(SelectOption().setLabel("SRE"))
+
+        assertThat(card("Escalation policies").getByText(policy)).hasCount(0)
+        assertThat(card("Members").getByText("lead@example.com")).hasCount(0)
+    }
+
+    @Test
+    fun `33 a manager picks a longer report period, the report does not load, and the page says so`() {
+        signIn()
+        page.navigate("/reports")
+        assertThat(page.getByText("Incidents per day by severity")).isVisible()
+
+        page.route("**/mayday.v1.ReportService/GetReport") { it.fulfill(Route.FulfillOptions().setStatus(503)) }
+        button("90 days").click()
+
+        assertThat(page.getByText("Mayday could not load the report")).isVisible()
+        assertThat(page.getByText("Incidents per day by severity")).hasCount(0)
     }
 }

@@ -45,7 +45,6 @@ data class MaydayProperties(
     val llm: Llm = Llm(),
     /** The public OAuth client of the web interface (authorization code flow with PKCE). */
     val webClientId: String = "mayday-web",
-    /** Largest HTTP request body. A larger body answers 413. */
     val agentConcurrency: Int,
     val telemetry: TelemetrySettings,
     val groups: Groups = Groups(),
@@ -65,14 +64,14 @@ data class MaydayProperties(
         val tickInterval: Duration,
     )
 
-    /** Delivery of escalation pages. See docs/domains/escalation.md. */
+    /** Delivery of escalation pages. See docs/api.md (Page webhook). */
     data class Paging(
         val webhookUrl: String = "",
         val webhookSecret: String = "",
         val webhookHeaders: String = "",
     )
 
-    /** Audit stream. See docs/domains/audit.md. */
+    /** Audit stream. See docs/deployment.md (Audit stream). */
     data class Audit(
         val sinks: String,
         val reads: Boolean,

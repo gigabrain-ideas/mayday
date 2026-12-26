@@ -3,13 +3,18 @@ package mayday.e2e
 import com.microsoft.playwright.Locator
 import com.microsoft.playwright.Page
 import com.microsoft.playwright.options.AriaRole
+import com.microsoft.playwright.options.SelectOption
 import kotlinx.coroutines.runBlocking
 import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentRun
+import mayday.agents.domain.model.AuthStyle
+import mayday.agents.domain.model.Delivery
 import mayday.agents.domain.model.INTERNAL_AGENT_ID
+import mayday.agents.domain.model.LlmInput
 import mayday.agents.domain.model.RunStatus
 import mayday.agents.domain.model.RunTrigger
 import mayday.agents.domain.model.SubjectKind
+import mayday.agents.domain.primary.McpServers
 import mayday.alerting.domain.model.AlertSignal
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.Principal
@@ -21,6 +26,7 @@ import mayday.policy.domain.model.Scope
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Severity
+import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource
 import java.time.Instant
 import kotlin.test.Test
@@ -29,6 +35,8 @@ import kotlin.test.assertEquals
 /** Agents acknowledge and close alerts within the rules that people set, and people confirm the rest. */
 @TestPropertySource(properties = ["mayday.test.context=e2e-agents"])
 class AgentUseCaseTest : BrowserContract() {
+    @Autowired private lateinit var mcpServers: McpServers
+
     @Test
     fun `7 an agent acknowledges an alert and a person still acknowledges it`() {
         val title = unique("Queue backlog grows")
@@ -178,5 +186,66 @@ class AgentUseCaseTest : BrowserContract() {
         assertThat(page.getByRole(AriaRole.HEADING, Page.GetByRoleOptions().setName(title))).isVisible()
         assertEquals("/alerts/${alert.id}", java.net.URI(page.url()).path)
         assertEquals(true, page.evaluate("() => window.sameApp === true"), "the app did not load again")
+    }
+
+    @Test
+    fun `25 an administrator sets up the LLM provider, a tool server and an external agent, and Mayday keeps every value`() {
+        val admin = principal("admin")
+        val before = runBlocking { asCaller(admin) { llmSettings.llm() } }
+        val (server, agent) = unique("Grafana") to unique("Analyst")
+        signIn()
+        try {
+            page.navigate("/settings/llm")
+            page.getByLabel("API", Page.GetByLabelOptions().setExact(true)).selectOption(SelectOption().setLabel("OpenAI-compatible"))
+            page.getByLabel("Model").fill("model-of-test-25")
+            page.getByLabel("Effort").selectOption("low")
+            button("Save", exact = true).click()
+            assertThat(page.getByText("LLM provider saved.")).isVisible()
+            page.reload()
+            assertThat(page.getByLabel("Model")).hasValue("model-of-test-25")
+            val llm = runBlocking { asCaller(admin) { llmSettings.llm() } }
+            assertEquals(listOf("openai", "model-of-test-25", "low"), listOf(llm.provider, llm.model, llm.effort))
+            assertEquals(
+                listOf(AuthStyle.BEARER, before.credential, before.headers, before.enabled),
+                listOf(llm.authStyle, llm.credential, llm.headers, llm.enabled),
+                "the auth style follows the provider, and nothing else changed",
+            )
+
+            page.navigate("/settings/mcp")
+            page.getByLabel("Name").fill(server)
+            page.getByLabel("URL").fill("https://mcp.example.com/grafana")
+            page.getByLabel("Allowed tools (optional)").fill("query, dashboards")
+            button("Add MCP server").click()
+            assertThat(card("Tool gateway").getByText("https://mcp.example.com/grafana · 2 tools allowed")).isVisible()
+            val saved = runBlocking { asCaller(admin) { mcpServers.mcpServers() } }.single { it.name == server }
+            assertEquals(listOf("query", "dashboards"), saved.toolAllowlist)
+            assertEquals(listOf("Authorization", true, false), listOf(saved.headerName, saved.enabled, saved.useAgentIdentity))
+
+            page.navigate("/settings/agents")
+            button("Add external agent").click()
+            val form = page.getByRole(AriaRole.DIALOG)
+            form.getByLabel("Name").fill(agent)
+            form.getByLabel("Own identity role").selectOption(SelectOption().setLabel("Member (read and write)"))
+            form.getByLabel("Delivery").selectOption(SelectOption().setLabel("Pull (agent polls)"))
+            form.getByLabel("Keycloak client ID").fill("client-of-test-25")
+            form.getByLabel("Draft runbook").check()
+            button("Add trigger").click()
+            form.getByLabel("Enabled").click()
+            form.getByRole(AriaRole.BUTTON, Locator.GetByRoleOptions().setName("Save")).click()
+            assertThat(page.getByText("Analyze · Draft runbook — automatic: Analyze from SEV2")).isVisible()
+            val created = runBlocking { asCaller(admin) { agentService.list() } }.single { it.name == agent }
+            assertEquals(
+                listOf(Delivery.PULL, OrgRole.MEMBER, false, "client-of-test-25"),
+                listOf(created.delivery, created.role, created.enabled, created.clientId),
+            )
+            assertEquals(listOf(AgentAction.ANALYZE to Severity.SEV2), created.triggers.map { it.action to it.minSeverity })
+        } finally {
+            runBlocking {
+                asCaller(admin) {
+                    llmSettings.updateLlm(LlmInput(provider = before.provider, model = before.model, effort = before.effort))
+                    mcpServers.mcpServers().filter { it.name == server }.forEach { mcpServers.deleteMcpServer(it.id) }
+                }
+            }
+        }
     }
 }

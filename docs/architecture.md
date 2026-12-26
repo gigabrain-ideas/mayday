@@ -244,7 +244,7 @@ sequenceDiagram
 
 ### Live updates
 
-Each service publishes a `DomainEvent`. The in-process event bus gives it to the `EventService.Subscribe` streams. Each browser holds one gRPC-Web stream. Alert and incident events carry the changed row as the lists show it (an allow-list of fields, at most 1 KB), so open lists patch themselves without a database query; other pages reload what an event concerns (see `docs/domains/web.md`).
+Each service publishes a `DomainEvent`. The in-process event bus gives it to the `EventService.Subscribe` streams. Each browser holds one gRPC-Web stream. Alert and incident events carry the changed row as the lists show it (an allow-list of fields, at most 1 KB), so open lists patch themselves without a database query; other pages reload what an event concerns.
 
 ## Scale
 
