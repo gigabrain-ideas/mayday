@@ -30,6 +30,31 @@ Negative cases:
 
 **Sign-in.** Spring Security verifies the access token. Mayday builds the principal straight from the `Jwt`: a person (found or created by the `iss|sub` subject), an agent (its OAuth client), an integration (client credentials with only the alert scope) or an agent run (a token that Mayday exchanged).
 
+## Provisioning from the identity provider
+
+A SCIM client creates, changes and deactivates users and groups through the `Provisioning` port. The SCIM adapter only parses: it knows the SCIM names and paths, and it turns a request into a `ProvisionedUser`, a list of `GroupEdit` steps, a `UserFilter` or a `GroupFilter`. The rules are in the domain:
+
+- Each use case needs a token with the SCIM scope of an administrator.
+- The account email is the userName when it is an email address, or else the primary email.
+- Two users cannot have the same email, the same sign-in subject or the same SCIM externalId. A user who has a duplicate SCIM externalId from an earlier version keeps it, and all other changes to that user stay possible.
+- The steps of a group change apply in their order. Mayday checks all steps before it saves the first one.
+- A group change adds and removes only the people that it names. Only a replacement of the members removes other people.
+- Mayday saves the groups of a person and the team roles that they give in one step. After a failure, the identity provider can repeat the request.
+- A deleted user stays, disabled and with no SCIM groups, for the history of incidents.
+- The audit log records `user.created` and `user.updated`, as for a change by an administrator. A new SCIM externalId is also a change in `user.updated`.
+
+Positive cases:
+
+- One PATCH renames a group, adds a person and removes a person. The team of the group follows.
+- An empty member list on a replace operation empties the group.
+
+Negative cases:
+
+- A group change with an unknown member, an empty name or the key of another group is refused, and the group does not change.
+- A remove operation with no path gets `noTarget`. An unknown operation or members in a wrong shape get `invalidValue`.
+- A PATCH that removes `active`, or gives it no value, does not enable a disabled user.
+- A PATCH of only the work email does not change the account email: the stored userName is an email address and wins.
+
 ## Teams of alerts, runbooks and schedules
 
 An alert, a runbook and a schedule belong to one or more teams. An incident already has many teams.

@@ -541,6 +541,37 @@ abstract class StoreContract {
         }
 
     @Test
+    fun `a refused email change leaves both users with their own email`() =
+        suspendTest {
+            val a = User(Ids.new(), "a@example.com", "A", createdAt = now)
+            val b = User(Ids.new(), "b@example.com", "B", createdAt = now)
+            listOf(a, b).forEach { users.save(it) }
+            assertFailsWith<Conflict> { users.save(b.copy(email = a.email)) }
+            assertEquals(a, users.byEmail("a@example.com"))
+            assertEquals(b, users.byEmail("b@example.com"))
+            users.save(b.copy(email = "c@example.com"))
+            assertNull(users.byEmail("b@example.com"))
+        }
+
+    @Test
+    fun `two users cannot have the same sign-in subject or the same SCIM external id`() =
+        suspendTest {
+            val a = User(Ids.new(), "a@example.com", "A", externalId = "idp|a", scimExternalId = "ext-a", createdAt = now)
+            val b = User(Ids.new(), "b@example.com", "B", createdAt = now)
+            listOf(a, b).forEach { users.save(it) }
+            assertFailsWith<Conflict> { users.save(b.copy(externalId = "idp|a")) }
+            assertFailsWith<Conflict> { users.save(b.copy(scimExternalId = "ext-a")) }
+            assertEquals(b, users.get(b.id))
+            assertEquals(a, users.byExternalId("idp|a"))
+            users.save(a.copy(externalId = "idp|a2", scimExternalId = "ext-a2"))
+            assertNull(users.byExternalId("idp|a"))
+            val moved = b.copy(externalId = "idp|a", scimExternalId = "ext-a")
+            users.save(moved)
+            assertEquals(moved, users.byExternalId("idp|a"))
+            assertEquals(moved, users.byScimExternalId("ext-a"))
+        }
+
+    @Test
     fun `users with the agent admin opt-in are found`() =
         suspendTest {
             val on = User(Ids.new(), "on@example.com", "On", createdAt = now, allowAgentAdmin = true)
