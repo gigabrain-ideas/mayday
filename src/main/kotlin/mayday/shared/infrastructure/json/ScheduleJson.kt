@@ -5,6 +5,7 @@ import mayday.oncall.domain.model.DailyWindow
 import mayday.oncall.domain.model.PeriodUnit
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.SchedulePeriod
+import mayday.oncall.domain.model.SchedulePermissions
 import mayday.oncall.domain.model.ScheduleRotation
 import mayday.shared.domain.model.Invalid
 import java.time.LocalTime
@@ -21,6 +22,9 @@ data class ScheduleJson(
     val createdAt: Ts,
     val updatedAt: Ts,
     val version: Long = 1,
+    val canManage: Boolean? = null,
+    val canCoverSelf: Boolean? = null,
+    val canCoverOthers: Boolean? = null,
 )
 
 @Serializable
@@ -50,7 +54,21 @@ data class SchedulePeriodJson(
     val rotation: Int? = null,
 )
 
-fun Schedule.toJson() = ScheduleJson(id, teamIds, name, timeZone, rotations.map { it.toJson() }, description, createdAt, updatedAt, version)
+fun Schedule.toJson(can: SchedulePermissions? = null) =
+    ScheduleJson(
+        id,
+        teamIds,
+        name,
+        timeZone,
+        rotations.map { it.toJson() },
+        description,
+        createdAt,
+        updatedAt,
+        version,
+        can?.manage,
+        can?.coverSelf,
+        can?.coverOthers,
+    )
 
 fun ScheduleRotation.toJson() =
     ScheduleRotationJson(

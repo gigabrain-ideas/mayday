@@ -21,6 +21,7 @@ import mayday.policy.domain.model.SEVERITY_NONE
 import mayday.policy.domain.model.Scope
 import mayday.policy.domain.model.SettingCatalog
 import mayday.policy.domain.model.SettingDef
+import mayday.policy.domain.model.SettingPermissions
 import mayday.policy.domain.model.SettingValue
 import mayday.policy.domain.model.settingId
 import mayday.policy.domain.primary.Policy
@@ -135,6 +136,35 @@ class PolicyService(
 
     override suspend fun string(key: String) = effective(emptyList())[key] ?: SettingCatalog.def(key).default
 
+    override suspend fun refusedBy(
+        key: String,
+        value: String,
+        teamId: UUID,
+    ): Scope? {
+        val def = SettingCatalog.def(key)
+        val parent = parent(def, Scope.TEAM, teamId)
+        return if (SettingRules.allows(def, parent, value)) null else parent.enforcedBy
+    }
+
+    override suspend fun permissions(
+        scope: Scope,
+        scopeId: UUID?,
+    ): Map<String, SettingPermissions> {
+        val by = caller()
+        val manages = canManage(by, scope, scopeId)
+        val write = Access.canWrite(by)
+        val idx = index()
+        val above = chain(scope, scopeId).dropLast(1)
+        return SettingCatalog.defs.associate { def ->
+            val own = idx[settingId(scope, scopeId, def.key)]
+            val mayReplace = manages && (own == null || canRemove(by, own))
+            // Below a locked value, a value of this level has no effect.
+            val open = SettingRules.resolve(def, above, idx).enforcement != Enforcement.LOCKED
+            val here = scope in def.scopes
+            def.key to SettingPermissions(mayReplace && open && here, mayReplace && own != null, requestable = write && here)
+        }
+    }
+
     override suspend fun set(
         scope: Scope,
         scopeId: UUID?,
@@ -149,7 +179,7 @@ class PolicyService(
         requireManage(by, scope, id)
         if (enforcement != Enforcement.NONE && !Access.isAdmin(by)) throw Forbidden("Only administrators can enforce settings")
         val normalized = SettingRules.validate(def, value)
-        val parent = SettingRules.resolve(def, chain(scope, id).dropLast(1), index())
+        val parent = parent(def, scope, id)
         if (!Access.isAdmin(by)) SettingRules.checkConstraint(def, parent, normalized)
         val sv = SettingValue(scope, id, key, normalized, enforcement, exception = false, updatedBy = by.actor, updatedAt = clock.instant())
         val before = index()[sv.id]
@@ -186,11 +216,7 @@ class PolicyService(
         val id = normalizeScopeId(scope, scopeId)
         requireManage(by, scope, id)
         val existing = index()[settingId(scope, id, key)] ?: return
-        if (existing.enforcement != Enforcement.NONE &&
-            !Access.isAdmin(by)
-        ) {
-            throw Forbidden("Only administrators can remove an enforced setting")
-        }
+        if (!canRemove(by, existing)) throw Forbidden("Only administrators can remove an enforced setting")
         settings.delete(existing)
         audit.record(
             AuditCategory.POLICY,
@@ -305,6 +331,18 @@ class PolicyService(
         if (value.scope == Scope.ORG) listeners.forEach { it.orgSettingChanged(value.key) }
     }
 
+    private fun canRemove(
+        by: Principal,
+        value: SettingValue,
+    ) = value.enforcement == Enforcement.NONE || Access.isAdmin(by)
+
+    /** What the levels above this one give. */
+    private suspend fun parent(
+        def: SettingDef,
+        scope: Scope,
+        scopeId: UUID?,
+    ) = SettingRules.resolve(def, chain(scope, scopeId).dropLast(1), index())
+
     private suspend fun chain(
         scope: Scope,
         scopeId: UUID?,
@@ -351,13 +389,17 @@ class PolicyService(
         scope: Scope,
         scopeId: UUID?,
     ) {
-        val ok =
-            when (scope) {
-                Scope.ORG -> Access.isAdmin(by)
-                Scope.PROJECT -> scopeId != null && Access.isProjectAdmin(by, scopeId)
-                Scope.TEAM -> scopeId != null && Access.isTeamAdmin(by, scopeId, directory.team(scopeId).projectId)
-            }
-        if (!ok) throw Forbidden("You cannot change settings at this level")
+        if (!canManage(by, scope, scopeId)) throw Forbidden("You cannot change settings at this level")
+    }
+
+    private suspend fun canManage(
+        by: Principal,
+        scope: Scope,
+        scopeId: UUID?,
+    ) = when (scope) {
+        Scope.ORG -> Access.isAdmin(by)
+        Scope.PROJECT -> scopeId != null && Access.isProjectAdmin(by, scopeId)
+        Scope.TEAM -> scopeId != null && Access.isTeamAdmin(by, scopeId, directory.team(scopeId).projectId)
     }
 
     companion object {

@@ -75,7 +75,7 @@ class ProtoMappersContractTest {
             title = s() + "t",
             description = if (full) "d" + s() else s(),
             severity = Severity.entries.random(r),
-            status = AlertStatus.entries.random(r),
+            status = if (full) AlertStatus.FIRING else AlertStatus.entries.random(r),
             teamIds = listOf(uid()),
             labels = if (full) labels() + ("k" to "v") else labels(),
             externalUrl = maybe(full) { "https://x/" + s() },

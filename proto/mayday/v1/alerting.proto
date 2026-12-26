@@ -44,6 +44,8 @@ message Alert {
   optional string resolved_under_runbook = 20;
   // The runbook of the alert rule, from the runbook_url annotation.
   optional string runbook_url = 21;
+  // The alert needs a person: paging goes on until a person acknowledges it.
+  bool waits_for_human = 22;
 }
 
 message AlertPage {

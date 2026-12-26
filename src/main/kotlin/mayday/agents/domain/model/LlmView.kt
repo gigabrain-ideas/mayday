@@ -32,4 +32,8 @@ data class LlmView(
     /** Set after the gateway answered HTTP 429. Mayday makes no LLM call before this time. */
     val pausedUntil: Instant? = null,
     val pauseReason: String = "",
+    /** The values that [effort] can have, lowest first. */
+    val efforts: List<String> = emptyList(),
+    /** The auth style of each provider when none is set, by provider id. */
+    val defaultAuthStyles: Map<String, AuthStyle> = emptyMap(),
 )

@@ -1,7 +1,10 @@
 package mayday.shared.infrastructure.json
 
 import kotlinx.serialization.Serializable
+import mayday.policy.domain.model.Scope
 import mayday.runbooks.domain.model.Runbook
+import mayday.runbooks.domain.model.RunbookAutonomy
+import mayday.runbooks.domain.model.RunbookPermissions
 import mayday.runbooks.domain.model.RunbookStatus
 
 @Serializable
@@ -25,7 +28,18 @@ data class RunbookJson(
     val amendedByTeam: OptionalId = null,
     val proposerApproval: RunbookApprovalJson? = null,
     val amenderApproval: RunbookApprovalJson? = null,
+    val canEdit: Boolean? = null,
+    val canApprove: Boolean? = null,
+    val canRevoke: Boolean? = null,
 )
+
+@Serializable
+data class RunbookAutonomyJson(
+    val on: Boolean,
+    val lockedBy: Scope? = null,
+)
+
+fun RunbookAutonomy.toJson() = RunbookAutonomyJson(on, lockedBy)
 
 @Serializable
 data class RunbookApprovalJson(
@@ -33,7 +47,7 @@ data class RunbookApprovalJson(
     val at: Ts,
 )
 
-fun Runbook.toJson() =
+fun Runbook.toJson(can: RunbookPermissions? = null) =
     RunbookJson(
         id = id,
         teamIds = teamIds,
@@ -57,4 +71,7 @@ fun Runbook.toJson() =
                 RunbookApprovalJson(it.userId, it.at)
             },
         amenderApproval = amenderApproval?.let { RunbookApprovalJson(it.userId, it.at) },
+        canEdit = can?.edit,
+        canApprove = can?.approve,
+        canRevoke = can?.revoke,
     )

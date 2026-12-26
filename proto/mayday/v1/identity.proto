@@ -68,6 +68,9 @@ message Me {
   string trace_url_template = 5;
   // The organization setting agents.exchange_admin.
   bool agent_admin_org_allowed = 6;
+  // What the caller can do: change data, and administer the organization.
+  bool can_write = 7;
+  bool can_administer = 8;
 }
 
 message WhoAmIResponse {

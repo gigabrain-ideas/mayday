@@ -14,9 +14,10 @@ data class ScheduleOverrideJson(
     val reason: String = "",
     val createdBy: Id,
     val createdAt: Ts,
+    val canRemove: Boolean? = null,
 )
 
-fun ScheduleOverrideView.toJson() =
+fun ScheduleOverrideView.toJson(canRemove: Boolean? = null) =
     ScheduleOverrideJson(
         id = override.id,
         scheduleId = override.scheduleId,
@@ -27,4 +28,5 @@ fun ScheduleOverrideView.toJson() =
         reason = override.reason,
         createdBy = override.createdBy,
         createdAt = override.createdAt,
+        canRemove = canRemove,
     )

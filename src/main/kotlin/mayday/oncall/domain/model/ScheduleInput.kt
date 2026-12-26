@@ -7,6 +7,8 @@ data class ScheduleInput(
     val teamIds: List<UUID> = emptyList(),
     val name: String,
     val timeZone: String = "UTC",
+    /** On update an empty list keeps the rotations. */
     val rotations: List<ScheduleRotation> = emptyList(),
-    val description: String = "",
+    /** On update null keeps the description. */
+    val description: String? = null,
 )

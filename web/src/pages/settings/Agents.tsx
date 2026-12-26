@@ -186,9 +186,7 @@ function AgentForm({ draft, isNew, onChange, onSave }: { draft: Draft; isNew: bo
   );
 }
 
-const EFFORTS = ["low", "medium", "high", "xhigh", "max"];
 const PROVIDER_LABEL: Record<LlmProvider, string> = { anthropic: "Anthropic", openai: "OpenAI-compatible" };
-const defaultAuthStyle = (p: LlmProvider): AuthStyle => (p === "openai" ? "BEARER" : "API_KEY");
 const EDITABLE = [
   "provider", "model", "baseUrl", "effort", "enabled", "authStyle", "credential", "tokenUrl", "issuer", "grant", "clientAuth", "clientId",
   "assertionFile", "tokenFile", "scope",
@@ -229,7 +227,7 @@ export function LlmPage() {
 
 function LlmForm({ view, onSaved, onError }: { view: LlmView; onSaved: (v: LlmView) => void; onError: (e: unknown) => void }) {
   const [draft, setDraft] = useState<LlmView>({
-    ...view, authStyle: view.authStyle ?? defaultAuthStyle(view.provider), credential: view.credential ?? "STATIC",
+    ...view, credential: view.credential ?? "STATIC",
     grant: view.grant ?? "CLIENT_CREDENTIALS", clientAuth: view.clientAuth ?? "BASIC",
   });
   const [apiKey, setApiKey] = useState("");
@@ -242,7 +240,8 @@ function LlmForm({ view, onSaved, onError }: { view: LlmView; onSaved: (v: LlmVi
   const managed = (f: string) => view.managedFields.includes(f);
   const lockHint = (f: string, hint?: string) => (managed(f) ? "Set by the environment" : hint);
   const set = <K extends keyof LlmView>(k: K, v: LlmView[K]) => setDraft((d) => ({ ...d, [k]: v }));
-  const paused = view.pausedUntil && new Date(view.pausedUntil).getTime() > Date.now() ? view.pausedUntil : undefined;
+  const paused = view.pausedUntil;
+  const defaultAuthStyle = (p: LlmProvider) => view.defaultAuthStyles[p];
 
   const submit = async (extra: LlmInput = {}) => {
     const input: LlmInput = { ...extra };
@@ -312,7 +311,7 @@ function LlmForm({ view, onSaved, onError }: { view: LlmView; onSaved: (v: LlmVi
             </Field>
             <Field label="Effort" hint={lockHint("effort")}>
               <NativeSelect value={draft.effort} disabled={managed("effort")} onChange={(e) => set("effort", e.target.value)}>
-                {EFFORTS.map((x) => <option key={x}>{x}</option>)}
+                {view.efforts.map((x) => <option key={x}>{x}</option>)}
               </NativeSelect>
             </Field>
           </div>

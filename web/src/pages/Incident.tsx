@@ -12,7 +12,7 @@ import { Markdown } from "@/lib/markdown";
 import {
   Badge, Button, Card, CardHeader, Empty, Field, Input, MultiSelect, NativeSelect, Spinner, Tabs, TabsContent, TabsList, TabsTrigger, Textarea,
 } from "@/components/ui";
-import { ActorIcon, ActorName, AlertStatusBadge, DictateButton, IncidentStatusBadge, PersonSelect, SeverityBadge } from "@/components/common";
+import { ActorIcon, ActorName, AlertStatusBadge, DictateButton, IncidentStatusBadge, LoadFailed, PersonSelect, SeverityBadge } from "@/components/common";
 import { AgentActions, AgentRuns, useAgentTrigger } from "@/components/AgentPanel";
 
 export function IncidentPage() {
@@ -24,7 +24,7 @@ export function IncidentPage() {
   const toast = useToast();
   useEffect(() => { if (error && inc) toast.error(error); }, [error]);
 
-  if (error && !inc) return <Empty title="Incident not found">{error.message}</Empty>;
+  if (error && !inc) return error.status === 404 ? <Empty title="Incident not found">{error.message}</Empty> : <LoadFailed what="incident" error={error} onRetry={reload} />;
   if (!inc) return <div className="flex justify-center p-16"><Spinner /></div>;
 
   const patch = async (body: Partial<Incident> & Record<string, unknown>) => {

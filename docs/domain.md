@@ -154,7 +154,7 @@ Negative cases:
 
 A runbook text needs two approvals before agents follow it:
 
-- An admin of the proposing team. The proposing team is a runbook team that the author belongs to.
+- An admin of the proposing team. The proposing team is a runbook team that the author belongs to. If the author names no team, it is the first runbook team of the author. For a change of an approved runbook, it is the first runbook team that the author leads.
 - A member of the team that proposed the last approved text. A new runbook has no such team.
 
 One person who is both gives both approvals. When the text is approved, the proposing team becomes the team that amended it last. A change of an approved runbook needs an admin of the proposing team and makes it a draft again. Only a person approves.
@@ -171,6 +171,28 @@ Negative cases:
 - The SRE lead cannot give the Checkout approval.
 - A member cannot propose a text for a team that they are not in.
 - An agent, or an agent that acts for a person, cannot approve.
+
+## What a caller can do
+
+The service that enforces a rule also answers what the caller can do: `Identity`, `OnCallSchedules`, `Runbooks` and `Policy` have a `permissions` function. One rule gives the answer and the refusal. The web interface shows its buttons from the answer.
+
+- **Organization**: change data (member or administrator, with a write token), administer.
+- **Team**: manage members, manage on-call (create schedules, change escalation policies).
+- **Schedule**: manage (a lead of every team), cover in person (a member), put another person on call (a lead of one team). An override: remove.
+- **Runbook**: edit, approve, revoke, in its current state.
+- **Setting at one level**: edit, reset, request a change (a member or administrator, with a write token). A value below a minimum of a higher level stays editable. A value below a lock does not. Only an administrator changes a value that an administrator enforced at this level.
+
+The list of runbooks also says whether agents follow them alone, and which level above the team keeps that off.
+
+Positive cases:
+
+- A lead of Checkout opens a schedule of Checkout and SRE. The lead adds an override and sees no button to edit the schedule.
+- The organization sets a minimum. The team lead still edits the setting and saves a stricter value.
+
+Negative cases:
+
+- A person with a read-only token sees no button that changes data.
+- A viewer who is a team lead does not manage the schedules of the team.
 
 ## Schedules, rotations and escalation in on-call
 

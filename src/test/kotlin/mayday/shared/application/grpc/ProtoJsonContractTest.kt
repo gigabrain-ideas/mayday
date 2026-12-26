@@ -44,11 +44,13 @@ import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleOverride
 import mayday.oncall.domain.model.ScheduleOverrideView
 import mayday.oncall.domain.model.SchedulePeriod
+import mayday.oncall.domain.model.SchedulePermissions
 import mayday.oncall.domain.model.ScheduleRotation
 import mayday.oncall.domain.model.TargetKind
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.Team
 import mayday.organization.domain.model.TeamLead
+import mayday.organization.domain.model.TeamPermissions
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.model.User
@@ -59,6 +61,7 @@ import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Scope
 import mayday.policy.domain.model.SettingCatalog
 import mayday.policy.domain.model.SettingDef
+import mayday.policy.domain.model.SettingPermissions
 import mayday.policy.domain.model.SettingType
 import mayday.policy.domain.model.SettingValue
 import mayday.policy.domain.model.Strictness
@@ -328,9 +331,11 @@ class ProtoJsonContractTest {
                 t1,
                 3,
             )
-        assertEquals(s.toJson(), roundTrip(s.toJson(), ScheduleProto.newBuilder()))
+        val can = s.toJson(SchedulePermissions(manage = false, coverSelf = true, coverOthers = true))
+        assertEquals(can, roundTrip(can, ScheduleProto.newBuilder()))
         val o = ScheduleOverrideView(ScheduleOverride(idO1, idS1, idU2, t0, t1, "sick", idU1, t0), listOf(idT1))
-        assertEquals(o.toJson(), roundTrip(o.toJson(), ScheduleOverrideProto.newBuilder()))
+        val removable = o.toJson(canRemove = true)
+        assertEquals(removable, roundTrip(removable, ScheduleOverrideProto.newBuilder()))
         listOf(
             SchedulePeriod(idS1, idU1, t0, t1, idO1),
             SchedulePeriod(idS1, null, t0, t1),
@@ -347,7 +352,8 @@ class ProtoJsonContractTest {
     @Test
     fun `team keeps its group links and team members carry the managed flag`() {
         val t = Team(idT1, "sre", "SRE", idP1, "d", t0, setOf("g1"), setOf("g1-owners"))
-        assertEquals(t.toJson(), roundTrip(t.toJson(), TeamProto.newBuilder()))
+        val led = t.toJson(TeamPermissions(manageMembers = true, manageOnCall = false))
+        assertEquals(led, roundTrip(led, TeamProto.newBuilder()))
         val m = TeamLead(idT1, Actor.User(idU1, "Ann"), "ann@example.com", true, false)
         assertEquals(m.toJson(), roundTrip(m.toJson(), TeamMemberProto.newBuilder()))
     }
@@ -473,10 +479,11 @@ class ProtoJsonContractTest {
         SettingCatalog.defs.forEach { assertEquals(it.toJson(), roundTrip(it.toJson(), SettingDefProto.newBuilder())) }
         val def = SettingDef("k", "K", "d", SettingType.INT, "3", setOf(Scope.ORG, Scope.TEAM), Strictness.LOWER, 1, 30)
         assertEquals(def.toJson(), roundTrip(def.toJson(), SettingDefProto.newBuilder()))
-        val eff = EffectiveSetting("k", "3", Scope.TEAM, Scope.ORG, Enforcement.MINIMUM, "5")
-        assertEquals(eff.toJson(), roundTrip(eff.toJson(), EffectiveSettingProto.newBuilder()))
-        val defaulted = EffectiveSetting("k", "3", null)
-        assertEquals(defaulted.toJson(), roundTrip(defaulted.toJson(), EffectiveSettingProto.newBuilder()))
+        val can = SettingPermissions(editable = true, resettable = false, requestable = true)
+        val eff = EffectiveSetting("k", "3", Scope.TEAM, Scope.ORG, Enforcement.MINIMUM, "5").toJson(can)
+        assertEquals(eff, roundTrip(eff, EffectiveSettingProto.newBuilder()))
+        val defaulted = EffectiveSetting("k", "3", null).toJson(can)
+        assertEquals(defaulted, roundTrip(defaulted, EffectiveSettingProto.newBuilder()))
         val v = SettingValue(Scope.PROJECT, idP1, "k", "4", Enforcement.LOCKED, true, user, t0)
         assertEquals(v.toJson(), roundTrip(v.toJson(), SettingValueProto.newBuilder()))
         val none = v.copy(enforcement = Enforcement.NONE, exception = false)

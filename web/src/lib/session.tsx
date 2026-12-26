@@ -41,8 +41,8 @@ export function SessionProvider({ me, onLogout, onReloadMe, children }: { me: Me
         const u = person(id);
         return u ? u.name : u === null ? "Unknown" : "…";
       },
-      isAdmin: me.user.orgRole === "ADMIN",
-      canWrite: me.user.orgRole !== "VIEWER",
+      isAdmin: me.canAdminister,
+      canWrite: me.canWrite,
       reloadDirectory,
       reloadMe: onReloadMe,
       logout: async () => {
@@ -59,10 +59,4 @@ export function useSession() {
   const c = useContext(Ctx);
   if (!c) throw new Error("SessionProvider missing");
   return c;
-}
-
-/** Team owners: team role ADMIN, project admin of the team's project, or administrator. */
-export function useTeamOwner() {
-  const { me, isAdmin } = useSession();
-  return (team?: Team) => !!team && (isAdmin || me.user.teams[team.id] === "ADMIN" || (!!team.projectId && me.user.projectAdmin.includes(team.projectId)));
 }

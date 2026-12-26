@@ -27,6 +27,7 @@ data class AlertJson(
     val resolvedBy: ActorJson? = null,
     val resolvedUnderRunbook: OptionalId = null,
     val version: Long = 1,
+    val waitsForHuman: Boolean = true,
 )
 
 fun Alert.toJson() =
@@ -51,4 +52,5 @@ fun Alert.toJson() =
         resolvedBy = resolvedBy?.toJson(),
         resolvedUnderRunbook = resolvedUnderRunbook,
         version = version,
+        waitsForHuman = waitsForHuman,
     )

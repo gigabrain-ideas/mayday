@@ -21,11 +21,10 @@ export function AlertsPage() {
   const latest = useRef(data);
   latest.current = data;
   const reloadLater = useSpreadReload(reload);
-  const teamIds = teams.filter((t) => team.includes(t.id)).map((t) => t.id);
   // Each alert event carries the row: the list patches itself. It reloads after events were lost or for an event without a row.
   // Escalation events (alert.paged, alert.page_failed, alert.escalation_exhausted) change no column of this list.
   useLive({ types: ["alert.created", "alert.updated"] }, (t) => t === "alert.created" || t === "alert.updated", (e) => {
-    const next = e.type.startsWith("alert.") && latest.current ? patchAlerts(latest.current, e.item, { status, severity, teamIds }) : null;
+    const next = e.type.startsWith("alert.") && latest.current ? patchAlerts(latest.current, e.item, { status, severity, teamIds: team }) : null;
     if (next) { latest.current = next; setData(next); } else reloadLater();
   }, RELOAD_SPREAD, true);
   const set = (k: string, v: string[]) => {

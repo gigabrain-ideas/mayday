@@ -1,4 +1,4 @@
-import { OPEN_STATUSES, type Alert, type AlertStatus, type Incident, type IncidentStatus, type Page, type Severity } from "./api";
+import { type Alert, type AlertStatus, type Incident, type IncidentStatus, type Page, type Severity } from "./api";
 
 /**
  * Live list patches. An alert or incident event carries the changed row as the list shows it (`item`); the list puts it in place by
@@ -25,7 +25,7 @@ export function patchAlerts(page: Page<Alert>, item: Record<string, string> | un
   if (!item?.id) return null;
   const old = page.items.find((a) => a.id === item.id);
   const row: Alert = {
-    ...(old ?? { fingerprint: "", description: "", labels: {}, updates: [], version: 0 }),
+    ...(old ?? { fingerprint: "", description: "", labels: {}, version: 0, waitsForHuman: false }),
     id: item.id, title: item.title, severity: item.severity as Severity, status: item.status as AlertStatus, teamIds: item.teamIds ? item.teamIds.split(",") : [],
     source: item.source, count: Number(item.count), firstSeenAt: iso(item.firstSeenAt)!, lastSeenAt: iso(item.lastSeenAt)!, incidentId: item.incidentId,
   };
@@ -37,7 +37,7 @@ export function patchAlerts(page: Page<Alert>, item: Record<string, string> | un
 export interface IncidentListFilter { open: boolean; severity: Severity[]; teamIds: string[]; q?: string }
 
 export function patchIncidents(page: Page<Incident>, item: Record<string, string> | undefined, f: IncidentListFilter): Page<Incident> | null {
-  if (!item?.id || f.q) return null;
+  if (!item?.id || !item.open || f.q) return null;
   const old = page.items.find((i) => i.id === item.id);
   const row: Incident = {
     ...(old ?? { description: "", postmortemRequired: false, resolutionNotes: "", alertIds: [], labels: {}, version: 0 } as unknown as Incident),
@@ -45,7 +45,7 @@ export function patchIncidents(page: Page<Incident>, item: Record<string, string
     status: item.status as IncidentStatus, teamIds: item.teamIds ? item.teamIds.split(",") : [], commanderId: item.commanderId,
     reportedAt: iso(item.reportedAt)!, impactStartedAt: iso(item.impactStartedAt), resolvedAt: iso(item.resolvedAt),
   };
-  const matches = (!f.open || OPEN_STATUSES.includes(row.status)) && (!f.severity.length || f.severity.includes(row.severity))
+  const matches = (!f.open || item.open === "true") && (!f.severity.length || f.severity.includes(row.severity))
     && (!f.teamIds.length || row.teamIds.some((t) => f.teamIds.includes(t)));
   return place(page, matches ? row : null, row.id, (a, b) => a.number > b.number);
 }

@@ -3,7 +3,7 @@ import { useSearchParams } from "react-router";
 import { ArrowDown, ArrowUp, CalendarClock, Clock, Lock, Pencil, Plus, Trash2, UserPlus, Users } from "lucide-react";
 import { items, rpc, type OnCall, type Schedule, type ScheduleOverride, type DailyWindow, type PeriodUnit, type SchedulePeriod, type ScheduleRotation, type Team, type TeamMember, type TeamRole } from "@/lib/api";
 import { RELOAD_SPREAD, useLive, useQuery } from "@/lib/hooks";
-import { useSession, useTeamOwner } from "@/lib/session";
+import { useSession } from "@/lib/session";
 import { EscalationPolicies } from "@/pages/Escalation";
 import { TeamRunbooks } from "@/pages/Runbooks";
 import { useToast } from "@/lib/toast";
@@ -81,7 +81,7 @@ function NowCard({ entry, team }: { entry: OnCall; team: string }) {
 }
 
 function Schedules({ team }: { team: Team }) {
-  const isOwner = useTeamOwner()(team);
+  const isOwner = team.canManageOnCall;
   const list = useQuery(() => items(rpc.oncall.listSchedules<{ items: Schedule[] }>({ teamId: team.id })), [team.id]);
   const members = useQuery(() => items(rpc.directory.listTeamMembers<{ items: TeamMember[] }>({ id: team.id })), [team.id]);
   useLive({ types: ["oncall.changed"] }, (t) => t === "oncall.changed", () => { list.reload(); members.reload(); }, RELOAD_SPREAD);
@@ -104,11 +104,11 @@ function Schedules({ team }: { team: Team }) {
                 </button>
               ))}
             </div>
-            {schedule && <ScheduleView key={schedule.id} schedule={schedule} isOwner={isOwner} onEdit={() => setEditing(schedule)} />}
+            {schedule && <ScheduleView key={schedule.id} schedule={schedule} onEdit={() => setEditing(schedule)} />}
           </>
         )}
       </Card>
-      {schedule && <Overrides schedule={schedule} team={team} members={members.data ?? []} isOwner={isOwner} />}
+      {schedule && <Overrides schedule={schedule} members={members.data ?? []} />}
       <EscalationPolicies team={team} members={members.data ?? []} />
       <TeamRunbooks team={team} />
       <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
@@ -119,7 +119,7 @@ function Schedules({ team }: { team: Team }) {
   );
 }
 
-function ScheduleView({ schedule, isOwner, onEdit }: { schedule: Schedule; isOwner: boolean; onEdit: () => void }) {
+function ScheduleView({ schedule, onEdit }: { schedule: Schedule; onEdit: () => void }) {
   const { userName } = useSession();
   const toast = useToast();
   const [from] = useState(() => { const d = new Date(); d.setHours(0, 0, 0, 0); return d; });
@@ -133,8 +133,8 @@ function ScheduleView({ schedule, isOwner, onEdit }: { schedule: Schedule; isOwn
       <div className="flex flex-wrap items-center gap-2 text-[12px] text-muted-foreground">
         <span>{schedule.timeZone}</span>
         <span className="flex-1" />
-        {isOwner && <Button size="sm" variant="ghost" onClick={onEdit}><Pencil /> Edit</Button>}
-        {isOwner && <Button size="sm" variant="ghost" aria-label="Delete schedule"
+        {schedule.canManage && <Button size="sm" variant="ghost" onClick={onEdit}><Pencil /> Edit</Button>}
+        {schedule.canManage && <Button size="sm" variant="ghost" aria-label="Delete schedule"
           onClick={() => toast.undoable(`Schedule ${schedule.name} and its overrides will be deleted.`, () => rpc.oncall.deleteSchedule({ id: schedule.id }))}><Trash2 /></Button>}
       </div>
       <ul className="space-y-0.5 text-[12px] text-muted-foreground">{schedule.rotations.map((r, i) => <li key={i}>{describe(r, i)}</li>)}</ul>
@@ -190,11 +190,11 @@ function ScheduleForm({ team, members, schedule, onDone }: { team: Team; members
   const setRotation = (i: number, r: RotationDraft) => setF({ ...f, rotations: f.rotations.map((x, j) => (j === i ? r : x)) });
   const save = async () => {
     const rotations = f.rotations.map((r) => ({ ...r, startsAt: fromLocalInput(r.startsAt), periodLength: Number(r.periodLength) }));
-    const body = { teamIds: [team.id], name: f.name, timeZone: f.timeZone, rotations };
+    const body = { name: f.name, timeZone: f.timeZone, rotations };
     try {
       onDone(schedule
         ? await rpc.oncall.updateSchedule<Schedule>({ ...body, id: schedule.id, version: schedule.version })
-        : await rpc.oncall.createSchedule<Schedule>(body));
+        : await rpc.oncall.createSchedule<Schedule>({ ...body, teamIds: [team.id] }));
     } catch (e) { toast.error(e); }
   };
   return (
@@ -224,7 +224,9 @@ function ScheduleForm({ team, members, schedule, onDone }: { team: Team; members
 function RotationForm({ index, rotation: r, members, onChange, onRemove }: {
   index: number; rotation: RotationDraft; members: TeamMember[]; onChange: (r: RotationDraft) => void; onRemove?: () => void;
 }) {
-  const name = (id: string) => members.find((m) => m.userId === id)?.name ?? id.slice(0, 8);
+  const { userName } = useSession();
+  // A schedule of more teams also has participants of the other teams.
+  const name = (id: string) => members.find((m) => m.userId === id)?.name ?? userName(id);
   const move = (i: number, d: number) => {
     const p = [...r.participants];
     [p[i], p[i + d]] = [p[i + d], p[i]];
@@ -277,7 +279,7 @@ function RotationForm({ index, rotation: r, members, onChange, onRemove }: {
           ))}
           <NativeSelect value="" aria-label="Add to rotation" onChange={(e) => e.target.value && onChange({ ...r, participants: [...r.participants, e.target.value] })}>
             <option value="">Add a team member…</option>
-            {members.filter((m) => !m.disabled && !r.participants.includes(m.userId)).map((m) => <option key={m.userId} value={m.userId}>{m.name}</option>)}
+            {members.filter((m) => canCover(m) && !r.participants.includes(m.userId)).map((m) => <option key={m.userId} value={m.userId}>{m.name}</option>)}
           </NativeSelect>
         </div>
       </Field>
@@ -285,17 +287,19 @@ function RotationForm({ index, rotation: r, members, onChange, onRemove }: {
   );
 }
 
-function Overrides({ schedule, team, members, isOwner }: { schedule: Schedule; team: Team; members: TeamMember[]; isOwner: boolean }) {
-  const { me, userName, canWrite } = useSession();
+/** Only people cover a schedule. */
+const canCover = (m: TeamMember) => !m.agent && !m.disabled;
+
+function Overrides({ schedule, members }: { schedule: Schedule; members: TeamMember[] }) {
+  const { userName } = useSession();
   const toast = useToast();
-  const [range] = useState(() => ({ from: new Date(Date.now() - DAY), to: new Date(Date.now() + 92 * DAY) }));
+  const [range] = useState(() => { const now = Date.now(); return { from: new Date(now - DAY), to: new Date(now + 92 * DAY) }; });
   const list = useQuery(() => items(rpc.oncall.listOverrides<{ items: ScheduleOverride[] }>({ scheduleId: schedule.id, ...range })), [schedule.id]);
   useLive({ types: ["oncall.changed"] }, (t) => t === "oncall.changed", list.reload, RELOAD_SPREAD);
-  const isMember = !!me.user.teams[team.id];
   const [open, setOpen] = useState(false);
   return (
     <Card>
-      <CardHeader title="Overrides" action={canWrite && (isOwner || isMember) && <Button size="sm" variant="outline" onClick={() => setOpen(true)}><UserPlus /> Add override</Button>} />
+      <CardHeader title="Overrides" action={(schedule.canCoverSelf || schedule.canCoverOthers) && <Button size="sm" variant="outline" onClick={() => setOpen(true)}><UserPlus /> Add override</Button>} />
       {!list.data ? <div className="flex justify-center p-6"><Spinner /></div> : list.data.length === 0 ? (
         <Empty title="No overrides">When someone is sick or busy, a team member covers for a set period.</Empty>
       ) : (
@@ -306,7 +310,7 @@ function Overrides({ schedule, team, members, isOwner }: { schedule: Schedule; t
                 <div>{userName(o.userId)}</div>
                 <div className="text-[12px] text-muted-foreground">{dateTime(o.startsAt)} – {dateTime(o.endsAt)}{o.reason && ` · ${o.reason}`}</div>
               </div>
-              {(isOwner || o.userId === me.user.id) && (
+              {o.canRemove && (
                 <Button variant="ghost" size="icon" aria-label="Remove override"
                   onClick={() => toast.undoable(`The override of ${userName(o.userId)} will be removed.`, () => rpc.oncall.deleteOverride({ id: o.id }))}><Trash2 /></Button>
               )}
@@ -315,24 +319,28 @@ function Overrides({ schedule, team, members, isOwner }: { schedule: Schedule; t
         </div>
       )}
       <Dialog open={open} onOpenChange={setOpen}>
-        {open && <OverrideForm schedule={schedule} members={members} isOwner={isOwner} onDone={() => { setOpen(false); list.reload(); }} />}
+        {open && <OverrideForm schedule={schedule} members={members} onDone={() => { setOpen(false); list.reload(); }} />}
       </Dialog>
     </Card>
   );
 }
 
-function OverrideForm({ schedule, members, isOwner, onDone }: { schedule: Schedule; members: TeamMember[]; isOwner: boolean; onDone: () => void }) {
+function OverrideForm({ schedule, members, onDone }: { schedule: Schedule; members: TeamMember[]; onDone: () => void }) {
   const { me } = useSession();
   const toast = useToast();
+  const anyone = schedule.canCoverOthers;
+  const listed = members.filter((m) => canCover(m) && (anyone || m.userId === me.user.id));
+  // On a shared schedule the caller can be a member of another team than the open one.
+  const addSelf = schedule.canCoverSelf && !listed.some((m) => m.userId === me.user.id);
+  const choices = addSelf ? [{ userId: me.user.id, name: me.user.name }, ...listed] : listed;
   const [f, setF] = useState(() => ({
-    userId: me.user.id,
+    userId: (choices.find((m) => m.userId === me.user.id) ?? choices[0])?.userId ?? "",
     startsAt: toLocalInput(new Date().toISOString()),
     endsAt: toLocalInput(new Date(Date.now() + DAY).toISOString()),
     reason: "",
   }));
-  const choices = isOwner ? members.filter((m) => !m.disabled) : members.filter((m) => m.userId === me.user.id);
   return (
-    <DialogContent title={`Override ${schedule.name}`} description={isOwner ? "Put any team member on call for a set period." : "Put yourself on call for a set period."}>
+    <DialogContent title={`Override ${schedule.name}`} description={anyone ? "Put any team member on call for a set period." : "Put yourself on call for a set period."}>
       <form className="space-y-4" onSubmit={async (e) => {
         e.preventDefault();
         try {
@@ -341,7 +349,7 @@ function OverrideForm({ schedule, members, isOwner, onDone }: { schedule: Schedu
         } catch (err) { toast.error(err); }
       }}>
         <Field label="Who covers">
-          <NativeSelect value={f.userId} onChange={(e) => setF({ ...f, userId: e.target.value })} disabled={!isOwner}>
+          <NativeSelect value={f.userId} onChange={(e) => setF({ ...f, userId: e.target.value })} disabled={!anyone}>
             {choices.map((m) => <option key={m.userId} value={m.userId}>{m.name}</option>)}
           </NativeSelect>
         </Field>
@@ -350,14 +358,14 @@ function OverrideForm({ schedule, members, isOwner, onDone }: { schedule: Schedu
           <Field label="Until"><Input type="datetime-local" value={f.endsAt} onChange={(e) => setF({ ...f, endsAt: e.target.value })} required /></Field>
         </div>
         <Field label="Reason"><Input value={f.reason} onChange={(e) => setF({ ...f, reason: e.target.value })} placeholder="Ana is sick" /></Field>
-        <Button type="submit" className="w-full">Add override</Button>
+        <Button type="submit" className="w-full" disabled={!f.userId}>Add override</Button>
       </form>
     </DialogContent>
   );
 }
 
 function Members({ team }: { team: Team }) {
-  const isOwner = useTeamOwner()(team);
+  const isOwner = team.canManageMembers;
   const toast = useToast();
   const list = useQuery(() => items(rpc.directory.listTeamMembers<{ items: TeamMember[] }>({ id: team.id })), [team.id]);
   const set = (userId: string, role?: TeamRole) =>

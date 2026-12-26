@@ -68,6 +68,7 @@ object ProtoMappers {
                 .setLastSeenAt(ts(a.lastSeenAt))
                 .setCount(a.count)
                 .setVersion(a.version)
+                .setWaitsForHuman(a.waitsForHuman)
         a.externalUrl?.let { b.setExternalUrl(it) }
         a.runbookUrl?.let { b.setRunbookUrl(it) }
         a.incidentId?.let { b.setIncidentId(it.toString()) }

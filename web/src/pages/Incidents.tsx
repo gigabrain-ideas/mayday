@@ -28,11 +28,10 @@ export function IncidentsPage() {
   const latest = useRef(data);
   latest.current = data;
   const reloadLater = useSpreadReload(() => { setExtra([]); reload(); });
-  const teamIds = teams.filter((t) => team.includes(t.id)).map((t) => t.id);
   // Each incident event carries the row: the list patches itself. It reloads after events were lost, with more pages loaded, or with a
   // text search. Timeline entries change no column of this list.
   useLive({ types: ["incident.created", "incident.updated"] }, (t) => t.startsWith("incident.") && t !== "incident.timeline", (e) => {
-    const next = e.type.startsWith("incident.") && latest.current && !extra.length ? patchIncidents(latest.current, e.item, { open: filter.open, severity, teamIds, q: filter.q }) : null;
+    const next = e.type.startsWith("incident.") && latest.current && !extra.length ? patchIncidents(latest.current, e.item, { open: filter.open, severity, teamIds: team, q: filter.q }) : null;
     if (next) { latest.current = next; setData(next); } else reloadLater();
   }, RELOAD_SPREAD, true);
 

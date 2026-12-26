@@ -1,13 +1,14 @@
 import { useState } from "react";
 import { ArrowDown, ArrowUp, BellRing, ChevronsUp, Pencil, Plus, Trash2 } from "lucide-react";
 import {
-  items, rpc, waitsForHuman, type Alert, type Escalation, type EscalationLevel, type EscalationPolicy, type EscalationStatus, type EscalationTarget, type Schedule, type Team, type TeamMember,
+  items, rpc, type Alert, type Escalation, type EscalationLevel, type EscalationPolicy, type EscalationStatus, type EscalationTarget, type Schedule, type Team, type TeamMember,
 } from "@/lib/api";
 import { RELOAD_SPREAD, useLive, useQuery } from "@/lib/hooks";
 import { usePeopleSearch } from "@/lib/people";
-import { useSession, useTeamOwner } from "@/lib/session";
+import { useSession } from "@/lib/session";
 import { useToast } from "@/lib/toast";
 import { ago, dateTime } from "@/lib/utils";
+import { LoadFailed } from "@/components/common";
 import { Badge, Button, Card, CardHeader, Dialog, DialogContent, Empty, Field, Input, NativeSelect, Spinner, Switch } from "@/components/ui";
 
 const STATUS_TONE: Record<EscalationStatus, "warning" | "neutral" | "success" | "critical" | "outline"> = {
@@ -21,13 +22,14 @@ function useTargetName() {
   const name = (t: EscalationTarget) => {
     if (t.kind === "USER") return userName(t.id);
     const s = schedules.find((x) => x.id === t.id);
-    return s ? `${s.teamIds.map(teamName).join(", ")} · ${s.name}` : "Deleted schedule";
+    if (s) return `${s.teamIds.map(teamName).join(", ")} · ${s.name}`;
+    return all.data ? "Deleted schedule" : "…";
   };
   return { name, schedules };
 }
 
 export function EscalationPolicies({ team, members }: { team: Team; members: TeamMember[] }) {
-  const isOwner = useTeamOwner()(team);
+  const isOwner = team.canManageOnCall;
   const toast = useToast();
   const list = useQuery(() => items(rpc.escalation.listPolicies<{ items: EscalationPolicy[] }>({ teamId: team.id })), [team.id]);
   useLive({ types: ["escalation.changed"] }, (t) => t === "escalation.changed", list.reload, RELOAD_SPREAD);
@@ -68,18 +70,18 @@ export function EscalationPolicies({ team, members }: { team: Team; members: Tea
         </div>
       )}
       <Dialog open={!!editing} onOpenChange={(o) => !o && setEditing(null)}>
-        {editing && <PolicyForm team={team} members={members} schedules={targets.schedules} policy={editing === "new" ? undefined : editing}
+        {editing && <PolicyForm team={team} members={members} schedules={targets.schedules} targetName={targets.name} policy={editing === "new" ? undefined : editing}
           first={!list.data?.length} onDone={() => { setEditing(null); list.reload(); }} />}
       </Dialog>
     </Card>
   );
 }
 
-function PolicyForm({ team, members, schedules, policy, first, onDone }: {
-  team: Team; members: TeamMember[]; schedules: Schedule[]; policy?: EscalationPolicy; first: boolean; onDone: () => void;
+function PolicyForm({ team, members, schedules, targetName, policy, first, onDone }: {
+  team: Team; members: TeamMember[]; schedules: Schedule[]; targetName: (t: EscalationTarget) => string; policy?: EscalationPolicy; first: boolean; onDone: () => void;
 }) {
   const toast = useToast();
-  const { userName, teamName } = useSession();
+  const { teamName } = useSession();
   const [q, setQ] = useState("");
   const found = usePeopleSearch(q);
   const [f, setF] = useState(() => ({
@@ -99,9 +101,7 @@ function PolicyForm({ team, members, schedules, policy, first, onDone }: {
   const others = schedules.filter((s) => !s.teamIds.includes(team.id));
   const memberIds = new Set(members.map((m) => m.userId));
   const people = [...found].sort((a, b) => Number(memberIds.has(b.id)) - Number(memberIds.has(a.id)) || a.name.localeCompare(b.name));
-  const label = (t: EscalationTarget) => t.kind === "USER"
-    ? userName(t.id)
-    : (() => { const s = schedules.find((x) => x.id === t.id); return s ? `${s.teamIds.map(teamName).join(", ")} · ${s.name} (on call)` : "Deleted schedule"; })();
+  const label = (t: EscalationTarget) => (t.kind === "SCHEDULE" && schedules.some((s) => s.id === t.id) ? `${targetName(t)} (on call)` : targetName(t));
   const save = async () => {
     const body = { teamId: team.id, name: f.name, description: f.description, repeat: Number(f.repeat), teamDefault: f.teamDefault,
       levels: f.levels.map((l) => ({ delayMinutes: Number(l.delayMinutes), targets: l.targets })) };
@@ -183,15 +183,15 @@ export function AlertEscalation({ alert }: { alert: Alert }) {
   };
   return (
     <Card>
-      <CardHeader title="Escalation" action={canWrite && waitsForHuman(alert) &&
+      <CardHeader title="Escalation" action={canWrite && alert.waitsForHuman &&
         <Button size="sm" variant="outline" onClick={escalate}><ChevronsUp /> Escalate now</Button>} />
-      {esc.loading && !e && !esc.error ? <div className="flex justify-center p-6"><Spinner /></div> : !e ? (
+      {esc.loading && !e && !esc.error ? <div className="flex justify-center p-6"><Spinner /></div> : !e && esc.error?.status !== 404 ? <LoadFailed what="escalation" error={esc.error} onRetry={esc.reload} /> : !e ? (
         <p className="px-4 py-4 text-[12.5px] text-muted-foreground">Nobody was paged. The team has no default policy, or the severity is below the paging threshold.</p>
       ) : (
         <div className="space-y-3 p-4">
           <div className="flex flex-wrap items-center gap-2 text-[12px]">
             <Badge tone={STATUS_TONE[e.status]}>{e.status.toLowerCase()}</Badge>
-            <span className="text-muted-foreground">{policy.data?.name ?? "Deleted policy"}</span>
+            <span className="text-muted-foreground">{policy.data?.name ?? (policy.error?.status === 404 ? "Deleted policy" : "…")}</span>
           </div>
           {e.status === "ACTIVE" && e.nextAt && <div className="text-[12px] text-muted-foreground">Next level at {dateTime(e.nextAt)} unless acknowledged</div>}
           <ol className="space-y-2">

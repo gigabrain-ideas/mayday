@@ -1,10 +1,13 @@
 package mayday.organization.domain.primary
 
 import mayday.organization.domain.model.AgentIdentity
+import mayday.organization.domain.model.CallerPermissions
 import mayday.organization.domain.model.Delegation
 import mayday.organization.domain.model.Member
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.Principal
+import mayday.organization.domain.model.Team
+import mayday.organization.domain.model.TeamPermissions
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.model.User
@@ -50,6 +53,11 @@ interface Identity {
      * Long-lived calls check it again and again.
      */
     suspend fun requireLiveAccess()
+
+    /** What the caller can do. Each value comes from the rule that the write calls enforce. */
+    fun permissions(): CallerPermissions
+
+    fun permissions(team: Team): TeamPermissions
 
     suspend fun createUser(
         email: String,

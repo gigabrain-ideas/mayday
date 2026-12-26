@@ -108,6 +108,7 @@ import mayday.api.v1.ReportRequest
 import mayday.api.v1.ReportServiceGrpcKt
 import mayday.api.v1.RequestChangeRequest
 import mayday.api.v1.RunProgressRequest
+import mayday.api.v1.RunbookAutonomy
 import mayday.api.v1.RunbookServiceGrpcKt
 import mayday.api.v1.SaveAgentRunbookRequest
 import mayday.api.v1.SaveAlertDefinitionRequest
@@ -158,6 +159,7 @@ import mayday.incidents.domain.model.ReportQuery
 import mayday.incidents.domain.primary.IncidentQueries
 import mayday.incidents.domain.primary.Incidents
 import mayday.incidents.domain.primary.Reports
+import mayday.oncall.domain.model.ScheduleOverrideView
 import mayday.oncall.domain.primary.EscalationQueries
 import mayday.oncall.domain.primary.Escalations
 import mayday.oncall.domain.primary.OnCallSchedules
@@ -173,6 +175,7 @@ import mayday.organization.domain.services.caller
 import mayday.policy.domain.model.ChangeRequestStatus
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Scope
+import mayday.runbooks.domain.model.Runbook
 import mayday.runbooks.domain.primary.RunbookQueries
 import mayday.runbooks.domain.primary.Runbooks
 import mayday.shared.domain.model.DomainEvent
@@ -193,7 +196,10 @@ import mayday.shared.infrastructure.json.NewIncidentJson
 import mayday.shared.infrastructure.json.OverrideInputJson
 import mayday.shared.infrastructure.json.PostmortemInputJson
 import mayday.shared.infrastructure.json.RunbookInputJson
+import mayday.shared.infrastructure.json.RunbookJson
 import mayday.shared.infrastructure.json.ScheduleInputJson
+import mayday.shared.infrastructure.json.ScheduleJson
+import mayday.shared.infrastructure.json.ScheduleOverrideJson
 import mayday.shared.infrastructure.json.SettingDefJson
 import mayday.shared.infrastructure.json.SettingValueJson
 import mayday.shared.infrastructure.json.UserJson
@@ -213,6 +219,7 @@ import mayday.api.v1.ActivityEntry as ActivityEntryProto
 import mayday.api.v1.AlertDefinition as AlertDefinitionProto
 import mayday.api.v1.AlertDefinitions as AlertDefinitionsProto
 import mayday.incidents.domain.model.IncidentPatch as DomainIncidentPatch
+import mayday.oncall.domain.model.Schedule as DomainSchedule
 import mayday.policy.domain.primary.Policy as DomainPolicy
 
 private val EMPTY: Empty = Empty.getDefaultInstance()
@@ -233,6 +240,8 @@ private fun String.orNull() = takeIf { it.isNotBlank() }
     val agentReady: Boolean,
     val traceUrlTemplate: String,
     val agentAdminOrgAllowed: Boolean,
+    val canWrite: Boolean,
+    val canAdminister: Boolean,
 )
 
 @Serializable private data class SettingsViewData(
@@ -264,6 +273,7 @@ class AuthGrpc(
     override suspend fun getMe(request: Empty): Me {
         val p = caller()
         val u = p.user ?: throw Forbidden("Agent identities have no profile; use WhoAmI")
+        val can = identity.permissions()
         return MeView(
             u.toJson(),
             p.actor.kind.name,
@@ -271,6 +281,8 @@ class AuthGrpc(
             agents.internalReady(),
             props.traceUrlTemplate.trim(),
             identity.agentAdminOrgAllowed(),
+            can.write,
+            can.administer,
         ).into(Me.newBuilder()).build()
     }
 
@@ -377,7 +389,7 @@ class DirectoryGrpc(
     override suspend fun listTeams(request: Empty): Teams =
         queries
             .teams()
-            .map { it.toJson() }
+            .map { it.toJson(identity.permissions(it)) }
             .itemsInto(Teams.newBuilder())
             .build()
 
@@ -389,7 +401,7 @@ class DirectoryGrpc(
                 Ids.ofOrNull(request.projectId, "project id"),
                 request.description,
                 request.groups(),
-            ).toJson()
+            ).let { it.toJson(identity.permissions(it)) }
             .into(Team.newBuilder())
             .build()
 
@@ -402,7 +414,7 @@ class DirectoryGrpc(
                 request.description,
                 keepProject = !request.hasProjectId(),
                 groups = request.groups(),
-            ).toJson()
+            ).let { it.toJson(identity.permissions(it)) }
             .into(Team.newBuilder())
             .build()
 
@@ -429,53 +441,46 @@ class OnCallGrpc(
     private val queries: ScheduleQueries,
 ) : OnCallServiceGrpcKt.OnCallServiceCoroutineImplBase() {
     override suspend fun listSchedules(request: ListSchedulesRequest): Schedules =
-        queries
-            .schedules(
-                Ids.ofOrNull(request.teamId, "team id"),
-            ).map { it.toJson() }
+        schedules(queries.schedules(Ids.ofOrNull(request.teamId, "team id")))
             .itemsInto(Schedules.newBuilder())
             .build()
 
-    override suspend fun getSchedule(request: IdRequest): Schedule =
-        queries
-            .schedule(Ids.of(request.id, "schedule id"))
-            .toJson()
-            .into(Schedule.newBuilder())
-            .build()
+    private suspend fun schedules(list: List<DomainSchedule>): List<ScheduleJson> {
+        val can = onCall.permissions(list)
+        return list.map { it.toJson(can[it.id]) }
+    }
+
+    private suspend fun schedule(s: DomainSchedule): Schedule = schedules(listOf(s)).single().into(Schedule.newBuilder()).build()
+
+    private suspend fun overrides(list: List<ScheduleOverrideView>): List<ScheduleOverrideJson> {
+        val removable = onCall.removable(list)
+        return list.map { it.toJson(canRemove = it.override.id in removable) }
+    }
+
+    override suspend fun getSchedule(request: IdRequest): Schedule = schedule(queries.schedule(Ids.of(request.id, "schedule id")))
 
     override suspend fun createSchedule(request: SaveScheduleRequest): Schedule =
-        onCall
-            .create(request.decode<ScheduleInputJson>().toDomain())
-            .toJson()
-            .into(Schedule.newBuilder())
-            .build()
+        schedule(onCall.create(request.decode<ScheduleInputJson>().toDomain()))
 
     override suspend fun updateSchedule(request: SaveScheduleRequest): Schedule =
-        onCall
-            .update(
+        schedule(
+            onCall.update(
                 Ids.of(request.id, "schedule id"),
                 request.decode<ScheduleInputJson>().toDomain(),
                 if (request.hasVersion()) request.version else null,
-            ).toJson()
-            .into(Schedule.newBuilder())
-            .build()
+            ),
+        )
 
     override suspend fun deleteSchedule(request: IdRequest): Empty = EMPTY.also { onCall.delete(Ids.of(request.id, "schedule id")) }
 
     override suspend fun listOverrides(request: WindowRequest): ScheduleOverrides =
-        queries
-            .overrides(
-                Ids.of(request.scheduleId, "schedule id"),
-                from(request),
-                to(request),
-            ).map { it.toJson() }
+        overrides(queries.overrides(Ids.of(request.scheduleId, "schedule id"), from(request), to(request)))
             .itemsInto(ScheduleOverrides.newBuilder())
             .build()
 
     override suspend fun createOverride(request: CreateOverrideRequest): ScheduleOverride =
-        onCall
-            .createOverride(request.decode<OverrideInputJson>().toDomain())
-            .toJson()
+        overrides(listOf(onCall.createOverride(request.decode<OverrideInputJson>().toDomain())))
+            .single()
             .into(ScheduleOverride.newBuilder())
             .build()
 
@@ -734,6 +739,7 @@ class PolicyGrpc(
     override suspend fun getSettings(request: GetSettingsRequest): SettingsView {
         val scope = request.scope.toDomain<Scope>() ?: Scope.ORG
         val id = scopeId(scope, request.scopeId)
+        val can = policy.permissions(scope, id)
         return SettingsViewData(
             policy.schema().map {
                 it.toJson()
@@ -742,7 +748,7 @@ class PolicyGrpc(
                 .effectiveAt(
                     scope,
                     id,
-                ).map { it.toJson() },
+                ).map { it.toJson(can[it.key]) },
             policy.raw(scope, id).map { it.toJson() },
         ).into(SettingsView.newBuilder()).build()
     }
@@ -1146,19 +1152,22 @@ class RunbookGrpc(
     private val runbooks: Runbooks,
     private val queries: RunbookQueries,
 ) : RunbookServiceGrpcKt.RunbookServiceCoroutineImplBase() {
-    override suspend fun listRunbooks(request: ListRunbooksRequest): AgentRunbooks =
-        queries
-            .list(Ids.of(request.teamId, "team id"))
-            .map { it.toJson() }
+    override suspend fun listRunbooks(request: ListRunbooksRequest): AgentRunbooks {
+        val team = Ids.of(request.teamId, "team id")
+        return withPermissions(queries.list(team))
             .itemsInto(AgentRunbooks.newBuilder())
+            .setAutonomy(runbooks.autonomy(team).toJson().into(RunbookAutonomy.newBuilder()))
             .build()
+    }
 
-    override suspend fun getRunbook(request: IdRequest): AgentRunbook =
-        queries
-            .get(Ids.of(request.id, "runbook id"))
-            .toJson()
-            .into(AgentRunbook.newBuilder())
-            .build()
+    private suspend fun withPermissions(list: List<Runbook>): List<RunbookJson> {
+        val can = runbooks.permissions(list)
+        return list.map { it.toJson(can[it.id]) }
+    }
+
+    private suspend fun runbook(rb: Runbook): AgentRunbook = withPermissions(listOf(rb)).single().into(AgentRunbook.newBuilder()).build()
+
+    override suspend fun getRunbook(request: IdRequest): AgentRunbook = runbook(queries.get(Ids.of(request.id, "runbook id")))
 
     override suspend fun saveRunbook(request: SaveAgentRunbookRequest): AgentRunbook {
         val input = request.decode<RunbookInputJson>().toDomain()
@@ -1168,22 +1177,13 @@ class RunbookGrpc(
             } else {
                 runbooks.update(Ids.of(request.id, "runbook id"), input, if (request.hasVersion()) request.version else null)
             }
-        return rb.toJson().into(AgentRunbook.newBuilder()).build()
+        return runbook(rb)
     }
 
     override suspend fun approveRunbook(request: ApproveRunbookRequest): AgentRunbook =
-        runbooks
-            .approve(Ids.of(request.id, "runbook id"), request.version)
-            .toJson()
-            .into(AgentRunbook.newBuilder())
-            .build()
+        runbook(runbooks.approve(Ids.of(request.id, "runbook id"), request.version))
 
-    override suspend fun revokeRunbook(request: IdRequest): AgentRunbook =
-        runbooks
-            .revoke(Ids.of(request.id, "runbook id"))
-            .toJson()
-            .into(AgentRunbook.newBuilder())
-            .build()
+    override suspend fun revokeRunbook(request: IdRequest): AgentRunbook = runbook(runbooks.revoke(Ids.of(request.id, "runbook id")))
 }
 
 @GrpcService

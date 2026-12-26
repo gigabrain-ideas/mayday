@@ -2,6 +2,7 @@ package mayday.shared.infrastructure.json
 
 import kotlinx.serialization.Serializable
 import mayday.organization.domain.model.Team
+import mayday.organization.domain.model.TeamPermissions
 
 @Serializable
 data class TeamJson(
@@ -13,9 +14,11 @@ data class TeamJson(
     val createdAt: Ts,
     val memberGroups: Set<String> = emptySet(),
     val ownerGroups: Set<String> = emptySet(),
+    val canManageMembers: Boolean? = null,
+    val canManageOnCall: Boolean? = null,
 )
 
-fun Team.toJson() =
+fun Team.toJson(can: TeamPermissions? = null) =
     TeamJson(
         id = id,
         alertLabel = alertLabel,
@@ -25,4 +28,6 @@ fun Team.toJson() =
         createdAt = createdAt,
         memberGroups = memberGroups,
         ownerGroups = ownerGroups,
+        canManageMembers = can?.manageMembers,
+        canManageOnCall = can?.manageOnCall,
     )

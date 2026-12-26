@@ -379,6 +379,7 @@ class IncidentService(
                     "title" to inc.title,
                     "severity" to inc.severity.name,
                     "status" to inc.status.name,
+                    "open" to inc.status.open.toString(),
                     "teamIds" to inc.teamIds.joinToString(","),
                     "commanderId" to inc.commanderId?.toString(),
                     "reportedAt" to inc.reportedAt.toString(),

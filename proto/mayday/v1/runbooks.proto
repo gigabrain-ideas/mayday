@@ -4,6 +4,7 @@ package mayday.v1;
 
 import "google/protobuf/timestamp.proto";
 import "mayday/v1/common.proto";
+import "mayday/v1/policy.proto";
 
 option java_multiple_files = true;
 option java_package = "mayday.api.v1";
@@ -52,6 +53,10 @@ message AgentRunbook {
   optional string amended_by_team = 17;
   optional RunbookApproval proposer_approval = 18;
   optional RunbookApproval amender_approval = 19;
+  // What the caller can do with the runbook in its current state.
+  bool can_edit = 20;
+  bool can_approve = 21;
+  bool can_revoke = 22;
 }
 
 // One person who approved the current text.
@@ -62,6 +67,14 @@ message RunbookApproval {
 
 message AgentRunbooks {
   repeated AgentRunbook items = 1;
+  RunbookAutonomy autonomy = 2;
+}
+
+// Whether agents follow the approved runbooks of the team alone (setting agents.auto_remediation).
+message RunbookAutonomy {
+  bool on = 1;
+  // The level above the team that keeps it off. Unset: a team admin can turn it on.
+  Scope locked_by = 2;
 }
 
 message ListRunbooksRequest {
@@ -80,7 +93,8 @@ message SaveAgentRunbookRequest {
   repeated string allowed_tools = 6;
   // On update: the version you read. A different current version is a conflict.
   optional int64 version = 7;
-  // Team id of a runbook team that the caller belongs to. Empty: the first runbook team of the caller.
+  // Team id of a runbook team that the caller belongs to. Empty: the first runbook team of the caller,
+  // and for a change of an approved runbook the first runbook team that the caller leads.
   string proposing_team = 8;
 }
 

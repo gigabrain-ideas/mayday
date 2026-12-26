@@ -432,7 +432,7 @@ class EscalationService(
         team: Team,
     ) {
         Access.requireWrite(by)
-        if (!Access.isTeamAdmin(by, team.id, team.projectId)) throw Forbidden("Only team owners change escalation policies")
+        if (!Access.managesOnCall(by, team)) throw Forbidden("Only team owners change escalation policies")
     }
 
     private suspend fun validated(p: EscalationPolicy): EscalationPolicy {

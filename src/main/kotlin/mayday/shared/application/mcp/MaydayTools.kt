@@ -612,7 +612,11 @@ class MaydayTools(
                                 S.str("Tool name"),
                             ),
                         "version" to S.int("Version that you read, for a change"),
-                        "proposing_team" to S.str("Team id of a runbook team that you belong to. Empty: your first runbook team."),
+                        "proposing_team" to
+                            S.str(
+                                "Team id of a runbook team that you belong to. Empty: your first runbook team, " +
+                                    "and for an approved runbook the first runbook team that you lead.",
+                            ),
                     ),
                     access = ToolAccess.WRITE,
                 ),

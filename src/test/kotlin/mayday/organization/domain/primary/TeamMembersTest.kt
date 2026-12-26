@@ -6,9 +6,12 @@ import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentInput
 import mayday.agents.domain.model.Delivery
 import mayday.agents.domain.primary.Agents
+import mayday.organization.domain.model.CallerPermissions
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.TeamLead
+import mayday.organization.domain.model.TeamPermissions
 import mayday.organization.domain.model.TeamRole
+import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.services.asCaller
 import mayday.shared.domain.model.Forbidden
@@ -42,6 +45,29 @@ class TeamMembersTest
                 assertFailsWith<Forbidden> { asCaller(f.viewer) { identity.setTeamMember(f.team.id, f.viewerUser.id, TeamRole.ADMIN) } }
                 asCaller(f.lead) { identity.setTeamMember(f.team.id, f.viewerUser.id, null) }
                 assertTrue(asCaller(f.viewer) { identity.teamMembers(f.team.id) }.none { it.actor.id == f.viewerUser.id })
+            }
+
+        @Test
+        fun `a person learns what they may do from their role and from their token`() =
+            suspendTest {
+                assertEquals(CallerPermissions(write = true, administer = true), asCaller(f.admin) { identity.permissions() })
+                assertEquals(CallerPermissions(write = true, administer = false), asCaller(f.member) { identity.permissions() })
+                assertEquals(CallerPermissions(write = false, administer = false), asCaller(f.viewer) { identity.permissions() })
+                val readOnly = identity.principalForUser(f.adminUser, setOf(TokenScope.READ))
+                assertEquals(CallerPermissions(write = false, administer = false), asCaller(readOnly) { identity.permissions() })
+            }
+
+        @Test
+        fun `a team lead manages the members and the on-call of their team only`() =
+            suspendTest {
+                val all = TeamPermissions(manageMembers = true, manageOnCall = true)
+                val nothing = TeamPermissions(manageMembers = false, manageOnCall = false)
+                assertEquals(all, asCaller(f.lead) { identity.permissions(f.team) })
+                assertEquals(nothing, asCaller(f.lead) { identity.permissions(f.other) })
+                assertEquals(nothing, asCaller(f.member) { identity.permissions(f.team) })
+                val projectAdmin = f.signedIn(f.memberUser.copy(projectAdmin = setOf(f.project.id)))
+                assertEquals(all, asCaller(projectAdmin) { identity.permissions(f.team) })
+                assertEquals(nothing, asCaller(projectAdmin) { identity.permissions(f.other) })
             }
 
         @Test

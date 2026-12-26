@@ -15,6 +15,7 @@ import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
 import mayday.policy.domain.model.SettingLocked
+import mayday.policy.domain.model.SettingPermissions
 import mayday.shared.application.mcp.MaydayTools
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Ids
@@ -162,6 +163,46 @@ class PolicyTest
                 assertEquals("3", policy.effective(listOf(f.team.id))[Keys.POSTMORTEM_DUE_DAYS])
                 asCaller(f.admin) { policy.clear(Scope.TEAM, f.team.id, Keys.POSTMORTEM_DUE_DAYS) }
                 assertEquals("7", policy.effective(listOf(f.team.id))[Keys.POSTMORTEM_DUE_DAYS])
+            }
+
+        private suspend fun may(
+            by: Principal,
+            key: String,
+            scope: Scope = Scope.TEAM,
+            id: UUID? = f.team.id,
+        ) = asCaller(by) { policy.permissions(scope, id) }.getValue(key)
+
+        @Test
+        fun `a team lead edits a setting below a minimum and cannot edit it below a lock`() =
+            suspendTest {
+                val key = Keys.POSTMORTEM_DUE_DAYS
+                asCaller(f.admin) { policy.set(Scope.ORG, null, key, "5", Enforcement.MINIMUM) }
+                assertEquals(SettingPermissions(editable = true, resettable = false, requestable = true), may(f.lead, key))
+                asCaller(f.lead) { policy.set(Scope.TEAM, f.team.id, key, "3", Enforcement.NONE) }
+                assertEquals(SettingPermissions(editable = true, resettable = true, requestable = true), may(f.lead, key))
+                asCaller(f.admin) { policy.set(Scope.ORG, null, key, "5", Enforcement.LOCKED) }
+                assertEquals(SettingPermissions(editable = false, resettable = true, requestable = true), may(f.lead, key))
+                assertEquals(SettingPermissions(editable = true, resettable = true, requestable = true), may(f.admin, key, Scope.ORG, null))
+            }
+
+        @Test
+        fun `only the people who manage a level edit its settings, other members request a change, each setting at its own levels`() =
+            suspendTest {
+                val requestOnly = SettingPermissions(editable = false, resettable = false, requestable = true)
+                val nothing = requestOnly.copy(requestable = false)
+                val key = Keys.POSTMORTEM_DUE_DAYS
+                assertEquals(nothing, may(f.viewer, key))
+                assertEquals(requestOnly, may(f.member, key))
+                assertEquals(requestOnly, may(f.lead, key, id = f.other.id))
+                assertEquals(requestOnly, may(f.lead, key, Scope.ORG, null))
+                assertEquals(nothing, may(f.admin, Keys.INCIDENT_PREFIX), "the prefix exists only for the organization")
+                assertEquals(
+                    SettingPermissions(editable = true, resettable = false, requestable = true),
+                    may(f.admin, Keys.INCIDENT_PREFIX, Scope.ORG, null),
+                )
+                asCaller(f.admin) { policy.set(Scope.TEAM, f.team.id, key, "3", Enforcement.LOCKED) }
+                assertEquals(requestOnly, may(f.lead, key), "an administrator enforced the value of the team")
+                assertEquals(SettingPermissions(editable = true, resettable = true, requestable = true), may(f.admin, key))
             }
 
         @Test

@@ -23,7 +23,6 @@ export type Severity = "SEV1" | "SEV2" | "SEV3" | "SEV4" | "SEV5";
 export const SEVERITIES: Severity[] = ["SEV1", "SEV2", "SEV3", "SEV4", "SEV5"];
 export type IncidentStatus = "INVESTIGATING" | "IDENTIFIED" | "MONITORING" | "RESOLVED" | "CLOSED";
 export const INCIDENT_STATUSES: IncidentStatus[] = ["INVESTIGATING", "IDENTIFIED", "MONITORING", "RESOLVED", "CLOSED"];
-export const OPEN_STATUSES: IncidentStatus[] = ["INVESTIGATING", "IDENTIFIED", "MONITORING"];
 export type AlertStatus = "FIRING" | "ACKNOWLEDGED" | "RESOLVED";
 export type OrgRole = "VIEWER" | "MEMBER" | "ADMIN";
 export type TeamRole = "MEMBER" | "ADMIN";
@@ -40,30 +39,25 @@ export const ACTION_LABEL: Record<AgentAction, string> = {
   ALERT_RULE: "Propose alert rule",
 };
 export type RunStatus = "QUEUED" | "DISPATCHED" | "RUNNING" | "AWAITING_APPROVAL" | "SUCCEEDED" | "FAILED" | "CANCELLED" | "REJECTED";
-export const FINISHED_RUN: RunStatus[] = ["SUCCEEDED", "FAILED", "CANCELLED", "REJECTED"];
 export type Scope = "ORG" | "PROJECT" | "TEAM";
 export type Enforcement = "NONE" | "MINIMUM" | "LOCKED";
 
 export interface Actor { kind: "USER" | "AGENT" | "SYSTEM"; id: string; name: string; onBehalfOf?: string }
-/** Firing, or acknowledged only by an agent with no person behind it: paging goes on until a person acknowledges. */
-const automated = (a?: Actor) => a?.kind === "AGENT" && !a.onBehalfOf;
-/** Same rule as Alert.waitsForHuman on the server: paging goes on until a person acknowledges. */
-export const waitsForHuman = (a: { status: string; acknowledgedBy?: Actor; resolvedBy?: Actor; resolvedUnderRunbook?: string }) =>
-  a.status === "FIRING" || (a.status === "ACKNOWLEDGED" && automated(a.acknowledgedBy)) ||
-  (a.status === "RESOLVED" && automated(a.resolvedBy) && !a.resolvedUnderRunbook && (!a.acknowledgedBy || automated(a.acknowledgedBy)));
 export interface Page<T> { items: T[]; nextCursor?: string }
 export interface Project { id: string; name: string; description: string; createdAt: string }
 export interface Team {
   id: string; alertLabel: string; name: string; projectId?: string; description: string; createdAt: string; memberGroups: string[]; ownerGroups: string[];
+  canManageMembers: boolean; canManageOnCall: boolean;
 }
-export interface TeamMember { userId: string; name: string; email: string; role: TeamRole; managed: boolean; disabled: boolean }
+export interface TeamMember { userId: string; name: string; email: string; role: TeamRole; managed: boolean; disabled: boolean; agent: boolean }
 export type PeriodUnit = "HOURS" | "DAYS" | "WEEKS";
 export interface DailyWindow { start: string; end: string }
 export interface ScheduleRotation { name: string; startsAt: string; periodLength: number; periodUnit: PeriodUnit; participants: string[]; windows: DailyWindow[] }
 export interface Schedule {
   id: string; teamIds: string[]; name: string; timeZone: string; rotations: ScheduleRotation[]; description: string; createdAt: string; updatedAt: string; version: number;
+  canManage: boolean; canCoverSelf: boolean; canCoverOthers: boolean;
 }
-export interface ScheduleOverride { id: string; scheduleId: string; teamIds: string[]; userId: string; startsAt: string; endsAt: string; reason: string; createdBy: string; createdAt: string }
+export interface ScheduleOverride { id: string; scheduleId: string; teamIds: string[]; userId: string; startsAt: string; endsAt: string; reason: string; createdBy: string; createdAt: string; canRemove: boolean }
 export interface SchedulePeriod { scheduleId: string; userId?: string; startsAt: string; endsAt: string; overrideId?: string; rotation?: number }
 export interface OnCall { scheduleId: string; scheduleName: string; teamIds: string[]; userId?: string; until?: string; overrideId?: string }
 export type TargetKind = "SCHEDULE" | "USER";
@@ -83,7 +77,7 @@ export interface User {
   id: string; email: string; name: string; orgRole: OrgRole; teams: Record<string, TeamRole>;
   projectAdmin: string[]; externalId?: string; disabled: boolean; createdAt: string; allowAgentAdmin?: boolean;
 }
-export interface Me { user: User; actorKind: string; scopes: TokenScope[]; agentReady: boolean; traceUrlTemplate?: string; agentAdminOrgAllowed?: boolean }
+export interface Me { user: User; actorKind: string; scopes: TokenScope[]; agentReady: boolean; traceUrlTemplate?: string; agentAdminOrgAllowed?: boolean; canWrite: boolean; canAdminister: boolean }
 export interface ActionItem { text: string; owner: string; done: boolean }
 export interface Postmortem {
   status: "DRAFT" | "IN_REVIEW" | "PUBLISHED"; summary: string; impact: string; rootCause: string; detection: string;
@@ -108,6 +102,8 @@ export interface Alert {
   id: string; fingerprint: string; source: string; title: string; description: string; severity: Severity; status: AlertStatus;
   teamIds: string[]; labels: Record<string, string>; externalUrl?: string; runbookUrl?: string; incidentId?: string; firstSeenAt: string; lastSeenAt: string;
   count: number; acknowledgedBy?: Actor; resolvedAt?: string; resolvedBy?: Actor; resolvedUnderRunbook?: string; version: number;
+  /** Paging goes on until a person acknowledges the alert. */
+  waitsForHuman: boolean;
 }
 export interface AgentTrigger { event: "ALERT_CREATED"; minSeverity: Severity; teamIds: string[]; action: AgentAction }
 export interface AgentConfig {
@@ -120,7 +116,7 @@ export interface AgentRun {
   id: string; agentId: string; agentName: string; action: AgentAction; subjectKind: "INCIDENT" | "ALERT"; subjectId: string;
   subjectLabel: string; status: RunStatus; trigger: "AUTO" | "MANUAL"; requestedBy: Actor; onBehalfOf?: string; prompt: string;
   output: string; error: string; createdAt: string; startedAt?: string; finishedAt?: string; traceId?: string;
-  requiresApproval: boolean; approvedBy?: Actor; approvedAt?: string; runbookId?: string;
+  requiresApproval: boolean; approvedBy?: Actor; approvedAt?: string; runbookId?: string; finished: boolean;
 }
 export type RunbookStatus = "DRAFT" | "APPROVED" | "REVOKED";
 export interface AlertMatch { source: string; labels: Record<string, string>; fingerprint: string }
@@ -128,7 +124,10 @@ export interface AgentRunbook {
   id: string; teamIds: string[]; title: string; body: string; match: AlertMatch; allowedTools: string[]; status: RunbookStatus;
   approvedBy?: Actor; approvedAt?: string; revokedBy?: Actor; revokedAt?: string; createdBy: Actor; createdAt: string; updatedAt: string; version: number;
   proposedByTeam?: string; amendedByTeam?: string; proposerApproval?: RunbookApproval; amenderApproval?: RunbookApproval;
+  canEdit: boolean; canApprove: boolean; canRevoke: boolean;
 }
+/** Whether agents follow the approved runbooks of a team alone, and the level above the team that keeps it off. */
+export interface RunbookAutonomy { on: boolean; lockedBy?: Scope }
 export type LlmProvider = "anthropic" | "openai";
 export type AuthStyle = "API_KEY" | "BEARER";
 export type CredentialMode = "NONE" | "STATIC" | "OAUTH2" | "FILE";
@@ -136,12 +135,13 @@ export type GrantType = "CLIENT_CREDENTIALS" | "TOKEN_EXCHANGE";
 export type ClientAuth = "BASIC" | "POST";
 export interface LlmView {
   provider: LlmProvider; model: string; baseUrl: string; effort: string; enabled: boolean; hasApiKey: boolean; ready: boolean;
-  authStyle?: AuthStyle; credential?: CredentialMode; tokenUrl: string; issuer: string; grant?: GrantType; clientAuth?: ClientAuth;
+  authStyle: AuthStyle; credential?: CredentialMode; tokenUrl: string; issuer: string; grant?: GrantType; clientAuth?: ClientAuth;
   clientId: string; hasClientSecret: boolean; assertionFile: string; tokenFile: string; scope: string; tokenParams: Record<string, string>;
   headers: Record<string, string>; managedFields: string[]; pausedUntil?: string; pauseReason: string;
+  efforts: string[]; defaultAuthStyles: Record<LlmProvider, AuthStyle>;
 }
 /** Unset fields keep their value. An empty secret removes it. Headers and token parameters change only with their replace flag. */
-export type LlmInput = Partial<Omit<LlmView, "hasApiKey" | "hasClientSecret" | "ready" | "managedFields" | "pausedUntil" | "pauseReason">> & {
+export type LlmInput = Partial<Omit<LlmView, "hasApiKey" | "hasClientSecret" | "ready" | "managedFields" | "pausedUntil" | "pauseReason" | "efforts" | "defaultAuthStyles">> & {
   apiKey?: string; clientSecret?: string; replaceHeaders?: boolean; replaceTokenParams?: boolean;
 };
 export interface McpServerView {
@@ -152,7 +152,7 @@ export interface SettingDef {
   key: string; label: string; description: string; type: "BOOL" | "INT" | "SEVERITY" | "STRING"; default: string;
   scopes: Scope[]; strictness: string; min?: number; max?: number;
 }
-export interface EffectiveSetting { key: string; value: string; source?: Scope; enforcedBy?: Scope; enforcement: Enforcement; enforcedValue?: string }
+export interface EffectiveSetting { key: string; value: string; source?: Scope; enforcedBy?: Scope; enforcement: Enforcement; enforcedValue?: string; editable: boolean; resettable: boolean; requestable: boolean }
 export interface SettingValue { scope: Scope; scopeId: string; key: string; value: string; enforcement: Enforcement; exception: boolean; updatedBy: Actor; updatedAt: string }
 export interface SettingsView { schema: SettingDef[]; effective: EffectiveSetting[]; raw: SettingValue[] }
 export interface ChangeRequest {

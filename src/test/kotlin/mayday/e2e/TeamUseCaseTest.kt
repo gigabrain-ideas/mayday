@@ -3,6 +3,7 @@ package mayday.e2e
 import com.microsoft.playwright.Locator
 import com.microsoft.playwright.Page
 import com.microsoft.playwright.options.AriaRole
+import com.microsoft.playwright.options.SelectOption
 import kotlinx.coroutines.runBlocking
 import mayday.incidents.domain.model.NewIncident
 import mayday.oncall.domain.model.ScheduleInput
@@ -10,6 +11,10 @@ import mayday.oncall.domain.model.ScheduleRotation
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.User
 import mayday.organization.domain.services.asCaller
+import mayday.policy.domain.model.Enforcement
+import mayday.policy.domain.model.Keys
+import mayday.policy.domain.model.Scope
+import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Severity
 import org.springframework.test.context.TestPropertySource
@@ -18,6 +23,7 @@ import java.time.temporal.ChronoUnit
 import java.util.concurrent.CopyOnWriteArrayList
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertFailsWith
 
 /** Administrators set up projects, teams and people, and everyone sees who is on call. */
 @TestPropertySource(properties = ["mayday.test.context=e2e-teams"])
@@ -116,6 +122,176 @@ class TeamUseCaseTest : BrowserContract() {
         members.getByRole(AriaRole.COMBOBOX, Locator.GetByRoleOptions().setName("Add member")).fill("zzz-late")
         members.getByRole(AriaRole.OPTION, Locator.GetByRoleOptions().setName("Zed Late · $late")).click()
         assertThat(members.getByText(late, Locator.GetByTextOptions().setExact(true))).isVisible()
+    }
+
+    @Test
+    fun `21 an administrator edits a shared schedule on the page of one team and the other team keeps it`() {
+        val before = unique("Shared nights")
+        val after = unique("Shared weekends")
+        val admin = principal("admin")
+        val schedule =
+            runBlocking {
+                asCaller(admin) {
+                    onCallService.create(
+                        ScheduleInput(
+                            listOf(team.id, other.id),
+                            before,
+                            rotations = listOf(ScheduleRotation(startsAt = Instant.now(), participants = listOf(userOf("lead").id))),
+                        ),
+                    )
+                }
+            }
+        signIn()
+        openOnCall("Checkout")
+        button(before, exact = true).click()
+        card("Schedules").getByRole(AriaRole.BUTTON, Locator.GetByRoleOptions().setName("Edit")).click()
+        page
+            .getByRole(AriaRole.DIALOG)
+            .locator("input")
+            .first()
+            .fill(after)
+        button("Save schedule").click()
+
+        assertThat(button(after, exact = true)).isVisible()
+        assertEquals(listOf(team.id, other.id), runBlocking { asCaller(admin) { scheduleQueries.schedule(schedule.id) } }.teamIds)
+    }
+
+    @Test
+    fun `22 an administrator selects another team in the policies and sees the values of that team`() {
+        val key = Keys.POSTMORTEM_DUE_DAYS
+        val admin = principal("admin")
+        runBlocking { asCaller(admin) { policyService.set(Scope.TEAM, team.id, key, "3", Enforcement.NONE) } }
+        signIn()
+        page.navigate("/settings/policies")
+        button("Team", exact = true).click()
+        val teams = page.getByRole(AriaRole.COMBOBOX).filter(Locator.FilterOptions().setHasText("Select a team"))
+        val dueDays = page.getByLabel("Postmortem due (days)")
+        teams.selectOption(SelectOption().setLabel("Checkout"))
+        assertThat(dueDays).hasValue("3")
+        teams.selectOption(SelectOption().setLabel("SRE"))
+        assertThat(dueDays).hasValue("7")
+
+        teams.selectOption(SelectOption().setLabel("Checkout"))
+        assertThat(dueDays).hasValue("3")
+        button("Reset").click()
+        assertThat(dueDays).hasValue("7")
+    }
+
+    @Test
+    fun `23 a person whose sign-in fails at the identity provider can sign in again`() {
+        page.navigate("/signin-callback?error=access_denied")
+        assertThat(page.getByRole(AriaRole.ALERT)).containsText("The sign-in did not complete")
+        signIn()
+    }
+
+    @Test
+    fun `24 a person who returns after the access token expired stays signed in`() {
+        signIn()
+        page.evaluate(
+            """() => {
+              const key = Object.keys(sessionStorage).find((k) => k.startsWith("oidc.user:"));
+              sessionStorage.setItem(key, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(key)), expires_at: 1 }));
+            }""",
+        )
+        page.reload()
+        assertThat(page.getByRole(AriaRole.HEADING, Page.GetByRoleOptions().setName("Incidents"))).isVisible()
+    }
+
+    @Test
+    fun `25 a member of one team of a shared schedule opens the page of the other team and covers in person`() {
+        val name = unique("Shared cover")
+        val admin = principal("admin")
+        val schedule =
+            runBlocking {
+                asCaller(admin) {
+                    onCallService.create(
+                        ScheduleInput(
+                            listOf(team.id, other.id),
+                            name,
+                            rotations = listOf(ScheduleRotation(startsAt = Instant.now(), participants = listOf(userOf("lead").id))),
+                        ),
+                    )
+                }
+            }
+        signIn("member")
+        val dialog = page.getByRole(AriaRole.DIALOG)
+        for (openTeam in listOf("Checkout", "SRE")) {
+            openOnCall(openTeam)
+            button(name, exact = true).click()
+            button("Add override").click()
+            assertThat(dialog.getByRole(AriaRole.COMBOBOX)).hasValue(userOf("member").id.toString())
+            assertThat(dialog.getByRole(AriaRole.OPTION)).hasCount(1)
+        }
+        dialog.getByRole(AriaRole.BUTTON, Locator.GetByRoleOptions().setName("Add override")).click()
+
+        assertThat(card("Overrides").getByRole(AriaRole.BUTTON, Locator.GetByRoleOptions().setName("Remove override"))).isVisible()
+        val now = Instant.now()
+        val onCall = runBlocking { asCaller(admin) { onCallService.periods(schedule.id, now, now.plusSeconds(60)) } }
+        assertEquals(userOf("member").id, onCall.first().userId)
+    }
+
+    @Test
+    fun `26 a viewer reads the policies and sees no button to request a change`() {
+        assertFailsWith<Forbidden> {
+            runBlocking {
+                asCaller(principal("viewer")) { policyService.requestChange(Scope.ORG, null, Keys.POSTMORTEM_DUE_DAYS, "3", "Audit") }
+            }
+        }
+        signIn("viewer")
+        page.navigate("/settings/policies")
+        assertThat(page.getByLabel("Postmortem due (days)")).isVisible()
+        assertThat(button("Request change")).hasCount(0)
+    }
+
+    @Test
+    fun `28 a member asks the administrators to change a policy of the organization`() {
+        val reason = unique("The audit needs it")
+        signIn("member")
+        page.navigate("/settings/policies")
+        button("Request change").first().click()
+        val dialog = page.getByRole(AriaRole.DIALOG)
+        dialog.locator("textarea").fill(reason)
+        dialog.getByRole(AriaRole.BUTTON, Locator.GetByRoleOptions().setName("Send request")).click()
+
+        assertThat(page.getByText("Request sent to the administrators.")).isVisible()
+        val requests = runBlocking { asCaller(principal("admin")) { policyService.changeRequests(null) } }
+        assertEquals(userOf("member").id, requests.single { it.reason == reason }.requestedBy.id)
+    }
+
+    @Test
+    fun `27 an administrator renames a schedule and its description stays`() {
+        val before = unique("Described nights")
+        val after = unique("Described weekends")
+        val admin = principal("admin")
+        val schedule =
+            runBlocking {
+                asCaller(admin) {
+                    onCallService.create(
+                        ScheduleInput(
+                            listOf(team.id),
+                            before,
+                            rotations = listOf(ScheduleRotation(startsAt = Instant.now(), participants = listOf(userOf("lead").id))),
+                            description = "Call the database vendor first",
+                        ),
+                    )
+                }
+            }
+        signIn()
+        openOnCall("Checkout")
+        button(before, exact = true).click()
+        card("Schedules").getByRole(AriaRole.BUTTON, Locator.GetByRoleOptions().setName("Edit")).click()
+        page
+            .getByRole(AriaRole.DIALOG)
+            .locator("input")
+            .first()
+            .fill(after)
+        button("Save schedule").click()
+
+        assertThat(button(after, exact = true)).isVisible()
+        assertEquals(
+            "Call the database vendor first",
+            runBlocking { asCaller(admin) { scheduleQueries.schedule(schedule.id) } }.description,
+        )
     }
 
     @Test

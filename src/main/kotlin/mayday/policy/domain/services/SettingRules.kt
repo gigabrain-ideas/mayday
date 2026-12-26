@@ -132,28 +132,31 @@ object SettingRules {
         return EffectiveSetting(def.key, value, source, constraint?.scope, constraint?.enforcement ?: Enforcement.NONE, constraint?.value)
     }
 
+    /** True when the enforced value of a parent level permits [value]. */
+    fun allows(
+        def: SettingDef,
+        parent: EffectiveSetting,
+        value: String,
+    ): Boolean =
+        when (parent.enforcement) {
+            Enforcement.NONE -> true
+            Enforcement.LOCKED -> false
+            Enforcement.MINIMUM -> atLeastAsStrict(def, value, parent.enforcedValue!!)
+        }
+
     /** Rejects a value below the enforced value of a parent level. */
     fun checkConstraint(
         def: SettingDef,
         parent: EffectiveSetting,
         value: String,
     ) {
-        when (parent.enforcement) {
-            Enforcement.NONE -> {
-                Unit
-            }
-
-            Enforcement.LOCKED -> {
-                throw SettingLocked(
-                    "An administrator locked '${def.label}' at ${parent.enforcedBy?.name?.lowercase()} level. Request a change instead.",
-                )
-            }
-
-            Enforcement.MINIMUM -> {
-                if (!atLeastAsStrict(def, value, parent.enforcedValue!!)) {
-                    throw SettingLocked("'${def.label}' must be at least as strict as ${parent.enforcedValue}. Request a change instead.")
-                }
-            }
-        }
+        if (allows(def, parent, value)) return
+        throw SettingLocked(
+            if (parent.enforcement == Enforcement.LOCKED) {
+                "An administrator locked '${def.label}' at ${parent.enforcedBy?.name?.lowercase()} level. Request a change instead."
+            } else {
+                "'${def.label}' must be at least as strict as ${parent.enforcedValue}. Request a change instead."
+            },
+        )
     }
 }

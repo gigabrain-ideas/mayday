@@ -12,7 +12,7 @@ data class LlmConfig(
     val baseUrl: String = "",
     val effort: String = "high",
     val enabled: Boolean = false,
-    /** Null: the provider default (anthropic = API_KEY, openai = BEARER). */
+    /** Null: the default of the provider. */
     val authStyle: AuthStyle? = null,
     val credential: CredentialMode = CredentialMode.STATIC,
     val tokenUrl: String = "",
@@ -28,5 +28,5 @@ data class LlmConfig(
     val headers: Map<String, String> = emptyMap(),
 ) {
     val api: LlmApi get() = LlmApi.of(provider)
-    val effectiveAuthStyle: AuthStyle get() = authStyle ?: if (api == LlmApi.OPENAI) AuthStyle.BEARER else AuthStyle.API_KEY
+    val effectiveAuthStyle: AuthStyle get() = authStyle ?: api.defaultAuthStyle
 }
