@@ -218,4 +218,13 @@ class MaydayPropertiesContractTest {
         assertEquals(first.substringBeforeLast('/'), second.substringBeforeLast('/'))
         assertTrue(first.substringBeforeLast('/').isNotBlank())
     }
+
+    @Test
+    fun `an operator names the instance and each start still begins its own audit chain under that name`() {
+        val named = mapOf("MAYDAY_AUDIT_INSTANCE" to "berlin")
+        val first = props(named).appSettings().audit.instance
+        val second = props(named).appSettings().audit.instance
+        assertNotEquals(first, second)
+        assertEquals(listOf("berlin", "berlin"), listOf(first, second).map { it.substringBeforeLast('/') })
+    }
 }

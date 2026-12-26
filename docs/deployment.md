@@ -117,7 +117,7 @@ Every authorization decision, token event, policy change and agent action, for y
 | `MAYDAY_AUDIT_SINKS` | `stdout` | Comma separated: `stdout`, `file`, `http`, `loki`, `sentinel`, or `none` |
 | `MAYDAY_AUDIT_READS` | true | Record allowed reads. Refusals are always recorded. |
 | `MAYDAY_AUDIT_KEY` | derived from `MAYDAY_SECRET_KEY` | HMAC key of the hash chain. Give it to auditors for `audit-verify`. |
-| `MAYDAY_AUDIT_INSTANCE` | host name + boot id | Name of the chain of this process |
+| `MAYDAY_AUDIT_INSTANCE` | host name | Name of the audit chain. Mayday adds a boot id, so each start begins a new chain. |
 | `MAYDAY_AUDIT_CAPACITY` | 65536 | Records that wait for the writer. When full, new records are dropped and reported as `audit.dropped`. |
 | `MAYDAY_AUDIT_FILE` | – | `file`: path of the JSON lines file |
 | `MAYDAY_AUDIT_HTTP_URL`, `MAYDAY_AUDIT_HTTP_HEADERS`, `MAYDAY_AUDIT_HTTP_FORMAT` | –, –, `json` | `http`: collector URL, headers (`name=value,...`), `json` or `ndjson` |

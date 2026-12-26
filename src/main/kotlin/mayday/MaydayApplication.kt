@@ -110,20 +110,17 @@ data class MaydayProperties(
             val authority: String,
         )
 
+        /** The name ends with a boot id: each process start begins a new hash chain. */
         fun settings() =
             AuditSettings(
                 reads = reads,
                 capacity = capacity.coerceAtLeast(1024),
-                instance = instance.trim().ifEmpty { defaultInstance() },
+                instance = "${instance.trim().ifEmpty { host() }}/${Ids.new().toString().takeLast(8)}",
             )
 
-        /** Host (pod) name and a boot id: each process start begins a new hash chain. */
-        private fun defaultInstance(): String {
-            val host =
-                System.getenv("HOSTNAME")?.takeIf { it.isNotBlank() }
-                    ?: runCatching { InetAddress.getLocalHost().hostName }.getOrDefault("mayday")
-            return "$host/${Ids.new().toString().takeLast(8)}"
-        }
+        private fun host(): String =
+            System.getenv("HOSTNAME")?.takeIf { it.isNotBlank() }
+                ?: runCatching { InetAddress.getLocalHost().hostName }.getOrDefault("mayday")
 
         fun sinkConfig() =
             AuditSinkConfig(
