@@ -60,7 +60,7 @@ import mayday.organization.domain.model.Team
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.model.User
-import mayday.organization.domain.primary.Organization
+import mayday.organization.domain.primary.OrganizationAdmin
 import mayday.organization.domain.secondary.GroupRepository
 import mayday.organization.domain.secondary.TeamRepository
 import mayday.organization.domain.secondary.UserRepository
@@ -131,7 +131,7 @@ abstract class StoreContract {
 
     @Autowired private lateinit var reports: ReportSource
 
-    @Autowired private lateinit var directory: Organization
+    @Autowired private lateinit var organization: OrganizationAdmin
 
     @Autowired private lateinit var alertService: Alerts
     private val now: Instant = Instant.now().truncatedTo(ChronoUnit.MILLIS)
@@ -392,7 +392,7 @@ abstract class StoreContract {
     @Test
     fun `concurrent signals with one fingerprint make one alert and one incident`() =
         suspendTest {
-            val team = directory.createTeam("Ops", "ops-${Ids.new().toString().take(6)}", null)
+            val team = asCaller(Principal.system) { organization.createTeam("Ops", "ops-${Ids.new().toString().take(6)}", null) }
             val signal = AlertSignal("Disk full", Severity.SEV1, teamIds = listOf(team.id), fingerprint = "race")
             val results =
                 (1..8)
@@ -538,6 +538,37 @@ abstract class StoreContract {
             assertFailsWith<Conflict> { users.save(User(Ids.new(), "a@example.com", "B", createdAt = now)) }
             users.save(u.copy(name = "A2"))
             assertEquals("A2", users.get(u.id)!!.name)
+        }
+
+    @Test
+    fun `a refused email change leaves both users with their own email`() =
+        suspendTest {
+            val a = User(Ids.new(), "a@example.com", "A", createdAt = now)
+            val b = User(Ids.new(), "b@example.com", "B", createdAt = now)
+            listOf(a, b).forEach { users.save(it) }
+            assertFailsWith<Conflict> { users.save(b.copy(email = a.email)) }
+            assertEquals(a, users.byEmail("a@example.com"))
+            assertEquals(b, users.byEmail("b@example.com"))
+            users.save(b.copy(email = "c@example.com"))
+            assertNull(users.byEmail("b@example.com"))
+        }
+
+    @Test
+    fun `two users cannot have the same sign-in subject or the same SCIM external id`() =
+        suspendTest {
+            val a = User(Ids.new(), "a@example.com", "A", externalId = "idp|a", scimExternalId = "ext-a", createdAt = now)
+            val b = User(Ids.new(), "b@example.com", "B", createdAt = now)
+            listOf(a, b).forEach { users.save(it) }
+            assertFailsWith<Conflict> { users.save(b.copy(externalId = "idp|a")) }
+            assertFailsWith<Conflict> { users.save(b.copy(scimExternalId = "ext-a")) }
+            assertEquals(b, users.get(b.id))
+            assertEquals(a, users.byExternalId("idp|a"))
+            users.save(a.copy(externalId = "idp|a2", scimExternalId = "ext-a2"))
+            assertNull(users.byExternalId("idp|a"))
+            val moved = b.copy(externalId = "idp|a", scimExternalId = "ext-a")
+            users.save(moved)
+            assertEquals(moved, users.byExternalId("idp|a"))
+            assertEquals(moved, users.byScimExternalId("ext-a"))
         }
 
     @Test

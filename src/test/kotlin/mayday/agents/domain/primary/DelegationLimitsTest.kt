@@ -99,4 +99,14 @@ class DelegationLimitsTest
                 asCaller(identity.agentSignIn(agent)) { agentRuns.complete(runId, true, "PR opened", "") }
                 assertFailsWith<Unauthenticated> { identity.delegatedSignIn(f.memberUser, delegation) }
             }
+
+        @Test
+        fun `an agent follows live events with its run token and the events stop when the run is finished`() =
+            suspendTest {
+                val (runId, delegation, agent) = patchRunBy(f.member)
+                val p = identity.delegatedSignIn(f.memberUser, delegation)
+                asCaller(p) { identity.requireLiveAccess() }
+                asCaller(identity.agentSignIn(agent)) { agentRuns.complete(runId, true, "PR opened", "") }
+                assertFailsWith<Unauthenticated> { asCaller(p) { identity.requireLiveAccess() } }
+            }
     }

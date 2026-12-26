@@ -160,6 +160,7 @@ class AgentService(
         events.publish(DomainEvent("agent.changed", id, clock.instant()))
     }
 
+    @CanRead
     override suspend fun eligible(action: AgentAction): List<Agent> =
         agents
             .list()

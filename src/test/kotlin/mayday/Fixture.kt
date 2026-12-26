@@ -17,6 +17,7 @@ import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.User
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.primary.Organization
+import mayday.organization.domain.primary.OrganizationAdmin
 import mayday.organization.domain.secondary.UserRepository
 import mayday.organization.domain.secondary.inmemory.RecordingDelegations
 import mayday.organization.domain.services.asCaller
@@ -36,6 +37,7 @@ import java.util.UUID
 class Fixture(
     val store: Store,
     val directory: Organization,
+    val organization: OrganizationAdmin,
     val users: UserRepository,
     val runs: RunRepository,
     val identity: Identity,
@@ -56,10 +58,10 @@ class Fixture(
         val project =
             runBlocking {
                 agents.ensureInternalAgent()
-                directory.createProject("Payments")
+                asCaller(Principal.system) { organization.createProject("Payments") }
             }
-        val team = runBlocking { directory.createTeam("Checkout", "checkout", project.id) }
-        val other = runBlocking { directory.createTeam("SRE", "sre", null) }
+        val team = runBlocking { asCaller(Principal.system) { organization.createTeam("Checkout", "checkout", project.id) } }
+        val other = runBlocking { asCaller(Principal.system) { organization.createTeam("SRE", "sre", null) } }
         val adminUser = user("admin@example.com", OrgRole.ADMIN)
         val teamAdminUser = user("lead@example.com", OrgRole.MEMBER, mapOf(team.id to TeamRole.ADMIN))
         val memberUser = user("member@example.com", OrgRole.MEMBER, mapOf(team.id to TeamRole.MEMBER))
