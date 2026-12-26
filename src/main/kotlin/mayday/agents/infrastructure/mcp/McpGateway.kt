@@ -9,20 +9,19 @@ import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import mayday.agents.domain.model.AuthStyle
 import mayday.agents.domain.model.McpServerConfig
+import mayday.agents.domain.model.ToolAccess
 import mayday.agents.domain.model.ToolOutcome
 import mayday.agents.domain.model.ToolSpec
-import mayday.agents.domain.secondary.McpServerRepository
+import mayday.agents.domain.primary.McpConnections
 import mayday.agents.domain.secondary.ToolCatalog
 import mayday.agents.domain.services.BudgetPause
 import mayday.organization.domain.model.Principal
 import mayday.shared.domain.secondary.SpanKind
 import mayday.shared.domain.secondary.SpanScope
 import mayday.shared.domain.secondary.Telemetry
-import mayday.shared.domain.services.SecretBox
 import mayday.shared.infrastructure.credentials.CredentialProvider
 import mayday.shared.infrastructure.credentials.GatewayAuth
 import mayday.shared.infrastructure.credentials.GatewayIdentity
-import org.springframework.context.annotation.Fallback
 import org.springframework.core.annotation.Order
 import org.springframework.stereotype.Component
 import java.net.URI
@@ -35,17 +34,15 @@ import java.util.concurrent.ConcurrentHashMap
 import java.util.logging.Logger
 
 /**
- * Tool gateway: exposes the tools of the configured MCP servers to the built-in agent only.
+ * Tool gateway: the tools of the MCP servers that [McpConnections] gives.
  * With [McpServerConfig.useAgentIdentity] every request carries the agent identity headers from [identity].
  * The remote gateway grants tools per identity. A refused tool answers `isError: true` with a message; that result goes
  * to the model unchanged. Error messages are never parsed. HTTP 429 pauses the server.
  */
 @Component
-@Fallback
 @Order(2)
 class McpGateway(
-    private val servers: McpServerRepository,
-    private val box: SecretBox,
+    private val servers: McpConnections,
     private val identity: GatewayIdentity,
     private val telemetry: Telemetry,
     private val clock: Clock,
@@ -86,7 +83,7 @@ class McpGateway(
         if (auth != null) {
             return McpClient(s.url, http, { auth.headers() + telemetry.propagationHeaders() }, { auth.invalidate() })
         }
-        val credential = box.open(s.credentialSealed)
+        val credential = servers.credential(s)
         val static = if (credential.isNotEmpty()) mapOf(s.headerName to credential) else emptyMap()
         return McpClient(s.url, http, { static + telemetry.propagationHeaders() })
     }
@@ -121,13 +118,17 @@ class McpGateway(
                 val tools =
                     client.listTools(span).mapNotNull { t ->
                         val name = t["name"]?.jsonPrimitive?.content ?: return@mapNotNull null
-                        if (s.toolAllowlist.isNotEmpty() && name !in s.toolAllowlist) return@mapNotNull null
+                        if (!s.grants(name)) return@mapNotNull null
                         val exposed = "${prefix}__$name".take(64)
-                        names[exposed] = name
+                        if (names.putIfAbsent(exposed, name) != null) {
+                            log.warning("MCP server '${s.name}': tool '$name' is not offered, another tool already has the name '$exposed'")
+                            return@mapNotNull null
+                        }
                         ToolSpec(
                             exposed,
                             "[${s.name}] " + (t["description"]?.jsonPrimitive?.content ?: name),
                             (t["inputSchema"] as? JsonObject) ?: buildJsonObject { put("type", "object") },
+                            ToolAccess.REMOTE,
                         )
                     }
                 failing.remove(s.id)
@@ -147,11 +148,9 @@ class McpGateway(
     override suspend fun tools(
         principal: Principal,
         internal: Boolean,
-    ): List<ToolSpec> {
-        if (!internal) return emptyList()
-        return servers
-            .list()
-            .filter { it.enabled }
+    ): List<ToolSpec> =
+        servers
+            .connections(internal)
             .mapNotNull { s ->
                 val c =
                     try {
@@ -163,7 +162,6 @@ class McpGateway(
                     } ?: return@mapNotNull null
                 c.tools
             }.flatten()
-    }
 
     override suspend fun call(
         principal: Principal,
@@ -171,8 +169,7 @@ class McpGateway(
         args: JsonObject,
         internal: Boolean,
     ): ToolOutcome {
-        if (!internal) return ToolOutcome("Unknown tool '$name'", true)
-        for (s in servers.list().filter { it.enabled }) {
+        for (s in servers.connections(internal)) {
             val c =
                 try {
                     load(s)

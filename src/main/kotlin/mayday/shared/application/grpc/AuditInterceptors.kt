@@ -102,13 +102,7 @@ class AuditInterceptor(
         val method = fullMethod.substringAfter('/')
         val code = (status.cause as? DomainException)?.code
         val closed = status.code == Status.Code.CANCELLED && code == null
-        val outcome =
-            when {
-                status.isOk || closed -> AuditOutcome.SUCCESS
-                status.code == Status.Code.PERMISSION_DENIED || status.code == Status.Code.UNAUTHENTICATED -> AuditOutcome.DENIED
-                code == "forbidden" || code == "unauthenticated" || code == "locked" -> AuditOutcome.DENIED
-                else -> AuditOutcome.FAILURE
-            }
+        val outcome = AuditOutcome.of(if (status.isOk || closed) null else code ?: codeOf(status))
         val fields = (request as? Message)?.let(::identifiers).orEmpty()
         val targetId = fields["id"] ?: fields.entries.firstOrNull { it.key.endsWith("_ref") || it.key.endsWith("_id") }?.value
         audit.emit(
@@ -122,14 +116,62 @@ class AuditInterceptor(
                 reason = if (outcome == AuditOutcome.SUCCESS) null else code ?: status.code.name.lowercase(),
                 source = ctx.source,
                 traceId = traceId,
-                read = READS.any { method.startsWith(it) },
+                read = "$service/$method" in READS,
             ),
         )
     }
 
     companion object {
-        private val READS = listOf("Get", "List", "WhoAmI", "Subscribe")
+        /** The calls that change nothing. A call that is not here counts as a change, so the audit stream always keeps it. */
+        private val READS =
+            setOf(
+                "AgentRunService/GetRun",
+                "AgentRunService/ListRuns",
+                "AgentService/GetAgent",
+                "AgentService/GetLlm",
+                "AgentService/ListAgents",
+                "AgentService/ListEligibleAgents",
+                "AgentService/ListMcpServers",
+                "AlertService/CountAlerts",
+                "AlertService/GetAlert",
+                "AlertService/ListAlertDefinitions",
+                "AlertService/ListAlerts",
+                "AuditService/GetAuditStatus",
+                "AuthService/GetAuthConfig",
+                "AuthService/GetMe",
+                "AuthService/WhoAmI",
+                "DirectoryService/ListProjects",
+                "DirectoryService/ListTeamMembers",
+                "DirectoryService/ListTeams",
+                "EscalationService/GetEscalation",
+                "EscalationService/GetPolicy",
+                "EscalationService/ListPolicies",
+                "EventService/Subscribe",
+                "HistoryService/ListActivity",
+                "IncidentService/GetIncident",
+                "IncidentService/ListIncidents",
+                "IncidentService/ListTimeline",
+                "OnCallService/GetOnCall",
+                "OnCallService/GetSchedule",
+                "OnCallService/ListOverrides",
+                "OnCallService/ListPeriods",
+                "OnCallService/ListSchedules",
+                "PolicyService/GetSettings",
+                "PolicyService/ListChangeRequests",
+                "ReportService/GetReport",
+                "RunbookService/GetRunbook",
+                "RunbookService/ListRunbooks",
+                "UserService/ListUsers",
+            )
         private val NAMES = setOf("id", "key", "scope", "team", "email", "action", "role", "enforcement")
+
+        /** The domain error code of a status that the domain did not raise. */
+        private fun codeOf(status: Status) =
+            when (status.code) {
+                Status.Code.PERMISSION_DENIED -> "forbidden"
+                Status.Code.UNAUTHENTICATED -> "unauthenticated"
+                else -> status.code.name.lowercase()
+            }
 
         /** Identifiers and enumerated values of the request, never free text or secrets. */
         fun identifiers(m: Message): Map<String, String> =

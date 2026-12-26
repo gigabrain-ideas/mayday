@@ -8,11 +8,10 @@ import kotlinx.serialization.json.booleanOrNull
 import kotlinx.serialization.json.buildJsonObject
 import kotlinx.serialization.json.encodeToJsonElement
 import kotlinx.serialization.json.intOrNull
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import kotlinx.serialization.json.put
 import kotlinx.serialization.json.putJsonArray
 import kotlinx.serialization.json.putJsonObject
+import mayday.agents.domain.model.ToolAccess
 import mayday.agents.domain.model.ToolOutcome
 import mayday.agents.domain.model.ToolSpec
 import mayday.agents.domain.primary.AgentRuns
@@ -60,7 +59,6 @@ import mayday.shared.domain.model.Severity
 import mayday.shared.infrastructure.json.JSON
 import mayday.shared.infrastructure.json.toActivityJson
 import mayday.shared.infrastructure.json.toJson
-import org.springframework.context.annotation.Fallback
 import org.springframework.context.annotation.Lazy
 import org.springframework.core.annotation.Order
 import org.springframework.stereotype.Component
@@ -116,7 +114,11 @@ private fun JsonObject.int(k: String): Int? = (this[k] as? JsonPrimitive)?.intOr
 
 private fun JsonObject.bool(k: String): Boolean? = (this[k] as? JsonPrimitive)?.booleanOrNull
 
-private fun JsonObject.strList(k: String): List<String>? = (this[k] as? JsonArray)?.map { it.jsonPrimitive.content }
+private fun JsonObject.strList(k: String): List<String>? = (this[k] as? JsonArray)?.map { it.text(k) }
+
+private fun JsonObject.strMap(k: String): Map<String, String> = (this[k] as? JsonObject)?.mapValues { it.value.text(k) }.orEmpty()
+
+private fun JsonElement.text(k: String) = (this as? JsonPrimitive)?.content ?: throw Invalid("'$k' must hold only text values")
 
 private fun JsonObject.req(k: String) = str(k)?.takeIf { it.isNotBlank() } ?: throw Invalid("'$k' is required")
 
@@ -139,10 +141,9 @@ private inline fun <reified E : Enum<E>> JsonObject.enum(k: String): E? =
 /**
  * Mayday's own MCP tools: a primary adapter that turns tool calls into calls of the primary ports. The MCP server exposes
  * them to external agents; the built-in agent calls the same tools in process. Every call runs with the caller's principal,
- * and [ToolPolicy] decides which tools a caller sees and calls.
+ * and [ToolPolicy] decides which tools a caller calls.
  */
 @Component
-@Fallback
 @Order(1)
 class MaydayTools(
     private val incidents: Incidents,
@@ -169,7 +170,15 @@ class MaydayTools(
     private inner class Gate(
         val internal: Boolean,
     ) {
-        suspend fun write(teamIds: List<UUID>) = toolPolicy.requireWrite(teamIds, internal)
+        suspend fun write(
+            teamIds: List<UUID>,
+            requested: List<UUID> = emptyList(),
+        ) = toolPolicy.requireWrite(teamIds, internal, requested)
+
+        suspend fun setting(
+            scope: Scope,
+            scopeId: UUID?,
+        ) = toolPolicy.requireSettingWrite(scope, scopeId, internal)
 
         suspend fun incident(ref: String) = incidentQueries.byRef(ref).also { write(it.teamIds) }
 
@@ -192,6 +201,7 @@ class MaydayTools(
                         "open_only" to S.bool("Only open incidents"),
                         "limit" to S.int("Maximum number of results, 1-200"),
                     ),
+                    access = ToolAccess.READ,
                 ),
             ) { p, a, _ ->
                 val f =
@@ -209,6 +219,7 @@ class MaydayTools(
                     "get_incident",
                     "Get one incident with its timeline and postmortem.",
                     S.obj(listOf("ref"), "ref" to S.str("Incident key (INC-42), number or id")),
+                    access = ToolAccess.READ,
                 ),
             ) { p, a, _ ->
                 val inc = incidentQueries.byRef(a.req("ref"))
@@ -229,6 +240,7 @@ class MaydayTools(
                         "query" to S.str("Text to search in the title"),
                         "limit" to S.int("Maximum number of results, 1-200"),
                     ),
+                    access = ToolAccess.READ,
                 ),
             ) { p, a, _ ->
                 val f =
@@ -240,7 +252,14 @@ class MaydayTools(
                     )
                 JSON.encodeToJsonElement(alertQueries.list(f, null, a.int("limit") ?: 25).items.map { it.toJson() })
             },
-            Tool(ToolSpec("get_alert", "Get one alert with its history.", S.obj(listOf("id"), "id" to S.str("Alert id")))) { p, a, _ ->
+            Tool(
+                ToolSpec(
+                    "get_alert",
+                    "Get one alert with its history.",
+                    S.obj(listOf("id"), "id" to S.str("Alert id")),
+                    access = ToolAccess.READ,
+                ),
+            ) { p, a, _ ->
                 val alert = alertQueries.get(a.id("id"))
                 buildJsonObject {
                     put("alert", JSON.encodeToJsonElement(alert.toJson()))
@@ -267,16 +286,16 @@ class MaydayTools(
                                 putJsonObject("additionalProperties") { put("type", "string") }
                             },
                     ),
-                    write = true,
+                    access = ToolAccess.WRITE,
                 ),
             ) { p, a, g ->
                 val type = a.enum<SubjectType>("subject") ?: throw Invalid("subject must be ALERT or INCIDENT")
                 val kind = a.enum<ActivityKind>("kind") ?: throw Invalid("kind is required")
                 val id = if (type == SubjectType.ALERT) g.alert(a.id("id")).id else g.incident(a.req("id")).id
-                val data = (a["data"] as? JsonObject)?.mapValues { it.value.jsonPrimitive.content } ?: emptyMap()
+                val data = a.strMap("data")
                 JSON.encodeToJsonElement(history.report(Subject(type, id), kind, a.req("text"), data).toActivityJson())
             },
-            Tool(ToolSpec("list_teams", "List teams and projects.", S.obj())) { p, _, _ ->
+            Tool(ToolSpec("list_teams", "List teams and projects.", S.obj(), access = ToolAccess.READ)) { p, _, _ ->
                 buildJsonObject {
                     put("teams", JSON.encodeToJsonElement(organization.teams().map { it.toJson() }))
                     put("projects", JSON.encodeToJsonElement(organization.projects().map { it.toJson() }))
@@ -291,6 +310,7 @@ class MaydayTools(
                         "teams" to S.arr("Team ids. Empty means all teams.", S.str("Team")),
                         "at" to S.str("ISO-8601 time. Default: now"),
                     ),
+                    access = ToolAccess.READ,
                 ),
             ) { p, a, _ ->
                 JSON.encodeToJsonElement(onCall.onCall(a.ids("teams").orEmpty(), a.instant("at")).map { it.toJson() })
@@ -307,7 +327,7 @@ class MaydayTools(
                         "ends_at" to S.str("ISO-8601 end"),
                         "reason" to S.str("Why, for example 'Ana is sick'"),
                     ),
-                    write = true,
+                    access = ToolAccess.WRITE,
                 ),
             ) { p, a, g ->
                 val schedule = scheduleQueries.schedule(a.id("schedule_id"))
@@ -330,6 +350,7 @@ class MaydayTools(
                     "get_settings",
                     "Get the effective settings of a team, or of the organization when no team is given.",
                     S.obj(emptyList(), "team" to S.str("Team id")),
+                    access = ToolAccess.READ,
                 ),
             ) { p, a, _ ->
                 val r =
@@ -348,7 +369,7 @@ class MaydayTools(
                         "teams" to S.arr("Responder team ids", S.str("Team")),
                         "impact_started_at" to S.str("ISO-8601 time when impact started"),
                     ),
-                    write = true,
+                    access = ToolAccess.WRITE,
                     opensIncident = true,
                 ),
             ) { p, a, g ->
@@ -382,10 +403,12 @@ class MaydayTools(
                         "impact_ended_at" to S.str("ISO-8601"),
                         "discovered_at" to S.str("ISO-8601"),
                     ),
-                    write = true,
+                    access = ToolAccess.WRITE,
                 ),
             ) { p, a, g ->
-                val inc = g.incident(a.req("ref"))
+                val inc = incidentQueries.byRef(a.req("ref"))
+                val teams = a.ids("teams")?.map { directory.team(it).id }
+                g.write(inc.teamIds, teams.orEmpty())
                 val updated =
                     incidents.update(
                         inc.id,
@@ -394,7 +417,7 @@ class MaydayTools(
                             description = a.str("description"),
                             severity = a.enum<Severity>("severity"),
                             status = a.enum<IncidentStatus>("status"),
-                            teamIds = a.ids("teams"),
+                            teamIds = teams,
                             impactStartedAt = a.instant("impact_started_at"),
                             impactEndedAt = a.instant("impact_ended_at"),
                             discoveredAt = a.instant("discovered_at"),
@@ -412,7 +435,7 @@ class MaydayTools(
                         "text" to S.str("What happened, in one or two sentences"),
                         "at" to S.str("ISO-8601 time of the event. Default is now."),
                     ),
-                    write = true,
+                    access = ToolAccess.WRITE,
                 ),
             ) { p, a, g ->
                 val inc = g.incident(a.req("ref"))
@@ -443,14 +466,14 @@ class MaydayTools(
                             ),
                         "status" to S.str("Postmortem status. Default: the current status.", PostmortemStatus.entries.map { it.name }),
                     ),
-                    write = true,
+                    access = ToolAccess.WRITE,
                 ),
             ) { p, a, g ->
                 val inc = g.incident(a.req("ref"))
                 val items =
-                    (a["actionItems"] as? JsonArray)?.map { it.jsonObject }?.map {
-                        ActionItemInput(it.req("text"), it.str("owner").orEmpty(), it.bool("done"))
-                    }
+                    (a["actionItems"] as? JsonArray)
+                        ?.map { it as? JsonObject ?: throw Invalid("'actionItems' must hold only objects") }
+                        ?.map { ActionItemInput(it.req("text"), it.str("owner").orEmpty(), it.bool("done")) }
                         ?: emptyList()
                 val pm =
                     PostmortemInput(
@@ -470,7 +493,7 @@ class MaydayTools(
                     "save_resolution",
                     "Write how the issue was solved.",
                     S.obj(listOf("ref", "notes"), "ref" to S.str("Incident key, number or id"), "notes" to S.str("Resolution notes")),
-                    write = true,
+                    access = ToolAccess.WRITE,
                 ),
             ) { p, a, g ->
                 val inc = g.incident(a.req("ref"))
@@ -488,7 +511,7 @@ class MaydayTools(
                         "description" to S.str("Details"),
                         "fingerprint" to S.str("Deduplication key"),
                     ),
-                    write = true,
+                    access = ToolAccess.WRITE,
                 ),
             ) { p, a, g ->
                 val team = directory.team(a.id("team"))
@@ -508,7 +531,12 @@ class MaydayTools(
                 )
             },
             Tool(
-                ToolSpec("acknowledge_alert", "Acknowledge an alert.", S.obj(listOf("id"), "id" to S.str("Alert id")), write = true),
+                ToolSpec(
+                    "acknowledge_alert",
+                    "Acknowledge an alert.",
+                    S.obj(listOf("id"), "id" to S.str("Alert id")),
+                    access = ToolAccess.WRITE,
+                ),
             ) { p, a, g ->
                 JSON.encodeToJsonElement(alerts.acknowledge(g.alert(a.id("id")).id).toJson())
             },
@@ -521,7 +549,7 @@ class MaydayTools(
                         "id" to S.str("Alert id"),
                         "note" to S.str("Why it is resolved"),
                     ),
-                    write = true,
+                    access = ToolAccess.WRITE,
                 ),
             ) { p, a, g ->
                 JSON.encodeToJsonElement(alerts.resolve(g.alert(a.id("id")).id, a.str("note").orEmpty()).toJson())
@@ -535,7 +563,7 @@ class MaydayTools(
                         "id" to S.str("Alert id"),
                         "text" to S.str("Update"),
                     ),
-                    write = true,
+                    access = ToolAccess.WRITE,
                 ),
             ) { p, a, g ->
                 JSON.encodeToJsonElement(alerts.addUpdate(g.alert(a.id("id")).id, a.req("text")).toJson())
@@ -545,6 +573,7 @@ class MaydayTools(
                     "list_runbooks",
                     "List the runbooks of a team: drafts and runbooks that a person approved for agentic use on a type of alert.",
                     S.obj(listOf("team"), "team" to S.str("Team id")),
+                    access = ToolAccess.READ,
                 ),
             ) { p, a, _ ->
                 JSON.encodeToJsonElement(runbookQueries.list(a.id("team")).map { it.toJson() })
@@ -554,6 +583,7 @@ class MaydayTools(
                     "get_runbook",
                     "Get one runbook with its procedure, the alerts it covers, the allowed tools and its approval.",
                     S.obj(listOf("id"), "id" to S.str("Runbook id")),
+                    access = ToolAccess.READ,
                 ),
             ) { p, a, _ ->
                 JSON.encodeToJsonElement(runbookQueries.get(a.id("id")).toJson())
@@ -584,10 +614,10 @@ class MaydayTools(
                         "version" to S.int("Version that you read, for a change"),
                         "proposing_team" to S.str("Team id of a runbook team that you belong to. Empty: your first runbook team."),
                     ),
-                    write = true,
+                    access = ToolAccess.WRITE,
                 ),
             ) { p, a, g ->
-                val labels = (a["labels"] as? JsonObject)?.mapValues { it.value.jsonPrimitive.content } ?: emptyMap()
+                val labels = a.strMap("labels")
                 val match = AlertMatch(a.str("source").orEmpty(), labels, a.str("fingerprint").orEmpty())
                 val id = a.idOrNull("id")
                 val rb =
@@ -625,7 +655,7 @@ class MaydayTools(
                     "approve_runbook",
                     "Approve a runbook for agentic use. A text needs an admin of the proposing team and a member of the team that last amended it. Only a person can approve. Give the version that you read.",
                     S.obj(listOf("id", "version"), "id" to S.str("Runbook id"), "version" to S.int("Version that you read")),
-                    write = true,
+                    access = ToolAccess.WRITE,
                 ),
             ) { p, a, g ->
                 g.write(runbookQueries.get(a.id("id")).teamIds)
@@ -638,7 +668,7 @@ class MaydayTools(
                     "revoke_runbook",
                     "Team owners: stop the agentic use of a runbook. Agents that follow it then raise their alerts to a person.",
                     S.obj(listOf("id"), "id" to S.str("Runbook id")),
-                    write = true,
+                    access = ToolAccess.WRITE,
                 ),
             ) { p, a, g ->
                 g.write(runbookQueries.get(a.id("id")).teamIds)
@@ -649,6 +679,7 @@ class MaydayTools(
                     "claim_agent_runs",
                     "For pull agents: claim queued runs for the calling agent identity.",
                     S.obj(emptyList(), "limit" to S.int("Maximum runs, 1-50")),
+                    access = ToolAccess.WRITE,
                     agentOnly = true,
                 ),
             ) { p, a, _ ->
@@ -664,6 +695,7 @@ class MaydayTools(
                         "state" to S.str("Progress or final state", listOf("progress", "succeeded", "failed")),
                         "text" to S.str("Progress note, final report or error"),
                     ),
+                    access = ToolAccess.WRITE,
                     agentOnly = true,
                 ),
             ) { p, a, _ ->
@@ -690,17 +722,18 @@ class MaydayTools(
                         "value" to S.str("New value"),
                         "enforcement" to S.str("Enforcement for lower levels", Enforcement.entries.map { it.name }),
                     ),
-                    write = true,
+                    access = ToolAccess.WRITE,
                     admin = true,
                 ),
             ) { p, a, g ->
-                g.write(emptyList())
                 val scope = a.enum<Scope>("scope") ?: throw Invalid("'scope' is required")
+                val scopeId = if (scope == Scope.ORG) null else a.id("scope_id")
+                g.setting(scope, scopeId)
                 JSON.encodeToJsonElement(
                     policy
                         .set(
                             scope,
-                            if (scope == Scope.ORG) null else a.id("scope_id"),
+                            scopeId,
                             a.req("key"),
                             a.req("value"),
                             a.enum<Enforcement>("enforcement") ?: Enforcement.NONE,
@@ -712,6 +745,7 @@ class MaydayTools(
                     "list_users",
                     "Administrators: list users and their roles.",
                     S.obj(emptyList(), "query" to S.str("Name or email"), "limit" to S.int("1-200")),
+                    access = ToolAccess.READ,
                     admin = true,
                 ),
             ) { p, a, _ ->
@@ -726,15 +760,17 @@ class MaydayTools(
                         "user_id" to S.str("User id"),
                         "role" to S.str("Role", OrgRole.entries.map { it.name }),
                     ),
-                    write = true,
+                    access = ToolAccess.WRITE,
                     admin = true,
                 ),
             ) { p, a, g ->
+                val role = a.enum<OrgRole>("role") ?: throw Invalid("'role' is required")
                 g.write(emptyList())
-                JSON.encodeToJsonElement(identity.updateUser(a.id("user_id"), role = a.enum<OrgRole>("role")).toJson())
+                JSON.encodeToJsonElement(identity.updateUser(a.id("user_id"), role = role).toJson())
             },
         )
 
+    private val specs = list.map { it.spec }
     private val byName = list.associateBy { it.spec.name }
 
     private fun summary(i: Incident) =
@@ -752,7 +788,7 @@ class MaydayTools(
     override suspend fun tools(
         principal: Principal,
         internal: Boolean,
-    ): List<ToolSpec> = list.map { it.spec }.filter { toolPolicy.allows(principal, it, internal) }
+    ): List<ToolSpec> = specs
 
     override suspend fun call(
         principal: Principal,

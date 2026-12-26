@@ -6,7 +6,7 @@ import mayday.agents.domain.model.AgentAction
 import mayday.agents.domain.model.AgentInput
 import mayday.agents.domain.model.Delivery
 import mayday.agents.domain.primary.Agents
-import mayday.agents.domain.secondary.ToolCatalog
+import mayday.agents.domain.primary.ToolCalls
 import mayday.alerting.domain.primary.Alerts
 import mayday.incidents.domain.primary.Incidents
 import mayday.organization.domain.model.OrgRole
@@ -38,7 +38,7 @@ class IdentityTest
         private val identity: Identity,
         private val incidents: Incidents,
         private val maydayTools: MaydayTools,
-        private val tools: ToolCatalog,
+        private val tools: ToolCalls,
     ) {
         @Test
         fun `a person signs in with the scopes of the token and the verified email links the account`() =

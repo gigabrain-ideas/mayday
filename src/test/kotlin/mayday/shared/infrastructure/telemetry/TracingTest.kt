@@ -21,6 +21,7 @@ import mayday.agents.domain.model.SubjectKind
 import mayday.agents.domain.primary.AgentInvocation
 import mayday.agents.domain.primary.AgentRuns
 import mayday.agents.domain.primary.LlmSettings
+import mayday.agents.domain.primary.ToolCalls
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.primary.Alerts
 import mayday.eventually
@@ -33,7 +34,6 @@ import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
 import mayday.policy.domain.services.PolicyService
-import mayday.shared.application.mcp.MaydayTools
 import mayday.shared.application.mcp.McpServer
 import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Severity
@@ -66,7 +66,7 @@ class TracingTest
         private val invocation: AgentInvocation,
         private val llmSettings: LlmSettings,
         private val policy: PolicyService,
-        private val maydayTools: MaydayTools,
+        private val tools: ToolCalls,
         private val events: EventBus,
     ) {
         private val llm get() = f.llm
@@ -217,7 +217,7 @@ class TracingTest
         @Test
         fun `MCP tool calls record the tool, the caller kind and errors`() =
             suspendTest {
-                val mcp = McpServer(maydayTools, VERSION, telemetry)
+                val mcp = McpServer(tools, VERSION, telemetry)
 
                 fun call(
                     name: String,
@@ -257,7 +257,7 @@ class TracingTest
         @Test
         fun `every MCP request is a span named after its method`() =
             suspendTest {
-                val mcp = McpServer(maydayTools, VERSION, telemetry)
+                val mcp = McpServer(tools, VERSION, telemetry)
                 mcp.handle(member, rpc("initialize"))
                 mcp.handle(member, rpc("tools/list"))
                 mcp.handle(member, rpc("ping"))
@@ -279,7 +279,7 @@ class TracingTest
         @Test
         fun `an MCP tool call continues the trace of the caller in _meta and the domain span is below it`() =
             suspendTest {
-                val mcp = McpServer(maydayTools, VERSION, telemetry)
+                val mcp = McpServer(tools, VERSION, telemetry)
                 val caller = "00-4bf92f3577b34da6a3ce929d0e0e4736-00f067aa0ba902b7-01"
                 asCaller(admin) { policy.set(Scope.ORG, null, Keys.MCP_WRITE, "true", Enforcement.NONE) }
                 val args =
@@ -318,7 +318,7 @@ class TracingTest
         @Test
         fun `an MCP _meta traceparent of the same trace keeps the request span as parent`() =
             suspendTest {
-                val mcp = McpServer(maydayTools, VERSION, telemetry)
+                val mcp = McpServer(tools, VERSION, telemetry)
                 telemetry.span("POST /mcp") {
                     val tp = telemetry.propagationHeaders().getValue("traceparent")
                     mcp.handle(member, rpc("tools/list", buildJsonObject { putJsonObject("_meta") { put("traceparent", tp) } }))

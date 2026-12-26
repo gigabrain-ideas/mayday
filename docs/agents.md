@@ -9,7 +9,7 @@ An agent is a configured identity that uses tools to do one task on an incident 
 | Agent | Stored configuration: name, kind (built-in or external), delivery (push or pull), actions, triggers, role, organization instructions. |
 | Action | The task: analyze, remediate, create patch, update timeline, draft postmortem, draft runbook, propose alert rule. |
 | Run | One invocation of an agent for one action on one subject. It has a status and a result. |
-| Tool | A capability that the agent finds at run time through the `ToolCatalog` port: Mayday tools and MCP gateway tools. |
+| Tool | A capability that the agent finds at run time through the `ToolCalls` port: Mayday tools and MCP gateway tools. |
 | Prompts | `src/main/resources/prompts/`: `system.md` (general rules), one file per action (guidance of the task), `procedure.md` (rules for a run that follows a runbook). |
 | LLM provider | The `LlmProvider` port: `complete()`. `BudgetedLlm` makes no call while the provider is not ready or its budget pause runs. The domain knows no provider, model or credential. |
 
@@ -27,9 +27,9 @@ flowchart LR
   exec --> push["AgentDispatcher<br/>(push agent)"]
   harness --> budget["BudgetedLlm<br/>(readiness, budget pause)"]
   budget --> llm["LlmProvider<br/>(port)"]
-  harness --> tools["ToolCatalog<br/>(port)"]
+  harness --> tools["ToolCalls<br/>(port)"]
   llm -.-> gw["LlmGateway<br/>agents/infrastructure/llm"]
-  tools -.-> cat["AgentTools<br/>agents/infrastructure/tools"]
+  tools -.-> cat["ToolCallService<br/>agents/domain/services"]
 ```
 
 - The system prompt is: the general prompt, then the guidance of the action, then the runbook rules (runbook runs only), then the organization instructions.
@@ -37,6 +37,10 @@ flowchart LR
 - Push and pull agents receive the same `instructions` and `task`.
 - On HTTP 429 the AI gateway adapter reports `BudgetExhausted(retryAfter)`. `BudgetedLlm` starts the pause and throws `BudgetDepletedError(until)`. The run fails. The built-in agent starts no run before `until`.
 - `BudgetPause` holds the pause of the LLM and of each MCP server: the stated wait, at least 1 second and at most 24 hours, or 15 minutes when the response states none. A change of the LLM settings ends the pause of the LLM. A change of an MCP server does not end its pause.
+- `ToolCallService` is the one entry for tool calls, for the MCP server and the built-in agent. `ToolPolicy` decides who sees a tool. When two sources have a tool with the same name, the Mayday tool wins.
+- Each tool states its access: `READ`, `WRITE` or `REMOTE`. Mayday does not know what a remote tool changes, so the audit stream records it as a change, without its arguments. Only the built-in agent gets remote tools.
+- `McpConnections` gives the MCP servers that are turned on and their credentials. The allowlist of a server grants its tools; an empty allowlist grants all of them. A tool name is cut to 64 characters. When two tools of a server then have the same name, the agent gets the first one.
+- `mcp.write_enabled` limits the writes of external agents. It must be on for each team of the data and for each team that the call adds.
 
 ## Life of a run
 
@@ -91,6 +95,9 @@ A run can wait before it starts. Mayday reads the agent when the work starts, so
 - An agent tries to start another agent, or the built-in agent without a person tries to declare an incident: Mayday refuses.
 - The built-in agent without a person sends a severe alert: Mayday keeps the alert, and the alert opens no incident. When a monitoring system or a person sends the same alert, it opens one.
 - The organization grants no repository tool, or no repository keeps alert rules: the alert rule agent opens no pull request and says why. A tool outside the grant is unknown to the agent.
+- An agent calls a tool that it does not see: Mayday refuses the call and the audit stream records `denied`, over MCP and for the built-in agent.
+- An agent that follows a runbook calls a tool outside the runbook, or a write tool after the runbook was revoked: Mayday refuses the call, the audit stream records `denied`, and a person is paged.
+- An external agent adds a team that did not turn on MCP writes to an incident: Mayday refuses, and the team gets no alert.
 - A runbook step fails, or the runbook is revoked during the run: the agent calls `raise_to_human` and a person is paged.
 
 ## Tests
@@ -98,4 +105,5 @@ A run can wait before it starts. Mayday reads the agent when the work starts, so
 - `RunRightsTest`: the rights of an agent in a run, and who can claim runs.
 - `RunLifeCycleTest`: a run ends once, also when the cancel, the webhook and the result come at the same time.
 - `InMemoryAgentUseCaseTest`: the agent loop with an in-memory LLM and in-memory tools. Only the domain runs.
+- `ToolCallsTest`, `McpWriteSwitchTest`, `McpConnectionsTest`: who sees and calls which tool, and for which teams external agents write.
 - `EvidenceRulesTest`, `UntrustedSubjectDataTest`, `PatchApprovalTest`, `AgentTest`, `BudgetExhaustedTest`, `RunbookTest`, `AlertRuleAgentTest`: the full application with a scripted LLM.

@@ -5,7 +5,7 @@ import kotlinx.serialization.json.put
 import mayday.ComponentTest
 import mayday.Fixture
 import mayday.agents.domain.model.INTERNAL_AGENT_ID
-import mayday.agents.domain.secondary.ToolCatalog
+import mayday.agents.domain.primary.ToolCalls
 import mayday.alerting.domain.model.AlertFilter
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.model.AlertStatus
@@ -65,7 +65,7 @@ class AlertTest
         private val incidents: Incidents,
         private val incidentsQ: IncidentQueries,
         private val maydayTools: MaydayTools,
-        private val tools: ToolCatalog,
+        private val tools: ToolCalls,
     ) {
         private val svc get() = alerts
 

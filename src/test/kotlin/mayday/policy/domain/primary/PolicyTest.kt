@@ -2,7 +2,7 @@ package mayday.policy.domain.primary
 
 import mayday.ComponentTest
 import mayday.Fixture
-import mayday.agents.domain.secondary.ToolCatalog
+import mayday.agents.domain.primary.ToolCalls
 import mayday.alerting.domain.primary.Alerts
 import mayday.incidents.domain.primary.Incidents
 import mayday.organization.domain.model.OrgRole
@@ -37,7 +37,7 @@ class PolicyTest
         private val identity: Identity,
         private val incidents: Incidents,
         private val maydayTools: MaydayTools,
-        private val tools: ToolCatalog,
+        private val tools: ToolCalls,
     ) {
         private val policy get() = f.policy
 

@@ -17,7 +17,6 @@ import mayday.agents.domain.primary.AgentInvocation
 import mayday.agents.domain.primary.AgentRuns
 import mayday.agents.domain.primary.Agents
 import mayday.agents.domain.primary.RunQueries
-import mayday.agents.domain.secondary.ToolCatalog
 import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.primary.Alerts
 import mayday.eventually
@@ -75,7 +74,7 @@ class AgentTest
         private val incidentsQ: IncidentQueries,
         private val runbookQueries: RunbookQueries,
         private val maydayTools: MaydayTools,
-        private val tools: ToolCatalog,
+        private val tools: ToolCalls,
         private val clock: TestClock,
     ) {
         private suspend fun puller(
