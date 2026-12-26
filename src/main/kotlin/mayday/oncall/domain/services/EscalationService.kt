@@ -52,6 +52,10 @@ private const val MAX_REPEAT = 9
 private const val TICK_BATCH = 500
 private const val MAX_BATCHES = 10
 private val CLAIM_LEASE: Duration = Duration.ofSeconds(30)
+
+/** Alert intake pages in this time. After it, the tick starts an escalation that intake did not start. */
+private val LOST_AFTER: Duration = Duration.ofSeconds(30)
+private val LOST_UNTIL: Duration = Duration.ofHours(1)
 private val log = Logger.getLogger("mayday.oncall")
 
 @Service
@@ -147,6 +151,10 @@ class EscalationService(
     }
 
     override suspend fun opened(alert: Alert) {
+        retryLostRace("Start the escalation of alert ${alert.id}") { startEscalation(alert) }
+    }
+
+    private suspend fun startEscalation(alert: Alert) {
         val min = settings.severity(Keys.ESCALATION_MIN_SEVERITY, alert.teamIds) ?: return
         if (!alert.severity.atLeast(min)) return
         val policy = defaultPolicy(alert.teamIds) ?: return
@@ -160,8 +168,10 @@ class EscalationService(
         alert: Alert,
         from: Severity,
     ) {
-        val min = settings.severity(Keys.ESCALATION_MIN_SEVERITY, alert.teamIds) ?: return
-        if (!from.atLeast(min)) opened(alert)
+        retryLostRace("Start the escalation of alert ${alert.id} after a raise") {
+            val min = settings.severity(Keys.ESCALATION_MIN_SEVERITY, alert.teamIds)
+            if (min != null && !from.atLeast(min)) startEscalation(alert)
+        }
     }
 
     override suspend fun closed(alert: Alert) {
@@ -172,10 +182,12 @@ class EscalationService(
     /** Starts the team default policy at level 1 when no escalation is active, at any severity. An active escalation goes on. */
     override suspend fun needsHuman(alert: Alert) {
         if (!alert.waitsForHuman) return
-        val cur = escalations.get(alert.id)
-        if (cur?.status == EscalationStatus.ACTIVE) return
-        val policy = defaultPolicy(alert.teamIds) ?: return
-        begin(alert, policy, cur, manual = false)
+        retryLostRace("Page a person for alert ${alert.id}") {
+            val cur = escalations.get(alert.id)
+            if (cur?.status == EscalationStatus.ACTIVE) return@retryLostRace
+            val policy = defaultPolicy(alert.teamIds) ?: return@retryLostRace
+            begin(alert, policy, cur, manual = false)
+        }
     }
 
     override suspend fun tick(): Int {
@@ -183,9 +195,33 @@ class EscalationService(
         repeat(MAX_BATCHES) {
             val batch = pageDue()
             handled += batch
-            if (batch < TICK_BATCH) return handled
+            if (batch < TICK_BATCH) return handled + startLost()
         }
-        return handled
+        return handled + startLost()
+    }
+
+    /**
+     * Starts the escalations that alert intake did not start, for example because the database was busy or Mayday stopped.
+     * A policy that changed after the alert started to fire pages nobody for it. Returns the number of escalations started.
+     */
+    private suspend fun startLost(): Int {
+        val now = clock.instant()
+        var started = 0
+        for ((teamIds, lost) in escalations.unpaged(now.minus(LOST_UNTIL), now.minus(LOST_AFTER)).groupBy { it.teamIds }) {
+            val min = settings.severity(Keys.ESCALATION_MIN_SEVERITY, teamIds) ?: continue
+            val severe = lost.filter { it.severity.atLeast(min) }
+            if (severe.isEmpty()) continue
+            val policy = defaultPolicy(teamIds) ?: continue
+            for (l in severe.filterNot { policy.updatedAt.isAfter(it.firingSince) }) {
+                retryLostRace("Start the lost escalation of alert ${l.id}") {
+                    val alert = alertOrNull(l.id)?.takeIf { it.waitsForHuman } ?: return@retryLostRace
+                    log.warning("Alert ${l.id} fires since ${l.firingSince} and paged nobody. Its escalation starts now.")
+                    startEscalation(alert)
+                    started++
+                }
+            }
+        }
+        return started
     }
 
     private suspend fun pageDue(): Int {

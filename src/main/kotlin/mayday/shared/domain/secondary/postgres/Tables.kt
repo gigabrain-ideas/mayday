@@ -359,6 +359,7 @@ object AlertsT : Rows("alerts") {
     val incidentId = id("incident_id")
     val firstSeenAt = timestamp("first_seen_at")
     val lastSeenAt = timestamp("last_seen_at")
+    val firingSince = timestamp("firing_since")
     val count = long("count")
     val acknowledgedBy = ActorColumns(this, "acknowledged_by")
     val resolvedAt = timestamp("resolved_at")

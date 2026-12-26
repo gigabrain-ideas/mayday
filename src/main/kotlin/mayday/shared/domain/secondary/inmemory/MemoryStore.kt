@@ -37,6 +37,7 @@ import mayday.oncall.domain.model.EscalationStatus
 import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleOverride
 import mayday.oncall.domain.model.TargetKind
+import mayday.oncall.domain.model.UnpagedAlert
 import mayday.oncall.domain.secondary.EscalationPolicyRepository
 import mayday.oncall.domain.secondary.EscalationRepository
 import mayday.oncall.domain.secondary.OverrideRepository
@@ -934,6 +935,14 @@ class MemoryStore(
                     .toList()
                     .map { it.copy(nextAt = at.plus(lease), version = it.version + 1).also { c -> escalationsC.put(c.id, c) } }
             }
+
+            override suspend fun unpaged(
+                from: Instant,
+                to: Instant,
+            ) = alertsC.map.values
+                .mapNotNull { a -> a.firingSince?.let { UnpagedAlert(a.id, a.severity, a.teamIds, it) } }
+                .filter { it.firingSince in from..to && escalationsC.map[it.id]?.startedAt?.isBefore(it.firingSince) != false }
+                .oldestFirst({ it.firingSince }, { it.id })
         }
 
     override val groups =

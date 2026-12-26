@@ -27,6 +27,7 @@ import mayday.oncall.domain.primary.Escalations
 import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.oncall.domain.primary.ScheduleQueries
 import mayday.oncall.domain.secondary.EscalationPolicyRepository
+import mayday.oncall.domain.secondary.inmemory.EscalationStoreOutage
 import mayday.oncall.domain.services.EscalationService
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.Principal
@@ -73,6 +74,7 @@ class EscalationTest
         private val incidents: Incidents,
         private val onCall: OnCallSchedules,
         private val onCallQ: ScheduleQueries,
+        private val database: EscalationStoreOutage,
     ) {
         private val esc get() = escalation
         private val now get() = clock.instant()
@@ -796,5 +798,121 @@ class EscalationTest
                     }.pages.map { it.failed },
                     "the next level is paged on time",
                 )
+            }
+
+        @Test
+        fun `the database is busy for a moment when an alert fires, and the person on call is paged at once`() =
+            suspendTest {
+                twoLevels()
+                database.failures.set(1)
+                val a = fire()
+                assertEquals(listOf(a.id to 1), f.pager.pages.map { it.alertId to it.level })
+            }
+
+        @Test
+        fun `the database is busy when a minor alert becomes critical, and the person on call is paged at once`() =
+            suspendTest {
+                twoLevels()
+                val a = fire(Severity.SEV4)
+                database.failures.set(1)
+                assertEquals(a.id, fire(Severity.SEV1).id)
+                assertEquals(listOf(a.id to 1), f.pager.pages.map { it.alertId to it.level })
+            }
+
+        @Test
+        fun `the database is busy when an agent raises a minor alert to a person, and the person on call is paged at once`() =
+            suspendTest {
+                twoLevels()
+                val a = fire(Severity.SEV4)
+                assertEquals(emptyList(), f.pager.pages.map { it.alertId })
+                database.failures.set(1)
+                alerts.raiseToHuman(a.id, Actor.system, "I do not know the cause.")
+                assertEquals(listOf(a.id to 1), f.pager.pages.map { it.alertId to it.level })
+            }
+
+        @Test
+        fun `the database fails while an alert fires, and the person on call is paged 30 seconds after the alert started`() =
+            suspendTest {
+                twoLevels()
+                database.failures.set(Int.MAX_VALUE)
+                val a = fire()
+                database.failures.set(0)
+                clock.advance(Duration.ofSeconds(29))
+                assertEquals(0, esc.tick())
+                assertEquals(emptyList(), f.pager.pages.map { it.alertId })
+                clock.advance(Duration.ofSeconds(1))
+                assertEquals(1, esc.tick())
+                assertEquals(0, esc.tick(), "one escalation, not one for each tick")
+                assertEquals(listOf(a.id to 1), f.pager.pages.map { it.alertId to it.level })
+                clock.advance(Duration.ofMinutes(5))
+                esc.tick()
+                assertEquals(listOf(1, 2), f.pager.pages.map { it.level }, "the escalation goes on as usual")
+            }
+
+        @Test
+        fun `the database fails while a resolved alert fires again, and the person on call is paged again`() =
+            suspendTest {
+                twoLevels()
+                val a = fire()
+                asCaller(f.member) { alerts.resolve(a.id, "Fixed") }
+                clock.advance(Duration.ofMinutes(1))
+                database.failures.set(Int.MAX_VALUE)
+                assertEquals(a.id, fire().id)
+                database.failures.set(0)
+                clock.advance(Duration.ofSeconds(30))
+                esc.tick()
+                assertEquals(listOf(a.id to 1, a.id to 1), f.pager.pages.map { it.alertId to it.level })
+            }
+
+        @Test
+        fun `a lost page starts late for an alert of the last hour and not for an older one`() =
+            suspendTest {
+                twoLevels()
+                database.failures.set(Int.MAX_VALUE)
+                fire(title = "Too old")
+                clock.advance(Duration.ofSeconds(1))
+                val a = fire(title = "One hour old")
+                database.failures.set(0)
+                clock.advance(Duration.ofHours(1))
+                esc.tick()
+                assertEquals(listOf(a.id), f.pager.pages.map { it.alertId })
+            }
+
+        @Test
+        fun `nobody gets a late page for an alert that a person took or that is too minor to page`() =
+            suspendTest {
+                twoLevels()
+                database.failures.set(Int.MAX_VALUE)
+                val taken = fire(title = "Taken")
+                fire(Severity.SEV4, "Minor")
+                database.failures.set(0)
+                asCaller(f.member) { alerts.acknowledge(taken.id) }
+                clock.advance(Duration.ofMinutes(1))
+                assertEquals(0, esc.tick())
+                assertEquals(emptyList(), f.pager.pages.map { it.alertId })
+            }
+
+        @Test
+        fun `a team lead adds the first escalation policy and gets no pages for the alerts that fire already`() =
+            suspendTest {
+                fire()
+                clock.advance(Duration.ofMinutes(1))
+                twoLevels()
+                esc.tick()
+                assertEquals(emptyList(), f.pager.pages.map { it.alertId })
+            }
+
+        @Test
+        fun `an alert whose escalation ran out of levels is not paged again by the search for lost pages`() =
+            suspendTest {
+                twoLevels()
+                fire()
+                clock.advance(Duration.ofMinutes(5))
+                esc.tick()
+                clock.advance(Duration.ofMinutes(10))
+                esc.tick()
+                clock.advance(Duration.ofMinutes(1))
+                assertEquals(0, esc.tick())
+                assertEquals(listOf(1, 2), f.pager.pages.map { it.level })
             }
     }

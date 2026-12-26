@@ -4,6 +4,7 @@ import mayday.agents.domain.secondary.inmemory.ExtraTools
 import mayday.agents.domain.secondary.inmemory.RecordingDispatcher
 import mayday.agents.domain.secondary.inmemory.ScriptedLlm
 import mayday.audit.domain.secondary.inmemory.RecordingSink
+import mayday.oncall.domain.secondary.inmemory.EscalationStoreOutage
 import mayday.oncall.domain.secondary.inmemory.RecordingPager
 import mayday.organization.domain.secondary.inmemory.RecordingDelegations
 import mayday.shared.domain.secondary.inmemory.TestClock
@@ -36,6 +37,7 @@ import org.springframework.test.context.TestExecutionListeners
     ScriptedLlm::class,
     RecordingDispatcher::class,
     RecordingPager::class,
+    EscalationStoreOutage::class,
     RecordingSink::class,
     ExtraTools::class,
     TestClock::class,

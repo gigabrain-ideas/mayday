@@ -22,6 +22,8 @@ data class Alert(
     val incidentId: UUID? = null,
     val firstSeenAt: Instant,
     val lastSeenAt: Instant,
+    /** The last time the alert started to fire: new, or again after a resolve. Null for an alert saved before Mayday kept it. */
+    val firingSince: Instant? = null,
     val count: Long = 1,
     val acknowledgedBy: Actor? = null,
     val resolvedAt: Instant? = null,

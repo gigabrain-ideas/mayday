@@ -53,6 +53,7 @@ import mayday.oncall.domain.model.Schedule
 import mayday.oncall.domain.model.ScheduleOverride
 import mayday.oncall.domain.model.ScheduleRotation
 import mayday.oncall.domain.model.TargetKind
+import mayday.oncall.domain.model.UnpagedAlert
 import mayday.oncall.domain.primary.EscalationQueries
 import mayday.oncall.domain.secondary.EscalationPolicyRepository
 import mayday.oncall.domain.secondary.EscalationRepository
@@ -1175,6 +1176,42 @@ abstract class StoreContract {
                         it.id
                     }.toSet(),
                 "a stopped escalation is not claimed",
+            )
+        }
+
+    @Test
+    fun `the search for lost pages finds the alerts that started to fire in its time and have no escalation since then`() =
+        suspendTest {
+            val (t1, t2) = team("t1") to team("t2")
+            val p1 = savedPolicy(t1).id
+            val from = now.minusSeconds(3600)
+
+            suspend fun firing(
+                name: String,
+                since: Instant?,
+                startedAt: Instant? = null,
+            ): Alert {
+                val a = alert(name, t1).copy(teamIds = listOf(t2, t1), severity = Severity.SEV2, firingSince = since)
+                alerts.save(a, null)
+                assertEquals(a, alerts.get(a.id))
+                if (startedAt != null) {
+                    escalations.save(
+                        Escalation(a.id, t1, p1, EscalationStatus.RESOLVED, startedAt = startedAt, updatedAt = startedAt),
+                        null,
+                    )
+                }
+                return a
+            }
+            val last = firing("last", now)
+            val first = firing("first", from)
+            val again = firing("fires again", now.minusSeconds(10), startedAt = now.minusSeconds(11))
+            firing("too old", from.minusMillis(1))
+            firing("too new", now.plusMillis(1))
+            firing("saved before Mayday kept the time", null)
+            firing("paged", now.minusSeconds(10), startedAt = now.minusSeconds(10))
+            assertEquals(
+                listOf(first, again, last).map { UnpagedAlert(it.id, Severity.SEV2, listOf(t2, t1), it.firingSince!!) },
+                escalations.unpaged(from, now),
             )
         }
 
