@@ -4,7 +4,6 @@
 .kotlin
 .idea
 build
-data
 web/node_modules
 web/dist
 docs

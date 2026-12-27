@@ -67,7 +67,6 @@ resource "helm_release" "mayday" {
     database       = { url = var.database_url, user = var.database_user }
     oidc           = { issuer = var.oidc_issuer, audience = var.oidc_audience, webClientId = var.oidc_web_client_id, clientId = var.oidc_client_id, groupsClaim = var.oidc_groups_claim }
     groups         = { autoCreate = var.groups_auto_create, filter = var.groups_filter, ownerSuffix = var.groups_owner_suffix }
-    persistence    = { enabled = var.database_url == "" }
     frontend       = { image = { repository = var.frontend_image_repository, tag = var.image_tag } }
     envoy          = { tls = { secretName = var.envoy_tls_secret } }
     route = {

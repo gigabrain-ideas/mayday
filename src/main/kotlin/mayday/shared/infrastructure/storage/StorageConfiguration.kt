@@ -1,6 +1,5 @@
 package mayday.shared.infrastructure.storage
 
-import mayday.MaydayProperties
 import mayday.agents.domain.secondary.AgentRepository
 import mayday.agents.domain.secondary.LlmConfigRepository
 import mayday.agents.domain.secondary.McpServerRepository
@@ -33,12 +32,12 @@ import org.springframework.boot.autoconfigure.AutoConfiguration
 import org.springframework.boot.autoconfigure.condition.ConditionalOnMissingBean
 import org.springframework.context.annotation.Bean
 
-/** The repositories of the [Store] port. Without a PostgreSQL store, the memory store takes the port (MAYDAY_DATA_DIR keeps a journal). */
+/** The repositories of the [Store] port. Without a PostgreSQL store, the memory store takes the port. */
 @AutoConfiguration(after = [PostgresConfiguration::class])
 class StorageConfiguration {
     @Bean
     @ConditionalOnMissingBean(Store::class)
-    fun memoryStore(props: MaydayProperties): AdapterStore = MemoryStore(props.journalDir)
+    fun memoryStore(): AdapterStore = MemoryStore()
 
     @Bean fun projectRepository(store: Store): ProjectRepository = store.projects
 

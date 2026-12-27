@@ -19,7 +19,6 @@ The C4 diagrams (system context, containers, components, code) are in [c4.md](c4
 - Tests use the same layout as the code. A use-case test of a context is in `<context>/domain/primary`. A test double of a port is in the `domain/secondary/inmemory` package of the context that owns the port.
 - The domain has no serialization. Each adapter owns its data transfer objects (DTOs) and converts them at the port:
   - `shared/infrastructure/json`: `*Json` DTOs, the wire format of gRPC, MCP tools, HTTP edges, run subjects and claimed runs. `toJson()` maps a domain object to its DTO; input DTOs also have `toDomain()`.
-  - `shared/domain/secondary/inmemory/documents`: `*Document` DTOs, the stored JSON of the journal of `MemoryStore`. `Documents` holds one `DocumentCodec` per stored type.
   - `shared/domain/secondary/postgres`: `Tables.kt` maps each table of the normalized schema to a Ktorm table object. `PostgresStore` queries with the Ktorm DSL and maps rows to domain objects at the port.
   - Adapter-local messages: `AuditRecordLine` (audit line; the hash of a record covers it), `DomainEventMessage` (Postgres event bus), `PageNoticeMessage` (paging webhook), `WebhookPayload` (push agents).
 - A context calls another context only through its primary port, never through its repositories.
@@ -108,7 +107,7 @@ flowchart TB
     SVC[Services of each context]
   end
   subgraph Driven adapters
-    MEM[Memory + journal<br/>shared/domain/secondary/inmemory]
+    MEM[Memory<br/>shared/domain/secondary/inmemory]
     PG[PostgreSQL<br/>shared/domain/secondary/postgres]
     LLM[Anthropic or OpenAI-compatible<br/>agents/infrastructure/llm]
     WH[Webhook dispatcher<br/>agents/infrastructure/dispatch]

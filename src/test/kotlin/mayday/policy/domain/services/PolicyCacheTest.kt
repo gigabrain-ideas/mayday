@@ -23,7 +23,7 @@ import kotlin.test.assertEquals
 
 /** Every replica caches the policy. A change on another replica must win over a read that was in flight when the change arrived. */
 class PolicyCacheTest {
-    private val store = MemoryStore(null)
+    private val store = MemoryStore()
 
     /** The first read takes its snapshot, then waits, like a slow database query. */
     private inner class SlowFirstRead : SettingRepository by store.settings {

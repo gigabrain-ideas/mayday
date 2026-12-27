@@ -32,7 +32,7 @@ import kotlin.test.assertTrue
 /** The identity provider adapter against a real Keycloak: claims of real access tokens and standard token exchange. */
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.NONE,
-    properties = ["mayday.data-dir=none", "mayday.audit.sinks=none", "spring.grpc.server.port=0"],
+    properties = ["mayday.audit.sinks=none", "spring.grpc.server.port=0"],
 )
 @KeycloakTest
 class KeycloakContractTest {

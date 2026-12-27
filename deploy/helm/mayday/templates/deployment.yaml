@@ -91,8 +91,6 @@ spec:
                 secretKeyRef:
                   name: {{ default (include "mayday.secretName" .) .Values.database.existingSecret }}
                   key: {{ if .Values.database.existingSecret }}password{{ else }}databasePassword{{ end }}
-            {{- else }}
-            - { name: MAYDAY_DATA_DIR, value: /data }
             {{- end }}
             {{- if .Values.oidc.issuer }}
             - { name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI, value: {{ .Values.oidc.issuer | quote }} }
@@ -233,9 +231,6 @@ spec:
             capabilities: { drop: [ALL] }
           volumeMounts:
             - { name: tmp, mountPath: /tmp }
-            {{- if not .Values.database.url }}
-            - { name: data, mountPath: /data }
-            {{- end }}
             {{- if .Values.workloadIdentity.enabled }}
             - { name: workload-identity, mountPath: /var/run/secrets/mayday/workload-identity, readOnly: true }
             {{- end }}
@@ -277,14 +272,6 @@ spec:
                   path: token
                   audience: {{ required "Set workloadIdentity.audience" .Values.workloadIdentity.audience | quote }}
                   expirationSeconds: {{ .Values.workloadIdentity.expirationSeconds }}
-        {{- end }}
-        {{- if not .Values.database.url }}
-        - name: data
-          {{- if .Values.persistence.enabled }}
-          persistentVolumeClaim: { claimName: {{ include "mayday.fullname" . }} }
-          {{- else }}
-          emptyDir: {}
-          {{- end }}
         {{- end }}
       {{- with .Values.nodeSelector }}
       nodeSelector: {{- toYaml . | nindent 8 }}

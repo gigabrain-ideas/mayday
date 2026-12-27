@@ -88,7 +88,6 @@ management:
 # Settings without a line here are empty by default (not set). docs/deployment.md lists them all.
 mayday:
   public-url: http://localhost:${server.port}
-  data-dir: ./data
   database:
     pool: 20
     report-pool: 3

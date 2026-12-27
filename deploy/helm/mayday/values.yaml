@@ -6,7 +6,7 @@ image:
 publicUrl: https://mayday.example.com
 
 database:
-  # JDBC or postgresql:// URL. Leave empty to use the built-in journal store (enable persistence to keep it).
+  # JDBC or postgresql:// URL. Leave empty for a demo: Mayday then keeps all data in memory, and a restart loses it.
   url: ""
   user: ""
   existingSecret: ""          # secret with keys: password
@@ -136,11 +136,6 @@ paging:
 traceUrlTemplate: ""
 
 extraEnv: []
-
-persistence:
-  enabled: false              # only for the journal store (no database)
-  size: 5Gi
-  storageClass: ""
 
 # Envoy sidecar in each Mayday pod: the only way in. TLS with client certificates (the Gateway), Keycloak
 # token check and RBAC, gRPC-Web for the web interface. Mayday itself listens on localhost. See files/envoy.yaml.

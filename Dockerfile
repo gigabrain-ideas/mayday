@@ -31,11 +31,10 @@ HEALTHCHECK --interval=15s --timeout=3s CMD wget -qO- http://127.0.0.1:8080/heal
 
 # Back-end image (default target)
 FROM eclipse-temurin:25-jre-alpine
-RUN addgroup -S mayday && adduser -S -G mayday -u 10001 mayday && mkdir -p /data && chown 10001:mayday /data
+RUN addgroup -S mayday && adduser -S -G mayday -u 10001 mayday
 COPY --from=build /src/build/libs/mayday.jar /opt/mayday/mayday.jar
 USER 10001
-ENV PORT=8080 MAYDAY_GRPC_PORT=9090 MAYDAY_DATA_DIR=/data
+ENV PORT=8080 MAYDAY_GRPC_PORT=9090
 EXPOSE 8080 9090
-VOLUME /data
 HEALTHCHECK --interval=15s --timeout=3s --start-period=30s CMD wget -qO- http://127.0.0.1:8080/readyz || exit 1
 ENTRYPOINT ["java", "-XX:+UseZGC", "-XX:MaxRAMPercentage=75", "-jar", "/opt/mayday/mayday.jar"]

@@ -24,7 +24,7 @@ variable "admin_emails" {
   default = []
 }
 variable "database_url" {
-  description = "postgresql://host:5432/db. Empty uses the single-replica journal store."
+  description = "postgresql://host:5432/db. Empty keeps all data in memory, and a restart loses it. Only for a demo."
   type        = string
   default     = ""
 }

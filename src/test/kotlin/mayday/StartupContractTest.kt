@@ -22,7 +22,6 @@ class StartupContractTest {
                     "spring.grpc.server.port=0",
                     "spring.grpc.server.address=127.0.0.1",
                     "management.server.port=0",
-                    "mayday.data-dir=none",
                     "mayday.audit.sinks=none",
                 ) + props
             ).map { "--$it" }.toTypedArray(),
