@@ -53,6 +53,7 @@ dependencies {
     testImplementation("org.testcontainers:testcontainers-postgresql")
     testImplementation("com.github.dasniko:testcontainers-keycloak:4.4.1")
     testImplementation("com.microsoft.playwright:playwright:1.65.1")
+    testImplementation("com.tngtech.archunit:archunit:1.5.1")
     testRuntimeOnly("org.junit.platform:junit-platform-launcher")
 }
 
@@ -90,6 +91,8 @@ tasks.test {
     // Each worker keeps its cached Spring contexts (up to 32). 512m, the default, runs out with 2 workers.
     maxHeapSize = "1g"
     maxParallelForks = (providers.gradleProperty("testForks").orNull?.toInt() ?: (Runtime.getRuntime().availableProcessors() / 2)).coerceAtLeast(1)
+    // On a developer machine, a violation that is gone leaves the baseline of ArchitectureTest. CI fails until that change is committed.
+    systemProperty("archunit.freeze.store.default.allowStoreUpdate", !providers.environmentVariable("CI").isPresent)
     testLogging { events("failed"); exceptionFormat = org.gradle.api.tasks.testing.logging.TestExceptionFormat.FULL }
 }
 

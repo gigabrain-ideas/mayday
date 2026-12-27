@@ -31,6 +31,18 @@ The C4 diagrams (system context, containers, components, code) are in [c4.md](c4
 - Each port has a contract test suite.
 - Mayday runs as one replica. Mayday keeps no sessions: each call carries its access token. Live events go through an in-process event bus. Scale-out and fan-out between instances are infrastructure matters.
 
+## Rules that the build checks
+
+`ArchitectureTest` reads the compiled classes and fails on a new violation of these rules:
+
+- The domain uses no adapter.
+- The domain model uses only the domain model and the standard library.
+- A context uses only the model and the primary ports of another context. It can also implement a callback port of another context.
+- The shared package knows no context. Put a new adapter or DTO of one context in that context.
+- Contexts have no dependency cycle.
+
+The code had violations before these rules. The files in `src/test/resources/architecture` list them, and no other violation is permitted. When you remove a violation, run the test on your machine and commit the shorter file. CI fails until you do. Do not add a line by hand.
+
 ## Context map
 
 ```mermaid
