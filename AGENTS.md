@@ -23,7 +23,7 @@ On design matters that are not defined, first consult PRODUCT, then [Ztyle](http
 
 - Write contract tests. Always.
 - A bug needs hard evidence: a test that fails. No failing test, no bug.
-- Test the use cases: the business rules that a person or an agent uses. Do not test the code structure.
+- Test the use cases: the business rules that a person or an agent uses. Do not test the code structure. Exception: `ArchitectureTest` checks the dependency rules of `docs/architecture.md`.
 - The test suite is the manual of the product. A person who reads only the tests must learn what Mayday does and what it can do. Write each test so that you can show it to that person.
 - Give each test a name that tells the use case: who does what, and what happens. Example: "a team lead revokes the runbook while the agent works and the agent cannot resolve the alert".
 - Test each rule once, at the right level. The domain test checks the rule. The gRPC, HTTP, MCP and SCIM tests check mapping, status codes and access, and nothing more.
