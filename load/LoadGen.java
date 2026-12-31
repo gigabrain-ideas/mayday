@@ -463,6 +463,8 @@ public class LoadGen {
             int attempt = 0;
             while (!stopping && session.get() == sid) {
                 String filter = streamFilter(); streamKey = filter;
+                // One immediate connect for each page change. When it fails, the normal wait applies.
+                boolean afterSwap = swapped; swapped = false;
                 HttpRequest req = HttpRequest.newBuilder(URI.create(base + "/mayday.v1.EventService/Subscribe"))
                     .header("Content-Type", "application/grpc-web+proto").header("X-Grpc-Web", "1").header("Authorization", bearer())
                     .POST(HttpRequest.BodyPublishers.ofByteArray(frame(subscribeRequest(filter)))).build();
@@ -471,7 +473,7 @@ public class LoadGen {
                     HttpResponse<InputStream> r = client.send(req, HttpResponse.BodyHandlers.ofInputStream());
                     record("stream.connect", t, 0);
                     stream = r.body();
-                    if (r.statusCode() != 200) { err("stream http=" + r.statusCode()); swapped = false; r.body().close(); }
+                    if (r.statusCode() != 200) { err("stream http=" + r.statusCode()); r.body().close(); }
                     else {
                         openStreams.incrementAndGet(); open = true;
                         DataInputStream in = new DataInputStream(new BufferedInputStream(r.body(), 4096));
@@ -493,7 +495,7 @@ public class LoadGen {
                             long lagUs = (Instant.now().toEpochMilli() * 1000) - (at[0] * 1_000_000 + at[1] / 1000);
                             if ("ping".equals(ev[0])) {
                                 count("events.ping");
-                                if (!connected) { record("stream.firstPing", t, 0); connected = true; if (everConnected && !swapped) onEvent("live.connected", "", data); everConnected = true; swapped = false; }
+                                if (!connected) { record("stream.firstPing", t, 0); connected = true; if (everConnected && !afterSwap) onEvent("live.connected", "", data); everConnected = true; swapped = false; }
                             } else {
                                 count("events.received"); count("event " + ev[0]);
                                 h("event.deliveryLag").add(Math.max(1, lagUs));
@@ -520,7 +522,8 @@ public class LoadGen {
 
         /** Mayday ends a stream with UNAUTHENTICATED (16) when its access token expires: that is no error. The next stream has the renewed token. */
         void streamEnded(int status, long tokenEnd) {
-            if (status == 16 && now() - tokenEnd >= 0) count("stream.token-expired"); else if (!stopping) err("stream grpc=" + status);
+            // The expiry in the token has whole seconds, so it can be up to 1 s earlier.
+            if (status == 16 && now() - tokenEnd >= -1_000_000_000L) count("stream.token-expired"); else if (!stopping) err("stream grpc=" + status);
         }
 
         void onEvent(String t, String sid, Map<String, String> d) {
@@ -584,7 +587,10 @@ public class LoadGen {
     static final String PASSWORD = "load-test-password";
     static String username(int n) { return "lg-" + runId + "-" + n; }
 
-    /** Creates the account of each virtual user in the realm. Accounts of an earlier run with the same run id stay as they are. */
+    /**
+     * Creates the account of each virtual user in the realm. The id comes from the name: Mayday knows a person by it, so a new Keycloak
+     * next to an old database gives the same people. Accounts of an earlier run with the same run id stay as they are.
+     */
     static void createAccounts() throws Exception {
         long t = now();
         int realm = tokenUrl.indexOf("/realms/");
@@ -593,7 +599,8 @@ public class LoadGen {
         for (int from = 0; from < Math.max(1, users); from += 500) {
             StringJoiner list = new StringJoiner(",", "{\"ifResourceExists\":\"SKIP\",\"users\":[", "]}");
             for (int i = from; i < Math.min(from + 500, Math.max(1, users)); i++)
-                list.add("{\"username\":\"%s\",\"email\":\"%1$s@load.test\",\"emailVerified\":true,\"enabled\":true,\"firstName\":\"Load\",\"lastName\":\"%d\",\"groups\":[\"/staff\"],\"credentials\":[{\"type\":\"password\",\"value\":\"%s\"}]}".formatted(username(i), i, PASSWORD));
+                list.add("{\"id\":\"%4$s\",\"username\":\"%1$s\",\"email\":\"%1$s@load.test\",\"emailVerified\":true,\"enabled\":true,\"firstName\":\"Load\",\"lastName\":\"%2$d\",\"groups\":[\"/staff\"],\"credentials\":[{\"type\":\"password\",\"value\":\"%3$s\"}]}"
+                    .formatted(username(i), i, PASSWORD, UUID.nameUUIDFromBytes(username(i).getBytes(StandardCharsets.UTF_8))));
             // The administrator token lives for one minute, so each part gets a new one.
             String token = json(send(formPost(keycloak + "/realms/master/protocol/openid-connect/token", "client_id", "admin-cli",
                 "grant_type", "password", "username", admin[0], "password", admin[1])), "access_token");
@@ -636,7 +643,7 @@ public class LoadGen {
         while (m.find()) { if (m.group(1).equals("js")) jsPath = m.group(); else cssPath = m.group(); }
         if (jsPath != null) {
             String js = c.send(HttpRequest.newBuilder(URI.create(bases[0] + jsPath)).build(), HttpResponse.BodyHandlers.ofString()).body();
-            Matcher r = Pattern.compile("Reports-[A-Za-z0-9_-]+\\.js").matcher(js);
+            Matcher r = Pattern.compile("ReportsPage-[A-Za-z0-9_-]+\\.js").matcher(js);
             if (r.find()) reportsChunk = "/assets/" + r.group();
         }
         if (cssPath != null) {

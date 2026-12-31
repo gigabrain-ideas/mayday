@@ -18,6 +18,7 @@ import java.nio.file.Path
 import java.time.Duration
 import java.time.Instant
 import java.util.Base64
+import java.util.UUID
 import java.util.concurrent.CopyOnWriteArrayList
 import java.util.concurrent.Executors
 import javax.tools.ToolProvider
@@ -109,6 +110,17 @@ class DemoLoadContractTest {
                 .map {
                     it.token
                         ?.get("email")
+                        ?.jsonPrimitive
+                        ?.content
+                }.toSet(),
+        )
+        // Mayday knows a person by this id. It stays the same in a new Keycloak, so the people of an earlier demo load can come back.
+        assertEquals(
+            (0..2).map { "${UUID.nameUUIDFromBytes("lg-demo-$it".toByteArray())}" }.toSet(),
+            calls
+                .map {
+                    it.token
+                        ?.get("sub")
                         ?.jsonPrimitive
                         ?.content
                 }.toSet(),

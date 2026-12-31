@@ -19,7 +19,7 @@ The outage seed contains:
 
 - Its own HTTP client, so its own connections, like one browser.
 - An account of its own in the Keycloak realm. `LoadGen.java` creates the accounts before the ramp (about 20 s for 1,000), because Mayday limits the live streams of one person.
-- Sign-in at Keycloak with the password grant of the client `mayday-load`. The refresh token renews the access token in its last minute. When a stream outlives its token, Mayday ends the stream, and the user opens a new one.
+- Sign-in at Keycloak with the password grant of the client `mayday-load`. The refresh token renews the access token in its last minute. When a stream outlives its token, Mayday ends the stream, and the virtual user opens a new one. The web interface shows the sign-in page in that case.
 - The first page load (index and hashed assets, 30 % with a cold cache), and the gRPC-Web calls of each page.
 - One `EventService.Subscribe` stream for the whole session, with the browser's reconnect rule.
 - Sessions end after an exponential time (mean `SESSION`, 900 s): the person leaves and another signs in, with new connections.
@@ -58,7 +58,8 @@ java -cp "<playwright jars>" load/BrowserProbe.java --gateway 127.0.0.1:18082 --
 
 ## Limits
 
-- One host has about 16,000 ephemeral ports for each pair of source and target addresses. The generator uses one connection for each user's stream, plus a small shared pool. Above about 12,000 users, give two target addresses (`--base a,b`) or use more hosts.
+- One host has about 16,000 ephemeral ports for each pair of source and target addresses. Each user has about 4 connections (stream, parallel calls), so one generator reaches about 4,000 users. For more, give more target addresses (`--base a,b`) or use more hosts.
+- Envoy limits the load on one gateway: `local/envoy/envoy.yaml` accepts 10,000 connections, about 2,600 users, and Envoy's default allows 1,024 open requests to Mayday. A live stream is an open request. Above a limit, Envoy refuses the call.
 - The generator creates accounts and uses the password grant, so it needs an administrator of the realm (`--keycloak-admin`) and the client `mayday-load`. The realm of the local stack has both. Do not add them to the realm of a shared environment.
 
 ## Negative cases

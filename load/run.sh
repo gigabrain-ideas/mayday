@@ -17,14 +17,15 @@ USERS=${USERS:-1000} RAMP=${RAMP:-60} DURATION=${DURATION:-300} SEED=${SEED:-out
 CPUS=${CPUS:-2} MEM=${MEM:-2g} POOL=${POOL:-20} PORT=${PORT:-18080}
 GATE=${GATE---gate-p95 50 --gate-p99 200 --gate-errors 0.1}
 OUT=${OUT:-build/load/$(date +%Y%m%d-%H%M%S)-u$USERS-$SEED}
-NET=mayday-load DB=mayday-load-db APP=mayday-load-app KEYCLOAK=mayday-load-keycloak FRONTEND=mayday-load-frontend GATEWAY=mayday-load-gateway
+NET=mayday-load DB=mayday-load-db APP=mayday-load-app KEYCLOAK=mayday-load-keycloak FRONTEND=mayday-load-frontend GATEWAY=mayday-load-gateway SOCKETS=mayday-load-sockets
 ISSUER=http://localhost:8081/realms/mayday TOKEN_PATH=/realms/mayday/protocol/openid-connect/token KEYCLOAK_PORT=$((PORT + 3))
 PG="docker exec $DB psql -U mayday -qAt"
 JAR=build/libs/mayday.jar
 
-if [ -n "${STOP:-}" ]; then docker rm -f $APP $DB $KEYCLOAK $FRONTEND $GATEWAY >/dev/null 2>&1 || true; exit 0; fi
+if [ -n "${STOP:-}" ]; then docker rm -f $APP $DB $KEYCLOAK $FRONTEND $GATEWAY $SOCKETS >/dev/null 2>&1 || true; exit 0; fi
 [ -f $JAR ] || { echo "build the jar first: make build"; exit 1; }
-mkdir -p "$OUT"
+mkdir -p "$OUT" build/load/gen
+javac --release 25 -d build/load/gen "${LOADGEN:-load/LoadGen.java}"
 
 docker network inspect $NET >/dev/null 2>&1 || docker network create $NET >/dev/null
 if ! docker ps --format '{{.Names}}' | grep -qx $DB; then
@@ -38,7 +39,7 @@ fi
 
 # Keycloak, the front-end and Envoy of compose.yaml, new for each run. Envoy finds them and the app by the host names of compose.yaml.
 docker build -q --target frontend -t mayday-frontend:load . >/dev/null
-docker rm -f $KEYCLOAK $FRONTEND $GATEWAY >/dev/null 2>&1 || true
+docker rm -f $KEYCLOAK $FRONTEND $GATEWAY $SOCKETS >/dev/null 2>&1 || true
 docker run -d --name $KEYCLOAK --network $NET --network-alias keycloak -p 127.0.0.1:$KEYCLOAK_PORT:8081 \
   -e KC_BOOTSTRAP_ADMIN_USERNAME=admin -e KC_BOOTSTRAP_ADMIN_PASSWORD=admin -e KC_HOSTNAME=http://localhost:8081 -e KC_HOSTNAME_BACKCHANNEL_DYNAMIC=true \
   -v "$PWD/local/keycloak":/opt/keycloak/data/import:ro quay.io/keycloak/keycloak:26.8.2 start-dev --import-realm --http-port=8081 >/dev/null
@@ -101,13 +102,11 @@ if [ -n "${HISTO:-}" ]; then
   (sleep $((RAMP + DURATION / 2 - 15)); docker exec $APP jcmd 1 GC.class_histogram > "$OUT/histo-steady.txt" 2>&1) &
 fi
 # Sockets on Envoy: established connections of the users, every 10 s. Envoy holds a few HTTP/2 connections to the app for all of them.
-docker run --rm --name mayday-load-sockets --network container:$GATEWAY eclipse-temurin:25-jre-alpine \
-  sh -c 'while sleep 10; do echo "$(date +%s),$(netstat -tn | grep -c ":8080 .*ESTABLISHED")"; done' > "$OUT/sockets.csv" 2>/dev/null & SOCKETS=$!
+docker run --rm --name $SOCKETS --network container:$GATEWAY eclipse-temurin:25-jre-alpine \
+  sh -c 'while sleep 10; do echo "$(date +%s),$(netstat -tn | grep -c ":8080 .*ESTABLISHED")"; done' > "$OUT/sockets.csv" 2>/dev/null & SOCKETS_PID=$!
 (docker stats --format '{{.Name}},{{.CPUPerc}},{{.MemUsage}}' $APP $GATEWAY $DB | sed -u 's/\x1b\[[0-9;]*[A-Za-z]//g' > "$OUT/docker-stats.csv") & STATS=$!
 
 set +e
-mkdir -p build/load/gen
-javac --release 25 -d build/load/gen "${LOADGEN:-load/LoadGen.java}" || exit 1
 # shellcheck disable=SC2086
 docker run --rm --name mayday-load-gen --network $NET --cpus "${GEN_CPUS:-4}" --memory "${GEN_MEM:-4g}" \
   -v "$PWD/build/load/gen":/gen:ro -v "$PWD/$OUT":/out eclipse-temurin:25-jre \
@@ -115,8 +114,8 @@ docker run --rm --name mayday-load-gen --network $NET --cpus "${GEN_CPUS:-4}" --
   --users "$USERS" --ramp "$RAMP" --duration "$DURATION" --burst "$BURST" --session "$SESSION" --out /out/loadgen.json $GATE | tee "$OUT/loadgen.txt"
 RC=${PIPESTATUS[0]}
 set -e
-kill $STATS $SOCKETS 2>/dev/null || true
-docker rm -f mayday-load-sockets >/dev/null 2>&1 || true
+kill $STATS $SOCKETS_PID 2>/dev/null || true
+docker rm -f $SOCKETS >/dev/null 2>&1 || true
 curl -s http://127.0.0.1:$((PORT + 1))/metrics > "$OUT/metrics.txt" || true
 $PG -d mayday -c "select round(total_exec_time) total_ms, calls, round(mean_exec_time::numeric, 2) mean_ms, left(regexp_replace(query, '\s+', ' ', 'g'), 120) from pg_stat_statements order by total_exec_time desc limit 10" > "$OUT/pg-top.txt"
 docker logs $APP > "$OUT/app.log" 2>&1
