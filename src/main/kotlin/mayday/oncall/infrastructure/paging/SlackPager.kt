@@ -13,6 +13,7 @@ import mayday.shared.infrastructure.slack.SlackClient
 import mayday.shared.infrastructure.slack.slackBlocks
 import mayday.shared.infrastructure.slack.slackEscape
 import mayday.shared.infrastructure.slack.slackLink
+import mayday.shared.infrastructure.slack.slackTitle
 import mayday.shared.infrastructure.slack.text
 import java.time.Duration
 
@@ -45,7 +46,7 @@ class SlackPager(
                 emptyList()
             }
         val blocks = slackBlocks(markdown, actions).toString()
-        sendToEach(notice.recipients) { send(it, "${notice.severity} ${slackEscape(notice.alertTitle)}", blocks) }
+        sendToEach(notice.recipients) { send(it, "${notice.severity} ${slackTitle(notice.alertTitle)}", blocks) }
     }
 
     private suspend fun send(

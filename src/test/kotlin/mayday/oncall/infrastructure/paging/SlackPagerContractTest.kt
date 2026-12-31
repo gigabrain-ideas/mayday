@@ -156,7 +156,9 @@ class SlackPagerContractTest {
     fun `a very long alert title is cut in the message, because Slack refuses long sections`() =
         suspendTest {
             pager().page(notice(ana, title = "x".repeat(200) + "END"))
-            val section = blocks(Slack.calls("chat.postMessage").single()).first().inner("text").text("text")!!
+            val call = Slack.calls("chat.postMessage").single()
+            assertEquals("SEV2 " + "x".repeat(200), call["text"])
+            val section = blocks(call).first().inner("text").text("text")!!
             assertEquals("x".repeat(200), section.substringAfter('|').substringBefore('>'))
         }
 

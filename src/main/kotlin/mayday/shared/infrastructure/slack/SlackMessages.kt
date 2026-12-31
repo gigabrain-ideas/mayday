@@ -33,10 +33,12 @@ fun slackEscape(text: String): String = text.replace("&", "&amp;").replace("<", 
 fun slackLink(
     url: String,
     label: String,
-): String = "<$url|${slackEscape(label.take(LABEL)).replace("|", "¦")}>"
+): String = "<$url|${slackTitle(label).replace("|", "¦")}>"
 
-/** Slack refuses a message with a section of more than 3,000 characters. */
-private const val LABEL = 200
+/** A title from a monitoring tool has no limit, but Slack refuses a section of more than 3,000 characters. */
+fun slackTitle(title: String): String = slackEscape(title.take(TITLE))
+
+private const val TITLE = 200
 
 /** One section with [markdown], and a row of [buttons] when there are any. */
 fun slackBlocks(

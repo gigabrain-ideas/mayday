@@ -53,7 +53,11 @@ class AuditFilter(
             throw e
         } finally {
             AuditContext.current.remove()
-            if (!request.isAsyncStarted) runCatching { record(request, response, ctx, failed) }
+            if (!request.isAsyncStarted &&
+                request.getAttribute(RECORDED_LATER) == null
+            ) {
+                runCatching { record(request, response, ctx, failed) }
+            }
         }
     }
 
@@ -124,6 +128,9 @@ class AuditFilter(
     companion object {
         const val REASON = "mayday.audit.reason"
         const val CONTEXT = "mayday.audit.context"
+
+        /** Set by a handler that answers before the work is done and writes the record itself, when the outcome is known. */
+        const val RECORDED_LATER = "mayday.audit.recorded-later"
         private const val TRACE_ID = "mayday.audit.trace-id"
 
         /** The path patterns of Spring MVC, so a path that Spring decodes and serves is recorded too. */

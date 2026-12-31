@@ -195,8 +195,8 @@ class SlackContractTest
 
                 assertEquals(200, press(button.text("action_id")!!, button.text("value")!!))
 
-                assertEquals(AlertStatus.ACKNOWLEDGED to member, alert(fired.id).let { it.status to it.acknowledgedBy })
                 val update = told("chat.update")
+                assertEquals(AlertStatus.ACKNOWLEDGED to member, alert(fired.id).let { it.status to it.acknowledgedBy })
                 assertEquals("D1" to "17.42", update["channel"] to update["ts"])
                 assertContains(update.getValue("text"), "SEV2 acknowledged by member.")
                 assertContains(update.getValue("blocks"), "\"resolve\"")
@@ -207,8 +207,8 @@ class SlackContractTest
             suspendTest {
                 val fired = fire("Queue is long")
                 assertEquals(200, press("resolve", "${fired.id}"))
-                assertEquals(AlertStatus.RESOLVED to member, alert(fired.id).let { it.status to it.resolvedBy })
                 assertEquals(1, JSON.parseToJsonElement(told("chat.update").getValue("blocks")).jsonArray.size)
+                assertEquals(AlertStatus.RESOLVED to member, alert(fired.id).let { it.status to it.resolvedBy })
             }
 
         @Test
@@ -216,8 +216,8 @@ class SlackContractTest
             suspendTest {
                 val fired = fire("Viewer looks")
                 assertEquals(200, press("acknowledge", "${fired.id}", VIEWER))
-                assertEquals(AlertStatus.FIRING, alert(fired.id).status)
                 val reply = told("chat.postMessage") { it["thread_ts"] == "17.42" }
+                assertEquals(AlertStatus.FIRING, alert(fired.id).status)
                 assertEquals("D1", reply["channel"])
                 assertContains(reply.getValue("text"), "permission")
             }
@@ -228,7 +228,72 @@ class SlackContractTest
                 Slack.stub("chat.update", """{"ok":false,"error":"message_not_found"}""")
                 val fired = fire("Message is gone")
                 assertEquals(200, press("acknowledge", "${fired.id}"))
+                told("chat.update")
                 assertEquals(AlertStatus.ACKNOWLEDGED, alert(fired.id).status)
+            }
+
+        @Test
+        fun `the page channel is slow, but Slack gets its answer in time and the person gets the result`() =
+            suspendTest {
+                memberOnCall()
+                Slack.stub("chat.postMessage", """{"ok":true}""", delayMillis = 4000)
+                val id = Ids.new().toString()
+                val start = System.nanoTime()
+                val form =
+                    arrayOf("text" to "declare SEV2 checkout Slow pages", "user_id" to MEMBER, "response_url" to Slack.responseUrl(id))
+                assertEquals(200, slackSends("/slack/commands", *form).statusCode())
+                val millis = (System.nanoTime() - start) / 1_000_000
+                assertTrue(millis < 3000, "Slack waits 3 seconds, Mayday took $millis ms")
+                eventually(10_000, "no result") { Slack.responses(id).isNotEmpty() }
+                assertContains(Slack.responses(id).single(), "SEV2 declared.")
+                assertEquals(1, incidents("Slow pages").size)
+            }
+
+        @Test
+        fun `Slack does not know the person who presses a button, and the thread says that nothing changed`() =
+            suspendTest {
+                val fired = fire("Unknown person")
+                assertEquals(200, press("acknowledge", "${fired.id}", "U7UNKNOWN"))
+                assertContains(told("chat.postMessage") { it["thread_ts"] == "17.42" }.getValue("text"), "Nothing changed")
+                assertEquals(AlertStatus.FIRING, alert(fired.id).status)
+            }
+
+        @Test
+        fun `a person acknowledges an alert that somebody else resolved, and the message names both`() =
+            suspendTest {
+                val fired = fire("Two people")
+                asCaller(principal("member")) { alertService.acknowledge(fired.id) }
+                asCaller(principal("lead")) { alertService.resolve(fired.id) }
+                assertEquals(200, press("resolve", "${fired.id}"))
+                assertContains(told("chat.update").getValue("text"), "SEV2 resolved by lead. Acknowledged by member.")
+            }
+
+        @Test
+        fun `Mayday reads a request of 1 MiB and refuses a larger one`() {
+            val frame = "payload=" + URLEncoder.encode("""{"a":""}""", Charsets.UTF_8)
+
+            fun sized(size: Int) =
+                slackSends("/slack/interactions", "payload" to """{"a":"${"x".repeat(size - frame.length)}"}""").statusCode()
+            assertEquals(200, sized(1024 * 1024))
+            assertEquals(413, sized(1024 * 1024 + 1))
+        }
+
+        @Test
+        fun `a payload that is no Slack interaction is a bad request`() {
+            assertEquals(400, slackSends("/slack/interactions", "payload" to "no json").statusCode())
+            assertEquals(400, slackSends("/slack/interactions").statusCode())
+        }
+
+        @Test
+        fun `Slack is slow to name the person, and the audit still says who was refused`() =
+            suspendTest {
+                Slack.member("U8SLOW", "viewer@example.com", delayMillis = 3000)
+                auditLog.flush()
+                val before = audited.records.size
+                type("declare SEV2 checkout Slow refusal", "U8SLOW")
+                auditLog.flush()
+                val records = audited.records.drop(before).filter { it.action == "http:POST /slack/commands" }
+                assertEquals(listOf("viewer@example.com" to "forbidden"), records.map { it.actor.email to it.reason })
             }
 
         @Test

@@ -1,7 +1,6 @@
 package mayday.chat.application.slack
 
 import jakarta.servlet.http.HttpServletRequest
-import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -15,7 +14,12 @@ import mayday.MaydayProperties
 import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.primary.Alerts
+import mayday.audit.domain.model.AuditActor
+import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.model.AuditContext
+import mayday.audit.domain.model.AuditEntry
+import mayday.audit.domain.model.AuditOutcome
+import mayday.audit.domain.primary.AuditTrail
 import mayday.chat.domain.model.ChatAnswer
 import mayday.chat.domain.services.ChatCommands
 import mayday.chat.domain.services.answer
@@ -62,6 +66,7 @@ class SlackEndpoints(
     private val commands: ChatCommands,
     private val alerts: Alerts,
     private val slack: SlackClient,
+    private val audit: AuditTrail,
     private val props: MaydayProperties,
 ) : DisposableBean {
     private val log = Logger.getLogger("mayday.slack")
@@ -69,7 +74,7 @@ class SlackEndpoints(
     private val scope = CoroutineScope(work + Dispatchers.Default)
 
     @PostMapping("/slack/commands")
-    suspend fun command(request: HttpServletRequest): ResponseEntity<Unit> {
+    fun command(request: HttpServletRequest): ResponseEntity<Unit> {
         val form = request.signedForm()
 
         suspend fun say(text: String) = slack.respond(form["response_url"].orEmpty(), text)
@@ -83,7 +88,7 @@ class SlackEndpoints(
 
     /** A button of a page. The message then shows the state of the alert, or the reason in its thread. */
     @PostMapping("/slack/interactions")
-    suspend fun interaction(request: HttpServletRequest): ResponseEntity<Unit> {
+    fun interaction(request: HttpServletRequest): ResponseEntity<Unit> {
         val payload = request.signedForm()["payload"].orEmpty().asInteraction()
         val action = (payload["actions"] as? JsonArray)?.firstOrNull() as? JsonObject
         val press: suspend () -> Alert =
@@ -107,42 +112,52 @@ class SlackEndpoints(
         )
     }
 
-    /** Runs [act] as the Slack member and tells the result. The request waits for [act] only as long as Slack does, for the audit record. */
-    private suspend fun <T> HttpServletRequest.run(
+    /** Answers Slack at once. Then runs [act] as the Slack member, writes the audit record with the outcome, and tells the person. */
+    private fun <T> HttpServletRequest.run(
         slackUserId: String,
         act: suspend () -> T,
         show: suspend (T) -> Unit,
         refuse: suspend (String) -> Unit,
     ): ResponseEntity<Unit> {
-        val audit = getAttribute(AuditFilter.CONTEXT) as AuditContext
-        val refusal = CompletableDeferred<String?>()
-        scope.launch(audit) {
+        val context = getAttribute(AuditFilter.CONTEXT) as AuditContext
+        val action = "http:$method $requestURI"
+        setAttribute(AuditFilter.RECORDED_LATER, true)
+        scope.launch(context) {
+            var refusal: String? = null
             val tell: suspend () -> Unit =
                 try {
                     val token = CallerToken(members.principal(slackUserId), "slack")
-                    audit.caller = token.audit()
+                    context.caller = token.audit()
                     val result = asCaller(token, act)
-                    refusal.complete(null)
                     suspend { show(result) }
                 } catch (e: DomainException) {
-                    refusal.complete(e.code)
+                    refusal = e.code
                     suspend { refuse(e.message.orEmpty()) }
                 } catch (e: SlackException) {
                     log.log(Level.WARNING, "Slack did not tell who the person is", e)
-                    refusal.complete("unavailable")
+                    refusal = "unavailable"
                     suspend { refuse("Slack did not answer Mayday. Nothing changed. Try again.") }
                 } catch (e: Exception) {
                     log.log(Level.SEVERE, "A Slack request failed", e)
-                    refusal.complete("internal")
+                    refusal = "internal"
                     suspend { refuse("Mayday could not do this. Look at the alert or the incident in Mayday before you try again.") }
                 }
+            audit.emit(
+                AuditEntry(
+                    AuditCategory.AUTHORIZATION,
+                    action,
+                    context.caller ?: AuditActor.anonymous,
+                    AuditOutcome.of(refusal),
+                    reason = refusal,
+                    source = context.source,
+                ),
+            )
             try {
                 tell()
             } catch (e: SlackException) {
                 log.log(Level.WARNING, "Slack did not show the result", e)
             }
         }
-        withTimeoutOrNull(ANSWER_WITHIN) { refusal.await() }?.let { setAttribute(AuditFilter.REASON, it) }
         return ResponseEntity.ok().build()
     }
 
@@ -189,7 +204,6 @@ class SlackEndpoints(
 
     private companion object {
         const val MAX_BODY = 1024 * 1024
-        val ANSWER_WITHIN = 2.seconds
         val SHUTDOWN_WAIT = 10.seconds
     }
 }

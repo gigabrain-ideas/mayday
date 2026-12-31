@@ -26,6 +26,8 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
+      # preStop, then open streams, then the Slack commands that Mayday already accepted.
+      terminationGracePeriodSeconds: 60
       serviceAccountName: {{ include "mayday.serviceAccountName" . }}
       securityContext:
         runAsNonRoot: true

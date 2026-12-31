@@ -69,10 +69,11 @@ object Slack {
         workspace: String = WORKSPACE,
         confirmed: Boolean = true,
         deleted: Boolean = false,
+        delayMillis: Int = 0,
     ) {
         val user =
             """{"ok":true,"user":{"id":"$id","team_id":"$workspace","deleted":$deleted,"is_bot":false,"is_email_confirmed":$confirmed,"profile":{"email":"$email"}}}"""
-        stub("users.info", user, "user" to id)
+        stub("users.info", user, "user" to id, delayMillis = delayMillis)
         stub("users.lookupByEmail", user, "email" to email)
     }
 
