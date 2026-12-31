@@ -2,7 +2,9 @@ package mayday.e2e
 
 import com.microsoft.playwright.Locator
 import com.microsoft.playwright.Page
+import com.microsoft.playwright.Request
 import com.microsoft.playwright.Route
+import com.microsoft.playwright.assertions.LocatorAssertions
 import com.microsoft.playwright.options.AriaRole
 import kotlinx.coroutines.runBlocking
 import mayday.alerting.domain.model.AlertSignal
@@ -15,6 +17,7 @@ import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Severity
 import mayday.shared.domain.secondary.EventBus
+import mayday.shared.infrastructure.testcontainers.Keycloak
 import org.springframework.test.context.TestPropertySource
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
@@ -22,7 +25,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /** Responders declare, acknowledge and update incidents, and the pages stay correct when a load or a live reload fails. */
-@TestPropertySource(properties = ["mayday.test.context=e2e-incidents"])
+@TestPropertySource(properties = ["mayday.test.context=e2e-incidents", "mayday.live-ping-interval=300ms"])
 class IncidentUseCaseTest : BrowserContract() {
     @Test
     fun `4 a declared incident raises an alert for the incident`() {
@@ -229,4 +232,102 @@ class IncidentUseCaseTest : BrowserContract() {
         val titles = runBlocking { asCaller(principal("admin")) { listOf(id, other).map { incidentQueries.get(it).title } } }
         assertEquals(listOf(first, second), titles)
     }
+
+    @Test
+    fun `40 a responder watches an incident longer than the access token lives and still sees the updates of others`() {
+        val incident =
+            runBlocking {
+                asCaller(principal("admin")) {
+                    incidentService.declare(NewIncident(unique("Payments fail"), severity = Severity.SEV2, teamIds = listOf(team.id)))
+                }
+            }
+        val streams = openStreams()
+        useShortAccessTokens()
+        signIn()
+        page.navigate("/incidents/${incident.id}")
+        assertThat(page.getByRole(AriaRole.HEADING, Page.GetByRoleOptions().setName(incident.title))).isVisible()
+
+        // The server ends the live stream when its token expires. The update comes while the page has no stream.
+        page.waitForCondition { streams.size == 1 }
+        page.waitForCondition { streams.isEmpty() }
+        runBlocking { asCaller(principal("admin")) { incidentService.addEntry(incident.id, "The payment provider is back.") } }
+
+        assertThat(page.getByText("The payment provider is back.")).isVisible(reconnected)
+        assertThat(button("Sign in")).hasCount(0)
+    }
+
+    @Test
+    fun `41 the identity provider ends the session of a person who only watches a page and Mayday shows the sign-in page`() {
+        val person = unique("watcher").replace(' ', '-')
+        Keycloak.createUser(person, emptyList())
+        useShortAccessTokens()
+        signIn(person)
+
+        Keycloak.endSessions(person)
+
+        assertThat(button("Sign in")).isVisible(reconnected)
+    }
+
+    @Test
+    fun `42 a responder opens another page while the live stream is down and still sees how many alerts fire`() {
+        val alert = AlertSignal(unique("Disk full"), Severity.SEV4, listOf("checkout"))
+        runBlocking { asCaller(principal("admin")) { alertService.ingest(alert) } }
+        val streams = openStreams()
+        val counts = CopyOnWriteArrayList<Request>()
+        page.onRequestFinished { if (it.url().endsWith("/CountAlerts")) counts += it }
+        signIn("lead")
+        val badge = page.locator("aside span[aria-label$=' firing']")
+        assertThat(badge).isVisible()
+        // The page loads the count when it opens, and again up to 5 seconds after its first stream connects.
+        page.waitForCondition { counts.size == 2 && streams.size == 1 }
+
+        // Mayday ends the streams of a disabled person. After that, the page waits at least 1 second before it opens a new stream.
+        disable("lead", true)
+        page.waitForCondition { streams.isEmpty() }
+        assertThat(badge).hasCount(0)
+        disable("lead", false)
+        page.getByRole(AriaRole.LINK, Page.GetByRoleOptions().setName("On-call")).click()
+
+        assertThat(badge).isVisible()
+    }
+
+    @Test
+    fun `43 a responder opens two pages while the live stream is down and the tab holds only one stream after that`() {
+        val streams = openStreams()
+        signIn("lead")
+        page.waitForCondition { streams.size == 1 }
+        disable("lead", true)
+        page.waitForCondition { streams.isEmpty() }
+        disable("lead", false)
+
+        // The stream of the first page fails, so the stream of the second page replaces two that wait for their next attempt.
+        page.route("**/mayday.v1.EventService/Subscribe") { it.fulfill(Route.FulfillOptions().setStatus(503)) }
+        page.waitForResponse("**/mayday.v1.EventService/Subscribe") {
+            page.getByRole(AriaRole.LINK, Page.GetByRoleOptions().setName("On-call")).click()
+        }
+        page.unroute("**/mayday.v1.EventService/Subscribe")
+        page.getByRole(AriaRole.LINK, Page.GetByRoleOptions().setName("Alerts")).click()
+        page.waitForCondition { streams.size == 1 }
+
+        // A stream waits at most 11 seconds before its next attempt.
+        page.waitForTimeout(11_500.0)
+        assertEquals(1, streams.size)
+    }
+
+    private fun disable(
+        name: String,
+        disabled: Boolean,
+    ) = runBlocking { asCaller(principal("admin")) { identityService.updateUser(userOf(name).id, disabled = disabled) } }
+
+    /** The live streams that the page has open now. The browser reports a stream that ended as a finished or a failed request. */
+    private fun openStreams(): List<Request> {
+        val streams = CopyOnWriteArrayList<Request>()
+        page.onRequest { if (it.url().endsWith("/mayday.v1.EventService/Subscribe")) streams += it }
+        page.onRequestFinished { streams -= it }
+        page.onRequestFailed { streams -= it }
+        return streams
+    }
+
+    /** Time for two streams to end (5 s each), the waits after them (at most 11 s and 21 s) and a reload (at most 5 s). */
+    private val reconnected = LocatorAssertions.IsVisibleOptions().setTimeout(50_000.0)
 }

@@ -6,6 +6,7 @@ import com.microsoft.playwright.BrowserType
 import com.microsoft.playwright.Locator
 import com.microsoft.playwright.Page
 import com.microsoft.playwright.Playwright
+import com.microsoft.playwright.Route
 import com.microsoft.playwright.Tracing
 import com.microsoft.playwright.assertions.PlaywrightAssertions
 import com.microsoft.playwright.options.AriaRole
@@ -116,6 +117,14 @@ abstract class BrowserContract : ServerContract() {
         button("Sign in").click()
         fillLogin(username)
         assertThat(page.getByRole(AriaRole.HEADING, Page.GetByRoleOptions().setName("Incidents"))).isVisible()
+    }
+
+    /** From the next page load, the access token of a person expires after 5 seconds. The refresh token still renews it. */
+    protected fun useShortAccessTokens() {
+        page.route("**/config.json") { route ->
+            val answer = route.fetch()
+            route.fulfill(Route.FulfillOptions().setResponse(answer).setBody(answer.text().replace("mayday-web", "mayday-web-short")))
+        }
     }
 
     /**

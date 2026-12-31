@@ -10,7 +10,6 @@ interface Entry { listener: Listener; topic: Topic }
 const entries = new Set<Entry>();
 let stream: { ctl: AbortController; key: string; members: Set<Entry> } | null = null;
 let syncTimer: number | undefined;
-let connectedBefore = false;
 
 /**
  * Wait before reconnect attempt [n] (0 = first): a random time between 1 s and a limit that doubles from 10 s up to 60 s.
@@ -33,7 +32,8 @@ function wanted() {
 /**
  * Keeps one stream with the filter the listeners need. When the filter changes (a page opens or closes), a new stream opens first and
  * the old one closes after the new one is connected. Each listener that joined before the stream connected, also on the first stream
- * of a page load, reloads once after it connects: a change between its load and the connect has no event on the stream.
+ * of a page load, reloads once after it connects: a change between its load and the connect has no event on the stream. After a
+ * stream is lost, the next connect of any stream reloads every listener.
  */
 function syncLive() {
   window.clearTimeout(syncTimer);
@@ -41,47 +41,50 @@ function syncLive() {
     const filter = wanted();
     const key = JSON.stringify(filter);
     if (stream?.key === key) return;
-    const previous = stream;
+    let previous = stream;
     const ctl = new AbortController();
     const current = { ctl, key, members: new Set<Entry>() };
     stream = current;
+    // A stream that is replaced before it connected takes the one that it was to replace with it.
+    ctl.signal.addEventListener("abort", () => previous?.ctl.abort());
     run(filter, ctl, () => {
       previous?.ctl.abort();
       const caughtUp = streamEvent("live.connected");
       const missed = [...entries].filter((e) => !previous?.members.has(e));
+      previous = null;
       current.members = new Set(entries);
       missed.forEach((e) => e.listener(caughtUp));
+    }, () => {
+      previous?.members.clear();
+      current.members.clear();
+      emit(streamEvent("live.disconnected"));
     });
   }, 50);
 }
 
-async function run(filter: { types: string[]; subjectIds: string[] }, ctl: AbortController, onFirstConnect: () => void) {
+async function run(filter: { types: string[]; subjectIds: string[] }, ctl: AbortController, onConnected: () => void, onLost: () => void) {
   let attempt = 0;
-  let reconnect = false;
-  let onConnected: (() => void) | null = onFirstConnect;
   while (!ctl.signal.aborted) {
     const started = Date.now();
+    let accepted = false;
     try {
       for await (const e of subscribeEvents(ctl.signal, filter)) {
         if (e.type === "live.connected") {
-          onConnected?.();
-          onConnected = null;
-          // The first connect of this tab, or a stream that replaces another, is no resync: no event was lost.
-          if (!reconnect || !connectedBefore) { connectedBefore = true; continue; }
-        }
-        emit(e);
+          accepted = true;
+          onConnected();
+        } else emit(e);
       }
     } catch (e) {
-      // Signed out (session expired, user disabled): show sign-in instead of retrying for ever.
-      if (ConnectError.from(e).code === Code.Unauthenticated) {
+      // The server ends an accepted stream when its access token expires: the next stream gets the current token. A stream that the
+      // server refuses from the start has no valid token: the session is over, so show sign-in instead of retrying for ever.
+      if (!accepted && ConnectError.from(e).code === Code.Unauthenticated) {
         signedOut();
         if (stream?.ctl === ctl) stream = null;
         return;
       }
     }
     if (ctl.signal.aborted) break;
-    emit(streamEvent("live.disconnected"));
-    reconnect = true;
+    onLost();
     if (Date.now() - started > 60_000) attempt = 0;
     await new Promise((r) => setTimeout(r, reconnectDelay(attempt++)));
   }
@@ -90,7 +93,6 @@ async function run(filter: { types: string[]; subjectIds: string[] }, ctl: Abort
 export function closeLive() {
   stream?.ctl.abort();
   stream = null;
-  connectedBefore = false;
 }
 
 /** Adds a listener and widens the stream to its topic. The result removes it again. */

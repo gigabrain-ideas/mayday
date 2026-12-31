@@ -155,13 +155,6 @@ object Keycloak {
         group: String,
         member: Boolean,
     ) {
-        val user =
-            adminRead("/users?username=$username&exact=true")
-                .jsonArray
-                .single()
-                .jsonObject
-                .getValue("id")
-                .jsonPrimitive.content
         val id =
             adminRead("/groups?search=$group&exact=true")
                 .jsonArray
@@ -169,8 +162,19 @@ object Keycloak {
                 .jsonObject
                 .getValue("id")
                 .jsonPrimitive.content
-        admin(if (member) "PUT" else "DELETE", "/users/$user/groups/$id")
+        admin(if (member) "PUT" else "DELETE", "/users/${userId(username)}/groups/$id")
     }
+
+    /** Ends each session of a realm user, as an identity administrator does. The refresh tokens of the user stop working. */
+    fun endSessions(username: String) = admin("POST", "/users/${userId(username)}/logout")
+
+    private fun userId(username: String) =
+        adminRead("/users?username=$username&exact=true")
+            .jsonArray
+            .single()
+            .jsonObject
+            .getValue("id")
+            .jsonPrimitive.content
 
     private fun adminToken() =
         grant(

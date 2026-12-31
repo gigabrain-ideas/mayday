@@ -50,6 +50,7 @@ Errors:
 - Unary and server-streaming calls. The response is a stream of length-prefixed frames. The status (`grpc-status`, `grpc-message`, `mayday-error-code`) is in the last frame, or in the response headers when the call fails before a message.
 - An unknown method answers `UNIMPLEMENTED` (12).
 - A reverse proxy in front of the gateway must not buffer responses, because `EventService.Subscribe` is a long stream.
+- Mayday ends an `EventService.Subscribe` stream with `UNAUTHENTICATED` when its access token expires. Get a new token, open the stream again after a short random wait, and load the data again, because events between the two streams are lost.
 
 ## HTTP endpoints
 
