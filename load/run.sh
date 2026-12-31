@@ -55,12 +55,14 @@ intake() { # $1 = count; alerts through the public intake (dedup, incidents, esc
   rm -f "$jar"
 }
 
-TEMPLATE=mayday_seed_$SEED
+# The name holds the checksum of the seed, so a changed seed makes a new template.
+TEMPLATE=mayday_seed_${SEED}_$(cksum < load/seed.sql | cut -d' ' -f1)
 if [ -z "$($PG -d postgres -c "select 1 from pg_database where datname='$TEMPLATE'")" ]; then
   echo "seeding $TEMPLATE (once)"
   $PG -d postgres -c "create database $TEMPLATE"
   start_app $TEMPLATE
-  docker exec -i $DB psql -U mayday -d $TEMPLATE -q < load/seed.sql >/dev/null
+  docker exec -i $DB psql -U mayday -d "$TEMPLATE" -q -v ON_ERROR_STOP=1 < load/seed.sql >/dev/null || {
+    $PG -d postgres -c "drop database $TEMPLATE with (force)"; echo "load/seed.sql failed"; exit 1; }
   [ "$SEED" = outage ] && intake 2000
   docker rm -f $APP >/dev/null
 fi

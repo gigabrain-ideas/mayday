@@ -37,7 +37,7 @@ STOP=1 load/run.sh                     # remove the containers
 `run.sh` does this:
 
 1. Starts PostgreSQL (`mayday-load-db`, 4 CPU, 3 GiB).
-2. The first time only, makes the template database `mayday_seed_<seed>`.
+2. The first time only, makes the template database `mayday_seed_<seed>_<checksum of seed.sql>`. A seed that fails stops the run and leaves no template.
 3. Before each run, makes the `mayday` database again from the template, so each run starts from the same data.
 4. Starts the app as one pod-sized container (`CPUS=2`, `MEM=2g`, `POOL=20`). For the test only, the app runs a GC cycle every 5 s, so its live set is current.
 5. Runs the generator in its own container (`GEN_CPUS=4`, `GEN_MEM=4g`) on the same Docker network: no host port proxy between generator and app, and one kernel clock, so event delays are real.

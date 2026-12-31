@@ -1,16 +1,32 @@
 package mayday.shared.domain.secondary.postgres
 
 import mayday.ComponentTest
+import mayday.alerting.domain.model.AlertFilter
+import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.secondary.AlertRepository
+import mayday.history.domain.model.Subject
+import mayday.history.domain.model.SubjectType
+import mayday.history.domain.secondary.ActivityRepository
+import mayday.incidents.domain.model.IncidentFilter
+import mayday.incidents.domain.model.IncidentStatus
+import mayday.incidents.domain.secondary.IncidentRepository
 import mayday.oncall.domain.model.PeriodUnit
 import mayday.oncall.domain.model.ScheduleRotation
 import mayday.oncall.domain.secondary.ScheduleRepository
+import mayday.organization.domain.model.OrgRole
+import mayday.organization.domain.model.Team
+import mayday.organization.domain.model.User
+import mayday.organization.domain.secondary.TeamRepository
+import mayday.organization.domain.secondary.UserRepository
+import mayday.shared.application.demo.Demo
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.secondary.StoreContract
 import mayday.shared.infrastructure.testcontainers.PostgresTest
 import mayday.suspendTest
 import org.flywaydb.core.Flyway
 import org.springframework.beans.factory.annotation.Autowired
+import java.nio.file.Files
+import java.nio.file.Path
 import java.time.Instant
 import javax.sql.DataSource
 import kotlin.test.Test
@@ -25,6 +41,10 @@ class PostgresStoreContractTest
         private val dataSource: DataSource,
         private val scheduleRepository: ScheduleRepository,
         private val alertRepository: AlertRepository,
+        private val incidentRepository: IncidentRepository,
+        private val activityRepository: ActivityRepository,
+        private val teamRepository: TeamRepository,
+        private val userRepository: UserRepository,
     ) : StoreContract() {
         @Test
         fun `an open alert saved before many teams is still found by its team and fingerprint`() =
@@ -79,6 +99,37 @@ class PostgresStoreContractTest
                     listOf(ScheduleRotation("", start, 2, PeriodUnit.DAYS, listOf(user))),
                     scheduleRepository.get(schedule)!!.rotations,
                 )
+            }
+
+        @Test
+        fun `the load test starts with a history that Mayday reads like its own`() =
+            suspendTest {
+                val teams = listOf("checkout", "sre").map { Team(Ids.new(), it, it, createdAt = Instant.EPOCH) }
+                teams.forEach { teamRepository.save(it) }
+                val admin = User(Ids.new(), Demo.ADMIN_EMAIL, "Alex Admin", OrgRole.ADMIN, createdAt = Instant.EPOCH)
+                userRepository.save(admin)
+                dataSource.connection.use { c ->
+                    c.createStatement().use { s ->
+                        s.execute("set seed.alerts = 40; set seed.incidents = 6")
+                        s.execute(Files.readString(Path.of("load/seed.sql")))
+                        s.execute("reset seed.alerts; reset seed.incidents")
+                    }
+                }
+
+                assertEquals(40, alertRepository.count(AlertFilter(statuses = setOf(AlertStatus.RESOLVED))))
+                val alert = alertRepository.list(AlertFilter(query = "History alert 40 "), null, 10).items.single()
+                assertEquals(mapOf("service" to "svc-40", "region" to "eu-west-1"), alert.labels)
+                assertEquals(alert, alertRepository.latestByFingerprint(alert.teamIds, alert.fingerprint), "a repeated signal finds it")
+
+                val incidents = incidentRepository.list(IncidentFilter(), null, 10).items
+                assertEquals((6 downTo 1).map { "History incident $it degraded svc-$it" }, incidents.map { it.title })
+                assertEquals(setOf(IncidentStatus.CLOSED), incidents.map { it.status }.toSet())
+                assertEquals(teams.map { it.id }.toSet(), incidents.flatMap { it.teamIds }.toSet())
+                assertEquals(
+                    (1..5).map { "Synthetic timeline note $it" to admin.id },
+                    activityRepository.list(Subject(SubjectType.INCIDENT, incidents.first().id)).map { it.text to it.actor.id },
+                )
+                assertEquals(incidents.first().number + 1, incidentRepository.nextNumber(), "new incidents continue the numbers")
             }
 
         /** Only this test drops and rebuilds its own schema; the application keeps Flyway clean disabled. */
