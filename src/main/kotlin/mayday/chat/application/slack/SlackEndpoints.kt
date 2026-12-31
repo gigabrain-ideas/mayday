@@ -23,8 +23,8 @@ import mayday.audit.domain.primary.AuditTrail
 import mayday.chat.domain.model.ChatAnswer
 import mayday.chat.domain.services.ChatCommands
 import mayday.chat.domain.services.answer
-import mayday.organization.domain.services.CallerToken
-import mayday.organization.domain.services.asCaller
+import mayday.organization.domain.primary.CallerToken
+import mayday.organization.domain.primary.asCaller
 import mayday.shared.application.http.AuditFilter
 import mayday.shared.domain.model.DomainException
 import mayday.shared.domain.model.Ids

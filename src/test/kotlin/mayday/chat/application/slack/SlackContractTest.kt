@@ -22,7 +22,7 @@ import mayday.oncall.domain.model.EscalationLevel
 import mayday.oncall.domain.model.EscalationPolicyInput
 import mayday.oncall.domain.model.EscalationTarget
 import mayday.oncall.domain.model.TargetKind
-import mayday.organization.domain.services.asCaller
+import mayday.organization.domain.primary.asCaller
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Severity
