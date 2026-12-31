@@ -25,13 +25,14 @@ jobs:
     steps:
       - uses: actions/checkout@v7
       - uses: docker/setup-buildx-action@v4
+      # Only main writes the layer cache: GitHub shows the cache of a pull request to no other branch, and all caches share 10 GB.
       - name: Back-end image builds
         uses: docker/build-push-action@v7
         with:
           context: .
           push: false
           cache-from: type=gha,scope=mayday
-          cache-to: type=gha,scope=mayday,mode=max
+          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,scope=mayday,mode=max' || '' }}
       - name: Front-end image builds
         uses: docker/build-push-action@v7
         with:
@@ -39,4 +40,4 @@ jobs:
           target: frontend
           push: false
           cache-from: type=gha,scope=mayday-frontend
-          cache-to: type=gha,scope=mayday-frontend,mode=max
+          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,scope=mayday-frontend,mode=max' || '' }}
