@@ -43,6 +43,7 @@ abstract class BrowserContract : ServerContract() {
     private lateinit var browser: Browser
     private lateinit var context: BrowserContext
     protected lateinit var page: Page
+    protected val webUrl: String get() = gateway.url
     private var failed = false
 
     @RegisterExtension
@@ -77,6 +78,11 @@ abstract class BrowserContract : ServerContract() {
         open(timeZone)
     }
 
+    /** Continues in a new tab. It shares the cookies of the browser, for example the session at the identity provider, and not the tokens of the first tab. */
+    protected fun useNewTab() {
+        page = context.newPage()
+    }
+
     private fun open(timeZone: String?) {
         val options = Browser.NewContextOptions().setBaseURL(gateway.url).setViewportSize(1440, 900)
         context = browser.newContext(if (timeZone == null) options else options.setTimezoneId(timeZone))
@@ -104,16 +110,22 @@ abstract class BrowserContract : ServerContract() {
 
     /**
      * Signs in like a person: the Sign in button leads to the Keycloak login page, which returns to the incidents.
-     * The login form is found by the field names that Keycloak reads and the id of its submit button, which stay the same in each theme
-     * and language. The password of each test realm user is "<username>-password".
      */
     protected fun signIn(username: String = "admin") {
         page.navigate("/")
         button("Sign in").click()
+        fillLogin(username)
+        assertThat(page.getByRole(AriaRole.HEADING, Page.GetByRoleOptions().setName("Incidents"))).isVisible()
+    }
+
+    /**
+     * Fills in the Keycloak login page. The form is found by the field names that Keycloak reads and the id of its submit button, which stay
+     * the same in each theme and language. The password of each test realm user is "<username>-password".
+     */
+    protected fun fillLogin(username: String) {
         page.locator("input[name=username]").fill(username)
         page.locator("input[name=password]").fill("$username-password")
         page.locator("#kc-login").click()
-        assertThat(page.getByRole(AriaRole.HEADING, Page.GetByRoleOptions().setName("Incidents"))).isVisible()
     }
 
     protected fun button(
