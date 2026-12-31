@@ -29,13 +29,14 @@ data class LoadSettings(
 )
 
 /**
- * Demo load: runs `load/LoadGen.java` (the generator of Mayday's `make load`, unchanged) as a child process against the Mayday of
- * the local stack. Virtual users sign in, open lists and read alerts and incidents at random, with live updates.
+ * Demo load: runs `load/LoadGen.java` (the generator of Mayday's `make load`, unchanged) as a child process against the gateway of
+ * the local stack. Virtual users sign in at Keycloak, open lists and read alerts and incidents at random, with live updates.
  * This load is for watching Mayday in Grafana; it is no benchmark (the stack shares the machine's CPUs). `make load` stays the
  * benchmark: it uses its own containers, and this runner refuses to start while a benchmark answers on [benchmarkProbe].
  */
 class LoadRunner(
-    private val maydayUrl: String,
+    private val gatewayUrl: String,
+    private val tokenUrl: String,
     private val metricsUrl: String?,
     private val loadGenClasspath: String,
     private val benchmarkProbe: String?,
@@ -75,7 +76,9 @@ class LoadRunner(
             loadGenClasspath,
             "LoadGen",
             "--base",
-            maydayUrl,
+            gatewayUrl,
+            "--token-url",
+            tokenUrl,
             "--users",
             "${s.users}",
             "--ramp",

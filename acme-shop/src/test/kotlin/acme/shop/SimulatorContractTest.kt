@@ -159,7 +159,8 @@ class SimulatorContractTest {
         assertNull(LoadRunner.parse("burst: 200 alerts in 10 s"))
         val cmd =
             LoadRunner(
-                "http://mayday:8080",
+                "http://gateway:8080",
+                "http://keycloak:8081/realms/mayday/protocol/openid-connect/token",
                 "http://mayday:9091/metrics",
                 "/opt/mayday/load",
                 null,
@@ -171,7 +172,7 @@ class SimulatorContractTest {
                 listOf(
                     "LoadGen",
                     "--base",
-                    "http://mayday:8080",
+                    "http://gateway:8080",
                     "--users",
                     "500",
                     "--run-id",

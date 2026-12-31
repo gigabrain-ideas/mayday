@@ -29,6 +29,8 @@ data class SimulatorConfig(
     val port: Int = 8090,
     /** Mayday as the shop reaches it (the container name in the local stack). */
     val maydayUrl: String = "http://mayday:8080",
+    /** The gateway in front of Mayday, for the virtual users of the demo load. */
+    val gatewayUrl: String = "http://gateway:8080",
     /** Mayday as the browser of the person reaches it, for links on the control page. */
     val maydayPublicUrl: String = "http://localhost:8080",
     /** Grafana as the shop reaches it, to deploy its rules and dashboard. Null: deploy nothing. */
@@ -48,6 +50,7 @@ data class SimulatorConfig(
             SimulatorConfig(
                 port = env["ACME_PORT"]?.toIntOrNull() ?: 8090,
                 maydayUrl = env["ACME_MAYDAY_URL"] ?: "http://mayday:8080",
+                gatewayUrl = env["ACME_GATEWAY_URL"] ?: "http://gateway:8080",
                 maydayPublicUrl = env["ACME_MAYDAY_PUBLIC_URL"] ?: "http://localhost:8080",
                 grafanaUrl = env["ACME_GRAFANA_URL"]?.ifBlank { null },
                 grafanaToken = env["ACME_GRAFANA_TOKEN"]?.ifBlank { null },
@@ -75,7 +78,8 @@ class Simulator(
     val shop: Shop = Shop(),
     sink: AlertSink = HttpIntake(config.maydayUrl, ClientCredentials(config.tokenUrl, config.clientId, config.clientSecret)),
     speed: Double = 1.0,
-    val load: LoadRunner = LoadRunner(config.maydayUrl, config.maydayMetricsUrl, config.loadGenClasspath, config.benchmarkProbe),
+    val load: LoadRunner =
+        LoadRunner(config.gatewayUrl, config.tokenUrl, config.maydayMetricsUrl, config.loadGenClasspath, config.benchmarkProbe),
 ) : AutoCloseable {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
     val traces = ShopTraces(shop, config.otlpEndpoint)

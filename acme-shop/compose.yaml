@@ -28,6 +28,7 @@ services:
       dev.local.metrics.port: "8090"
     environment:
       ACME_MAYDAY_URL: ${ACME_MAYDAY_URL:-http://mayday:8080}
+      ACME_GATEWAY_URL: ${ACME_GATEWAY_URL:-http://gateway:8080}
       ACME_TOKEN_URL: ${ACME_TOKEN_URL:-http://keycloak:8081/realms/mayday/protocol/openid-connect/token}
       ACME_CLIENT_SECRET: ${ACME_CLIENT_SECRET:-acme-shop-secret}
       ACME_MAYDAY_METRICS_URL: ${ACME_MAYDAY_METRICS_URL:-http://mayday:9091/metrics}
