@@ -1,0 +1,42 @@
+name: Images
+
+# The back-end and front-end images that customers deploy. The back-end builds offline from its library layer, so this
+# fails when that layer does not hold every library.
+on:
+  push:
+    branches: [main]
+    paths: [Dockerfile, .dockerignore, "*.gradle.kts", gradle.properties, "src/main/**", "proto/**", "web/**", .github/workflows/image.yml]
+  pull_request:
+    branches: [main]
+    paths: [Dockerfile, .dockerignore, "*.gradle.kts", gradle.properties, "src/main/**", "proto/**", "web/**", .github/workflows/image.yml]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: image-${{ github.event_name == 'pull_request' && github.head_ref || github.sha }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+jobs:
+  images:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v7
+      - uses: docker/setup-buildx-action@v4
+      - name: Back-end image builds
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          push: false
+          cache-from: type=gha,scope=mayday
+          cache-to: type=gha,scope=mayday,mode=max
+      - name: Front-end image builds
+        uses: docker/build-push-action@v7
+        with:
+          context: .
+          target: frontend
+          push: false
+          cache-from: type=gha,scope=mayday-frontend
+          cache-to: type=gha,scope=mayday-frontend,mode=max

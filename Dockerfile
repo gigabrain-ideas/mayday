@@ -9,11 +9,17 @@ RUN npm run build
 
 FROM gradle:9-jdk25 AS build
 WORKDIR /src
-COPY settings.gradle.kts build.gradle.kts ./
-RUN gradle dependencies -q --no-daemon > /dev/null
+COPY settings.gradle.kts build.gradle.kts gradle.properties ./
+# Gradle downloads the libraries and the compilers only when it has sources, so this layer builds an empty application.
+RUN mkdir -p src/main/kotlin proto \
+    && echo 'fun main() {}' > src/main/kotlin/App.kt \
+    && echo 'syntax = "proto3"; message Empty {} service Warm { rpc Up(Empty) returns (Empty); }' > proto/warm.proto \
+    && gradle bootJar -q --no-daemon \
+    && rm -rf src proto build
 COPY proto ./proto
-COPY src ./src
-RUN gradle bootJar -x test -q --no-daemon
+COPY src/main ./src/main
+# Offline: a change of the sources downloads nothing.
+RUN gradle bootJar -q --no-daemon --offline
 
 # Front-end image: docker build --target frontend -t mayday-frontend .
 FROM nginxinc/nginx-unprivileged:1.29-alpine AS frontend
