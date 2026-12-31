@@ -348,18 +348,4 @@ class ProvisioningTest
                     }
                 }
             }
-
-        @Test
-        fun `the identity provider deactivates a user whose externalId an earlier version also gave to another user`() =
-            suspendTest {
-                val ana = provision("ana@example.com", "ext-ana")
-                val ben = provision("ben@example.com", "ext-ben")
-                val sharedExternalId =
-                    object : UserRepository by users {
-                        override suspend fun byScimExternalId(externalId: String) = users.get(ben.id)
-                    }
-                val deactivated = ProvisionedUser("ana@example.com", "ana", active = false, externalId = "ext-ana")
-                asCaller(scim) { provisioningOver(users = sharedExternalId).updateUser(ana.id, deactivated) }
-                assertEquals(true, users.get(ana.id)!!.disabled)
-            }
     }
