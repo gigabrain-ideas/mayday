@@ -68,7 +68,6 @@ object ActorsT : Rows("actors") {
 }
 
 /** The database finds the row of the actor, or adds it, in the statement that refers to it. */
-@JvmName("setActor")
 fun AssignmentsBuilder.set(
     column: Column<UUID>,
     actor: Actor?,

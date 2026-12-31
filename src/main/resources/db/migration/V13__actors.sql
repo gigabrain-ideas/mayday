@@ -25,12 +25,9 @@ begin
     loop
         old := replace('@_kind, @_user_id, @_agent_id, @_ref, @_name, @_on_behalf_of', '@', place.col);
         execute format('alter table %I add column %I uuid', place.tab, place.col);
-        -- One call for each actor, then one update for all rows.
-        execute format('create temp table moved on commit drop as select a.*, actor_id(%1$s) as id from (select distinct %1$s from %2$I where %3$I is not null) a',
-            old, place.tab, place.col || '_kind');
-        execute format('update %1$I t set %2$I = m.id from moved m where (%3$s) is not distinct from (%4$s)',
-            place.tab, place.col, 't.' || replace(old, ', ', ', t.'), 'm.' || replace(old, ', ', ', m.'));
-        drop table moved;
+        -- One call for each actor, then the same formula as in actor_id for each row: a join with the actors is slow when there are many.
+        execute format('select actor_id(%1$s) from (select distinct %1$s from %2$I where %3$I is not null) a', old, place.tab, place.col || '_kind');
+        execute format('update %I set %I = md5(jsonb_build_array(%s)::text)::uuid where %I is not null', place.tab, place.col, old, place.col || '_kind');
         execute format('alter table %I add foreign key (%I) references actors on delete restrict', place.tab, place.col);
         if place.required then execute format('alter table %I alter column %I set not null', place.tab, place.col); end if;
         execute format('alter table %I drop column %s', place.tab, replace(old, ', ', ', drop column '));
