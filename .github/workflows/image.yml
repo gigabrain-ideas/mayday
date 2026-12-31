@@ -32,7 +32,7 @@ jobs:
           context: .
           push: false
           cache-from: type=gha,scope=mayday
-          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,scope=mayday,mode=max' || '' }}
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,scope=mayday,mode=max' || '' }}
       - name: Front-end image builds
         uses: docker/build-push-action@v7
         with:
@@ -40,4 +40,4 @@ jobs:
           target: frontend
           push: false
           cache-from: type=gha,scope=mayday-frontend
-          cache-to: ${{ github.event_name != 'pull_request' && 'type=gha,scope=mayday-frontend,mode=max' || '' }}
+          cache-to: ${{ github.ref == 'refs/heads/main' && 'type=gha,scope=mayday-frontend,mode=max' || '' }}
