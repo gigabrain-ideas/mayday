@@ -106,6 +106,9 @@ mayday:
     stale-after: 30m
   escalation:
     tick-interval: 15s
+  # Slack app: pages as direct messages, and the /mayday command. See docs/slack.md.
+  slack:
+    api-url: https://slack.com/api/
   # Audit stream for a SIEM (Microsoft Sentinel, Grafana Loki, any HTTP collector). See docs/deployment.md (Audit stream).
   audit:
     sinks: stdout

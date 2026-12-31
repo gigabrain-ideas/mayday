@@ -131,6 +131,12 @@ paging:
   webhookSecret: ""           # signs each page: X-Mayday-Signature = sha256=HMAC(secret, timestamp + "." + body)
   webhookHeaders: ""          # name=value,name2=value2, for example Authorization=Bearer <token>
 
+# Slack app: pages as direct messages with buttons, and the /mayday command. See docs/slack.md.
+# Both values go in the chart secret or in existingSecret (slackBotToken, slackSigningSecret).
+slack:
+  botToken: ""                # xoxb-...; empty: Slack is off
+  signingSecret: ""           # empty: pages only, no buttons and no commands
+
 # Link from a run to its trace. {traceId} is the placeholder, for example https://grafana.example.com/explore?traceId={traceId}
 traceUrlTemplate: ""
 

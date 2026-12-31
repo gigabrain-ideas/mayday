@@ -60,6 +60,7 @@ flowchart LR
     RBK[Runbooks]
   end
   TOOLS[Tools: use cases as tools]
+  CHAT[Chat: commands and buttons, Slack]
   AUD[Audit: stream for the SIEM]
 
   ALR -- opens incidents, adds timeline entries --> INC
@@ -82,6 +83,9 @@ flowchart LR
   ONC --> ORG
   ORG -- TeamMembershipListener --> ONC
   TOOLS --> ONC
+  CHAT --> ALR
+  CHAT --> INC
+  CHAT --> ORG
   ALR -- AlertLifecycle port --> ONC
   ONC -- PolicyReader --> POL
   RBK -- PolicyReader --> POL
@@ -136,6 +140,7 @@ flowchart TB
 | Envoy (`local/envoy/envoy.yaml`, Helm `files/envoy.yaml`) | 8443 mTLS (Helm), 8080 (local); `/mayday.v1.<Service>/<Method>` | The web interface. The gRPC-Web filter turns each call into a native gRPC call to port 9090, so interceptors and authentication are the same. Envoy checks the Keycloak token and applies RBAC first. It passes the HTTP API to port 8080. In Kubernetes it is a sidecar in each Mayday pod. |
 | HTTP edges (`shared/application/http/Edges.kt`) | 8080 | MCP, alert intake for monitoring tools |
 | MCP server (`/mcp`) | 8080 | External agents |
+| Slack (`chat/application/slack/SlackEndpoints.kt`) | 8080, `/slack/commands`, `/slack/interactions` | Slack. The signature of Slack replaces the access token. |
 | SCIM 2.0 (`identity/application/scim/ScimEndpoints.kt`) | 8080, `/scim/v2` | Identity providers (Entra ID, Okta, any SCIM client) |
 | Operations (Actuator) | 8080 (`/livez`, `/readyz`), 9091 | Probes, Prometheus |
 

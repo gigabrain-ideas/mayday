@@ -39,6 +39,12 @@ interface Identity {
     suspend fun signIn(jwt: Jwt): Principal
 
     /**
+     * The principal of the person with [email]. A chat product confirmed that email and vouches for it. The person needs an account, reads and
+     * writes with their own rights, and never administers.
+     */
+    suspend fun principalForChat(email: String): Principal
+
+    /**
      * The principal of [agent] in its run [runId]. With [onBehalfOf] it has the rights of that person, never to administer. Without it, the
      * agent has its own role and team roles. A person who is disabled or unknown is refused: the agent never falls back to its own rights.
      */

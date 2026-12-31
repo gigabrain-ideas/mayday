@@ -43,6 +43,8 @@ static_resources:
                           route: { cluster: mayday_http, timeout: 0s }
                         - match: { path: /mcp }
                           route: { cluster: mayday_http, timeout: 0s }
+                        - match: { prefix: /slack/ }
+                          route: { cluster: mayday_http, timeout: 10s }
                         # The web interface is public: RBAC applies to the Mayday paths only.
                         - match: { prefix: / }
                           route: { cluster: frontend }
@@ -90,6 +92,11 @@ static_resources:
                             permissions:
                               - url_path: { path: { exact: /mayday.v1.AuthService/GetAuthConfig } }
                               - and_rules: { rules: [{ url_path: { path: { exact: /mcp } } }, { header: { name: ":method", string_match: { exact: GET } } }] }
+                            principals: [{ any: true }]
+                          # Slack has no Keycloak token. Mayday checks the Slack signature of each request.
+                          slack:
+                            permissions:
+                              - and_rules: { rules: [{ header: { name: ":method", string_match: { exact: POST } } }, { or_rules: { rules: [{ url_path: { path: { exact: /slack/commands } } }, { url_path: { path: { exact: /slack/interactions } } }] } }] }
                             principals: [{ any: true }]
                           signed-in:
                             permissions: [{ any: true }]

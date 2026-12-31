@@ -110,6 +110,12 @@ class IdentityService(
         return forPerson(agent, user, scopes)
     }
 
+    override suspend fun principalForChat(email: String): Principal =
+        principalForUser(
+            users.byEmail(email.trim().lowercase()) ?: throw Forbidden("Sign in to Mayday one time with $email first."),
+            Principal.DELEGATED,
+        )
+
     override suspend fun principalForRun(
         agent: AgentIdentity,
         runId: UUID,

@@ -341,6 +341,20 @@ variable "audit_sentinel_client_secret" {
   sensitive   = true
 }
 
+# ---- Slack (docs/slack.md) ----
+variable "slack_bot_token" {
+  description = "Bot token of the Slack app (xoxb-...). Mayday sends pages as direct messages. Empty: Slack is off."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+variable "slack_signing_secret" {
+  description = "Signing secret of the Slack app, for the /mayday command and the buttons of a page. Empty: pages only."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
 # ---- Escalation pages (docs/api.md (Page webhook)) ----
 variable "paging_webhook_url" {
   description = "Endpoint that receives each escalation page as JSON (chat bridge, SMS gateway, push service). Empty: pages are only shown in Mayday."

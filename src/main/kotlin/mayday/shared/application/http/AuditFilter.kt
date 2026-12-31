@@ -23,7 +23,7 @@ import org.springframework.web.filter.OncePerRequestFilter
 import org.springframework.web.servlet.HandlerMapping
 
 /**
- * Records each request to the HTTP API (MCP transport, alert intake, SCIM) with its caller and the result.
+ * Records each request to the HTTP API (MCP transport, alert intake, SCIM, Slack commands) with its caller and the result.
  * It runs outside Spring Security, so it records refused tokens too. [AuditContext.current] holds the context on the request thread, and context propagation
  * ([AuditContextAccessor]) gives it to the handler coroutine.
  * A suspend handler answers in an async dispatch, so the record is made when the last dispatch ends.
@@ -62,6 +62,7 @@ class AuditFilter(
             when {
                 MCP.matches(request) -> "mcp"
                 SCIM.matches(request) -> "scim"
+                SLACK.matches(request) -> "slack"
                 else -> "http"
             }
         val ctx =
@@ -130,7 +131,8 @@ class AuditFilter(
         private val MCP_ENDPOINT = paths.matcher("/mcp")
         private val MCP = paths.matcher("/mcp/**")
         private val SCIM = paths.matcher("/scim/**")
-        private val AUDITED = listOf(paths.matcher("/api/**"), MCP, SCIM)
+        private val SLACK = paths.matcher("/slack/**")
+        private val AUDITED = listOf(paths.matcher("/api/**"), MCP, SCIM, SLACK)
     }
 }
 

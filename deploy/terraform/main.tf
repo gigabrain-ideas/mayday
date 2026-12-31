@@ -45,6 +45,8 @@ resource "kubernetes_secret_v1" "mayday" {
     auditLokiToken            = ""
     auditSentinelClientSecret = var.audit_sentinel_client_secret
     auditHttpHeaders          = var.audit_http_headers
+    slackBotToken             = var.slack_bot_token
+    slackSigningSecret        = var.slack_signing_secret
     pagingWebhookSecret       = var.paging_webhook_secret
     pagingWebhookHeaders      = var.paging_webhook_headers
   }

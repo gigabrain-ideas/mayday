@@ -23,6 +23,7 @@ import org.springframework.beans.factory.annotation.Autowired
 import kotlin.test.Test
 import kotlin.test.assertEquals
 import kotlin.test.assertFailsWith
+import kotlin.test.assertNull
 import kotlin.test.assertTrue
 
 @ComponentTest
@@ -130,6 +131,24 @@ class IdentityTest
                 asCaller(token) { identity.requireLiveAccess() }
                 clock.at = jwt.expiresAt!!
                 assertFailsWith<Unauthenticated> { asCaller(token) { identity.requireLiveAccess() } }
+            }
+
+        @Test
+        fun `an administrator who comes from a chat reads and writes, but does not administer`() =
+            suspendTest {
+                val fromChat = identity.principalForChat(" Admin@Example.com ")
+                assertEquals(f.adminUser.id, fromChat.user?.id)
+                assertEquals(setOf(TokenScope.READ, TokenScope.WRITE), fromChat.scopes)
+                assertFailsWith<Forbidden> { asCaller(fromChat) { identity.updateUser(f.memberUser.id, disabled = true) } }
+            }
+
+        @Test
+        fun `a chat signs in nobody who has no account or a disabled one`() =
+            suspendTest {
+                assertFailsWith<Forbidden> { identity.principalForChat("new@example.com") }
+                assertNull(f.users.byEmail("new@example.com"), "a chat creates no account")
+                asCaller(f.admin) { identity.updateUser(f.memberUser.id, disabled = true) }
+                assertFailsWith<Forbidden> { identity.principalForChat("member@example.com") }
             }
 
         @Test
