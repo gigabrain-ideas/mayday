@@ -46,23 +46,26 @@ start_app() { # $1 = database name
 }
 
 intake() { # $1 = count; alerts through the public intake (dedup, incidents, escalation, events, audit)
-  local jar; jar=$(mktemp); curl -s -c "$jar" -o /dev/null -H 'Content-Type: application/json' -H 'X-Requested-With: mayday' \
+  local jar; jar=$(mktemp); curl -sSf -c "$jar" -o /dev/null -H 'Content-Type: application/json' -H 'X-Requested-With: mayday' \
     -d '{"email":"admin@example.com"}' http://127.0.0.1:$PORT/auth/dev-login
   local teams=(checkout billing sre identity) sevs=(SEV1 SEV2 SEV3 SEV3 SEV4 SEV4 SEV4 SEV5)
   for i in $(seq 1 "$1"); do
     echo "{\"title\":\"Seed alert $i on svc-$((i%50))\",\"team\":\"${teams[$((i%4))]}\",\"severity\":\"${sevs[$((i%8))]}\",\"source\":\"prometheus\",\"fingerprint\":\"seed-$i\",\"labels\":{\"service\":\"svc-$((i%50))\"}}"
-  done | tr '\n' '\0' | xargs -0 -P 16 -I{} curl -s -o /dev/null -b "$jar" -H 'Content-Type: application/json' -H 'X-Requested-With: mayday' -d {} http://127.0.0.1:$PORT/api/v1/alerts
+  done | tr '\n' '\0' | xargs -0 -P 16 -I{} curl -sSf -o /dev/null -b "$jar" -H 'Content-Type: application/json' -H 'X-Requested-With: mayday' -d {} http://127.0.0.1:$PORT/api/v1/alerts
   rm -f "$jar"
 }
 
-TEMPLATE=mayday_seed_$SEED
+# The name holds the checksum of the seed, so a changed seed makes a new template.
+TEMPLATE=mayday_seed_${SEED}_$(cksum < load/seed.sql | cut -d' ' -f1)
 if [ -z "$($PG -d postgres -c "select 1 from pg_database where datname='$TEMPLATE'")" ]; then
   echo "seeding $TEMPLATE (once)"
-  $PG -d postgres -c "create database $TEMPLATE"
-  start_app $TEMPLATE
-  docker exec -i $DB psql -U mayday -d $TEMPLATE -q < load/seed.sql >/dev/null
+  # The template gets its name last, so a run that stops halfway leaves no template.
+  $PG -d postgres -c "drop database if exists ${TEMPLATE}_new with (force)" -c "create database ${TEMPLATE}_new"
+  start_app "${TEMPLATE}_new"
+  docker exec -i $DB psql -U mayday -d "${TEMPLATE}_new" -q -v ON_ERROR_STOP=1 < load/seed.sql >/dev/null
   [ "$SEED" = outage ] && intake 2000
   docker rm -f $APP >/dev/null
+  $PG -d postgres -c "alter database ${TEMPLATE}_new rename to $TEMPLATE"
 fi
 
 $PG -d postgres -c "drop database if exists mayday with (force)" -c "create database mayday template $TEMPLATE"
