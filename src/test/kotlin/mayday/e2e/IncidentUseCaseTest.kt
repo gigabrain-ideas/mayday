@@ -2,7 +2,9 @@ package mayday.e2e
 
 import com.microsoft.playwright.Locator
 import com.microsoft.playwright.Page
+import com.microsoft.playwright.Request
 import com.microsoft.playwright.Route
+import com.microsoft.playwright.assertions.LocatorAssertions
 import com.microsoft.playwright.options.AriaRole
 import kotlinx.coroutines.runBlocking
 import mayday.alerting.domain.model.AlertSignal
@@ -15,6 +17,7 @@ import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Severity
 import mayday.shared.domain.secondary.EventBus
+import mayday.shared.infrastructure.testcontainers.Keycloak
 import org.springframework.test.context.TestPropertySource
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
@@ -22,7 +25,7 @@ import kotlin.test.Test
 import kotlin.test.assertEquals
 
 /** Responders declare, acknowledge and update incidents, and the pages stay correct when a load or a live reload fails. */
-@TestPropertySource(properties = ["mayday.test.context=e2e-incidents"])
+@TestPropertySource(properties = ["mayday.test.context=e2e-incidents", "mayday.live-ping-interval=300ms"])
 class IncidentUseCaseTest : BrowserContract() {
     @Test
     fun `4 a declared incident raises an alert for the incident`() {
@@ -229,4 +232,44 @@ class IncidentUseCaseTest : BrowserContract() {
         val titles = runBlocking { asCaller(principal("admin")) { listOf(id, other).map { incidentQueries.get(it).title } } }
         assertEquals(listOf(first, second), titles)
     }
+
+    @Test
+    fun `40 a responder watches an incident longer than the access token lives and still sees the updates of others`() {
+        val incident =
+            runBlocking {
+                asCaller(principal("admin")) {
+                    incidentService.declare(NewIncident(unique("Payments fail"), severity = Severity.SEV2, teamIds = listOf(team.id)))
+                }
+            }
+        val streams = CopyOnWriteArrayList<Request>()
+        page.onRequest { if (it.url().endsWith("/mayday.v1.EventService/Subscribe")) streams += it }
+        page.onRequestFailed { streams -= it }
+        useShortAccessTokens()
+        signIn()
+        page.navigate("/incidents/${incident.id}")
+        assertThat(page.getByRole(AriaRole.HEADING, Page.GetByRoleOptions().setName(incident.title))).isVisible()
+
+        // The server ends the live stream when its token expires. The update comes while the page has no stream.
+        page.waitForCondition { streams.size == 1 }
+        page.waitForCondition { streams.isEmpty() }
+        runBlocking { asCaller(principal("admin")) { incidentService.addEntry(incident.id, "The payment provider is back.") } }
+
+        assertThat(page.getByText("The payment provider is back.")).isVisible(reconnected)
+        assertThat(button("Sign in")).hasCount(0)
+    }
+
+    @Test
+    fun `41 the identity provider ends the session of a person who only watches a page and Mayday shows the sign-in page`() {
+        val person = unique("watcher").replace(' ', '-')
+        Keycloak.createUser(person, emptyList())
+        useShortAccessTokens()
+        signIn(person)
+
+        Keycloak.endSessions(person)
+
+        assertThat(button("Sign in")).isVisible(reconnected)
+    }
+
+    /** Time for a stream to end, the wait before the next one (at most 11 s) and the reload after it (at most 5 s). */
+    private val reconnected = LocatorAssertions.IsVisibleOptions().setTimeout(30_000.0)
 }

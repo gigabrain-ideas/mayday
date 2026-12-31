@@ -61,9 +61,11 @@ async function run(filter: { types: string[]; subjectIds: string[] }, ctl: Abort
   let onConnected: (() => void) | null = onFirstConnect;
   while (!ctl.signal.aborted) {
     const started = Date.now();
+    let accepted = false;
     try {
       for await (const e of subscribeEvents(ctl.signal, filter)) {
         if (e.type === "live.connected") {
+          accepted = true;
           onConnected?.();
           onConnected = null;
           // The first connect of this tab, or a stream that replaces another, is no resync: no event was lost.
@@ -72,8 +74,9 @@ async function run(filter: { types: string[]; subjectIds: string[] }, ctl: Abort
         emit(e);
       }
     } catch (e) {
-      // Signed out (session expired, user disabled): show sign-in instead of retrying for ever.
-      if (ConnectError.from(e).code === Code.Unauthenticated) {
+      // The server ends an accepted stream when its access token expires: the next stream gets the current token. A stream that the
+      // server refuses from the start has no valid token: the session is over, so show sign-in instead of retrying for ever.
+      if (!accepted && ConnectError.from(e).code === Code.Unauthenticated) {
         signedOut();
         if (stream?.ctl === ctl) stream = null;
         return;
