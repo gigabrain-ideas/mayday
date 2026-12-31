@@ -18,9 +18,9 @@ import mayday.organization.domain.model.User
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.primary.Organization
 import mayday.organization.domain.primary.OrganizationAdmin
+import mayday.organization.domain.primary.asCaller
 import mayday.organization.domain.secondary.UserRepository
 import mayday.organization.domain.secondary.inmemory.RecordingDelegations
-import mayday.organization.domain.services.asCaller
 import mayday.policy.domain.services.PolicyService
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.secondary.EventBus

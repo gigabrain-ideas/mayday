@@ -5,8 +5,8 @@ import kotlinx.coroutines.withContext
 import mayday.organization.domain.model.Delegation
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.model.client
+import mayday.organization.domain.primary.CallerToken
 import mayday.organization.domain.secondary.DelegationTokens
-import mayday.organization.domain.services.CallerToken
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Unavailable
 import mayday.shared.infrastructure.oauth.OAuthTokens

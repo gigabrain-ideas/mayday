@@ -1,16 +1,9 @@
 package mayday.organization.domain.services
 
 import mayday.audit.domain.model.AuditActor
-import mayday.audit.domain.model.AuditParty
-import mayday.audit.domain.model.AuditTarget
-import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.model.User
-import mayday.shared.domain.model.ActorKind
-
-fun User.auditParty() = AuditParty("user", id, name, email)
-
-fun User.target() = AuditTarget("user", id, name)
+import mayday.organization.domain.primary.auditParty
 
 internal fun User.principalActor(credential: String) = AuditActor(auditParty(), role = orgRole.name, credential = credential)
 
@@ -37,20 +30,3 @@ internal fun changes(
         if (changed.isNotEmpty()) put("teams.changed", changed.entries.joinToString(",") { "${it.key}:${it.value}" })
         if (before.projectAdmin != after.projectAdmin) put("projectAdmin", after.projectAdmin.sorted().joinToString(","))
     }
-
-/** The principal as the audit stream shows it: the actor and, when an agent acts for a person, that person. */
-fun Principal.audit(credential: String? = null) =
-    AuditActor(
-        actor =
-            when (actor.kind) {
-                ActorKind.USER -> user?.auditParty() ?: AuditParty("user", actor.ref, actor.name)
-                ActorKind.AGENT -> AuditParty("agent", actor.ref, actor.name)
-                ActorKind.SYSTEM -> AuditParty.system
-                ActorKind.INTEGRATION -> AuditParty("integration", actor.ref, actor.name)
-            },
-        onBehalfOf = if (isDelegated) user?.auditParty() else null,
-        role = role.name,
-        scopes = scopes.map { it.name.lowercase() }.sorted(),
-        runId = runId,
-        credential = credential,
-    )

@@ -23,7 +23,7 @@ import mayday.history.domain.model.Subject
 import mayday.incidents.domain.model.NewIncident
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.TokenScope
-import mayday.organization.domain.services.asCaller
+import mayday.organization.domain.primary.asCaller
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope

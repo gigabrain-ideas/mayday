@@ -1,7 +1,3 @@
 agents.domain.model.LlmBlock uses kotlinx.serialization.json.JsonObject
 agents.domain.model.ToolSpec uses kotlinx.serialization.json.JsonObject
 alerting.domain.model.AlertDefinition uses shared.domain.services.Crypto
-organization.domain.model.OrgRole uses org.springframework.security.core.GrantedAuthority
-organization.domain.model.Principal uses org.springframework.security.core.GrantedAuthority
-organization.domain.model.TokenScope uses org.springframework.security.core.GrantedAuthority
-organization.domain.model.TokensKt uses org.springframework.security.oauth2.jwt.Jwt

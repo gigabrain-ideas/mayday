@@ -1,5 +1,6 @@
 package mayday.organization.domain.services
 
+import mayday.organization.domain.primary.CanRead
 import mayday.organization.domain.primary.Organization
 import mayday.organization.domain.primary.OrganizationQueries
 import mayday.organization.domain.secondary.ProjectRepository

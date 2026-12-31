@@ -5,14 +5,14 @@ import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.model.AuditParty
 import mayday.audit.domain.model.AuditTarget
 import mayday.audit.domain.primary.AuditTrail
-import mayday.audit.domain.services.record
+import mayday.audit.domain.primary.record
 import mayday.organization.domain.model.GroupSyncSettings
 import mayday.organization.domain.model.Team
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.User
+import mayday.organization.domain.primary.target
 import mayday.organization.domain.secondary.TeamMembershipListener
 import mayday.organization.domain.secondary.UserRepository
-import mayday.organization.domain.services.target
 import org.springframework.context.annotation.Lazy
 import org.springframework.stereotype.Service
 import java.util.UUID

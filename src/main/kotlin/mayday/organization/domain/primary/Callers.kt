@@ -1,4 +1,4 @@
-package mayday.organization.domain.services
+package mayday.organization.domain.primary
 
 import kotlinx.coroutines.ThreadContextElement
 import kotlinx.coroutines.withContext

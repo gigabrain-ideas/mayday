@@ -9,11 +9,11 @@ The C4 diagrams (system context, containers, components, code) are in [c4.md](c4
 - Each bounded context (`mayday.<context>`) is a hexagon with the same layout:
   - `application`: the driving adapters of the context (for example `organization/application/scim`, `oncall/application/scheduling`).
   - `infrastructure`: the driven adapters of the context (for example `agents/infrastructure/llm`, `oncall/infrastructure/paging`).
-  - `domain/primary`: the interfaces that drive the context (use cases). Adapters and other contexts call only these. A read with no domain rule (a list, a lookup) is on a query port (`AlertQueries`, `IncidentQueries`, `RunQueries`, `RunbookQueries`, `EscalationQueries`, `ScheduleQueries`, `OrganizationQueries`, `AuditQueries`). The command port keeps only the use cases that apply rules.
+  - `domain/primary`: the interfaces that drive the context (use cases), and the helpers that each context needs from it: `caller()`, `Access` and the annotations `@CanRead`, `@CanWrite` and `@IsAdmin` of `organization`, and `record` of `audit`. Adapters and other contexts call only these. A read with no domain rule (a list, a lookup) is on a query port (`AlertQueries`, `IncidentQueries`, `RunQueries`, `RunbookQueries`, `EscalationQueries`, `ScheduleQueries`, `OrganizationQueries`, `AuditQueries`). The command port keeps only the use cases that apply rules.
   - `domain/secondary`: the interfaces that the context drives (repositories, providers, callbacks to other contexts).
     - `domain/secondary/inmemory`: in-memory adapters, for example the memory store and the fake LLM.
     - `domain/secondary/postgres`: the PostgreSQL adapter.
-  - `domain/model`: entities, value objects, inputs and views. No framework types.
+  - `domain/model`: entities, value objects, inputs and views. No framework types, except Spring Security: `Principal`, `OrgRole` and `TokenScope` use `GrantedAuthority` and `Jwt`.
   - `domain/services`: the services. Each `@Service` implements one primary port of its context. A query service reads the repository directly and checks only read access. Small `@Component` helpers keep each service short.
 - An adapter that two or more contexts use is in `mayday.shared` with the same layout: gRPC, HTTP edges, MCP server and Mayday tools, security, demo data and the token proxy in `shared/application`; JSON wire format, credentials, OAuth, cache, scheduling, storage selection and telemetry in `shared/infrastructure`. `DomainException`, `Ids` and `Page` are in `shared/domain/model`, and `EventBus`, `Store` and `Telemetry` are in `shared/domain/secondary`.
 - Tests use the same layout as the code. A use-case test of a context is in `<context>/domain/primary`. A test double of a port is in the `domain/secondary/inmemory` package of the context that owns the port.
@@ -33,15 +33,14 @@ The C4 diagrams (system context, containers, components, code) are in [c4.md](c4
 
 ## Rules that the build checks
 
-`ArchitectureTest` reads the compiled classes and fails on a new violation of these rules:
+`ArchitectureTest` reads the compiled classes and fails on a violation of these rules:
 
 - The domain uses no adapter.
-- The domain model uses only the domain model and the standard library.
-- A context uses only the model and the primary ports of another context. It can also implement a callback port of another context.
+- A context uses only the domain model and the primary ports of another context. It can also implement a callback port of another context.
+- The domain model uses only the domain model, the standard library and Spring Security.
 - The shared package knows no context. Put a new adapter or DTO of one context in that context.
-- Contexts have no dependency cycle.
 
-The code had violations before these rules. The files in `src/test/resources/architecture` list them, and no other violation is permitted. When you remove a violation, run the test on your machine and commit the shorter file. CI fails until you do. Do not add a line by hand.
+The code had violations of the last two rules before the rules existed. The files in `src/test/resources/architecture` list them, and no other violation is permitted. When you remove a violation, run the test on your machine and commit the shorter file. CI fails until you do. Do not add a line by hand.
 
 ## Context map
 

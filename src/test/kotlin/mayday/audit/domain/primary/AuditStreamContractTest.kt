@@ -34,7 +34,7 @@ import mayday.audit.domain.services.AuditLog
 import mayday.eventually
 import mayday.incidents.domain.model.NewIncident
 import mayday.organization.domain.model.TokenScope
-import mayday.organization.domain.services.asCaller
+import mayday.organization.domain.primary.asCaller
 import mayday.policy.domain.model.Keys
 import mayday.shared.domain.model.Severity
 import mayday.shared.infrastructure.testcontainers.Keycloak

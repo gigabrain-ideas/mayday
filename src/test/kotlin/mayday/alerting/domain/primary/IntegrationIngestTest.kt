@@ -9,7 +9,7 @@ import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.primary.SignIns
-import mayday.organization.domain.services.asCaller
+import mayday.organization.domain.primary.asCaller
 import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Severity

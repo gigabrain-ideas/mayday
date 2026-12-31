@@ -6,7 +6,7 @@ import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.model.AuditParty
 import mayday.audit.domain.model.AuditTarget
 import mayday.audit.domain.primary.AuditTrail
-import mayday.audit.domain.services.record
+import mayday.audit.domain.primary.record
 import mayday.history.domain.model.ActivityEntry
 import mayday.history.domain.model.ActivityKind
 import mayday.history.domain.model.Subject
@@ -15,11 +15,11 @@ import mayday.history.domain.primary.ActivityLog
 import mayday.history.domain.primary.History
 import mayday.history.domain.secondary.ActivityRepository
 import mayday.incidents.domain.primary.IncidentQueries
-import mayday.organization.domain.services.CanRead
-import mayday.organization.domain.services.CanWrite
-import mayday.organization.domain.services.audit
-import mayday.organization.domain.services.caller
-import mayday.organization.domain.services.callerOrNull
+import mayday.organization.domain.primary.CanRead
+import mayday.organization.domain.primary.CanWrite
+import mayday.organization.domain.primary.audit
+import mayday.organization.domain.primary.caller
+import mayday.organization.domain.primary.callerOrNull
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.DomainEvent

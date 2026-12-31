@@ -15,7 +15,7 @@ import mayday.agents.infrastructure.ratelimit.parseRetryAfter
 import mayday.agents.infrastructure.ratelimit.statedCooldown
 import mayday.alerting.domain.primary.Alerts
 import mayday.incidents.domain.primary.Incidents
-import mayday.organization.domain.services.asCaller
+import mayday.organization.domain.primary.asCaller
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Invalid
 import mayday.shared.infrastructure.credentials.GatewayAuth

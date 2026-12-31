@@ -16,12 +16,12 @@ import mayday.incidents.domain.primary.Incidents
 import mayday.incidents.domain.secondary.IncidentAlerts
 import mayday.incidents.domain.secondary.IncidentRepository
 import mayday.organization.domain.model.Principal
+import mayday.organization.domain.primary.Access
+import mayday.organization.domain.primary.CanRead
+import mayday.organization.domain.primary.CanWrite
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.primary.Organization
-import mayday.organization.domain.services.Access
-import mayday.organization.domain.services.CanRead
-import mayday.organization.domain.services.CanWrite
-import mayday.organization.domain.services.caller
+import mayday.organization.domain.primary.caller
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.primary.PolicyReader
 import mayday.shared.domain.model.Actor

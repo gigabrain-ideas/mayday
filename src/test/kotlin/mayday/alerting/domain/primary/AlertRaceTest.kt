@@ -19,7 +19,7 @@ import mayday.oncall.domain.model.EscalationPolicyInput
 import mayday.oncall.domain.model.EscalationTarget
 import mayday.oncall.domain.model.TargetKind
 import mayday.oncall.domain.primary.Escalations
-import mayday.organization.domain.services.asCaller
+import mayday.organization.domain.primary.asCaller
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Severity
 import mayday.shared.domain.model.Unavailable

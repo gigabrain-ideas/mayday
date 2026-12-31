@@ -9,7 +9,7 @@ import mayday.audit.domain.model.AuditActor
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.model.AuditOutcome
 import mayday.audit.domain.primary.AuditTrail
-import mayday.audit.domain.services.record
+import mayday.audit.domain.primary.record
 import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.Conflict

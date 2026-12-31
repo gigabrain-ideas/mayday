@@ -7,8 +7,8 @@ import mayday.alerting.domain.primary.Alerts
 import mayday.audit.domain.primary.AuditTrail
 import mayday.incidents.domain.primary.Incidents
 import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.primary.asCaller
 import mayday.organization.domain.services.OrganizationService
-import mayday.organization.domain.services.asCaller
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope

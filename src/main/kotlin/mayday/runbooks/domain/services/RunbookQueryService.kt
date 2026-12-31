@@ -1,7 +1,7 @@
 package mayday.runbooks.domain.services
 
+import mayday.organization.domain.primary.CanRead
 import mayday.organization.domain.primary.Organization
-import mayday.organization.domain.services.CanRead
 import mayday.runbooks.domain.model.Runbook
 import mayday.runbooks.domain.primary.RunbookQueries
 import mayday.runbooks.domain.secondary.RunbookRepository

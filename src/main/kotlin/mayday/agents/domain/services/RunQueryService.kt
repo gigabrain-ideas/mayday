@@ -3,7 +3,7 @@ package mayday.agents.domain.services
 import mayday.agents.domain.model.AgentRun
 import mayday.agents.domain.primary.RunQueries
 import mayday.agents.domain.secondary.RunRepository
-import mayday.organization.domain.services.CanRead
+import mayday.organization.domain.primary.CanRead
 import mayday.shared.domain.model.NotFound
 import org.springframework.stereotype.Service
 import java.util.UUID

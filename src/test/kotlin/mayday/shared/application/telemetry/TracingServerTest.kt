@@ -23,8 +23,8 @@ import mayday.organization.domain.model.User
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.primary.Organization
 import mayday.organization.domain.primary.OrganizationAdmin
+import mayday.organization.domain.primary.asCaller
 import mayday.organization.domain.secondary.UserRepository
-import mayday.organization.domain.services.asCaller
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope

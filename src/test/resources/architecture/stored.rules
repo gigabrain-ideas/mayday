@@ -1,6 +1,2 @@
-#
-#Sun Dec 27 03:41:02 CET 2026
-a\ context\ uses\ only\ the\ model\ and\ the\ primary\ ports\ of\ another\ context=internals-of-other-contexts.txt
-contexts\ have\ no\ dependency\ cycle=context-cycles.txt
-the\ domain\ model\ uses\ only\ the\ domain\ model\ and\ the\ standard\ library=libraries-in-the-domain-model.txt
+the\ domain\ model\ uses\ only\ the\ standard\ library\ and\ Spring\ Security=libraries-in-the-domain-model.txt
 the\ shared\ package\ knows\ no\ context=contexts-in-shared.txt

@@ -13,8 +13,8 @@ import mayday.organization.domain.model.groups
 import mayday.organization.domain.model.integrationClient
 import mayday.organization.domain.model.scopes
 import mayday.organization.domain.model.serviceAccount
-import mayday.organization.domain.services.CallerToken
-import mayday.organization.domain.services.asCaller
+import mayday.organization.domain.primary.CallerToken
+import mayday.organization.domain.primary.asCaller
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.infrastructure.testcontainers.Keycloak
 import mayday.shared.infrastructure.testcontainers.KeycloakTest

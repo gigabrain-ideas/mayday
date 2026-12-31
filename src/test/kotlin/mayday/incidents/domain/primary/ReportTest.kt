@@ -4,7 +4,7 @@ import mayday.ComponentTest
 import mayday.Fixture
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.model.ReportQuery
-import mayday.organization.domain.services.asCaller
+import mayday.organization.domain.primary.asCaller
 import mayday.shared.domain.model.Severity
 import mayday.shared.domain.secondary.inmemory.TestClock
 import mayday.suspendTest

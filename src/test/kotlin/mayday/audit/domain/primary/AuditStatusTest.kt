@@ -2,7 +2,7 @@ package mayday.audit.domain.primary
 
 import mayday.ComponentTest
 import mayday.Fixture
-import mayday.organization.domain.services.asCaller
+import mayday.organization.domain.primary.asCaller
 import mayday.shared.domain.model.Forbidden
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired

@@ -15,13 +15,13 @@ import mayday.oncall.domain.secondary.OverrideRepository
 import mayday.oncall.domain.secondary.ScheduleRepository
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.Team
+import mayday.organization.domain.primary.Access
+import mayday.organization.domain.primary.CanRead
+import mayday.organization.domain.primary.CanWrite
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.primary.Organization
+import mayday.organization.domain.primary.caller
 import mayday.organization.domain.secondary.TeamMembershipListener
-import mayday.organization.domain.services.Access
-import mayday.organization.domain.services.CanRead
-import mayday.organization.domain.services.CanWrite
-import mayday.organization.domain.services.caller
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.DomainEvent
 import mayday.shared.domain.model.Forbidden

@@ -25,11 +25,11 @@ import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.primary.asCaller
 import mayday.organization.domain.secondary.AgentIdentityLookup
 import mayday.organization.domain.secondary.DelegationTokens
 import mayday.organization.domain.services.GroupSync
 import mayday.organization.domain.services.IdentityService
-import mayday.organization.domain.services.asCaller
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Invalid
