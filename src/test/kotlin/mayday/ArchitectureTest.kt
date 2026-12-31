@@ -52,14 +52,7 @@ class ArchitectureTest {
         frozen("contexts-in-shared", "the shared package knows no context") { c ->
             c
                 .uses { c.packageName.startsWith("mayday.shared") && it.context() != null }
-                .map {
-                    "${c.file()} knows ${if (it.packageName.matches(OPEN_TO_OTHERS)) {
-                        it.context()
-                    } else {
-                        it.packageName
-                            .removePrefix("mayday.")
-                    }}"
-                }
+                .map { "${c.file()} knows ${it.contextOrInternals()}" }
         }.check(mayday)
 
     private fun frozen(
@@ -93,6 +86,9 @@ class ArchitectureTest {
 
     private fun JavaClass.context(): String? =
         packageName.split('.').let { p -> p.getOrNull(1)?.takeIf { p[0] == "mayday" && it !in NO_CONTEXT } }
+
+    /** The context, or the exact package when it is internal: a file that knows a context must not start to use its repositories. */
+    private fun JavaClass.contextOrInternals() = if (packageName.matches(OPEN_TO_OTHERS)) context() else packageName.removePrefix("mayday.")
 
     private fun JavaClass.isInOtherContextThan(c: JavaClass) = context() != null && context() != c.context()
 
