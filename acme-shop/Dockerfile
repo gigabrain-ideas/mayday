@@ -5,9 +5,14 @@ FROM gradle:9-jdk25 AS build
 WORKDIR /src/acme-shop
 COPY acme-shop/build.gradle.kts ./
 # The image needs no tests, so no Mayday build: settings without the composite build of settings.gradle.kts.
-RUN printf 'rootProject.name = "acme-shop"\n' > settings.gradle.kts && gradle compileKotlin -q --no-daemon > /dev/null 2>&1 || true
-COPY acme-shop/src ./src
-RUN gradle installDist -x test -q --no-daemon
+# Gradle downloads the libraries only when it has a source to compile, so this layer compiles an empty main function.
+RUN printf 'rootProject.name = "acme-shop"\n' > settings.gradle.kts \
+    && mkdir -p src/main/kotlin && echo 'fun main() {}' > src/main/kotlin/Main.kt \
+    && gradle installDist -q --no-daemon \
+    && rm -rf src build
+COPY acme-shop/src/main ./src/main
+# Offline: a change of the sources downloads nothing.
+RUN gradle installDist -q --no-daemon --offline
 
 # LoadGen of Mayday's load test, unchanged, for the demo load.
 FROM gradle:9-jdk25 AS loadgen
