@@ -1502,6 +1502,17 @@ abstract class StoreContract {
         }
 
     @Test
+    fun `an agent whose setting a person changed again can be deleted`() =
+        suspendTest {
+            val tuner = agent("Tuner")
+            val setting = SettingValue(Scope.ORG, null, "k", "1", updatedBy = Actor.Agent(tuner, "Tuner"), updatedAt = now)
+            settings.save(setting)
+            settings.save(setting.copy(value = "2", updatedBy = Actor.User(user("Ana"), "Ana")))
+            agentStore.delete(tuner)
+            assertNull(agentStore.get(tuner))
+        }
+
+    @Test
     fun `the settings, memberships and admins of a deleted team or project go with it`() =
         suspendTest {
             val t = team()

@@ -20,6 +20,7 @@ import mayday.organization.domain.model.User
 import mayday.organization.domain.secondary.TeamRepository
 import mayday.organization.domain.secondary.UserRepository
 import mayday.shared.application.demo.Demo
+import mayday.shared.domain.model.Actor
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.secondary.StoreContract
 import mayday.shared.infrastructure.testcontainers.PostgresTest
@@ -135,6 +136,60 @@ class PostgresStoreContractTest
                     activityRepository.list(Subject(SubjectType.INCIDENT, incidents.first().id)).map { it.text to it.actor.id },
                 )
                 assertEquals(incidents.first().number + 1, incidentRepository.nextNumber(), "new incidents continue the numbers")
+            }
+
+        @Test
+        fun `history written before actors had their own table still says who did what`() =
+            suspendTest {
+                cleanSchema()
+                Flyway
+                    .configure()
+                    .configuration(flyway.configuration)
+                    .target("12")
+                    .load()
+                    .migrate()
+                val (ana, agent, open, closed) = List(4) { Ids.new() }
+                dataSource.connection.use { c ->
+                    c.createStatement().use { s ->
+                        s.execute(
+                            "insert into users (id, email, name, org_role, disabled, created_at, allow_agent_admin) values ('$ana', 'ana@example.com', 'Ana', 'MEMBER', false, now(), false)",
+                        )
+                        s.execute(
+                            "insert into agents (id, name, description, kind, delivery, secret_sealed, role, enabled, instructions, created_at, updated_at) values ('$agent', 'Triage', '', 'INTERNAL', 'PUSH', '', 'MEMBER', true, '', now(), now())",
+                        )
+                        val alert =
+                            "id, fingerprint, source, title, description, severity, status, team_key, first_seen_at, last_seen_at, count, version"
+                        s
+                            .execute(
+                                "insert into alerts ($alert) values ('$open', 'a', 'x', 'Open', '', 'SEV3', 'FIRING', 't', now(), now(), 1, 1)",
+                            )
+                        s.execute(
+                            "insert into alerts ($alert, acknowledged_by_kind, acknowledged_by_agent_id, acknowledged_by_on_behalf_of, resolved_by_kind, resolved_by_ref, resolved_by_name) values ('$closed', 'b', 'x', 'Closed', '', 'SEV3', 'RESOLVED', 't', now(), now(), 1, 1, 'AGENT', '$agent', '$ana', 'INTEGRATION', 'alertmanager', 'Alertmanager')",
+                        )
+                        val entry =
+                            "insert into activity (id, subject_type, subject_id, at, kind, text, actor_kind, actor_user_id, actor_agent_id, actor_ref, actor_name) values"
+                        s.execute("$entry ('${Ids.new()}', 'ALERT', '$closed', now(), 'NOTE', '1', 'USER', '$ana', null, null, null)")
+                        s
+                            .execute(
+                                "$entry ('${Ids.new()}', 'ALERT', '$closed', now() + interval '1 s', 'NOTE', '2', 'AGENT', null, '$agent', null, null)",
+                            )
+                        s
+                            .execute(
+                                "$entry ('${Ids.new()}', 'ALERT', '$closed', now() + interval '2 s', 'NOTE', '3', 'SYSTEM', null, null, 'system', 'Mayday')",
+                            )
+                    }
+                }
+                flyway.migrate()
+
+                assertEquals(null to null, alertRepository.get(open)!!.let { it.acknowledgedBy to it.resolvedBy })
+                assertEquals(
+                    Actor.Agent(agent, "Triage", ana) to Actor.Integration("alertmanager", "Alertmanager"),
+                    alertRepository.get(closed)!!.let { it.acknowledgedBy to it.resolvedBy },
+                )
+                assertEquals(
+                    listOf(Actor.User(ana, "Ana"), Actor.Agent(agent, "Triage"), Actor.system),
+                    activityRepository.list(Subject(SubjectType.ALERT, closed)).map { it.actor },
+                )
             }
 
         /** Only this test drops and rebuilds its own schema; the application keeps Flyway clean disabled. */

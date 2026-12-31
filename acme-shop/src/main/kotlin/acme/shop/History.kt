@@ -170,8 +170,9 @@ class History(
             exec(
                 c,
                 """insert into alerts (id, fingerprint, source, title, description, severity, status, team_key, incident_id, first_seen_at, last_seen_at, count,
-                    acknowledged_by_kind, acknowledged_by_user_id, resolved_at, resolved_by_kind, resolved_by_ref, resolved_by_name, version)
-                values (?::uuid, ?, ?, ?, ?, ?, 'RESOLVED', ?, ?::uuid, ?, ?, ?, ?, ?::uuid, ?, 'SYSTEM', 'system', 'Mayday', 1) on conflict (id) do nothing""",
+                    acknowledged_by, resolved_at, resolved_by, version)
+                values (?::uuid, ?, ?, ?, ?, ?, 'RESOLVED', ?, ?::uuid, ?, ?, ?,
+                    (select actor_id('USER', u.id, null, null, null, null) from users u where u.id = ?::uuid), ?, $MAYDAY, 1) on conflict (id) do nothing""",
                 id,
                 "acme-history-$rule-$service",
                 source,
@@ -183,7 +184,6 @@ class History(
                 from,
                 to,
                 count,
-                acknowledger?.let { "USER" },
                 acknowledger,
                 to,
             )
@@ -206,8 +206,8 @@ class History(
         ) {
             exec(
                 c,
-                """insert into activity (id, subject_type, subject_id, at, kind, actor_kind, actor_ref, actor_name, text)
-                values (?::uuid, 'INCIDENT', ?::uuid, ?, ?, 'SYSTEM', 'system', 'Mayday', ?) on conflict (id) do nothing""",
+                """insert into activity (id, subject_type, subject_id, at, kind, actor, text)
+                values (?::uuid, 'INCIDENT', ?::uuid, ?, ?, $MAYDAY, ?) on conflict (id) do nothing""",
                 id,
                 incidentId,
                 at,
@@ -246,8 +246,8 @@ class History(
                 c,
                 """insert into incidents (id, key_prefix, number, title, description, severity, status, commander_id, impact_started_at, impact_ended_at,
                     discovered_at, reported_at, acknowledged_at, resolved_at, postmortem_required, postmortem_due_at, resolution_notes,
-                    created_by_kind, created_by_ref, created_by_name, created_at, updated_at, version)
-                values (?::uuid, ?, ?, ?, ?, ?, 'CLOSED', ?::uuid, ?, ?, ?, ?, ?, ?, ?, ?, ?, 'SYSTEM', 'system', 'Mayday', ?, ?, 1) on conflict (id) do nothing""",
+                    created_by, created_at, updated_at, version)
+                values (?::uuid, ?, ?, ?, ?, ?, 'CLOSED', ?::uuid, ?, ?, ?, ?, ?, ?, ?, ?, ?, $MAYDAY, ?, ?, 1) on conflict (id) do nothing""",
                 id,
                 prefix,
                 number,
@@ -341,6 +341,8 @@ class History(
     }
 
     companion object {
+        private const val MAYDAY = "actor_id('SYSTEM', null, null, 'system', 'Mayday', null)"
+
         /** A fixed id for a history row: the same [key] gives the same id in every run. Mayday ids are 32 hex characters. */
         fun stableId(key: String): String =
             MessageDigest

@@ -1,14 +1,16 @@
 package mayday.shared.domain.secondary.postgres
 
 import mayday.shared.domain.model.Actor
-import mayday.shared.domain.model.ActorKind
 import org.ktorm.dsl.AssignmentsBuilder
 import org.ktorm.dsl.Query
 import org.ktorm.dsl.QueryRowSet
 import org.ktorm.dsl.map
+import org.ktorm.expression.ArgumentExpression
+import org.ktorm.expression.FunctionExpression
 import org.ktorm.schema.BaseTable
 import org.ktorm.schema.Column
 import org.ktorm.schema.SqlType
+import org.ktorm.schema.VarcharSqlType
 import org.ktorm.schema.boolean
 import org.ktorm.schema.int
 import org.ktorm.schema.long
@@ -55,56 +57,34 @@ abstract class Rows(
 }
 
 /** Users and agents are references; only system and integration actors keep an id and a name. */
-class ActorColumns(
-    t: Rows,
-    p: String,
-) {
-    val kind = t.varchar("${p}_kind")
-    val userId = t.id("${p}_user_id")
-    val agentId = t.id("${p}_agent_id")
-    val ref = t.varchar("${p}_ref")
-    val name = t.varchar("${p}_name")
-    val onBehalfOf = t.id("${p}_on_behalf_of")
-
-    fun read(row: Row): ActorRef? =
-        row[kind]?.let {
-            ActorRef(ActorKind.valueOf(it), row[userId], row[agentId], row[ref], row[name], row[onBehalfOf])
-        }
+object ActorsT : Rows("actors") {
+    val id = id("id")
+    val kind = varchar("kind")
+    val userId = id("user_id")
+    val agentId = id("agent_id")
+    val ref = varchar("ref")
+    val name = varchar("name")
+    val onBehalfOf = id("on_behalf_of")
 }
 
-data class ActorRef(
-    val kind: ActorKind,
-    val userId: UUID?,
-    val agentId: UUID?,
-    val ref: String?,
-    val name: String?,
-    val onBehalfOf: UUID?,
-) {
-    fun actor(names: Names) =
-        when (kind) {
-            ActorKind.USER -> Actor.User(userId!!, names.users[userId].orEmpty())
-            ActorKind.AGENT -> Actor.Agent(agentId!!, names.agents[agentId].orEmpty(), onBehalfOf)
-            ActorKind.SYSTEM -> Actor.System(ref!!, name!!)
-            ActorKind.INTEGRATION -> Actor.Integration(ref!!, name!!)
-        }
-}
-
-class Names(
-    val users: Map<UUID, String>,
-    val agents: Map<UUID, String>,
-)
-
+/** The database finds the row of the actor, or adds it, in the statement that refers to it. */
+@JvmName("setActor")
 fun AssignmentsBuilder.set(
-    a: ActorColumns,
+    column: Column<UUID>,
     actor: Actor?,
 ) {
-    val own = actor?.takeIf { it is Actor.System || it is Actor.Integration }
-    set(a.kind, actor?.kind?.name)
-    set(a.userId, (actor as? Actor.User)?.id)
-    set(a.agentId, (actor as? Actor.Agent)?.id)
-    set(a.ref, own?.ref)
-    set(a.name, own?.name)
-    set(a.onBehalfOf, actor?.onBehalfOf)
+    if (actor == null) return set(column, null as UUID?)
+    val own = actor.takeIf { it is Actor.System || it is Actor.Integration }
+    val values =
+        listOf(
+            ArgumentExpression(actor.kind.name, VarcharSqlType),
+            ArgumentExpression((actor as? Actor.User)?.id, IdSqlType),
+            ArgumentExpression((actor as? Actor.Agent)?.id, IdSqlType),
+            ArgumentExpression(own?.ref, VarcharSqlType),
+            ArgumentExpression(own?.name, VarcharSqlType),
+            ArgumentExpression(actor.onBehalfOf, IdSqlType),
+        )
+    set(column, FunctionExpression("actor_id", values, IdSqlType))
 }
 
 object ProjectsT : Rows("projects") {
@@ -216,7 +196,7 @@ object SettingsT : Rows("settings") {
     val value = varchar("value")
     val enforcement = varchar("enforcement")
     val exception = boolean("exception")
-    val updatedBy = ActorColumns(this, "updated_by")
+    val updatedBy = id("updated_by")
     val updatedAt = timestamp("updated_at")
 }
 
@@ -229,9 +209,9 @@ object ChangeRequestsT : Rows("change_requests") {
     val proposedValue = varchar("proposed_value")
     val reason = varchar("reason")
     val status = varchar("status")
-    val requestedBy = ActorColumns(this, "requested_by")
+    val requestedBy = id("requested_by")
     val createdAt = timestamp("created_at")
-    val decidedBy = ActorColumns(this, "decided_by")
+    val decidedBy = id("decided_by")
     val decidedAt = timestamp("decided_at")
     val decisionNote = varchar("decision_note")
 }
@@ -243,11 +223,11 @@ object RunbooksT : Rows("runbooks") {
     val matchSource = varchar("match_source")
     val matchFingerprint = varchar("match_fingerprint")
     val status = varchar("status")
-    val approvedBy = ActorColumns(this, "approved_by")
+    val approvedBy = id("approved_by")
     val approvedAt = timestamp("approved_at")
-    val revokedBy = ActorColumns(this, "revoked_by")
+    val revokedBy = id("revoked_by")
     val revokedAt = timestamp("revoked_at")
-    val createdBy = ActorColumns(this, "created_by")
+    val createdBy = id("created_by")
     val createdAt = timestamp("created_at")
     val updatedAt = timestamp("updated_at")
     val version = long("version")
@@ -289,7 +269,7 @@ object IncidentsT : Rows("incidents") {
     val postmortemRequired = boolean("postmortem_required")
     val postmortemDueAt = timestamp("postmortem_due_at")
     val resolutionNotes = varchar("resolution_notes")
-    val createdBy = ActorColumns(this, "created_by")
+    val createdBy = id("created_by")
     val createdAt = timestamp("created_at")
     val updatedAt = timestamp("updated_at")
     val version = long("version")
@@ -317,7 +297,7 @@ object PostmortemsT : Rows("postmortems") {
     val detection = varchar("detection")
     val resolution = varchar("resolution")
     val lessons = varchar("lessons")
-    val updatedBy = ActorColumns(this, "updated_by")
+    val updatedBy = id("updated_by")
     val updatedAt = timestamp("updated_at")
 }
 
@@ -335,7 +315,7 @@ object ActivityT : Rows("activity") {
     val subjectId = id("subject_id")
     val at = timestamp("at")
     val kind = varchar("kind")
-    val actor = ActorColumns(this, "actor")
+    val actor = id("actor")
     val text = varchar("text")
 }
 
@@ -361,9 +341,9 @@ object AlertsT : Rows("alerts") {
     val lastSeenAt = timestamp("last_seen_at")
     val firingSince = timestamp("firing_since")
     val count = long("count")
-    val acknowledgedBy = ActorColumns(this, "acknowledged_by")
+    val acknowledgedBy = id("acknowledged_by")
     val resolvedAt = timestamp("resolved_at")
-    val resolvedBy = ActorColumns(this, "resolved_by")
+    val resolvedBy = id("resolved_by")
     val resolvedUnderRunbook = id("resolved_under_runbook")
     val version = long("version")
 }
@@ -383,7 +363,7 @@ object RunsT : Rows("agent_runs") {
     val subjectAlertId = id("subject_alert_id")
     val status = varchar("status")
     val trigger = varchar("trigger")
-    val requestedBy = ActorColumns(this, "requested_by")
+    val requestedBy = id("requested_by")
     val onBehalfOf = id("on_behalf_of")
     val prompt = varchar("prompt")
     val output = varchar("output")
@@ -394,7 +374,7 @@ object RunsT : Rows("agent_runs") {
     val finishedAt = timestamp("finished_at")
     val traceId = varchar("trace_id")
     val requiresApproval = boolean("requires_approval")
-    val approvedBy = ActorColumns(this, "approved_by")
+    val approvedBy = id("approved_by")
     val approvedAt = timestamp("approved_at")
     val alertId = id("alert_id")
     val runbookId = id("runbook_id")
