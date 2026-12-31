@@ -40,21 +40,35 @@ export async function accessToken(): Promise<string | undefined> {
   return renewal;
 }
 
-export const signIn = () => manager?.signinRedirect({ state: window.location.pathname + window.location.search });
+const here = () => window.location.pathname + window.location.search;
+
+export const signIn = () => manager?.signinRedirect({ state: here() });
+
+/**
+ * Signs in a person who has a session at the identity provider. It shows no login form: without a session, the callback gets an error.
+ * It replaces the page in the browser history, so the back button does not start it again.
+ */
+export const signInWithSession = () => manager?.signinRedirect({ state: here(), prompt: "none", redirectMethod: "replace" });
 
 export async function signOut() {
   await manager?.signoutRedirect().catch(() => manager?.removeUser());
 }
 
-/** Completes the sign-in on the callback path. False when it failed: a callback works only once, so the person starts again. */
-export async function completeSignIn(): Promise<boolean> {
-  if (!manager || window.location.pathname !== CALLBACK) return true;
+/** The answers to `prompt=none` that ask for the person: the identity provider has no session to use (OpenID Connect Core, 3.1.2.6). */
+const NEEDS_PERSON = new Set(["login_required", "interaction_required", "consent_required", "account_selection_required"]);
+
+/** How a sign-in ended, and the page where it started. `needsPerson`: the identity provider has no session, so the person signs in. */
+export interface SignInResult { outcome: "done" | "needsPerson" | "failed"; path: string }
+
+/** Completes the sign-in on the callback path, undefined on each other path. A callback works only once. */
+export async function completeSignIn(): Promise<SignInResult | undefined> {
+  if (!manager || window.location.pathname !== CALLBACK) return undefined;
+  const path = (state: unknown) => typeof state === "string" && state.startsWith("/") ? state : "/";
   try {
     const user = await manager.signinCallback();
-    window.history.replaceState(null, "", typeof user?.state === "string" && user.state.startsWith("/") ? user.state : "/");
-    return true;
-  } catch {
-    window.history.replaceState(null, "", "/");
-    return false;
+    return { outcome: "done", path: path(user?.state) };
+  } catch (e) {
+    const answer = e instanceof ErrorResponse ? e : undefined;
+    return { outcome: NEEDS_PERSON.has(answer?.error ?? "") ? "needsPerson" : "failed", path: path(answer?.state) };
   }
 }

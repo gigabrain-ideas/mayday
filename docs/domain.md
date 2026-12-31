@@ -30,6 +30,11 @@ Negative cases:
 
 **Sign-in.** Spring Security verifies the access token. Mayday builds the principal straight from the `Jwt`: a person (found or created by the `iss|sub` subject), an agent (its OAuth client), an integration (client credentials with only the alert scope) or an agent run (a token that Mayday exchanged).
 
+A person who opens the web interface and has a session at the identity provider is signed in with no click (OIDC `prompt=none`). Mayday asks once, when the page opens. After the sign-in, the person gets the page that they opened.
+
+- Positive: a responder opens an alert link in a new tab and sees the alert.
+- Negative: a person with no session sees the sign-in page with no error, and gets to the link after the sign-in. A person who signs out stays signed out. Mayday never redirects a page while a person works in it.
+
 ## Provisioning from the identity provider
 
 A SCIM client creates, changes and deactivates users and groups through the `Provisioning` port. The SCIM adapter only parses: it knows the SCIM names and paths, and it turns a request into a `ProvisionedUser`, a list of `GroupEdit` steps, a `UserFilter` or a `GroupFilter`. The rules are in the domain:

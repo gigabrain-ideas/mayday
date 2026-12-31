@@ -405,4 +405,38 @@ class TeamUseCaseTest : BrowserContract() {
         assertThat(page.getByText("Mayday could not load the report")).isVisible()
         assertThat(page.getByText("Incidents per day by severity")).hasCount(0)
     }
+
+    @Test
+    fun `34 a person with a session at the identity provider opens a link in a new tab and Mayday signs them in`() {
+        signIn()
+        useNewTab()
+
+        page.navigate("/oncall")
+
+        assertThat(page.getByRole(AriaRole.HEADING, Page.GetByRoleOptions().setName("On-call"))).isVisible()
+    }
+
+    @Test
+    fun `35 a person with no session opens a link, sees the sign-in page with no error, and gets to the link after the sign-in`() {
+        page.navigate("/oncall")
+
+        assertThat(button("Sign in")).isVisible()
+        assertThat(page.getByRole(AriaRole.ALERT)).hasCount(0)
+
+        button("Sign in").click()
+        fillLogin("admin")
+        assertThat(page.getByRole(AriaRole.HEADING, Page.GetByRoleOptions().setName("On-call"))).isVisible()
+    }
+
+    @Test
+    fun `36 a person signs out and Mayday does not sign them in again`() {
+        signIn()
+
+        button("Sign out").click()
+
+        assertThat(button("Sign in")).isVisible()
+        page.reload()
+        assertThat(button("Sign in")).isVisible()
+        assertThat(button("Sign out")).hasCount(0)
+    }
 }
