@@ -10,5 +10,6 @@
 | [deployment.md](deployment.md) | Ports, configuration, probes, metrics, local run, Docker, Helm, Terraform, enterprise AI gateway, sizing |
 | [landing-page.md](landing-page.md) | Static landing page for GitHub Pages: sections, sources, deployment |
 | [observability.md](observability.md) | OpenTelemetry traces, browser traces, agent run traces, metrics, local monitoring stack (grafana/otel-lgtm) |
+| [slack.md](slack.md) | Slack: pages with buttons, the `/mayday` command, set-up, who can do what |
 
 API contract: [`proto/mayday/v1`](../proto/mayday/v1).

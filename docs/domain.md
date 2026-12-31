@@ -241,6 +241,26 @@ Negative cases:
 - A period length of 0 is refused.
 - A request for the periods of more than 93 days is refused.
 
+## Mayday in a chat
+
+The `chat` context turns the words and buttons of a chat into the use cases of alerting and incidents. `ChatCommands` knows no chat product. Slack is the first adapter: it checks the sender, finds the Mayday account, and shows the answer. On-call sends the pages through the `Pager` port, and each configured channel gets every page. Set-up and access: [slack.md](slack.md).
+
+Commands: `declare <severity> <team> <title>`, `ack <alert>`, `resolve <alert> <note>`. The team is the alert label of a team. The alert is its id or its link.
+
+Positive cases:
+
+- The person on call gets a page in the chat, presses Acknowledge, and the message shows who took the alert.
+- A person declares an incident from the chat and gets its link.
+- One channel or one person does not get a page. The others do, and the page is marked as failed.
+
+Negative cases:
+
+- A viewer presses Acknowledge. The alert keeps firing and the viewer gets the reason.
+- A person of another organization, with no confirmed email or with no Mayday account, cannot act.
+- A request with a wrong signature, or more than 5 minutes old, is refused.
+- A command that is not complete changes nothing and shows an example.
+- The chat gives no administration, also to an administrator.
+
 ## Fewer contexts: agents, incidents and one page type
 
 Three small parts had no rules of their own. They join the context that uses them:

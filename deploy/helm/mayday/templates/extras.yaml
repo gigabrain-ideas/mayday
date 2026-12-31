@@ -27,6 +27,7 @@ spec:
         - path: { type: PathPrefix, value: /scim }
         - path: { type: PathPrefix, value: /telemetry }
         - path: { type: Exact, value: /mcp }
+        - path: { type: PathPrefix, value: /slack }
       backendRefs: [{{ toJson $mayday }}]
       timeouts: { request: 0s }
     - matches:

@@ -27,7 +27,9 @@ import mayday.oncall.domain.primary.Escalations
 import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.oncall.domain.primary.ScheduleQueries
 import mayday.oncall.domain.secondary.EscalationPolicyRepository
+import mayday.oncall.domain.secondary.Pager
 import mayday.oncall.domain.secondary.inmemory.EscalationStoreOutage
+import mayday.oncall.domain.secondary.inmemory.RecordingPager
 import mayday.oncall.domain.services.EscalationService
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.Principal
@@ -285,7 +287,7 @@ class EscalationTest
                         f.policy,
                         f.events,
                         clock,
-                        f.pager,
+                        listOf(f.pager),
                     )
                 val b = asCaller(f.lead) { service.create(EscalationPolicyInput(f.team.id, "B", levels = levels, teamDefault = true)) }
                 val policies = asCaller(f.viewer) { escalationQ.policies(f.team.id) }
@@ -327,7 +329,7 @@ class EscalationTest
                         f.policy,
                         f.events,
                         clock,
-                        f.pager,
+                        listOf(f.pager),
                     )
                 val b = asCaller(f.lead) { service.create(EscalationPolicyInput(f.team.id, "B", levels = levels, teamDefault = true)) }
                 assertEquals(setOf("list", "old default"), busy)
@@ -776,6 +778,33 @@ class EscalationTest
                 List(8) { async(Dispatchers.Default) { esc.tick() } }.awaitAll()
                 assertEquals(listOf(1, 2), f.pager.pages.map { it.level })
                 assertEquals(2, asCaller(f.viewer) { escalationQ.escalation(alert.id) }.pages.size)
+            }
+
+        @Test
+        fun `one of two page channels fails, the other one still delivers, and the page is marked failed`() =
+            suspendTest {
+                val second = RecordingPager()
+                val broken = Pager { throw IllegalStateException("The channel is down") }
+                val service =
+                    EscalationService(
+                        f.store.escalationPolicies,
+                        f.store.escalations,
+                        alertsQ,
+                        onCall,
+                        f.identity,
+                        f.directory,
+                        f.policy,
+                        f.events,
+                        clock,
+                        listOf(broken, second),
+                    )
+                twoLevels()
+                val alert = fire()
+                clock.advance(Duration.ofMinutes(5))
+                service.tick()
+                assertEquals(listOf(alert.id to 2), second.pages.map { it.alertId to it.level })
+                val pages = asCaller(f.viewer) { escalationQ.escalation(alert.id) }.pages
+                assertEquals(listOf(1 to false, 2 to true), pages.map { it.level to it.failed })
             }
 
         @Test

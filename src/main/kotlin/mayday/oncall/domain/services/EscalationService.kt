@@ -18,6 +18,7 @@ import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.oncall.domain.secondary.EscalationPolicyRepository
 import mayday.oncall.domain.secondary.EscalationRepository
 import mayday.oncall.domain.secondary.Pager
+import mayday.oncall.domain.secondary.sendToEach
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.Team
 import mayday.organization.domain.primary.Access
@@ -69,7 +70,7 @@ class EscalationService(
     private val settings: PolicyReader,
     private val events: EventPublisher,
     private val clock: Clock,
-    private val pager: Pager?,
+    private val pagers: List<Pager>?,
 ) : Escalations,
     AlertLifecycle {
     override suspend fun create(input: EscalationPolicyInput): EscalationPolicy {
@@ -357,7 +358,7 @@ class EscalationService(
         )
         if (recipients.isEmpty()) return saved
         try {
-            pager?.page(
+            val notice =
                 PageNotice(
                     alert.id,
                     alert.title,
@@ -369,8 +370,8 @@ class EscalationService(
                     page.cycle,
                     manual,
                     recipients,
-                ),
-            )
+                )
+            sendToEach(pagers.orEmpty()) { it.page(notice) }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
