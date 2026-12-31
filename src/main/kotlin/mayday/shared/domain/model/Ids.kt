@@ -3,28 +3,25 @@ package mayday.shared.domain.model
 import java.security.SecureRandom
 import java.util.Base64
 import java.util.UUID
+import kotlin.uuid.ExperimentalUuidApi
+import kotlin.uuid.Uuid
+import kotlin.uuid.toJavaUuid
 
 /** Time-ordered uuid identifiers (version 7) and random secrets. */
+@OptIn(ExperimentalUuidApi::class)
 object Ids {
     private val random = SecureRandom()
     private val b64 = Base64.getUrlEncoder().withoutPadding()
 
-    fun new(): UUID {
-        val msb = (System.currentTimeMillis() shl 16) or 0x7000L or (random.nextLong() and 0x0FFFL)
-        val lsb = (random.nextLong() and 0x3FFF_FFFF_FFFF_FFFFL) or Long.MIN_VALUE
-        return UUID(msb, lsb)
-    }
+    fun new(): UUID = Uuid.generateV7().toJavaUuid()
 
     /** The id in [text]. [what] names the id in the error, for example "team id". */
     fun of(
         text: String,
         what: String = "id",
     ): UUID =
-        try {
-            UUID.fromString(text)
-        } catch (_: IllegalArgumentException) {
-            throw Invalid("'$text' is not a valid $what. An id is a UUID, for example 0190f1e2-7a3b-7c4d-8e5f-0a1b2c3d4e5f.")
-        }
+        Uuid.parseHexDashOrNull(text)?.toJavaUuid()
+            ?: throw Invalid("'$text' is not a valid $what. An id is a UUID, for example 0190f1e2-7a3b-7c4d-8e5f-0a1b2c3d4e5f.")
 
     /** Like [of], but a blank [text] is no id. */
     fun ofOrNull(
