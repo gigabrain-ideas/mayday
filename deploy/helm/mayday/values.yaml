@@ -137,6 +137,12 @@ slack:
   botToken: ""                # xoxb-...; empty: Slack is off
   signingSecret: ""           # empty: pages only, no buttons and no commands
 
+# Microsoft Teams app: pages in the personal chat with buttons, and the same commands. See docs/msteams.md.
+msteams:
+  appId: ""                   # application (client) id of the bot; empty: Teams is off
+  tenantId: ""                # directory (tenant) id of the organization
+  clientSecret: ""            # goes in the chart secret or in existingSecret (msteamsClientSecret)
+
 # Link from a run to its trace. {traceId} is the placeholder, for example https://grafana.example.com/explore?traceId={traceId}
 traceUrlTemplate: ""
 

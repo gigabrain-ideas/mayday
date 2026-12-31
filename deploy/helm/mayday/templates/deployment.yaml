@@ -26,7 +26,7 @@ spec:
         {{- toYaml . | nindent 8 }}
         {{- end }}
     spec:
-      # preStop, then open streams, then the Slack commands that Mayday already accepted.
+      # preStop, then open streams, then the chat commands that Mayday already accepted.
       terminationGracePeriodSeconds: 60
       serviceAccountName: {{ include "mayday.serviceAccountName" . }}
       securityContext:
@@ -198,9 +198,13 @@ spec:
             {{- end }}
             {{- end }}
             {{- $s := include "mayday.secretName" . }}
-            {{- range $env, $key := dict "MAYDAY_AUDIT_KEY" "auditKey" "MAYDAY_AUDIT_LOKI_PASSWORD" "auditLokiPassword" "MAYDAY_AUDIT_LOKI_TOKEN" "auditLokiToken" "MAYDAY_AUDIT_SENTINEL_CLIENT_SECRET" "auditSentinelClientSecret" "MAYDAY_AUDIT_HTTP_HEADERS" "auditHttpHeaders" "MAYDAY_SLACK_BOT_TOKEN" "slackBotToken" "MAYDAY_SLACK_SIGNING_SECRET" "slackSigningSecret" "MAYDAY_PAGING_WEBHOOK_SECRET" "pagingWebhookSecret" "MAYDAY_PAGING_WEBHOOK_HEADERS" "pagingWebhookHeaders" }}
+            {{- range $env, $key := dict "MAYDAY_AUDIT_KEY" "auditKey" "MAYDAY_AUDIT_LOKI_PASSWORD" "auditLokiPassword" "MAYDAY_AUDIT_LOKI_TOKEN" "auditLokiToken" "MAYDAY_AUDIT_SENTINEL_CLIENT_SECRET" "auditSentinelClientSecret" "MAYDAY_AUDIT_HTTP_HEADERS" "auditHttpHeaders" "MAYDAY_SLACK_BOT_TOKEN" "slackBotToken" "MAYDAY_SLACK_SIGNING_SECRET" "slackSigningSecret" "MAYDAY_MSTEAMS_CLIENT_SECRET" "msteamsClientSecret" "MAYDAY_PAGING_WEBHOOK_SECRET" "pagingWebhookSecret" "MAYDAY_PAGING_WEBHOOK_HEADERS" "pagingWebhookHeaders" }}
             - name: {{ $env }}
               valueFrom: { secretKeyRef: { name: {{ $s }}, key: {{ $key }}, optional: true } }
+            {{- end }}
+            {{- with .Values.msteams.appId }}
+            - { name: MAYDAY_MSTEAMS_APP_ID, value: {{ . | quote }} }
+            - { name: MAYDAY_MSTEAMS_TENANT_ID, value: {{ $.Values.msteams.tenantId | quote }} }
             {{- end }}
             {{- with .Values.paging.webhookUrl }}
             - { name: MAYDAY_PAGING_WEBHOOK_URL, value: {{ . | quote }} }

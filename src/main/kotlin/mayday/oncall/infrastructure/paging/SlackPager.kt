@@ -6,15 +6,14 @@ import mayday.oncall.domain.model.PageNotice
 import mayday.oncall.domain.model.PageRecipient
 import mayday.oncall.domain.secondary.Pager
 import mayday.oncall.domain.secondary.sendToEach
-import mayday.shared.infrastructure.slack.ACKNOWLEDGE
-import mayday.shared.infrastructure.slack.RESOLVE
-import mayday.shared.infrastructure.slack.SlackButton
+import mayday.shared.infrastructure.chat.acknowledgeButton
+import mayday.shared.infrastructure.chat.resolveButton
+import mayday.shared.infrastructure.json.text
 import mayday.shared.infrastructure.slack.SlackClient
 import mayday.shared.infrastructure.slack.slackBlocks
 import mayday.shared.infrastructure.slack.slackEscape
 import mayday.shared.infrastructure.slack.slackLink
 import mayday.shared.infrastructure.slack.slackTitle
-import mayday.shared.infrastructure.slack.text
 import java.time.Duration
 
 /**
@@ -38,10 +37,9 @@ class SlackPager(
         val markdown =
             "*${notice.severity}* ${slackLink("$publicUrl/alerts/${notice.alertId}", notice.alertTitle)}\n" +
                 "Level ${notice.level} of ${slackEscape(notice.policyName)}"
-        val id = notice.alertId.toString()
         val actions =
             if (buttons) {
-                listOf(SlackButton("Acknowledge", ACKNOWLEDGE, id, primary = true), SlackButton("Resolve", RESOLVE, id))
+                listOf(acknowledgeButton(notice.alertId), resolveButton(notice.alertId))
             } else {
                 emptyList()
             }

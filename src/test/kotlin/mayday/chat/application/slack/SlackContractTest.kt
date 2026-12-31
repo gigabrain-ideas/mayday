@@ -28,7 +28,7 @@ import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Severity
 import mayday.shared.domain.services.Crypto
 import mayday.shared.infrastructure.json.JSON
-import mayday.shared.infrastructure.slack.text
+import mayday.shared.infrastructure.json.text
 import mayday.shared.infrastructure.testcontainers.Gateway
 import mayday.shared.infrastructure.testcontainers.Slack
 import mayday.suspendTest

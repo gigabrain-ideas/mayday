@@ -243,7 +243,7 @@ Negative cases:
 
 ## Mayday in a chat
 
-The `chat` context turns the words and buttons of a chat into the use cases of alerting and incidents. `ChatCommands` knows no chat product. Slack is the first adapter: it checks the sender, finds the Mayday account, and shows the answer. On-call sends the pages through the `Pager` port, and each configured channel gets every page. Set-up and access: [slack.md](slack.md).
+The `chat` context turns the words and buttons of a chat into the use cases of alerting and incidents. `ChatCommands` knows no chat product. Slack and Microsoft Teams are its adapters: each one checks the sender, finds the Mayday account, and shows the answer. `ChatWork` runs the use case after the chat product got its HTTP answer, and writes the audit record. On-call sends the pages through the `Pager` port, and each configured channel gets every page. Set-up and access: [slack.md](slack.md) and [msteams.md](msteams.md).
 
 Commands: `declare <severity> <team> <title>`, `ack <alert>`, `resolve <alert> <note>`. The team is the alert label of a team. The alert is its id or its link.
 

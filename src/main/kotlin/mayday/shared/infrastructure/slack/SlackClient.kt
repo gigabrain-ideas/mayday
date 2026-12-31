@@ -1,25 +1,26 @@
 package mayday.shared.infrastructure.slack
 
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.future.await
 import kotlinx.serialization.json.JsonObject
 import kotlinx.serialization.json.JsonPrimitive
 import kotlinx.serialization.json.jsonObject
+import mayday.shared.infrastructure.chat.ChatException
+import mayday.shared.infrastructure.chat.sendWithinLimit
 import mayday.shared.infrastructure.json.JSON
+import mayday.shared.infrastructure.json.flag
+import mayday.shared.infrastructure.json.text
 import java.io.IOException
 import java.net.URI
 import java.net.URLEncoder
 import java.net.http.HttpClient
 import java.net.http.HttpRequest
-import java.net.http.HttpResponse
 import java.time.Duration
 
 /** Slack refused a call or did not answer it. [code] is the error code of the Slack Web API, for example `users_not_found`. */
 class SlackException(
-    val method: String,
-    val code: String,
+    method: String,
+    code: String,
     cause: Throwable? = null,
-) : RuntimeException("Slack $method failed: $code", cause)
+) : ChatException("Slack", method, code, cause)
 
 /** The Slack Web API with the bot token of one workspace. [apiUrl] ends with a slash. */
 class SlackClient(
@@ -56,7 +57,6 @@ class SlackClient(
         send("response_url", responseUrl, body.toString(), "application/json; charset=utf-8")
     }
 
-    /** Waits and tries again when Slack limits the rate, but only for a moment: the pages of other alerts wait too. */
     private suspend fun send(
         method: String,
         url: String,
@@ -72,24 +72,16 @@ class SlackClient(
                 .apply(more)
                 .POST(HttpRequest.BodyPublishers.ofString(body))
                 .build()
-        var tries = 1
-        while (true) {
-            val r =
-                try {
-                    http.sendAsync(request, HttpResponse.BodyHandlers.ofString()).await()
-                } catch (e: IOException) {
-                    throw SlackException(method, "unreachable", e)
-                }
-            if (r.statusCode() == 200) return r.body()
-            if (r.statusCode() != 429) throw SlackException(method, "http_${r.statusCode()}")
-            val seconds = r.headers().firstValueAsLong("Retry-After").orElse(1)
-            if (tries++ == RATE_LIMIT_TRIES || seconds > LONGEST_WAIT_SECONDS) throw SlackException(method, "ratelimited")
-            delay(seconds * 1000)
+        val answer =
+            try {
+                http.sendWithinLimit(request)
+            } catch (e: IOException) {
+                throw SlackException(method, "unreachable", e)
+            }
+        return when (answer.statusCode()) {
+            200 -> answer.body()
+            429 -> throw SlackException(method, "ratelimited")
+            else -> throw SlackException(method, "http_${answer.statusCode()}")
         }
-    }
-
-    private companion object {
-        const val RATE_LIMIT_TRIES = 3
-        const val LONGEST_WAIT_SECONDS = 2L
     }
 }

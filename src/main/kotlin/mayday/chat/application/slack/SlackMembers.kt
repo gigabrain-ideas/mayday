@@ -5,9 +5,9 @@ import kotlinx.serialization.json.jsonObject
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.primary.Identity
 import mayday.shared.domain.model.Forbidden
+import mayday.shared.infrastructure.json.flag
+import mayday.shared.infrastructure.json.text
 import mayday.shared.infrastructure.slack.SlackClient
-import mayday.shared.infrastructure.slack.flag
-import mayday.shared.infrastructure.slack.text
 
 /**
  * The Mayday account of a Slack member, by the email that Slack confirmed. Only members of the workspace of the app count: in a shared

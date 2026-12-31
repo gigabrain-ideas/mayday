@@ -60,7 +60,7 @@ flowchart LR
     RBK[Runbooks]
   end
   TOOLS[Tools: use cases as tools]
-  CHAT[Chat: commands and buttons, Slack]
+  CHAT[Chat: commands and buttons, Slack and Teams]
   AUD[Audit: stream for the SIEM]
 
   ALR -- opens incidents, adds timeline entries --> INC
@@ -141,6 +141,7 @@ flowchart TB
 | HTTP edges (`shared/application/http/Edges.kt`) | 8080 | MCP, alert intake for monitoring tools |
 | MCP server (`/mcp`) | 8080 | External agents |
 | Slack (`chat/application/slack/SlackEndpoints.kt`) | 8080, `/slack/commands`, `/slack/interactions` | Slack. The signature of Slack replaces the access token. |
+| Microsoft Teams (`chat/application/msteams/MsTeamsEndpoints.kt`) | 8080, `/msteams/messages` | Microsoft Teams. A token of the Microsoft Bot Connector replaces the access token. |
 | SCIM 2.0 (`identity/application/scim/ScimEndpoints.kt`) | 8080, `/scim/v2` | Identity providers (Entra ID, Okta, any SCIM client) |
 | Operations (Actuator) | 8080 (`/livez`, `/readyz`), 9091 | Probes, Prometheus |
 
