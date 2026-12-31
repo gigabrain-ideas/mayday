@@ -199,6 +199,8 @@ class TeamUseCaseTest : BrowserContract() {
               sessionStorage.setItem(key, JSON.stringify({ ...JSON.parse(sessionStorage.getItem(key)), expires_at: 1 }));
             }""",
         )
+        // With no session at the identity provider, only the refresh token keeps the person signed in.
+        page.context().clearCookies()
         page.reload()
         assertThat(page.getByRole(AriaRole.HEADING, Page.GetByRoleOptions().setName("Incidents"))).isVisible()
     }
@@ -407,13 +409,19 @@ class TeamUseCaseTest : BrowserContract() {
     }
 
     @Test
-    fun `34 a person with a session at the identity provider opens a link in a new tab and Mayday signs them in`() {
+    fun `34 a person with a session at the identity provider opens a link in a new tab and gets it with no sign-in page`() {
         signIn()
         useNewTab()
+        page.addInitScript(
+            """new MutationObserver(() => {
+              if ([...document.querySelectorAll("button")].some((b) => b.textContent.trim() === "Sign in")) sessionStorage.setItem("saw-sign-in", "yes");
+            }).observe(document, { childList: true, subtree: true });""",
+        )
 
         page.navigate("/oncall")
 
         assertThat(page.getByRole(AriaRole.HEADING, Page.GetByRoleOptions().setName("On-call"))).isVisible()
+        assertEquals(null, page.evaluate("sessionStorage.getItem('saw-sign-in')"))
     }
 
     @Test
@@ -429,14 +437,50 @@ class TeamUseCaseTest : BrowserContract() {
     }
 
     @Test
-    fun `36 a person signs out and Mayday does not sign them in again`() {
+    fun `36 a person signs out and a new tab does not sign them in again`() {
         signIn()
 
         button("Sign out").click()
+        assertThat(button("Sign in")).isVisible()
+        page.waitForURL("/")
+        useNewTab()
+        page.navigate("/")
 
         assertThat(button("Sign in")).isVisible()
+    }
+
+    @Test
+    fun `37 the session of a person ends while they work and Mayday shows the sign-in page with no redirect`() {
+        signIn()
         page.reload()
+        assertThat(button("Sign out")).isVisible()
+        val redirects = CopyOnWriteArrayList<String>()
+        page.onRequest { if ("prompt=none" in it.url()) redirects += it.url() }
+        // One step: a call in the background can also find the end of the session, before a separate click.
+        page.evaluate(
+            """() => {
+              Object.keys(sessionStorage).filter((k) => k.startsWith("oidc.user:")).forEach((k) => sessionStorage.removeItem(k));
+              document.querySelector('a[href="/oncall"]').click();
+            }""",
+        )
+
         assertThat(button("Sign in")).isVisible()
-        assertThat(button("Sign out")).hasCount(0)
+        assertEquals(emptyList(), redirects)
+    }
+
+    @Test
+    fun `38 a person signs out, the identity provider keeps its session, and the tab does not sign them in again`() {
+        page.route("**/.well-known/openid-configuration") { route ->
+            val answer = route.fetch()
+            val body = answer.text().replace("end_session_endpoint", "no_such_endpoint")
+            route.fulfill(Route.FulfillOptions().setResponse(answer).setBody(body))
+        }
+        signIn()
+
+        button("Sign out").click()
+        assertThat(button("Sign in")).isVisible()
+        page.reload()
+
+        assertThat(button("Sign in")).isVisible()
     }
 }

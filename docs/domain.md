@@ -33,7 +33,7 @@ Negative cases:
 A person who opens the web interface and has a session at the identity provider is signed in with no click (OIDC `prompt=none`). Mayday asks once, when the page opens. After the sign-in, the person gets the page that they opened.
 
 - Positive: a responder opens an alert link in a new tab and sees the alert.
-- Negative: a person with no session sees the sign-in page with no error, and gets to the link after the sign-in. A person who signs out stays signed out. Mayday never redirects a page while a person works in it.
+- Negative: a person with no session sees the sign-in page with no error, and gets to the link after the sign-in. A person who signs out stays signed out in that tab until they click "Sign in". A new tab uses the session at the identity provider, if the provider keeps it after the sign-out. When the session ends while a person works, Mayday shows the sign-in page and does not redirect.
 
 ## Provisioning from the identity provider
 

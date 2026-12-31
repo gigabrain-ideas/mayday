@@ -12,7 +12,7 @@ export function useMe() {
   const [unavailable, setUnavailable] = useState(false);
   const [signInFailed, setSignInFailed] = useState(false);
   const navigate = useRef(useNavigate());
-  // Mayday asks the identity provider for a session once, when the page opens. A person who works in Mayday never loses the page to a redirect.
+  // Mayday asks the identity provider for a session once, when the page opens, and shows the sign-in page only after the answer.
   const askForSession = useRef(true);
   // Only "unauthenticated" shows sign-in. Other errors (back-end down, restart, overload) show that Mayday is unavailable and try again later.
   const loadMe = useCallback(() => {
@@ -22,7 +22,7 @@ export function useMe() {
         const signIn = await completeSignIn();
         if (signIn) {
           askForSession.current = false;
-          setSignInFailed(signIn.outcome === "failed");
+          setSignInFailed(signIn.failed);
           void navigate.current(signIn.path, { replace: true });
         }
         setMe(await rpc.auth.getMe({}));
@@ -32,7 +32,7 @@ export function useMe() {
         const signedOut = e instanceof ConnectError && e.code === Code.Unauthenticated;
         if (signedOut && askForSession.current) {
           askForSession.current = false;
-          await signInWithSession()?.catch(() => setMe(null));
+          await signInWithSession().catch(() => setMe(null));
         } else if (signedOut) setMe(null);
         else setTimeout(() => load(attempt + 1), reconnectDelay(attempt));
         setUnavailable(!signedOut);
@@ -42,7 +42,7 @@ export function useMe() {
   }, []);
   useEffect(() => {
     loadMe();
-    const off = () => setMe(null);
+    const off = () => { if (!askForSession.current) setMe(null); };
     window.addEventListener("mayday:unauthenticated", off);
     return () => window.removeEventListener("mayday:unauthenticated", off);
   }, [loadMe]);
