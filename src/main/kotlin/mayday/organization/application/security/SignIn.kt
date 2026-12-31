@@ -2,8 +2,8 @@ package mayday.organization.application.security
 
 import kotlinx.coroutines.runBlocking
 import mayday.organization.domain.model.serviceAccount
+import mayday.organization.domain.primary.CallerToken
 import mayday.organization.domain.primary.Identity
-import mayday.organization.domain.services.CallerToken
 import mayday.shared.domain.model.Unauthenticated
 import org.springframework.core.convert.converter.Converter
 import org.springframework.security.authentication.AbstractAuthenticationToken

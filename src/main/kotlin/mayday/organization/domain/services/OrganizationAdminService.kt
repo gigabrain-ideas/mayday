@@ -4,6 +4,7 @@ import mayday.organization.domain.model.Project
 import mayday.organization.domain.model.Team
 import mayday.organization.domain.model.TeamGroups
 import mayday.organization.domain.model.linkedTo
+import mayday.organization.domain.primary.IsAdmin
 import mayday.organization.domain.primary.Organization
 import mayday.organization.domain.primary.OrganizationAdmin
 import mayday.organization.domain.secondary.ProjectRepository

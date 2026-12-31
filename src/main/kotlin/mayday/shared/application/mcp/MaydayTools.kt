@@ -44,7 +44,7 @@ import mayday.organization.domain.model.Principal
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.primary.Organization
 import mayday.organization.domain.primary.OrganizationQueries
-import mayday.organization.domain.services.asCaller
+import mayday.organization.domain.primary.asCaller
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Scope
 import mayday.policy.domain.primary.Policy

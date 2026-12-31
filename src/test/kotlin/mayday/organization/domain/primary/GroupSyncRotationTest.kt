@@ -8,7 +8,6 @@ import mayday.oncall.domain.primary.OnCallSchedules
 import mayday.oncall.domain.primary.ScheduleQueries
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.primary.Organization
-import mayday.organization.domain.services.asCaller
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired
 import org.springframework.test.context.TestPropertySource

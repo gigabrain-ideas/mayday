@@ -9,7 +9,7 @@ import mayday.agents.domain.model.CredentialMode
 import mayday.agents.domain.model.LlmInput
 import mayday.agents.domain.model.OAuthGrant
 import mayday.agents.domain.primary.LlmSettings
-import mayday.organization.domain.services.asCaller
+import mayday.organization.domain.primary.asCaller
 import mayday.shared.domain.model.DomainException
 import mayday.shared.domain.model.Invalid
 import mayday.suspendTest

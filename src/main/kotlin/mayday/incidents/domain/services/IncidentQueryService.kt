@@ -5,7 +5,7 @@ import mayday.incidents.domain.model.IncidentFilter
 import mayday.incidents.domain.model.IncidentStatus
 import mayday.incidents.domain.primary.IncidentQueries
 import mayday.incidents.domain.secondary.IncidentRepository
-import mayday.organization.domain.services.CanRead
+import mayday.organization.domain.primary.CanRead
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.IncidentKey
 import mayday.shared.domain.model.NotFound

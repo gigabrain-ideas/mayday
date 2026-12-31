@@ -69,11 +69,11 @@ import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.model.User
 import mayday.organization.domain.primary.OrganizationAdmin
+import mayday.organization.domain.primary.asCaller
 import mayday.organization.domain.secondary.GroupRepository
 import mayday.organization.domain.secondary.ProjectRepository
 import mayday.organization.domain.secondary.TeamRepository
 import mayday.organization.domain.secondary.UserRepository
-import mayday.organization.domain.services.asCaller
 import mayday.policy.domain.model.ChangeRequest
 import mayday.policy.domain.model.ORG_ID
 import mayday.policy.domain.model.Scope

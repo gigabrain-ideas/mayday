@@ -5,7 +5,7 @@ import mayday.Fixture
 import mayday.alerting.domain.model.AlertDefinitionInput
 import mayday.alerting.domain.model.AlertSignal
 import mayday.eventually
-import mayday.organization.domain.services.asCaller
+import mayday.organization.domain.primary.asCaller
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Invalid

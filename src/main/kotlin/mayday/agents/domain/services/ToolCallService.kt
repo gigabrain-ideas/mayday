@@ -16,7 +16,7 @@ import mayday.audit.domain.model.AuditSource
 import mayday.audit.domain.model.auditContext
 import mayday.audit.domain.primary.AuditTrail
 import mayday.organization.domain.model.Principal
-import mayday.organization.domain.services.audit
+import mayday.organization.domain.primary.audit
 import org.springframework.stereotype.Service
 
 /**

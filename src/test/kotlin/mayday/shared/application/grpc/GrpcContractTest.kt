@@ -119,7 +119,7 @@ import mayday.api.v1.UpdateUserRequest
 import mayday.api.v1.UserServiceGrpcKt
 import mayday.api.v1.WindowRequest
 import mayday.eventually
-import mayday.organization.domain.services.asCaller
+import mayday.organization.domain.primary.asCaller
 import mayday.policy.domain.model.Keys
 import mayday.shared.application.http.HttpErrors
 import mayday.shared.domain.model.Ids

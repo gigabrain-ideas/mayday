@@ -5,8 +5,8 @@ import mayday.oncall.domain.model.ScheduleOverrideView
 import mayday.oncall.domain.primary.ScheduleQueries
 import mayday.oncall.domain.secondary.OverrideRepository
 import mayday.oncall.domain.secondary.ScheduleRepository
+import mayday.organization.domain.primary.CanRead
 import mayday.organization.domain.primary.Organization
-import mayday.organization.domain.services.CanRead
 import mayday.shared.domain.model.NotFound
 import org.springframework.stereotype.Service
 import java.time.Instant

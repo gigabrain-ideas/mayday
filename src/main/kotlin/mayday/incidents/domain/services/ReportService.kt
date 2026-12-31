@@ -10,8 +10,8 @@ import mayday.incidents.domain.model.ReportQuery
 import mayday.incidents.domain.model.TeamStats
 import mayday.incidents.domain.primary.Reports
 import mayday.incidents.domain.secondary.ReportSource
+import mayday.organization.domain.primary.CanRead
 import mayday.organization.domain.primary.Organization
-import mayday.organization.domain.services.CanRead
 import mayday.shared.domain.model.Invalid
 import mayday.shared.domain.model.Severity
 import org.springframework.stereotype.Service

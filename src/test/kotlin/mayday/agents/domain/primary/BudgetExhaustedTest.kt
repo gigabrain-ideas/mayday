@@ -24,7 +24,7 @@ import mayday.eventually
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.primary.Incidents
 import mayday.organization.domain.model.Principal
-import mayday.organization.domain.services.asCaller
+import mayday.organization.domain.primary.asCaller
 import mayday.shared.domain.model.Severity
 import mayday.shared.domain.model.Unavailable
 import mayday.suspendTest

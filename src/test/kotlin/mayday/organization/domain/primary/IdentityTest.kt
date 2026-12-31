@@ -12,8 +12,6 @@ import mayday.incidents.domain.primary.Incidents
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.primary.Identity
-import mayday.organization.domain.services.CallerToken
-import mayday.organization.domain.services.asCaller
 import mayday.shared.application.mcp.MaydayTools
 import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.Conflict

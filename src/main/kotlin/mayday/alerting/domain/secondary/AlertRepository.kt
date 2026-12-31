@@ -3,12 +3,11 @@ package mayday.alerting.domain.secondary
 import mayday.alerting.domain.model.Alert
 import mayday.alerting.domain.model.AlertFilter
 import mayday.alerting.domain.model.AlertPosition
+import mayday.alerting.domain.primary.ALERT_PAGES_CACHE
 import mayday.shared.domain.model.Page
 import org.springframework.cache.annotation.CacheEvict
 import org.springframework.cache.annotation.Cacheable
 import java.util.UUID
-
-const val ALERT_PAGES_CACHE = "alert-pages"
 
 /** The first page of each alert list, which every open tab reloads, is in [ALERT_PAGES_CACHE]. A save here evicts it. */
 interface AlertRepository {

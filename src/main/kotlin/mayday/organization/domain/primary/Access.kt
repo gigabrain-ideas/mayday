@@ -1,4 +1,4 @@
-package mayday.organization.domain.services
+package mayday.organization.domain.primary
 
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.Principal

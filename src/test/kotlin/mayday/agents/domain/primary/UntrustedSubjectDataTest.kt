@@ -11,7 +11,7 @@ import mayday.alerting.domain.model.AlertSignal
 import mayday.alerting.domain.primary.Alerts
 import mayday.incidents.domain.primary.Incidents
 import mayday.organization.domain.primary.Identity
-import mayday.organization.domain.services.asCaller
+import mayday.organization.domain.primary.asCaller
 import mayday.shared.domain.model.Severity
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired

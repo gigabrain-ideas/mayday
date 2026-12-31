@@ -7,7 +7,6 @@ import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.primary.Organization
 import mayday.organization.domain.primary.OrganizationAdmin
 import mayday.organization.domain.secondary.UserRepository
-import mayday.organization.domain.services.asCaller
 import mayday.shared.domain.model.Conflict
 import mayday.suspendTest
 import org.springframework.beans.factory.annotation.Autowired

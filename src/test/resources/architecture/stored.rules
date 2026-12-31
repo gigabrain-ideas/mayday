@@ -1,0 +1,2 @@
+the\ domain\ model\ uses\ only\ the\ standard\ library\ and\ Spring\ Security=libraries-in-the-domain-model.txt
+the\ shared\ package\ knows\ no\ context=contexts-in-shared.txt

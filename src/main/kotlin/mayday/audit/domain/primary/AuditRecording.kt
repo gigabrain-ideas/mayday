@@ -1,4 +1,4 @@
-package mayday.audit.domain.services
+package mayday.audit.domain.primary
 
 import mayday.audit.domain.model.AuditActor
 import mayday.audit.domain.model.AuditCategory
@@ -6,7 +6,6 @@ import mayday.audit.domain.model.AuditEntry
 import mayday.audit.domain.model.AuditOutcome
 import mayday.audit.domain.model.AuditTarget
 import mayday.audit.domain.model.auditContext
-import mayday.audit.domain.primary.AuditTrail
 import java.util.UUID
 
 /** Records with the request source of the current coroutine. */

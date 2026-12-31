@@ -17,7 +17,7 @@ import mayday.agents.domain.secondary.ToolCatalog
 import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.primary.Incidents
 import mayday.organization.domain.model.Principal
-import mayday.organization.domain.services.asCaller
+import mayday.organization.domain.primary.asCaller
 import mayday.runbooks.domain.model.AlertMatch
 import mayday.runbooks.domain.model.RunbookInput
 import mayday.runbooks.domain.primary.Runbooks

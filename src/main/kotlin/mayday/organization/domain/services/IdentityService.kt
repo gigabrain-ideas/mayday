@@ -6,7 +6,7 @@ import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.model.AuditParty
 import mayday.audit.domain.model.AuditTarget
 import mayday.audit.domain.primary.AuditTrail
-import mayday.audit.domain.services.record
+import mayday.audit.domain.primary.record
 import mayday.organization.domain.model.AgentIdentity
 import mayday.organization.domain.model.CallerPermissions
 import mayday.organization.domain.model.Delegation
@@ -27,8 +27,16 @@ import mayday.organization.domain.model.groups
 import mayday.organization.domain.model.integrationClient
 import mayday.organization.domain.model.scopes
 import mayday.organization.domain.model.serviceAccount
+import mayday.organization.domain.primary.Access
+import mayday.organization.domain.primary.CallerToken
+import mayday.organization.domain.primary.CanRead
 import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.primary.IsAdmin
 import mayday.organization.domain.primary.Organization
+import mayday.organization.domain.primary.audit
+import mayday.organization.domain.primary.auditParty
+import mayday.organization.domain.primary.caller
+import mayday.organization.domain.primary.target
 import mayday.organization.domain.secondary.AgentIdentityLookup
 import mayday.organization.domain.secondary.DelegationTokens
 import mayday.organization.domain.secondary.TeamMembershipListener

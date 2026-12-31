@@ -8,7 +8,7 @@ import io.grpc.Status
 import io.grpc.StatusException
 import kotlinx.serialization.SerializationException
 import mayday.organization.application.security.SignIn
-import mayday.organization.domain.services.CallerToken
+import mayday.organization.domain.primary.CallerToken
 import mayday.shared.domain.model.DomainException
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Invalid

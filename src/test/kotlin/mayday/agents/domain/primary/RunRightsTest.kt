@@ -28,7 +28,7 @@ import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.TeamRole
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.primary.agentSignIn
-import mayday.organization.domain.services.asCaller
+import mayday.organization.domain.primary.asCaller
 import mayday.runbooks.domain.model.AlertMatch
 import mayday.runbooks.domain.model.RunbookInput
 import mayday.runbooks.domain.model.RunbookStatus

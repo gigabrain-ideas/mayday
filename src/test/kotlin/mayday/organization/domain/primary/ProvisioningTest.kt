@@ -24,7 +24,6 @@ import mayday.organization.domain.secondary.UserRepository
 import mayday.organization.domain.services.GroupSync
 import mayday.organization.domain.services.ProvisioningService
 import mayday.organization.domain.services.TeamDirectory
-import mayday.organization.domain.services.asCaller
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Ids

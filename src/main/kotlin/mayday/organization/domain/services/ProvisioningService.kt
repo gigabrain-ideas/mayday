@@ -3,7 +3,7 @@ package mayday.organization.domain.services
 import mayday.AppSettings
 import mayday.audit.domain.model.AuditCategory
 import mayday.audit.domain.primary.AuditTrail
-import mayday.audit.domain.services.record
+import mayday.audit.domain.primary.record
 import mayday.organization.domain.model.DirectoryGroup
 import mayday.organization.domain.model.GroupEdit
 import mayday.organization.domain.model.GroupFilter
@@ -13,10 +13,13 @@ import mayday.organization.domain.model.ProvisionedUser
 import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.model.User
 import mayday.organization.domain.model.UserFilter
+import mayday.organization.domain.primary.Access
 import mayday.organization.domain.primary.Provisioning
+import mayday.organization.domain.primary.audit
+import mayday.organization.domain.primary.caller
+import mayday.organization.domain.primary.target
 import mayday.organization.domain.secondary.GroupRepository
 import mayday.organization.domain.secondary.UserRepository
-import mayday.organization.domain.services.Access
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Ids

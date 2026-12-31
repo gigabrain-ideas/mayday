@@ -1,4 +1,4 @@
-package mayday.organization.domain.services
+package mayday.organization.domain.primary
 
 import mayday.shared.domain.model.Forbidden
 import mayday.shared.domain.model.Unauthenticated

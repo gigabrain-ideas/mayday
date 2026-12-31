@@ -18,7 +18,7 @@ import mayday.incidents.domain.model.NewIncident
 import mayday.incidents.domain.primary.Incidents
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.primary.agentSignIn
-import mayday.organization.domain.services.asCaller
+import mayday.organization.domain.primary.asCaller
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Severity
 import mayday.shared.domain.secondary.inmemory.TestClock

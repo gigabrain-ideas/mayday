@@ -14,8 +14,8 @@ import mayday.incidents.domain.model.ReportQuery
 import mayday.incidents.domain.primary.Reports
 import mayday.incidents.domain.secondary.IncidentRepository
 import mayday.organization.domain.primary.Identity
+import mayday.organization.domain.primary.asCaller
 import mayday.organization.domain.secondary.UserRepository
-import mayday.organization.domain.services.asCaller
 import mayday.shared.application.demo.Demo
 import mayday.shared.domain.model.Page
 import org.springframework.beans.factory.annotation.Autowired

@@ -3,7 +3,7 @@ package mayday.audit.domain.services
 import mayday.audit.domain.model.AuditStatus
 import mayday.audit.domain.primary.AuditHealth
 import mayday.audit.domain.primary.AuditQueries
-import mayday.organization.domain.services.IsAdmin
+import mayday.organization.domain.primary.IsAdmin
 import org.springframework.stereotype.Service
 
 @Service

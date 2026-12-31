@@ -171,7 +171,7 @@ import mayday.organization.domain.model.TokenScope
 import mayday.organization.domain.primary.Identity
 import mayday.organization.domain.primary.OrganizationAdmin
 import mayday.organization.domain.primary.OrganizationQueries
-import mayday.organization.domain.services.caller
+import mayday.organization.domain.primary.caller
 import mayday.policy.domain.model.ChangeRequestStatus
 import mayday.policy.domain.model.Enforcement
 import mayday.policy.domain.model.Scope

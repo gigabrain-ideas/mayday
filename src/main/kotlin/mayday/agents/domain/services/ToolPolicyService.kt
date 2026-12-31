@@ -6,7 +6,7 @@ import mayday.agents.domain.primary.ToolPolicy
 import mayday.organization.domain.model.OrgRole
 import mayday.organization.domain.model.Principal
 import mayday.organization.domain.model.TokenScope
-import mayday.organization.domain.services.Access
+import mayday.organization.domain.primary.Access
 import mayday.policy.domain.model.Keys
 import mayday.policy.domain.model.Scope
 import mayday.policy.domain.primary.PolicyReader
