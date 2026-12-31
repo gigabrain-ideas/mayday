@@ -26,6 +26,8 @@ flowchart LR
     PG[(PostgreSQL)]
     A["lgtm: Collector, Prometheus,<br/>Tempo, Loki, Grafana"]
     M[Mayday]
+    G["gateway: Envoy"]
+    K[Keycloak]
   end
   H -->|"plain SQL, one transaction"| PG
   A -->|"scrape /metrics (label dev.local.metrics.port)"| S
@@ -33,7 +35,9 @@ flowchart LR
   S -->|"Grafana API: folder, rules, dashboard"| A
   A -->|"Alertmanager webhook"| M
   S -->|"POST /api/v1/alerts"| M
-  S -->|"LoadGen users"| M
+  S -->|"LoadGen users"| G
+  S -->|"accounts and tokens"| K
+  G --> M
 ```
 
 - **Services**: `checkout-api`, `cart`, `search` (team Checkout), `payments-gateway`, `billing-worker` (Billing), `identity` (Identity). Metrics: `acme_http_requests_total{service,team,code}`, `acme_http_request_duration_seconds`, `acme_queue_depth{queue="invoices"}`, `acme_login_failures_total`, all with `app="acme-shop"`.
@@ -54,7 +58,7 @@ flowchart LR
   - Content: 30 closed incidents (1 to 3 resolved alerts each from Grafana, Sentry or CloudWatch, a timeline, postmortems for some SEV1 and SEV2), and 120 resolved alerts without an incident. Incident numbers come from Mayday's sequence.
   - `HistoryContractTest` reads the rows back with Mayday's own store adapter and report service; a change of Mayday's schema fails this build.
 - **Direct alerts** use Mayday's demo alert token (`alerts_ingest` scope). Fingerprints are `acme-<scenario>-<rule>-<service>`, so repeats deduplicate and a flapping alert reopens.
-- **Demo load** runs Mayday's `load/LoadGen.java` (unchanged) as a child process: virtual users sign in, open the lists and read alerts and incidents at random. Defaults: 1,000 users, 60 s ramp, 300 s, reads only, run id `demo` (the same users come back). It refuses to start while Mayday's `make load` benchmark answers on port 18080; the benchmark uses its own containers and is never touched.
+- **Demo load** runs Mayday's `load/LoadGen.java` (unchanged) as a child process: virtual users sign in at Keycloak, each with an account that LoadGen creates in the realm, open the lists and read alerts and incidents at random. Defaults: 1,000 users, 60 s ramp, 300 s, reads only, run id `demo` (the same users come back). It refuses to start while Mayday's `make load` benchmark answers on port 18080; the benchmark uses its own containers and is never touched.
 
 ### Scenarios
 
@@ -83,8 +87,9 @@ flowchart LR
 
 | Variable | Local stack | Use |
 |---|---|---|
-| `ACME_MAYDAY_URL` | `http://mayday:8080` | Mayday for alerts and load. Mayday in the IDE: `http://host.docker.internal:8080` |
-| `ACME_TOKEN_URL`, `ACME_CLIENT_ID`, `ACME_CLIENT_SECRET` | Keycloak token endpoint, `acme-shop`, `acme-shop-secret` | Client credentials for direct alerts |
+| `ACME_MAYDAY_URL` | `http://mayday:8080` | Mayday for alerts. Mayday in the IDE: `http://host.docker.internal:8080` |
+| `ACME_GATEWAY_URL` | `http://gateway:8080` | The gateway in front of Mayday, for the demo load |
+| `ACME_TOKEN_URL`, `ACME_CLIENT_ID`, `ACME_CLIENT_SECRET` | Keycloak token endpoint, `acme-shop`, `acme-shop-secret` | Client credentials for direct alerts. The users of the demo load sign in at the same endpoint |
 | `ACME_GRAFANA_URL`, `ACME_GRAFANA_TOKEN` | `http://lgtm:3000`, none (anonymous admin) | Grafana API for the shop's content; empty URL: deploy nothing |
 | `ACME_OTLP_ENDPOINT` | `http://lgtm:4318` | Traces |
 | `ACME_MAYDAY_METRICS_URL` | `http://mayday:9091/metrics` | Server cost per user in the load output |
@@ -129,4 +134,4 @@ Tests (needs Docker for PostgreSQL): `./gradlew -p acme-shop test`. Image: `dock
 
 - `src/main/kotlin/acme/shop/`: `Main` (`serve`, `history`), `Shop`, `ShopTraces`, `Intake`, `Scenarios`, `LoadRunner`, `Simulator`, `GrafanaSetup`, `History`; `src/main/resources/acme/index.html`, `dashboard.json`.
 - `Dockerfile` (shop, LoadGen), `compose.yaml` (`acme-history`, `acme-shop`), `.github/workflows/acme-shop.yml`.
-- Tests: `SimulatorContractTest`, `IntegrationContractTest` (intake, Grafana API), `HistoryContractTest` (Mayday reads the rows).
+- Tests: `SimulatorContractTest`, `IntegrationContractTest` (intake, Grafana API), `HistoryContractTest` (Mayday reads the rows), `DemoLoadContractTest` (LoadGen signs in at a real Keycloak and renews its tokens).

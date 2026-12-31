@@ -5,10 +5,10 @@ name: Acme Shop
 on:
   push:
     branches: [main]
-    paths: ["acme-shop/**", "src/main/**", "load/LoadGen.java", ".github/workflows/acme-shop.yml"]
+    paths: ["acme-shop/**", "src/main/**", "load/LoadGen.java", "local/keycloak/**", ".github/workflows/acme-shop.yml"]
   pull_request:
     branches: [main]
-    paths: ["acme-shop/**", "src/main/**", "load/LoadGen.java", ".github/workflows/acme-shop.yml"]
+    paths: ["acme-shop/**", "src/main/**", "load/LoadGen.java", "local/keycloak/**", ".github/workflows/acme-shop.yml"]
   workflow_dispatch:
 
 permissions:

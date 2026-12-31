@@ -1,5 +1,6 @@
 import java.io.*;
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.*;
 import java.nio.ByteBuffer;
 import java.nio.charset.StandardCharsets;
@@ -12,11 +13,11 @@ import java.util.regex.*;
 
 /**
  * JDK-only load generator for Mayday. Each virtual user behaves like one signed-in browser tab of the web interface:
- * dev login, first page load (index + hashed assets, cold or warm cache), the gRPC-Web calls each page makes, one long-lived
+ * sign-in at Keycloak, first page load (index + hashed assets, cold or warm cache), the gRPC-Web calls each page makes, one long-lived
  * EventService.Subscribe stream with the browser's reconnect rule (1 s + random up to 10 s, doubling to 60 s), and the reloads that live events trigger
  * (150 ms + random 0-5000 ms spread, debounced per listener; lists ignore events that change none of their columns). Optional alert intake on POST /api/v1/alerts.
  *
- * java -Xmx2g LoadGen.java --base http://127.0.0.1:8080 --users 1000 --ramp 60 --duration 300 --out run.json
+ * java -Xmx2g LoadGen.java --base http://127.0.0.1:8080 --token-url http://127.0.0.1:8081/realms/mayday/protocol/openid-connect/token --users 1000 --ramp 60 --duration 300 --out run.json
  */
 public class LoadGen {
     // ---------- configuration ----------
@@ -33,7 +34,7 @@ public class LoadGen {
     static String metricsUrl;
     static boolean browserConnections = true;
     static final Map<String, Map<String, Double>> SERVER = new LinkedHashMap<>();
-    static String emailDomain = "load.test";
+    static String tokenUrl = "http://127.0.0.1:8081/realms/mayday/protocol/openid-connect/token", keycloakAdmin = "admin:admin";
 
     static final long T0 = System.nanoTime();
     static volatile boolean stopping;
@@ -127,7 +128,7 @@ public class LoadGen {
         URI uri = URIS.computeIfAbsent(u.base + "|" + method, k -> URI.create(u.base + "/mayday.v1." + method));
         HttpRequest req = HttpRequest.newBuilder(uri).timeout(Duration.ofSeconds(30))
             .header("Content-Type", "application/grpc-web+proto").header("X-Grpc-Web", "1").header("X-User-Agent", "loadgen")
-            .header("Cookie", u.cookie).POST(HttpRequest.BodyPublishers.ofByteArray(frame(msg))).build();
+            .header("Authorization", u.bearer()).POST(HttpRequest.BodyPublishers.ofByteArray(frame(msg))).build();
         long t = now(); inflight.incrementAndGet();
         try {
             HttpResponse<byte[]> r = u.client.send(req, HttpResponse.BodyHandlers.ofByteArray());
@@ -235,7 +236,9 @@ public class LoadGen {
         final int n; final Random rnd; final Persona persona; final String base; volatile HttpClient client;
         /** Each session (sign-in to sign-out) has its own number; a stream of an old session stops. */
         final AtomicInteger session = new AtomicInteger();
-        String cookie = "";
+        String accessToken, refreshToken;
+        /** The access token ends at expiresAt; from renewAt on, the next call renews it (System.nanoTime). */
+        volatile long renewAt, expiresAt;
         volatile String page = "none", subject = "", subjectId = "";
         final AtomicInteger gen = new AtomicInteger();
         final AtomicBoolean[] pending = new AtomicBoolean[L.values().length];
@@ -268,7 +271,7 @@ public class LoadGen {
                         int sid = session.incrementAndGet();
                         try { if (stream != null) stream.close(); } catch (IOException ignored) {}
                         if (browserConnections) { HttpClient old = client; client = newClient(); old.shutdownNow(); }
-                        cookie = ""; everConnected = false; page = "none";
+                        everConnected = false; page = "none";
                         if (!login()) return;
                         firstLoad();
                         if (streams) VT.submit(() -> streamLoop(sid));
@@ -284,19 +287,31 @@ public class LoadGen {
             } finally { activeUsers.decrementAndGet(); }
         }
 
-        boolean login() {
-            String body = "{\"email\":\"lg-" + runId + "-" + n + "@" + emailDomain + "\",\"name\":\"Load " + n + "\"}";
+        /** The password grant: the person signs in. The browser gets the same tokens from the sign-in page. */
+        synchronized boolean login() {
+            return token("auth.signIn", "grant_type", "password", "username", username(n), "password", PASSWORD, "scope", "openid");
+        }
+
+        /** The Authorization header. The first call in the last minute of the token renews it, like the web interface, and the others wait. */
+        String bearer() {
+            if (now() - renewAt >= 0) synchronized (this) {
+                if (now() - renewAt >= 0 && !token("auth.renew", "grant_type", "refresh_token", "refresh_token", refreshToken)) login();
+            }
+            return "Bearer " + accessToken;
+        }
+
+        private boolean token(String ep, String... form) {
             long t = now();
             try {
-                HttpResponse<Void> r = client.send(HttpRequest.newBuilder(URI.create(base + "/auth/dev-login")).timeout(Duration.ofSeconds(30))
-                    .header("Content-Type", "application/json").header("X-Requested-With", "mayday").POST(HttpRequest.BodyPublishers.ofString(body)).build(),
-                    HttpResponse.BodyHandlers.discarding());
-                record("auth.devLogin", t, 0);
-                if (r.statusCode() != 200) { err("auth.devLogin http=" + r.statusCode()); return false; }
-                for (String c : r.headers().allValues("set-cookie")) if (c.startsWith("mayday_session=")) cookie = c.substring(0, c.indexOf(';'));
-                if (cookie.isEmpty()) { err("auth.devLogin no-cookie"); return false; }
+                HttpResponse<String> r = client.send(formPost(tokenUrl, "client_id", "mayday-load", form), HttpResponse.BodyHandlers.ofString());
+                record(ep, t, r.body().length());
+                if (r.statusCode() != 200) { err(ep + " http=" + r.statusCode()); return false; }
+                long seconds = Long.parseLong(json(r.body(), "expires_in"));
+                accessToken = json(r.body(), "access_token"); refreshToken = json(r.body(), "refresh_token");
+                expiresAt = t + seconds * 1_000_000_000L;
+                renewAt = expiresAt - Math.min(60, seconds / 2) * 1_000_000_000L;
                 return true;
-            } catch (Exception e) { record("auth.devLogin", t, 0); err("auth.devLogin exc=" + e.getClass().getSimpleName()); return false; }
+            } catch (Exception e) { record(ep, t, 0); err(ep + " exc=" + e.getClass().getSimpleName()); return false; }
         }
 
         /** Index, assets (cold) or a revalidation (warm), then what main.tsx, SessionProvider, Layout and the first page ask. */
@@ -327,7 +342,7 @@ public class LoadGen {
             record(cold ? "page.firstLoad.cold" : "page.firstLoad.warm", t, 0);
         }
 
-        HttpRequest.Builder get(String path) { return HttpRequest.newBuilder(URI.create(base + path)).header("Cookie", cookie).GET(); }
+        HttpRequest.Builder get(String path) { return HttpRequest.newBuilder(URI.create(base + path)).GET(); }
 
         String nextPage() {
             if (persona == Persona.IDLE) return rnd.nextDouble() < 0.5 ? (rnd.nextBoolean() ? "incidents" : "alerts") : (rnd.nextBoolean() ? "incident" : "alert");
@@ -449,14 +464,14 @@ public class LoadGen {
             while (!stopping && session.get() == sid) {
                 String filter = streamFilter(); streamKey = filter;
                 HttpRequest req = HttpRequest.newBuilder(URI.create(base + "/mayday.v1.EventService/Subscribe"))
-                    .header("Content-Type", "application/grpc-web+proto").header("X-Grpc-Web", "1").header("Cookie", cookie)
+                    .header("Content-Type", "application/grpc-web+proto").header("X-Grpc-Web", "1").header("Authorization", bearer())
                     .POST(HttpRequest.BodyPublishers.ofByteArray(frame(subscribeRequest(filter)))).build();
-                long t = now(); boolean open = false;
+                long t = now(), tokenEnd = expiresAt; boolean open = false;
                 try {
                     HttpResponse<InputStream> r = client.send(req, HttpResponse.BodyHandlers.ofInputStream());
                     record("stream.connect", t, 0);
                     stream = r.body();
-                    if (r.statusCode() != 200) { err("stream http=" + r.statusCode()); r.body().close(); }
+                    if (r.statusCode() != 200) { err("stream http=" + r.statusCode()); swapped = false; r.body().close(); }
                     else {
                         openStreams.incrementAndGet(); open = true;
                         DataInputStream in = new DataInputStream(new BufferedInputStream(r.body(), 4096));
@@ -466,7 +481,7 @@ public class LoadGen {
                             if (flag < 0) { if (!stopping && !swapped && session.get() == sid) err("stream eof-without-trailer"); break; }
                             int len = in.readInt();
                             byte[] msg = in.readNBytes(len);
-                            if ((flag & 0x80) != 0) { int st = trailerStatus(msg, 0, len); if (!stopping) err("stream grpc=" + st); break; }
+                            if ((flag & 0x80) != 0) { streamEnded(trailerStatus(msg, 0, len), tokenEnd); break; }
                             String[] ev = new String[2]; long[] at = new long[2]; Map<String, String> data = new HashMap<>(2);
                             parse(msg, 0, len, (f, wt, v, b, o, l) -> {
                                 if (f == 1) ev[0] = str(b, o, l);
@@ -501,6 +516,11 @@ public class LoadGen {
                 if ((now() - t) / 1_000_000 > 60_000) attempt = 0;
                 sleepUntilStop(1000 + (long) (rnd.nextDouble() * Math.min(60_000, 10_000L << Math.min(attempt++, 3))));
             }
+        }
+
+        /** Mayday ends a stream with UNAUTHENTICATED (16) when its access token expires: that is no error. The next stream has the renewed token. */
+        void streamEnded(int status, long tokenEnd) {
+            if (status == 16 && now() - tokenEnd >= 0) count("stream.token-expired"); else if (!stopping) err("stream grpc=" + status);
         }
 
         void onEvent(String t, String sid, Map<String, String> d) {
@@ -555,9 +575,49 @@ public class LoadGen {
             String json = "{\"title\":\"Load alert " + fp + "\",\"team\":\"" + team + "\",\"severity\":\"" + sev[r.nextInt(sev.length)] + "\",\"source\":\"loadgen\",\"fingerprint\":\"lg-" + runId + "-" + fp + "\""
                 + (resolve ? ",\"status\":\"RESOLVED\"" : "") + "}";
             VT.submit(() -> http(u, resolve ? "intake.alert.resolve" : "intake.alert.fire", HttpRequest.newBuilder(URI.create(u.base + "/api/v1/alerts"))
-                .header("Content-Type", "application/json").header("X-Requested-With", "mayday").header("Cookie", u.cookie)
+                .header("Content-Type", "application/json").header("X-Requested-With", "mayday").header("Authorization", u.bearer())
                 .POST(HttpRequest.BodyPublishers.ofString(json)), true));
         }
+    }
+
+    // ---------- accounts and tokens (Keycloak) ----------
+    static final String PASSWORD = "load-test-password";
+    static String username(int n) { return "lg-" + runId + "-" + n; }
+
+    /** Creates the account of each virtual user in the realm. Accounts of an earlier run with the same run id stay as they are. */
+    static void createAccounts() throws Exception {
+        long t = now();
+        int realm = tokenUrl.indexOf("/realms/");
+        String keycloak = tokenUrl.substring(0, realm), name = tokenUrl.substring(realm + 8, tokenUrl.indexOf('/', realm + 8));
+        String[] admin = keycloakAdmin.split(":", 2);
+        for (int from = 0; from < Math.max(1, users); from += 500) {
+            StringJoiner list = new StringJoiner(",", "{\"ifResourceExists\":\"SKIP\",\"users\":[", "]}");
+            for (int i = from; i < Math.min(from + 500, Math.max(1, users)); i++)
+                list.add("{\"username\":\"%s\",\"email\":\"%1$s@load.test\",\"emailVerified\":true,\"enabled\":true,\"firstName\":\"Load\",\"lastName\":\"%d\",\"groups\":[\"/staff\"],\"credentials\":[{\"type\":\"password\",\"value\":\"%s\"}]}".formatted(username(i), i, PASSWORD));
+            // The administrator token lives for one minute, so each part gets a new one.
+            String token = json(send(formPost(keycloak + "/realms/master/protocol/openid-connect/token", "client_id", "admin-cli",
+                "grant_type", "password", "username", admin[0], "password", admin[1])), "access_token");
+            send(HttpRequest.newBuilder(URI.create(keycloak + "/admin/realms/" + name + "/partialImport")).timeout(Duration.ofMinutes(5))
+                .header("Authorization", "Bearer " + token).header("Content-Type", "application/json").POST(HttpRequest.BodyPublishers.ofString(list.toString())).build());
+        }
+        System.out.printf("accounts: %d in %.1f s%n", users, us(t) / 1e6);
+    }
+    static String send(HttpRequest request) throws Exception {
+        HttpResponse<String> r = clients[0].send(request, HttpResponse.BodyHandlers.ofString());
+        if (r.statusCode() != 200) throw new IOException(request.uri() + " answered " + r.statusCode() + " " + r.body());
+        return r.body();
+    }
+    static HttpRequest formPost(String url, String key, String value, String... form) {
+        StringBuilder b = new StringBuilder(key).append('=').append(value);
+        for (int i = 0; i < form.length; i += 2) b.append('&').append(form[i]).append('=').append(URLEncoder.encode(form[i + 1], StandardCharsets.UTF_8));
+        return HttpRequest.newBuilder(URI.create(url)).timeout(Duration.ofSeconds(30)).header("Content-Type", "application/x-www-form-urlencoded")
+            .POST(HttpRequest.BodyPublishers.ofString(b.toString())).build();
+    }
+    /** One value of a flat token answer: a number, or a string with no escapes. */
+    static String json(String body, String key) {
+        Matcher m = Pattern.compile("\"" + key + "\":\"?([^\",}]+)").matcher(body);
+        if (!m.find()) throw new IllegalStateException("The answer has no " + key);
+        return m.group(1);
     }
 
     // ---------- helpers ----------
@@ -688,6 +748,8 @@ public class LoadGen {
         System.out.println("""
             java -Xmx2g LoadGen.java [options]
               --base URL[,URL]     target base URL(s); users are spread round-robin (default http://127.0.0.1:8080)
+              --token-url URL      token endpoint of the Keycloak realm (default http://127.0.0.1:8081/realms/mayday/protocol/openid-connect/token)
+              --keycloak-admin U:P administrator of that Keycloak, creates the accounts of the users (default admin:admin)
               --users N            concurrent virtual users (default 50)
               --ramp S             seconds to start all users, evenly spaced (default 30)
               --duration S         seconds to run after the ramp ends (default 120)
@@ -700,7 +762,7 @@ public class LoadGen {
               --write-prob F       chance that a writer writes after a navigation, x2 (default 0.25)
               --clients N          HttpClient instances (selector threads); default users/1000, at least 1
               --no-react           do not reload on live events   --no-streams   no EventService.Subscribe
-              --interval S         progress line period (default 10)   --run-id ID   e-mail prefix of the users
+              --interval S         progress line period (default 10)   --run-id ID   part of the user names
               --burst N --burst-at S  N alerts in 10 s, S seconds after the ramp (default: middle of the hold); stats per phase
               --session S          mean session length in seconds (exponential); then sign out, new connections, sign in (0 = never)
               --metrics URL        server /metrics, read before the ramp and at the end of steady state: memory and threads per user
@@ -714,6 +776,8 @@ public class LoadGen {
         for (int i = 0; i < a.length; i++) {
             switch (a[i]) {
                 case "--base" -> bases = a[++i].split(",");
+                case "--token-url" -> tokenUrl = a[++i];
+                case "--keycloak-admin" -> keycloakAdmin = a[++i];
                 case "--users" -> users = Integer.parseInt(a[++i]);
                 case "--ramp" -> rampSec = Integer.parseInt(a[++i]);
                 case "--duration" -> durationSec = Integer.parseInt(a[++i]);
@@ -752,6 +816,7 @@ public class LoadGen {
                 .followRedirects(HttpClient.Redirect.NEVER).executor(Executors.newVirtualThreadPerTaskExecutor()).build();
         System.out.printf("run %s: %d users over %ds, then %ds; bases=%s clients=%d%n", runId, users, rampSec, durationSec, String.join(",", bases), n);
         discoverAssets();
+        createAccounts();
 
         snapshot("idle");
         Thread.ofVirtual().start(LoadGen::ticker);
@@ -796,14 +861,14 @@ public class LoadGen {
 
     /** Alerts that fire again during an outage: [n] signals in 10 s on the fingerprints of the open seed alerts. */
     static void burst(int n) {
-        User u = new User(-7);
+        User u = new User(0);
         if (!u.login()) return;
         String[] teams = {"checkout", "billing", "sre", "identity"}, sevs = {"SEV1", "SEV2", "SEV3", "SEV3", "SEV4", "SEV4", "SEV4", "SEV5"};
         for (int i = 1; i <= n && !stopping; i++) {
             String json = "{\"title\":\"Seed alert " + i + " on svc-" + (i % 50) + "\",\"team\":\"" + teams[i % 4] + "\",\"severity\":\"" + sevs[i % 8]
                 + "\",\"source\":\"prometheus\",\"fingerprint\":\"seed-" + i + "\",\"labels\":{\"service\":\"svc-" + (i % 50) + "\"}}";
             VT.submit(() -> http(u, "intake.burst", HttpRequest.newBuilder(URI.create(u.base + "/api/v1/alerts"))
-                .header("Content-Type", "application/json").header("X-Requested-With", "mayday").header("Cookie", u.cookie)
+                .header("Content-Type", "application/json").header("X-Requested-With", "mayday").header("Authorization", u.bearer())
                 .POST(HttpRequest.BodyPublishers.ofString(json)), true));
             sleepUntilStop(10_000L / n);
         }
