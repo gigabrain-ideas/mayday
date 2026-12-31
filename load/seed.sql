@@ -15,11 +15,14 @@ insert into alerts (id, fingerprint, source, title, description, severity, statu
   resolved_at, resolved_by_kind, resolved_by_ref, resolved_by_name, version)
 select id, md5('fp' || g), 'prometheus', 'History alert ' || g || ' on svc-' || (g % 50), 'Synthetic history',
   (array['SEV1','SEV2','SEV3','SEV3','SEV4','SEV4','SEV4','SEV5'])[1 + g % 8], 'RESOLVED', team::text,
-  first_seen, first_seen + interval '7 min', first_seen, 1 + g % 5, first_seen + interval '20 min', 'SYSTEM', 'system', 'Mayday', 2
+  first_seen, first_seen + interval '7 min', first_seen, 1 + g % 5, first_seen + interval '20 min', 'SYSTEM', 'prometheus', 'prometheus', 2
 from a;
 insert into alert_teams (alert_id, team_id, ordinal) select id, team, 0 from a;
 insert into alert_labels (alert_id, key, value)
 select id, l.key, l.value from a cross join lateral (values ('service', 'svc-' || (g % 50)), ('region', 'eu-west-1')) l (key, value);
+insert into activity (id, subject_type, subject_id, at, kind, actor_kind, actor_ref, actor_name, text)
+select md5(id::text || e.kind)::uuid, 'ALERT', id, first_seen + e.after, e.kind, 'SYSTEM', 'prometheus', 'prometheus', e.text
+from a cross join (values ('ALERT', interval '0', 'Alert from prometheus.'), ('RESOLUTION', interval '20 min', 'Resolved.')) e (kind, after, text);
 
 create temp table i as
 select md5('incident' || g)::uuid as id, g, t.id as team, now() - interval '30 days' + (g * interval '29 days' / size.incidents) as reported

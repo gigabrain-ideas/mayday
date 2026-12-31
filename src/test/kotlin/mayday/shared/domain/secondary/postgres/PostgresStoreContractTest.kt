@@ -4,6 +4,7 @@ import mayday.ComponentTest
 import mayday.alerting.domain.model.AlertFilter
 import mayday.alerting.domain.model.AlertStatus
 import mayday.alerting.domain.secondary.AlertRepository
+import mayday.history.domain.model.ActivityKind
 import mayday.history.domain.model.Subject
 import mayday.history.domain.model.SubjectType
 import mayday.history.domain.secondary.ActivityRepository
@@ -120,6 +121,10 @@ class PostgresStoreContractTest
                 val alert = alertRepository.list(AlertFilter(query = "History alert 40 "), null, 10).items.single()
                 assertEquals(mapOf("service" to "svc-40", "region" to "eu-west-1"), alert.labels)
                 assertEquals(alert, alertRepository.latestByFingerprint(alert.teamIds, alert.fingerprint), "a repeated signal finds it")
+                assertEquals(
+                    listOf(ActivityKind.ALERT, ActivityKind.RESOLUTION),
+                    activityRepository.list(Subject(SubjectType.ALERT, alert.id)).map { it.kind },
+                )
 
                 val incidents = incidentRepository.list(IncidentFilter(), null, 10).items
                 assertEquals((6 downTo 1).map { "History incident $it degraded svc-$it" }, incidents.map { it.title })
