@@ -32,9 +32,8 @@ flowchart LR
 
 | Mode | Storage | Replicas | Use |
 |---|---|---|---|
-| Memory | RAM only (`MAYDAY_DATA_DIR=none`) | 1 | Demos and tests |
-| Journal | RAM + append-only file in `MAYDAY_DATA_DIR` | 1 | Small teams, bare metal, a single VM |
-| PostgreSQL | `MAYDAY_DATABASE_URL` | 1 | Production and large organizations |
+| Memory | RAM only. A restart loses all data. | 1 | Demos and tests |
+| PostgreSQL | `MAYDAY_DATABASE_URL` | 1 | Production, from a single VM to large organizations |
 
 On start, Flyway applies the schema migrations in `src/main/resources/db/migration` (`V<n>__<name>.sql`) and records them in `flyway_schema_history`. To change the schema, add a new versioned file. Do not edit an applied one.
 
@@ -57,8 +56,7 @@ Rules for migrations that are safe to roll back:
 | `MAYDAY_GRPC_PORT` | 9090 | Native gRPC port |
 | `MAYDAY_PUBLIC_URL` | `http://localhost:<port>` | External URL, for the links that agents and people get |
 | `MAYDAY_SECRET_KEY` | development key (single machine only) | Encrypts stored secrets and gives the key of the audit chain. Use 32+ random characters. Keep it stable. Required with `MAYDAY_DATABASE_URL`: without it Mayday does not start, because the development key is public. |
-| `MAYDAY_DATA_DIR` | `./data` | Journal directory. `none` = memory only. |
-| `MAYDAY_DATABASE_URL` | – | `postgresql://host:5432/db` or a JDBC URL |
+| `MAYDAY_DATABASE_URL` | – | `postgresql://host:5432/db` or a JDBC URL. Not set = memory only. |
 | `MAYDAY_DATABASE_USER`, `MAYDAY_DATABASE_PASSWORD`, `MAYDAY_DATABASE_POOL` | –, –, 20 | Database access. `MAYDAY_DATABASE_POOL` is the size of the main connection pool. |
 | `MAYDAY_DATABASE_REPORT_POOL` | 3 | Separate connections for report queries (statement timeout 15 s). Connections: pool + report pool. Keep that number below the database `max_connections`. |
 | `MAYDAY_DATABASE_REPORT_ACQUIRE_TIMEOUT` | 10s | Longest wait of a report query for a connection of the report pool |
@@ -226,8 +224,10 @@ docker build --target frontend -t mayday-frontend .
 make keycloak
 ```
 
+This container has no database, so a restart loses all data. Set `MAYDAY_DATABASE_URL` to keep it.
+
 ```bash
-docker run -p 8082:8080 -p 9090:9090 -v mayday-data:/data --env-file local/local.env -e MAYDAY_PUBLIC_URL=http://localhost:8080 -e SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=http://localhost:8081/realms/mayday -e SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI=http://host.docker.internal:8081/realms/mayday/protocol/openid-connect/certs --add-host=host.docker.internal:host-gateway mayday
+docker run -p 8082:8080 -p 9090:9090 --env-file local/local.env -e MAYDAY_PUBLIC_URL=http://localhost:8080 -e SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=http://localhost:8081/realms/mayday -e SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI=http://host.docker.internal:8081/realms/mayday/protocol/openid-connect/certs --add-host=host.docker.internal:host-gateway mayday
 ```
 
 ```bash
@@ -248,15 +248,14 @@ helm install mayday deploy/helm/mayday --set secretKey=$(openssl rand -hex 32) -
 
 The chart needs Kubernetes 1.30 or later (native sidecars, `preStop.sleep`) and the Gateway API with `BackendTLSPolicy` (v1).
 
-- The chart runs one Mayday replica. With `database.url` it uses the `RollingUpdate` strategy.
-- Without `database.url`, the chart uses the `Recreate` strategy. Set `persistence.enabled=true` to keep the journal.
+- The chart runs one Mayday replica. It needs `database.url`: without a database, a restart loses all data, so Helm refuses the installation.
 - Each Mayday pod has Envoy as a native sidecar (`envoy.*`). Envoy listens on 8443 and asks for a client certificate signed by `ca.crt`. It checks the Keycloak token (issuer `oidc.issuer`, audience `oidc.audience`, keys `oidc.jwksUri` or the issuer's default JWKS URI) and applies RBAC. Unknown paths get 404. The configuration is `files/envoy.yaml`; a change restarts the pods. `envoy.trustedProxyHops` is the number of proxies in front of Envoy (default 1, the Gateway). `envoy.maxConnections` is the limit of open client connections per pod (default 50,000).
 - Mayday binds HTTP and gRPC to 127.0.0.1 (`MAYDAY_HOST`). Only the management port (9091) is open to the cluster network, for the probes (`/healthz/readiness`, `/healthz/liveness`) and Prometheus.
 - The service has one port `https` (443, `appProtocol: https`) to Envoy.
 - The Envoy certificate: a Secret with `tls.crt` and `tls.key` for `<release>-mayday.<namespace>.svc`, and `ca.crt`, the CA of the client certificate of the Gateway. Name: `envoy.tls.secretName` (default `<release>-mayday-envoy-tls`). Get it from cert-manager or from the vault (`vault.envoyTlsKey`).
 - The front-end (`frontend.*`) is a Deployment with its own Service and PodDisruptionBudget (2 replicas by default).
 - The route (`route.*`) is a Gateway API HTTPRoute on the Gateway of the cluster, on one host. It sends `/mayday.v1.<Service>` (one prefix for each service in `route.grpcServices`), `/api`, `/scim`, `/telemetry` and `/mcp` to Envoy, and all other paths to the front-end. A BackendTLSPolicy tells the Gateway to verify Envoy with the CA in the ConfigMap `route.envoyCaConfigMap` (default `<release>-mayday-envoy-ca`, for example from trust-manager). The platform team sets the client certificate of the Gateway (`spec.tls.backend.clientCertificateRef`).
-- Secrets from a vault (`vault.*`): with `vault.enabled=true`, the chart makes ExternalSecrets (External Secrets Operator, `external-secrets.io/v1`) from the store `vault.secretStoreRef`. `vault.secretsKey` holds the keys of `templates/secret.yaml`, `vault.configKey` holds settings as environment variables (`MAYDAY_*`, `SPRING_*`) for Mayday and the front-end, and `vault.envoyTlsKey` holds the Envoy certificate. Envoy needs `oidc.issuer`, `oidc.audience` and `oidc.jwksUri` when Helm renders, so they stay Helm values. Without a vault, use `existingSecret` or `secretKey`.
+- Secrets from a vault (`vault.*`): with `vault.enabled=true`, the chart makes ExternalSecrets (External Secrets Operator, `external-secrets.io/v1`) from the store `vault.secretStoreRef`. `vault.secretsKey` holds the keys of `templates/secret.yaml`, `vault.configKey` holds settings as environment variables (`MAYDAY_*`, `SPRING_*`) for Mayday and the front-end, and `vault.envoyTlsKey` holds the Envoy certificate. Envoy needs `oidc.issuer`, `oidc.audience` and `oidc.jwksUri` when Helm renders, so they stay Helm values. `database.url` also stays a Helm value, because Helm cannot see a URL in the vault; the password can come from `vault.secretsKey` (`databasePassword`). Without a vault, use `existingSecret` or `secretKey`.
 - Mayday, Envoy and front-end pods wait 5 seconds in `preStop`, so the endpoint removal reaches the Gateway before the process stops.
 - `llm.*` sets the `MAYDAY_LLM_*` variables. `llm.apiKeySecret` and `llm.clientSecretSecret` refer to existing secrets.
 - `workloadIdentity.*`, `serviceAccount.*`, `podLabels`, `podAnnotations`, `tokenProxy.*`, `otel.*` and `traceUrlTemplate`: see [Enterprise AI gateway](#enterprise-ai-gateway).
@@ -357,5 +356,4 @@ Measured: one user (a browser tab with its live stream and about 4 connections) 
 
 ## Back up and restore
 
-- PostgreSQL: use your normal database backups.
-- Journal: copy `MAYDAY_DATA_DIR/mayday.journal` while the service runs. It is append-only and compacted at start.
+Use your normal PostgreSQL backups.

@@ -67,7 +67,6 @@ import mayday.api.v1.Severity as SeverityProto
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = [
-        "mayday.data-dir=none",
         "mayday.secret-key=tracing-test-secret",
         "spring.grpc.server.port=0",
         "mayday.test.context=tracing-test",

@@ -46,17 +46,3 @@ spec:
       - { group: "", kind: ConfigMap, name: {{ .Values.route.envoyCaConfigMap | default (printf "%s-envoy-ca" (include "mayday.fullname" .)) }} }
     hostname: {{ include "mayday.fullname" . }}.{{ .Release.Namespace }}.svc
 {{- end }}
-{{- if and .Values.persistence.enabled (not .Values.database.url) }}
----
-apiVersion: v1
-kind: PersistentVolumeClaim
-metadata:
-  name: {{ include "mayday.fullname" . }}
-  labels: {{- include "mayday.labels" . | nindent 4 }}
-spec:
-  accessModes: [ReadWriteOnce]
-  {{- with .Values.persistence.storageClass }}
-  storageClassName: {{ . }}
-  {{- end }}
-  resources: { requests: { storage: {{ .Values.persistence.size }} } }
-{{- end }}

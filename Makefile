@@ -3,7 +3,7 @@ GRADLE := $(shell [ -x ./gradlew ] && echo ./gradlew || echo gradle)
 # The web build generates its gRPC-Web client from ../proto, so Docker mounts the repository root.
 NPM_DOCKER := docker run --rm -v "$(CURDIR)":/src -w /src/web node:24-alpine npm
 GRADLE_DOCKER := docker run --rm -v "$(CURDIR)":/src -v mayday-gradle:/home/gradle/.gradle -w /src gradle:9-jdk25 gradle --no-daemon
-JAVA_DOCKER := docker run --rm -it -p 8082:8082 -p 9090:9090 -e MAYDAY_PORT -e MAYDAY_PUBLIC_URL -v "$(CURDIR)/build/libs":/opt/mayday -e MAYDAY_DATA_DIR -e MAYDAY_DEMO -e SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI -e SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI --add-host=host.docker.internal:host-gateway eclipse-temurin:25-jre-alpine java
+JAVA_DOCKER := docker run --rm -it -p 8082:8082 -p 9090:9090 -e MAYDAY_PORT -e MAYDAY_PUBLIC_URL -v "$(CURDIR)/build/libs":/opt/mayday -e MAYDAY_DEMO -e SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI -e SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI --add-host=host.docker.internal:host-gateway eclipse-temurin:25-jre-alpine java
 HAVE_NODE := $(shell command -v npm 2>/dev/null)
 HAVE_JAVA := $(shell command -v java 2>/dev/null)
 JAR := build/libs/mayday.jar
@@ -81,9 +81,9 @@ gateway: keycloak
 
 demo: build gateway
 ifdef HAVE_JAVA
-	MAYDAY_PORT=8082 MAYDAY_PUBLIC_URL=http://localhost:8080 MAYDAY_DEMO=true MAYDAY_DATA_DIR=none SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=$(ISSUER) java -jar $(JAR)
+	MAYDAY_PORT=8082 MAYDAY_PUBLIC_URL=http://localhost:8080 MAYDAY_DEMO=true SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=$(ISSUER) java -jar $(JAR)
 else
-	MAYDAY_PORT=8082 MAYDAY_PUBLIC_URL=http://localhost:8080 MAYDAY_DEMO=true MAYDAY_DATA_DIR=none SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=$(ISSUER) \
+	MAYDAY_PORT=8082 MAYDAY_PUBLIC_URL=http://localhost:8080 MAYDAY_DEMO=true SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI=$(ISSUER) \
 		SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_JWK_SET_URI=http://host.docker.internal:8081/realms/mayday/protocol/openid-connect/certs $(JAVA_DOCKER) -jar /opt/mayday/mayday.jar
 endif
 

@@ -17,7 +17,7 @@ import kotlin.test.assertFailsWith
 
 /** A team and its identity provider groups are saved together: a refused group link leaves no half change. */
 class TeamGroupLinkTest {
-    private val store = MemoryStore(null)
+    private val store = MemoryStore()
 
     /** The store refuses every team that has identity provider groups. */
     private val refusingGroups =

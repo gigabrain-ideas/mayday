@@ -6,7 +6,6 @@
 .env
 
 docs/drafts/
-data/
 
 build/
 web/node_modules/

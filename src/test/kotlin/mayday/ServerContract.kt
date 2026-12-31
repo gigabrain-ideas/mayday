@@ -82,7 +82,6 @@ import kotlin.test.assertNull
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.RANDOM_PORT,
     properties = [
-        "mayday.data-dir=none",
         "mayday.secret-key=contract-test-secret",
         "mayday.admin-emails=admin@example.com",
         "mayday.audit.sinks=none",

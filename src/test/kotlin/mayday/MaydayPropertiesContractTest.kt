@@ -41,7 +41,6 @@ class MaydayPropertiesContractTest {
             props(
                 mapOf(
                     "MAYDAY_PUBLIC_URL" to "https://mayday.example.com",
-                    "MAYDAY_DATA_DIR" to "/var/lib/mayday",
                     "MAYDAY_DATABASE_URL" to "postgresql://db:5432/mayday",
                     "MAYDAY_DATABASE_USER" to "u",
                     "MAYDAY_DATABASE_PASSWORD" to "p",
@@ -117,7 +116,6 @@ class MaydayPropertiesContractTest {
         assertEquals(
             MaydayProperties(
                 publicUrl = "https://mayday.example.com",
-                dataDir = "/var/lib/mayday",
                 database = MaydayProperties.Database("postgresql://db:5432/mayday", "u", "p", 40, 5, Duration.ofSeconds(10)),
                 secretKey = "k",
                 demo = true,

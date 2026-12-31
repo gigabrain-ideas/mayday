@@ -1530,7 +1530,7 @@ abstract class StoreContract {
         }
 
     /** Starts [delete] and the [changes] at the same moment on two threads. */
-    protected suspend fun race(
+    private suspend fun race(
         changes: List<suspend () -> Unit>,
         delete: suspend () -> Unit,
     ) = coroutineScope {

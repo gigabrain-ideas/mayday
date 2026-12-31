@@ -22,7 +22,6 @@ import org.springframework.test.context.TestExecutionListeners
 @SpringBootTest(
     webEnvironment = SpringBootTest.WebEnvironment.NONE,
     properties = [
-        "mayday.data-dir=none",
         "mayday.secret-key=test-secret",
         "mayday.public-url=http://mayday.test",
         "mayday.audit.sinks=none",

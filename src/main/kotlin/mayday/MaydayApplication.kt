@@ -20,7 +20,6 @@ import org.springframework.boot.context.properties.ConfigurationProperties
 import org.springframework.context.annotation.Bean
 import org.springframework.context.annotation.Configuration
 import java.net.InetAddress
-import java.nio.file.Path
 import java.time.Duration
 import java.util.logging.Logger
 
@@ -37,7 +36,6 @@ class MissingSecretKey :
 @ConfigurationProperties("mayday")
 data class MaydayProperties(
     val publicUrl: String,
-    val dataDir: String,
     val database: Database,
     val secretKey: String = "",
     val demo: Boolean = false,
@@ -261,7 +259,6 @@ data class MaydayProperties(
     }
 
     val baseUrl: String get() = publicUrl.trimEnd('/')
-    val journalDir: Path? get() = dataDir.takeIf { it.isNotBlank() && it != "none" }?.let { Path.of(it) }
 
     fun appSettings() =
         AppSettings(
@@ -321,12 +318,7 @@ class Wiring {
             agents.ensureInternalAgent()
             if (props.demo) demo.seed()
         }
-        val storage =
-            when {
-                props.database.jdbcUrl != null -> "PostgreSQL"
-                props.journalDir != null -> "journal in ${props.journalDir}"
-                else -> "memory only"
-            }
+        val storage = if (props.database.jdbcUrl != null) "PostgreSQL" else "memory only: a restart loses all data"
         log.info("Mayday $VERSION is ready ($storage). Open ${props.baseUrl}")
     }
 }
