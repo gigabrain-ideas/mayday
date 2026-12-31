@@ -58,6 +58,7 @@ class ResetStateTest {
                 "ProvisioningService" to "the bootstrap admins come from the configuration and do not change",
                 "MaydayTools" to "the tool catalog is built once and does not change",
                 "ToolCallService" to "the list of tool catalogs comes from the configuration and does not change",
+                "EscalationService" to "the list of page channels comes from the configuration and does not change",
                 "EventGrpc" to "each stream removes its entries when it ends, and each test closes its streams",
                 "McpGateway" to "its entries are keyed by MCP server id, and each test registers new servers",
                 "Credentials" to "a provider is keyed by its credential spec and reads its file again when the file changes",
