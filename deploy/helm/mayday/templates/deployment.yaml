@@ -6,8 +6,6 @@ metadata:
 spec:
   # One replica. Scale-out is an infrastructure matter.
   replicas: 1
-  strategy:
-    type: {{ if .Values.database.url }}RollingUpdate{{ else }}Recreate{{ end }}
   selector:
     matchLabels: {{- include "mayday.selector" . | nindent 6 }}
   template:
@@ -82,8 +80,7 @@ spec:
             - { name: MAYDAY_PUBLIC_URL, value: {{ .Values.publicUrl | quote }} }
             - name: MAYDAY_SECRET_KEY
               valueFrom: { secretKeyRef: { name: {{ include "mayday.secretName" . }}, key: secretKey } }
-            {{- if .Values.database.url }}
-            - { name: MAYDAY_DATABASE_URL, value: {{ .Values.database.url | quote }} }
+            - { name: MAYDAY_DATABASE_URL, value: {{ required "Set database.url: without a database, a restart loses all data" .Values.database.url | quote }} }
             - { name: MAYDAY_DATABASE_USER, value: {{ .Values.database.user | quote }} }
             - { name: MAYDAY_DATABASE_POOL, value: {{ .Values.database.pool | quote }} }
             - name: MAYDAY_DATABASE_PASSWORD
@@ -91,7 +88,6 @@ spec:
                 secretKeyRef:
                   name: {{ default (include "mayday.secretName" .) .Values.database.existingSecret }}
                   key: {{ if .Values.database.existingSecret }}password{{ else }}databasePassword{{ end }}
-            {{- end }}
             {{- if .Values.oidc.issuer }}
             - { name: SPRING_SECURITY_OAUTH2_RESOURCESERVER_JWT_ISSUER_URI, value: {{ .Values.oidc.issuer | quote }} }
             - { name: MAYDAY_OIDC_AUDIENCE, value: {{ .Values.oidc.audience | quote }} }

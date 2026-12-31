@@ -6,8 +6,7 @@ image:
 publicUrl: https://mayday.example.com
 
 database:
-  # JDBC or postgresql:// URL. Leave empty for a demo: Mayday then keeps all data in memory, and a restart loses it.
-  url: ""
+  url: ""                     # required: JDBC or postgresql:// URL
   user: ""
   existingSecret: ""          # secret with keys: password
   password: ""

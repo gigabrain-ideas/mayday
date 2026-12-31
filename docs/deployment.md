@@ -246,8 +246,7 @@ helm install mayday deploy/helm/mayday --set secretKey=$(openssl rand -hex 32) -
 
 The chart needs Kubernetes 1.30 or later (native sidecars, `preStop.sleep`) and the Gateway API with `BackendTLSPolicy` (v1).
 
-- The chart runs one Mayday replica. With `database.url` it uses the `RollingUpdate` strategy.
-- Without `database.url`, the chart uses the `Recreate` strategy. Mayday keeps all data in memory, so a restart loses it.
+- The chart runs one Mayday replica. It needs `database.url`: without a database, a restart loses all data, so Helm refuses the installation.
 - Each Mayday pod has Envoy as a native sidecar (`envoy.*`). Envoy listens on 8443 and asks for a client certificate signed by `ca.crt`. It checks the Keycloak token (issuer `oidc.issuer`, audience `oidc.audience`, keys `oidc.jwksUri` or the issuer's default JWKS URI) and applies RBAC. Unknown paths get 404. The configuration is `files/envoy.yaml`; a change restarts the pods. `envoy.trustedProxyHops` is the number of proxies in front of Envoy (default 1, the Gateway). `envoy.maxConnections` is the limit of open client connections per pod (default 50,000).
 - Mayday binds HTTP and gRPC to 127.0.0.1 (`MAYDAY_HOST`). Only the management port (9091) is open to the cluster network, for the probes (`/healthz/readiness`, `/healthz/liveness`) and Prometheus.
 - The service has one port `https` (443, `appProtocol: https`) to Envoy.

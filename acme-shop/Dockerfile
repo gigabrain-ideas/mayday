@@ -3,7 +3,7 @@
 #   docker build -f acme-shop/Dockerfile -t acme-shop:local .
 FROM gradle:9-jdk25 AS build
 WORKDIR /src/acme-shop
-COPY acme-shop/build.gradle.kts ./
+COPY acme-shop/build.gradle.kts acme-shop/gradle.properties ./
 # The image needs no tests, so no Mayday build: settings without the composite build of settings.gradle.kts.
 # Gradle downloads the libraries only when it has a source to compile, so this layer compiles an empty main function.
 RUN printf 'rootProject.name = "acme-shop"\n' > settings.gradle.kts \
