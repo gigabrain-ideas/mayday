@@ -109,6 +109,12 @@ mayday:
   # Slack app: pages as direct messages, and the /mayday command. See docs/slack.md.
   slack:
     api-url: https://slack.com/api/
+  # Microsoft Teams app: pages in the personal chat, and the same commands. See docs/msteams.md.
+  msteams:
+    service-url: https://smba.trafficmanager.net/teams
+    graph-url: https://graph.microsoft.com/v1.0
+    login-url: https://login.microsoftonline.com
+    keys-url: https://login.botframework.com/v1/.well-known/keys
   # Audit stream for a SIEM (Microsoft Sentinel, Grafana Loki, any HTTP collector). See docs/deployment.md (Audit stream).
   audit:
     sinks: stdout

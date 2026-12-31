@@ -59,6 +59,8 @@ static_resources:
                           route: { cluster: mayday_http, timeout: 0s }
                         - match: { prefix: /slack/ }
                           route: { cluster: mayday_http, timeout: 10s }
+                        - match: { prefix: /msteams/ }
+                          route: { cluster: mayday_http, timeout: 10s }
                         - match: { prefix: / }
                           direct_response: { status: 404 }
                 http_filters:
@@ -108,6 +110,11 @@ static_resources:
                           slack:
                             permissions:
                               - and_rules: { rules: [{ header: { name: ":method", string_match: { exact: POST } } }, { or_rules: { rules: [{ url_path: { path: { exact: /slack/commands } } }, { url_path: { path: { exact: /slack/interactions } } }] } }] }
+                            principals: [{ any: true }]
+                          # Microsoft Teams has no Keycloak token. Mayday checks the Microsoft token of each request.
+                          msteams:
+                            permissions:
+                              - and_rules: { rules: [{ header: { name: ":method", string_match: { exact: POST } } }, { url_path: { path: { exact: /msteams/messages } } }] }
                             principals: [{ any: true }]
                           signed-in:
                             permissions: [{ any: true }]

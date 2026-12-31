@@ -77,7 +77,8 @@ Rules for migrations that are safe to roll back:
 | `MAYDAY_AGENTS_REAP_INTERVAL` / `MAYDAY_AGENTS_STALE_AFTER` | 5m / 30m | Every 5 minutes, agent runs that reported nothing for 30 minutes are marked as failed |
 | `MAYDAY_ESCALATION_TICK_INTERVAL` | 15s | Interval of the check that pages the next escalation level |
 | `MAYDAY_SLACK_BOT_TOKEN`, `MAYDAY_SLACK_SIGNING_SECRET` | – | Slack app: pages as direct messages, and buttons and commands with the signing secret. See [slack.md](slack.md) |
-| `MAYDAY_PAGING_WEBHOOK_URL` | – | Escalation pages as signed JSON to a chat bridge, SMS gateway or push service. Empty, and no Slack: pages show only in Mayday and on the event stream. See [api.md](api.md#page-webhook) |
+| `MAYDAY_MSTEAMS_APP_ID`, `MAYDAY_MSTEAMS_TENANT_ID`, `MAYDAY_MSTEAMS_CLIENT_SECRET` | – | Microsoft Teams bot: pages in the personal chat, with buttons and commands. Set all three. See [msteams.md](msteams.md) |
+| `MAYDAY_PAGING_WEBHOOK_URL` | – | Escalation pages as signed JSON to a chat bridge, SMS gateway or push service. Empty, and no Slack and no Teams: pages show only in Mayday and on the event stream. See [api.md](api.md#page-webhook) |
 | `MAYDAY_PAGING_WEBHOOK_SECRET`, `MAYDAY_PAGING_WEBHOOK_HEADERS` | – | HMAC secret of `X-Mayday-Signature`; extra headers `name=value,name2=value2` |
 
 ### Teams from your identity provider

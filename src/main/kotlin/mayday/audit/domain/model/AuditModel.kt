@@ -78,7 +78,7 @@ data class AuditTarget(
     constructor(type: String, id: UUID, name: String? = null) : this(type, id.toString(), name)
 }
 
-/** [channel]: grpc, grpc-web, http, mcp, scim, slack, internal-agent, internal. */
+/** [channel]: grpc, grpc-web, http, mcp, scim, slack, msteams, internal-agent, internal. */
 data class AuditSource(
     val channel: String,
     val ip: String? = null,

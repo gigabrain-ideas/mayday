@@ -355,6 +355,24 @@ variable "slack_signing_secret" {
   sensitive   = true
 }
 
+# ---- Microsoft Teams (docs/msteams.md) ----
+variable "msteams_app_id" {
+  description = "Application (client) id of the Teams bot. Mayday sends pages to the personal chat and takes commands. Empty: Teams is off."
+  type        = string
+  default     = ""
+}
+variable "msteams_tenant_id" {
+  description = "Directory (tenant) id of the Microsoft Entra organization of the bot. Required with msteams_app_id."
+  type        = string
+  default     = ""
+}
+variable "msteams_client_secret" {
+  description = "Client secret of the app registration of the bot. Required with msteams_app_id."
+  type        = string
+  default     = ""
+  sensitive   = true
+}
+
 # ---- Escalation pages (docs/api.md (Page webhook)) ----
 variable "paging_webhook_url" {
   description = "Endpoint that receives each escalation page as JSON (chat bridge, SMS gateway, push service). Empty: pages are only shown in Mayday."

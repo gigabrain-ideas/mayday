@@ -47,6 +47,7 @@ resource "kubernetes_secret_v1" "mayday" {
     auditHttpHeaders          = var.audit_http_headers
     slackBotToken             = var.slack_bot_token
     slackSigningSecret        = var.slack_signing_secret
+    msteamsClientSecret       = var.msteams_client_secret
     pagingWebhookSecret       = var.paging_webhook_secret
     pagingWebhookHeaders      = var.paging_webhook_headers
   }
@@ -100,6 +101,7 @@ resource "helm_release" "mayday" {
     tokenProxy       = { enabled = var.token_proxy_upstream != "", upstream = var.token_proxy_upstream }
     otel             = { endpoint = var.otel_endpoint, sampling = var.otel_sampling, captureContent = var.otel_capture_content, browser = var.otel_browser, latencyHistograms = var.latency_histograms }
     traceUrlTemplate = var.trace_url_template
+    msteams          = { appId = var.msteams_app_id, tenantId = var.msteams_tenant_id }
     paging           = { webhookUrl = var.paging_webhook_url }
     audit = {
       sinks = join(",", var.audit_sinks)

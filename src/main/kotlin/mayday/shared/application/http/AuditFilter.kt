@@ -67,6 +67,7 @@ class AuditFilter(
                 MCP.matches(request) -> "mcp"
                 SCIM.matches(request) -> "scim"
                 SLACK.matches(request) -> "slack"
+                MSTEAMS.matches(request) -> "msteams"
                 else -> "http"
             }
         val ctx =
@@ -139,7 +140,8 @@ class AuditFilter(
         private val MCP = paths.matcher("/mcp/**")
         private val SCIM = paths.matcher("/scim/**")
         private val SLACK = paths.matcher("/slack/**")
-        private val AUDITED = listOf(paths.matcher("/api/**"), MCP, SCIM, SLACK)
+        private val MSTEAMS = paths.matcher("/msteams/**")
+        private val AUDITED = listOf(paths.matcher("/api/**"), MCP, SCIM, SLACK, MSTEAMS)
     }
 }
 

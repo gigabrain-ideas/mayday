@@ -58,11 +58,11 @@ class SecurityConfiguration {
                 authorize(HttpMethod.POST, "/mcp", authenticated)
                 authorize(anyRequest, permitAll)
             }
-            exceptionHandling { authenticationEntryPoint = unauthenticated() }
+            exceptionHandling { authenticationEntryPoint = unauthenticatedEntryPoint() }
             if (decoder.ifAvailable != null) {
                 oauth2ResourceServer {
                     jwt { jwtAuthenticationConverter = signIn }
-                    authenticationEntryPoint = unauthenticated()
+                    authenticationEntryPoint = unauthenticatedEntryPoint()
                 }
             }
         }
@@ -73,13 +73,13 @@ class SecurityConfiguration {
     @Bean
     fun roleHierarchy(): RoleHierarchy =
         RoleHierarchyImpl.fromHierarchy(OrgRole.entries.sortedByDescending { it.rank }.joinToString(" > ") { it.authority })
-
-    /** 401 with `WWW-Authenticate: Bearer` (RFC 6750) and the error body of every Mayday HTTP error. */
-    private fun unauthenticated() =
-        AuthenticationEntryPoint { _, response, _ ->
-            response.status = HttpStatus.UNAUTHORIZED.value()
-            response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer error=\"invalid_token\"")
-            response.contentType = MediaType.APPLICATION_JSON_VALUE
-            response.writer.write(errorBody("unauthenticated", "Invalid token"))
-        }
 }
+
+/** 401 with `WWW-Authenticate: Bearer` (RFC 6750) and the error body of every Mayday HTTP error. */
+fun unauthenticatedEntryPoint() =
+    AuthenticationEntryPoint { _, response, _ ->
+        response.status = HttpStatus.UNAUTHORIZED.value()
+        response.setHeader(HttpHeaders.WWW_AUTHENTICATE, "Bearer error=\"invalid_token\"")
+        response.contentType = MediaType.APPLICATION_JSON_VALUE
+        response.writer.write(errorBody("unauthenticated", "Invalid token"))
+    }

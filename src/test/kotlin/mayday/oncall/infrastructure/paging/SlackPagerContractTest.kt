@@ -9,9 +9,9 @@ import mayday.oncall.domain.model.PageRecipient
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Severity
 import mayday.shared.infrastructure.json.JSON
+import mayday.shared.infrastructure.json.text
 import mayday.shared.infrastructure.slack.SlackClient
 import mayday.shared.infrastructure.slack.SlackException
-import mayday.shared.infrastructure.slack.text
 import mayday.shared.infrastructure.testcontainers.Slack
 import mayday.suspendTest
 import java.net.ServerSocket
