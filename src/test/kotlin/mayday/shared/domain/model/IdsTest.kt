@@ -30,6 +30,14 @@ class IdsTest {
     }
 
     @Test
+    fun `a shortened id is refused and never read as another id`() {
+        assertFailsWith<Invalid> { Ids.of("1-1-1-1-1", "team id") }
+        assertFailsWith<Invalid> { Ids.of("0190f1e2-7a3b-7c4d-8e5f-a1b2c3d4e5f", "team id") }
+        val full = "0190f1e2-7a3b-7c4d-8e5f-0a1b2c3d4e5f"
+        assertEquals(full, Ids.of(full, "team id").toString())
+    }
+
+    @Test
     fun `a blank optional id is no id`() {
         assertEquals(null, Ids.ofOrNull(" ", "team id"))
     }
