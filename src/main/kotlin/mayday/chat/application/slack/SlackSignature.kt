@@ -19,7 +19,7 @@ class SlackSignature(
         body: ByteArray,
     ): Boolean {
         val seconds = timestamp?.toLongOrNull() ?: return false
-        if (signature == null || key.isEmpty()) return false
+        if (signature == null) return false
         if (Duration.ofSeconds(Math.abs(clock.instant().epochSecond - seconds)) > WINDOW) return false
         val expected = "v0=" + Crypto.hex(Crypto.hmac(key, "v0:$timestamp:".toByteArray() + body))
         return Crypto.equal(expected.toByteArray(), signature.toByteArray())

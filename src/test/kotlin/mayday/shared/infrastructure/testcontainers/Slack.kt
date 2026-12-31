@@ -36,6 +36,12 @@ object Slack {
 
     val apiUrl: String get() = "http://${container.host}:${container.getMappedPort(8080)}/api/"
 
+    /** The address that Slack sends with a command for the answer. It needs no token. */
+    fun responseUrl(id: String) = apiUrl.removeSuffix("api/") + "responses/$id"
+
+    /** The answers at [responseUrl], as Slack got them: JSON. */
+    fun responses(id: String): List<String> = requests("/responses/$id").map { it.string("body") }
+
     /** No calls, no members, and the answers of a workspace that nobody joined. */
     fun reset() {
         admin("POST", "reset")
@@ -44,6 +50,11 @@ object Slack {
         stub("users.info", """{"ok":false,"error":"user_not_found"}""")
         stub("chat.postMessage", """{"ok":true,"channel":"D1","ts":"1.1"}""")
         stub("chat.update", """{"ok":true,"channel":"D1","ts":"1.1"}""")
+        admin(
+            "POST",
+            "mappings",
+            """{"request":{"method":"POST","urlPathPattern":"/responses/.*","headers":{"Authorization":{"absent":true}}},"response":{"status":200,"body":"ok"}}""",
+        )
         admin(
             "POST",
             "mappings",
@@ -73,6 +84,7 @@ object Slack {
         status: Int = 200,
         headers: Map<String, String> = emptyMap(),
         once: Boolean = false,
+        delayMillis: Int = 0,
     ) {
         val mapping =
             buildJsonObject {
@@ -93,6 +105,7 @@ object Slack {
                 }
                 putJsonObject("response") {
                     put("status", status)
+                    put("fixedDelayMilliseconds", delayMillis)
                     put("body", body)
                     putJsonObject("headers") { headers.forEach { (k, v) -> put(k, v) } }
                 }
@@ -107,14 +120,18 @@ object Slack {
 
     /** The fields of each call of [method], the oldest first. */
     fun calls(method: String): List<Map<String, String>> =
+        requests("/api/$method").map { call ->
+            call.string("body").split('&').associate { it.substringBefore('=') to decode(it.substringAfter('=', "")) }
+        }
+
+    private fun requests(path: String): List<JsonObject> =
         JSON
             .parseToJsonElement(admin("GET", "requests"))
             .jsonObject["requests"]!!
             .jsonArray
             .map { it.jsonObject["request"]!!.jsonObject }
-            .filter { it.string("url") == "/api/$method" }
+            .filter { it.string("url") == path }
             .reversed()
-            .map { call -> call.string("body").split('&').associate { it.substringBefore('=') to decode(it.substringAfter('=', "")) } }
 
     private fun JsonObject.string(key: String) = (this[key] as JsonPrimitive).content
 

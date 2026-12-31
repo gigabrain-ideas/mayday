@@ -21,6 +21,9 @@ Only the person who types a command sees the answer.
    display_information:
      name: Mayday
    features:
+     app_home:
+       messages_tab_enabled: true
+       messages_tab_read_only_enabled: true
      bot_user:
        display_name: Mayday
        always_online: true
@@ -47,6 +50,7 @@ Only the person who types a command sees the answer.
    | **Basic Information** → Signing Secret | `MAYDAY_SLACK_SIGNING_SECRET` | `slack.signingSecret` | `slack_signing_secret` |
 
 5. Type `/mayday` in Slack. The list of the commands comes back.
+6. Raise a test alert for a team that pages you. The page must arrive as a direct message. A log line with `messages_tab_disabled` means that the Messages tab of the app is off.
 
 Slack must reach `https://<public host>/slack/commands` and `/slack/interactions`. If Slack cannot reach your Mayday, set only the bot token: Mayday then sends pages with no buttons.
 
@@ -61,10 +65,10 @@ Slack must reach `https://<public host>/slack/commands` and `/slack/interactions
 ## When something fails
 
 - One person has no Slack account: the others get the page, and Mayday marks the page as failed.
-- Slack limits the rate: Mayday waits as long as Slack asks, up to 10 seconds, and tries three times.
+- Slack limits the rate: Mayday tries three times and waits up to 2 seconds between the tries. When Slack asks for a longer wait, the page is marked as failed at once and the next level is paged on time.
 - With `MAYDAY_PAGING_WEBHOOK_URL` set too, both channels get each page. When one channel fails, the other one still delivers, and the page is marked as failed.
 - Mayday refuses a button press: the reason is in the thread of the message.
 
 ## Tests
 
-The tests run against WireMock in a container, which answers as the Slack documentation describes. They prove what Mayday sends and accepts. Before the first use, do step 5 and send one page in a real workspace.
+The tests run against WireMock in a container, which answers as the Slack documentation describes. They prove what Mayday sends and accepts. Before the first use, do steps 5 and 6 in a real workspace.

@@ -24,6 +24,7 @@ import mayday.oncall.domain.model.EscalationTarget
 import mayday.oncall.domain.model.TargetKind
 import mayday.organization.domain.services.asCaller
 import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.Severity
 import mayday.shared.domain.services.Crypto
 import mayday.shared.infrastructure.json.JSON
@@ -48,6 +49,7 @@ import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertContains
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /**
  * What a person does with Mayday from Slack: the /mayday command and the buttons of a page. Requests come through the gateway, signed as Slack
@@ -113,16 +115,36 @@ class SlackContractTest
         }
 
         /** The answer that only this person sees. */
-        private fun type(
+        private suspend fun type(
             text: String,
             person: String = MEMBER,
         ): String {
-            val r = slackSends("/slack/commands", "command" to "/mayday", "text" to text, "user_id" to person, "team_id" to Slack.WORKSPACE)
-            assertEquals(200, r.statusCode())
-            val answer = json(r).jsonObject
+            val id = Ids.new().toString()
+            val form = arrayOf("command" to "/mayday", "text" to text, "user_id" to person, "response_url" to Slack.responseUrl(id))
+            assertEquals(200, slackSends("/slack/commands", *form).statusCode())
+            eventually(10_000, "no answer to: $text") { Slack.responses(id).isNotEmpty() }
+            val answer = JSON.parseToJsonElement(Slack.responses(id).single()).jsonObject
             assertEquals("ephemeral", answer.text("response_type"))
             return answer.text("text")!!
         }
+
+        /** What Mayday tells Slack after a button: the call of [method] that [match]es. */
+        private suspend fun told(
+            method: String,
+            match: (Map<String, String>) -> Boolean = { true },
+        ): Map<String, String> {
+            eventually(5000, "no $method") { Slack.calls(method).any(match) }
+            return Slack.calls(method).single(match)
+        }
+
+        /** The member is on call for the team, so each alert of the team pages them. */
+        private suspend fun memberOnCall() =
+            asCaller(principal("lead")) {
+                if (escalationQueries.policies(team.id).isEmpty()) {
+                    val levels = listOf(EscalationLevel(5, listOf(EscalationTarget(TargetKind.USER, userOf("member").id))))
+                    escalationService.create(EscalationPolicyInput(team.id, "Checkout", levels = levels, teamDefault = true))
+                }
+            }
 
         private fun press(
             action: String,
@@ -158,10 +180,7 @@ class SlackContractTest
         @Test
         fun `the person on call gets the page in Slack, acknowledges it with the button, and the message says who took it`() =
             suspendTest {
-                val levels = listOf(EscalationLevel(5, listOf(EscalationTarget(TargetKind.USER, userOf("member").id))))
-                asCaller(principal("lead")) {
-                    escalationService.create(EscalationPolicyInput(team.id, "Checkout", levels = levels, teamDefault = true))
-                }
+                memberOnCall()
                 val fired = fire("Payments are slow")
                 val page = Slack.calls("chat.postMessage").single { "Payments are slow" in it.getValue("text") }
                 assertEquals(MEMBER, page["channel"])
@@ -177,7 +196,7 @@ class SlackContractTest
                 assertEquals(200, press(button.text("action_id")!!, button.text("value")!!))
 
                 assertEquals(AlertStatus.ACKNOWLEDGED to member, alert(fired.id).let { it.status to it.acknowledgedBy })
-                val update = Slack.calls("chat.update").single()
+                val update = told("chat.update")
                 assertEquals("D1" to "17.42", update["channel"] to update["ts"])
                 assertContains(update.getValue("text"), "SEV2 acknowledged by member.")
                 assertContains(update.getValue("blocks"), "\"resolve\"")
@@ -189,7 +208,7 @@ class SlackContractTest
                 val fired = fire("Queue is long")
                 assertEquals(200, press("resolve", "${fired.id}"))
                 assertEquals(AlertStatus.RESOLVED to member, alert(fired.id).let { it.status to it.resolvedBy })
-                assertEquals(1, JSON.parseToJsonElement(Slack.calls("chat.update").single().getValue("blocks")).jsonArray.size)
+                assertEquals(1, JSON.parseToJsonElement(told("chat.update").getValue("blocks")).jsonArray.size)
             }
 
         @Test
@@ -198,7 +217,7 @@ class SlackContractTest
                 val fired = fire("Viewer looks")
                 assertEquals(200, press("acknowledge", "${fired.id}", VIEWER))
                 assertEquals(AlertStatus.FIRING, alert(fired.id).status)
-                val reply = Slack.calls("chat.postMessage").single { it["thread_ts"] == "17.42" }
+                val reply = told("chat.postMessage") { it["thread_ts"] == "17.42" }
                 assertEquals("D1", reply["channel"])
                 assertContains(reply.getValue("text"), "permission")
             }

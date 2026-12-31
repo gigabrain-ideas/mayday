@@ -34,9 +34,8 @@ class SlackPager(
             .build<String, String>()
 
     override suspend fun page(notice: PageNotice) {
-        val title = notice.alertTitle.take(TITLE)
         val markdown =
-            "*${notice.severity}* ${slackLink("$publicUrl/alerts/${notice.alertId}", title)}\n" +
+            "*${notice.severity}* ${slackLink("$publicUrl/alerts/${notice.alertId}", notice.alertTitle)}\n" +
                 "Level ${notice.level} of ${slackEscape(notice.policyName)}"
         val id = notice.alertId.toString()
         val actions =
@@ -46,7 +45,7 @@ class SlackPager(
                 emptyList()
             }
         val blocks = slackBlocks(markdown, actions).toString()
-        sendToEach(notice.recipients) { send(it, "${notice.severity} ${slackEscape(title)}", blocks) }
+        sendToEach(notice.recipients) { send(it, "${notice.severity} ${slackEscape(notice.alertTitle)}", blocks) }
     }
 
     private suspend fun send(
@@ -61,9 +60,5 @@ class SlackPager(
     private suspend fun lookUp(email: String): String {
         val user = slack.call("users.lookupByEmail", "email" to email)["user"]!!.jsonObject
         return user.text("id")!!.also { members.put(email, it) }
-    }
-
-    private companion object {
-        const val TITLE = 200
     }
 }

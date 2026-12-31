@@ -14,6 +14,7 @@ import mayday.shared.infrastructure.slack.SlackException
 import mayday.shared.infrastructure.slack.text
 import mayday.shared.infrastructure.testcontainers.Slack
 import mayday.suspendTest
+import java.net.ServerSocket
 import kotlin.test.BeforeTest
 import kotlin.test.Test
 import kotlin.test.assertEquals
@@ -94,7 +95,15 @@ class SlackPagerContractTest {
             val stranger = PageRecipient(Ids.new(), "Eve", "eve@example.com")
             val e = assertFailsWith<SlackException> { pager().page(notice(stranger, ana)) }
             assertEquals("users_not_found", e.code)
+            assertEquals(emptyList(), e.suppressed.toList())
             assertEquals(listOf("U1ANA"), Slack.calls("chat.postMessage").map { it["channel"] })
+        }
+
+    @Test
+    fun `two people have no Slack account, and the error holds both failures`() =
+        suspendTest {
+            val strangers = arrayOf(PageRecipient(Ids.new(), "Eve", "eve@example.com"), PageRecipient(Ids.new(), "Dan", "dan@example.com"))
+            assertEquals(1, assertFailsWith<SlackException> { pager().page(notice(*strangers)) }.suppressed.size)
         }
 
     @Test
@@ -121,9 +130,40 @@ class SlackPagerContractTest {
         }
 
     @Test
-    fun `Slack asks for a wait of more than 10 seconds, and the page fails at once`() =
+    fun `Slack limits the rate again and again, and the page fails after three tries`() =
         suspendTest {
-            Slack.stub("chat.postMessage", "", status = 429, headers = mapOf("Retry-After" to "11"), once = true)
+            Slack.stub("chat.postMessage", "", status = 429, headers = mapOf("Retry-After" to "0"))
+            assertEquals("ratelimited", assertFailsWith<SlackException> { pager().page(notice(ana)) }.code)
+            assertEquals(3, Slack.calls("chat.postMessage").size)
+        }
+
+    @Test
+    fun `nobody can reach Slack, and the page counts as failed`() =
+        suspendTest {
+            val closed = ServerSocket(0).use { it.localPort }
+            val pager = SlackPager(SlackClient("http://127.0.0.1:$closed/api/", Slack.TOKEN), "https://mayday.example.com", true)
+            assertEquals("unreachable", assertFailsWith<SlackException> { pager.page(notice(ana)) }.code)
+        }
+
+    @Test
+    fun `a proxy answers with a web page in place of Slack, and the page counts as failed`() =
+        suspendTest {
+            Slack.stub("chat.postMessage", "<html>Sign in</html>")
+            assertEquals("invalid_answer", assertFailsWith<SlackException> { pager().page(notice(ana)) }.code)
+        }
+
+    @Test
+    fun `a very long alert title is cut in the message, because Slack refuses long sections`() =
+        suspendTest {
+            pager().page(notice(ana, title = "x".repeat(200) + "END"))
+            val section = blocks(Slack.calls("chat.postMessage").single()).first().inner("text").text("text")!!
+            assertEquals("x".repeat(200), section.substringAfter('|').substringBefore('>'))
+        }
+
+    @Test
+    fun `Slack asks for a wait of more than 2 seconds, and the page fails at once`() =
+        suspendTest {
+            Slack.stub("chat.postMessage", "", status = 429, headers = mapOf("Retry-After" to "3"), once = true)
             assertEquals("ratelimited", assertFailsWith<SlackException> { pager().page(notice(ana)) }.code)
             assertEquals(1, Slack.calls("chat.postMessage").size)
         }

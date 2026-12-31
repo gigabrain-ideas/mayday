@@ -58,9 +58,18 @@ class ChatCommands(
 fun Alert.answer() =
     ChatAnswer(
         when (status) {
-            AlertStatus.FIRING -> "$severity is firing."
-            AlertStatus.ACKNOWLEDGED -> "$severity acknowledged by ${acknowledgedBy?.name}."
-            AlertStatus.RESOLVED -> "$severity resolved by ${resolvedBy?.name}."
+            AlertStatus.FIRING -> {
+                "$severity is firing."
+            }
+
+            AlertStatus.ACKNOWLEDGED -> {
+                "$severity acknowledged by ${acknowledgedBy?.name}."
+            }
+
+            AlertStatus.RESOLVED -> {
+                "$severity resolved by ${resolvedBy?.name}." +
+                    acknowledgedBy?.takeIf { it != resolvedBy }?.let { " Acknowledged by ${it.name}." }.orEmpty()
+            }
         },
         ChatAnswer.Link(title, "/alerts/$id"),
     )
