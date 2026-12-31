@@ -81,6 +81,8 @@ import mayday.runbooks.domain.model.Runbook
 import mayday.runbooks.domain.model.RunbookApproval
 import mayday.runbooks.domain.model.RunbookStatus
 import mayday.runbooks.domain.secondary.RunbookRepository
+import mayday.shared.domain.model.Actor
+import mayday.shared.domain.model.ActorKind
 import mayday.shared.domain.model.Conflict
 import mayday.shared.domain.model.Ids
 import mayday.shared.domain.model.IncidentKey
@@ -207,31 +209,24 @@ class PostgresStore(
         onConflict(*keys) { values() }
     }
 
-    private fun Database.names(
-        refs: Iterable<ActorRef?>,
-        extraAgents: Collection<UUID> = emptyList(),
-    ): Names {
-        val users = refs.flatMap { listOfNotNull(it?.userId) }.toSet()
-        val agents = refs.mapNotNull { it?.agentId }.toSet() + extraAgents
-        return Names(
-            if (users.isEmpty()) {
-                emptyMap()
-            } else {
-                from(UsersT).select(UsersT.id, UsersT.name).where { UsersT.id inList users }.associate {
-                    it[UsersT.id]!! to
-                        it[UsersT.name]!!
-                }
-            },
-            if (agents.isEmpty()) {
-                emptyMap()
-            } else {
-                from(AgentsT).select(AgentsT.id, AgentsT.name).where { AgentsT.id inList agents }.associate {
-                    it[AgentsT.id]!! to
-                        it[AgentsT.name]!!
-                }
-            },
-        )
+    private fun Database.actors(ids: Iterable<UUID?>): Map<UUID, Actor> {
+        val known = ids.filterNotNull().toSet()
+        if (known.isEmpty()) return emptyMap()
+        return from(ActorsT)
+            .leftJoin(UsersT, on = UsersT.id eq ActorsT.userId)
+            .leftJoin(AgentsT, on = AgentsT.id eq ActorsT.agentId)
+            .select(ActorsT.columns + UsersT.name + AgentsT.name)
+            .where { ActorsT.id inList known }
+            .associate { it[ActorsT.id]!! to it.actor() }
     }
+
+    private fun QueryRowSet.actor() =
+        when (ActorKind.valueOf(this[ActorsT.kind]!!)) {
+            ActorKind.USER -> Actor.User(this[ActorsT.userId]!!, this[UsersT.name]!!)
+            ActorKind.AGENT -> Actor.Agent(this[ActorsT.agentId]!!, this[AgentsT.name]!!, this[ActorsT.onBehalfOf])
+            ActorKind.SYSTEM -> Actor.System(this[ActorsT.ref]!!, this[ActorsT.name]!!)
+            ActorKind.INTEGRATION -> Actor.Integration(this[ActorsT.ref]!!, this[ActorsT.name]!!)
+        }
 
     private fun Database.versioned(
         table: BaseTable<*>,
@@ -627,7 +622,7 @@ class PostgresStore(
             override suspend fun all() =
                 io {
                     val rows = from(SettingsT).select().rows(SettingsT.columns)
-                    val names = names(rows.map { SettingsT.updatedBy.read(it) })
+                    val actors = actors(rows.map { it[SettingsT.updatedBy] })
                     rows.map { r ->
                         val scope = Scope.valueOf(r[SettingsT.scope]!!)
                         SettingValue(
@@ -637,7 +632,7 @@ class PostgresStore(
                             r[SettingsT.value]!!,
                             Enforcement.valueOf(r[SettingsT.enforcement]!!),
                             r[SettingsT.exception]!!,
-                            SettingsT.updatedBy.read(r)!!.actor(names),
+                            actors.getValue(r[SettingsT.updatedBy]!!),
                             r[SettingsT.updatedAt]!!,
                         )
                     }
@@ -684,12 +679,12 @@ class PostgresStore(
                         .where(where)
                         .orderBy(ChangeRequestsT.createdAt.asc(), ChangeRequestsT.id.asc())
                         .rows(ChangeRequestsT.columns)
-                val names =
-                    names(
+                val actors =
+                    actors(
                         rows.flatMap {
                             listOf(
-                                ChangeRequestsT.requestedBy.read(it),
-                                ChangeRequestsT.decidedBy.read(it),
+                                it[ChangeRequestsT.requestedBy],
+                                it[ChangeRequestsT.decidedBy],
                             )
                         },
                     )
@@ -703,9 +698,9 @@ class PostgresStore(
                         r[ChangeRequestsT.proposedValue]!!,
                         r[ChangeRequestsT.reason]!!,
                         ChangeRequestStatus.valueOf(r[ChangeRequestsT.status]!!),
-                        ChangeRequestsT.requestedBy.read(r)!!.actor(names),
+                        actors.getValue(r[ChangeRequestsT.requestedBy]!!),
                         r[ChangeRequestsT.createdAt]!!,
-                        ChangeRequestsT.decidedBy.read(r)?.actor(names),
+                        r[ChangeRequestsT.decidedBy]?.let(actors::getValue),
                         r[ChangeRequestsT.decidedAt],
                         r[ChangeRequestsT.decisionNote]!!,
                     )
@@ -797,8 +792,8 @@ class PostgresStore(
                             it[ActionItemsT.done]!!,
                         )
                 }.groupBy({ it.first }, { it.second })
-        val names =
-            names(rows.map { IncidentsT.createdBy.read(it) } + pms.values.map { PostmortemsT.updatedBy.read(it) })
+        val actors =
+            actors(rows.map { it[IncidentsT.createdBy] } + pms.values.map { it[PostmortemsT.updatedBy] })
         return rows.map { r ->
             val id = r[IncidentsT.id]!!
             val number = r[IncidentsT.number]!!
@@ -831,14 +826,14 @@ class PostgresStore(
                             p[PostmortemsT.resolution]!!,
                             p[PostmortemsT.lessons]!!,
                             items[id].orEmpty(),
-                            PostmortemsT.updatedBy.read(p)?.actor(names),
+                            p[PostmortemsT.updatedBy]?.let(actors::getValue),
                             p[PostmortemsT.updatedAt],
                         )
                     },
                 resolutionNotes = r[IncidentsT.resolutionNotes]!!,
                 alertIds = alerts[id].orEmpty(),
                 labels = labels[id].orEmpty().toMap(),
-                createdBy = IncidentsT.createdBy.read(r)!!.actor(names),
+                createdBy = actors.getValue(r[IncidentsT.createdBy]!!),
                 createdAt = r[IncidentsT.createdAt]!!,
                 updatedAt = r[IncidentsT.updatedAt]!!,
                 version = r[IncidentsT.version]!!,
@@ -1110,14 +1105,14 @@ class PostgresStore(
                                     { it.second },
                                 )
                         }
-                    val names = names(rows.map { ActivityT.actor.read(it) })
+                    val actors = actors(rows.map { it[ActivityT.actor] })
                     rows.map { r ->
                         ActivityEntry(
                             r[ActivityT.id]!!,
                             subject,
                             r[ActivityT.at]!!,
                             ActivityKind.valueOf(r[ActivityT.kind]!!),
-                            ActivityT.actor.read(r)!!.actor(names),
+                            actors.getValue(r[ActivityT.actor]!!),
                             r[ActivityT.text]!!,
                             data[r[ActivityT.id]!!].orEmpty().toMap(),
                         )
@@ -1176,7 +1171,7 @@ class PostgresStore(
                 .map { it[AlertLabelsT.alertId]!! to (it[AlertLabelsT.key]!! to it[AlertLabelsT.value]!!) }
                 .groupBy({ it.first }, { it.second })
         val teams = teamsOf(AlertTeamsT, keys)
-        val names = names(rows.flatMap { listOf(AlertsT.acknowledgedBy.read(it), AlertsT.resolvedBy.read(it)) })
+        val actors = actors(rows.flatMap { listOf(it[AlertsT.acknowledgedBy], it[AlertsT.resolvedBy]) })
         return rows.map { r ->
             val id = r[AlertsT.id]!!
             Alert(
@@ -1196,9 +1191,9 @@ class PostgresStore(
                 lastSeenAt = r[AlertsT.lastSeenAt]!!,
                 firingSince = r[AlertsT.firingSince],
                 count = r[AlertsT.count]!!,
-                acknowledgedBy = AlertsT.acknowledgedBy.read(r)?.actor(names),
+                acknowledgedBy = r[AlertsT.acknowledgedBy]?.let(actors::getValue),
                 resolvedAt = r[AlertsT.resolvedAt],
-                resolvedBy = AlertsT.resolvedBy.read(r)?.actor(names),
+                resolvedBy = r[AlertsT.resolvedBy]?.let(actors::getValue),
                 resolvedUnderRunbook = r[AlertsT.resolvedUnderRunbook],
                 version = r[AlertsT.version]!!,
             )
@@ -1529,7 +1524,12 @@ class PostgresStore(
         }
 
         override suspend fun delete(id: UUID) {
-            io(foreign = IN_USE) { delete(AgentsT) { it.id eq id } }
+            io(foreign = IN_USE) {
+                useTransaction {
+                    delete(ActorsT) { it.agentId eq id }
+                    delete(AgentsT) { it.id eq id }
+                }
+            }
         }
     }
 
@@ -1569,18 +1569,23 @@ class PostgresStore(
                     .where { RunbooksT.id inList runbookIds }
                     .associate { it[RunbooksT.id]!! to it[RunbooksT.title]!! }
             }
-        val names =
-            names(
-                rows.flatMap { listOf(RunsT.requestedBy.read(it), RunsT.approvedBy.read(it)) },
-                rows.map { it[RunsT.agentId]!! },
+        val actors =
+            actors(
+                rows.flatMap { listOf(it[RunsT.requestedBy], it[RunsT.approvedBy]) },
             )
+        val agentIds = rows.map { it[RunsT.agentId]!! }.toSet()
+        val agentNames =
+            from(AgentsT)
+                .select(AgentsT.id, AgentsT.name)
+                .where { AgentsT.id inList agentIds }
+                .associate { it[AgentsT.id]!! to it[AgentsT.name]!! }
         return rows.map { r ->
             val kind = SubjectKind.valueOf(r[RunsT.subjectKind]!!)
             val subject = if (kind == SubjectKind.INCIDENT) r[RunsT.subjectIncidentId]!! else r[RunsT.subjectAlertId]!!
             AgentRun(
                 id = r[RunsT.id]!!,
                 agentId = r[RunsT.agentId]!!,
-                agentName = names.agents[r[RunsT.agentId]!!].orEmpty(),
+                agentName = agentNames.getValue(r[RunsT.agentId]!!),
                 action = AgentAction.valueOf(r[RunsT.action]!!),
                 subjectKind = kind,
                 subjectId = subject,
@@ -1596,7 +1601,7 @@ class PostgresStore(
                     ).orEmpty(),
                 status = RunStatus.valueOf(r[RunsT.status]!!),
                 trigger = RunTrigger.valueOf(r[RunsT.trigger]!!),
-                requestedBy = RunsT.requestedBy.read(r)!!.actor(names),
+                requestedBy = actors.getValue(r[RunsT.requestedBy]!!),
                 onBehalfOf = r[RunsT.onBehalfOf],
                 prompt = r[RunsT.prompt]!!,
                 output = r[RunsT.output]!!,
@@ -1607,7 +1612,7 @@ class PostgresStore(
                 finishedAt = r[RunsT.finishedAt],
                 traceId = r[RunsT.traceId]!!,
                 requiresApproval = r[RunsT.requiresApproval]!!,
-                approvedBy = RunsT.approvedBy.read(r)?.actor(names),
+                approvedBy = r[RunsT.approvedBy]?.let(actors::getValue),
                 approvedAt = r[RunsT.approvedAt],
                 alertId = r[RunsT.alertId],
                 runbookId = r[RunsT.runbookId],
@@ -2437,13 +2442,13 @@ class PostgresStore(
                 .map { it[RunbookToolsT.runbookId]!! to it[RunbookToolsT.tool]!! }
                 .groupBy({ it.first }, { it.second })
         val teams = teamsOf(RunbookTeamsT, keys)
-        val names =
-            names(
+        val actors =
+            actors(
                 rows.flatMap {
                     listOf(
-                        RunbooksT.approvedBy.read(it),
-                        RunbooksT.revokedBy.read(it),
-                        RunbooksT.createdBy.read(it),
+                        it[RunbooksT.approvedBy],
+                        it[RunbooksT.revokedBy],
+                        it[RunbooksT.createdBy],
                     )
                 },
             )
@@ -2461,11 +2466,11 @@ class PostgresStore(
                 r[RunbooksT.amendedByTeam],
                 r[RunbooksT.proposerApprovedBy]?.let { RunbookApproval(it, r[RunbooksT.proposerApprovedAt]!!) },
                 r[RunbooksT.amenderApprovedBy]?.let { RunbookApproval(it, r[RunbooksT.amenderApprovedAt]!!) },
-                RunbooksT.approvedBy.read(r)?.actor(names),
+                r[RunbooksT.approvedBy]?.let(actors::getValue),
                 r[RunbooksT.approvedAt],
-                RunbooksT.revokedBy.read(r)?.actor(names),
+                r[RunbooksT.revokedBy]?.let(actors::getValue),
                 r[RunbooksT.revokedAt],
-                RunbooksT.createdBy.read(r)!!.actor(names),
+                actors.getValue(r[RunbooksT.createdBy]!!),
                 r[RunbooksT.createdAt]!!,
                 r[RunbooksT.updatedAt]!!,
                 r[RunbooksT.version]!!,

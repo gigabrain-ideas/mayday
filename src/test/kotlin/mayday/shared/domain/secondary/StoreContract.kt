@@ -1502,6 +1502,30 @@ abstract class StoreContract {
         }
 
     @Test
+    fun `a person who writes many notes at the same time is the author of each one`() =
+        suspendTest {
+            val ana = Actor.User(user("Ana"), "Ana")
+            val alert = alert("busy", team()).also { alerts.save(it, null) }
+            List(16) {
+                async(Dispatchers.Default) {
+                    timeline.append(ActivityEntry(Ids.new(), Subject.alert(alert.id), now, ActivityKind.NOTE, ana, "Note $it"))
+                }
+            }.awaitAll()
+            assertEquals(List(16) { ana }, timeline.list(Subject.alert(alert.id)).map { it.actor })
+        }
+
+    @Test
+    fun `an agent whose setting a person changed again can be deleted`() =
+        suspendTest {
+            val tuner = agent("Tuner")
+            val setting = SettingValue(Scope.ORG, null, "k", "1", updatedBy = Actor.Agent(tuner, "Tuner"), updatedAt = now)
+            settings.save(setting)
+            settings.save(setting.copy(value = "2", updatedBy = Actor.User(user("Ana"), "Ana")))
+            agentStore.delete(tuner)
+            assertNull(agentStore.get(tuner))
+        }
+
+    @Test
     fun `the settings, memberships and admins of a deleted team or project go with it`() =
         suspendTest {
             val t = team()
