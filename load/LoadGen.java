@@ -517,6 +517,8 @@ public class LoadGen {
                 // Same rule as reconnectDelay in web/src/lib/live.ts, also after the access token expired.
                 if ((now() - t) / 1_000_000 > 60_000) attempt = 0;
                 sleepUntilStop(1000 + (long) (rnd.nextDouble() * Math.min(60_000, 10_000L << Math.min(attempt++, 3))));
+                // A page change in the wait is no swap: events were lost, so the pages reload.
+                swapped = false;
             }
         }
 
