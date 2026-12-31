@@ -18,7 +18,8 @@ import kotlin.test.assertTrue
  */
 class LocalGatewayContractTest {
     private val compose = yaml(COMPOSE)
-    private val clusters = yaml(ENVOY).map("static_resources").maps("clusters").associateBy { it["name"] }
+    private val envoy = yaml(ENVOY)
+    private val clusters = envoy.map("static_resources").maps("clusters").associateBy { it["name"] }
 
     enum class Upstream(
         val cluster: String,
@@ -56,6 +57,20 @@ class LocalGatewayContractTest {
         }
     }
 
+    /** Envoy allows 1,024 open requests when a cluster sets no limit, and each open tab holds one. */
+    @ParameterizedTest
+    @EnumSource(Upstream::class)
+    fun `each client that the gateway accepts can have an open request to Mayday`(upstream: Upstream) {
+        val accepted =
+            envoy
+                .map("overload_manager")
+                .maps("resource_monitors")
+                .single()
+                .map("typed_config")["max_active_downstream_connections"]
+        val limits = cluster(upstream).map("circuit_breakers").maps("thresholds").single()
+        for (limit in REQUEST_LIMITS) assertEquals(accepted, limits[limit], limit)
+    }
+
     @Test
     fun `every gateway upstream on the host prefers IPv4`() {
         val onHost = clusters.values.filter { cluster -> endpoints(cluster).any { socket(it).first == HOST } }
@@ -83,6 +98,7 @@ class LocalGatewayContractTest {
         const val HOST = "host.docker.internal"
         const val READINESS = "/readyz"
         const val MAYDAY_HTTP_PORT = "127.0.0.1:8082:8080"
+        val REQUEST_LIMITS = listOf("max_connections", "max_pending_requests", "max_requests")
         val IPV4_FIRST = setOf("V4_PREFERRED", "V4_ONLY")
 
         fun yaml(path: Path): Map<String, Any?> = Yaml().load(path.readText())

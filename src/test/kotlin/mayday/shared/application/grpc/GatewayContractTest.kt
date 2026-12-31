@@ -27,7 +27,7 @@ import kotlin.test.assertEquals
 import kotlin.test.assertTrue
 
 /** Envoy (local/envoy/envoy.yaml) in front of the real server and a front-end: gRPC-Web framing, trailers, streaming, token check, RBAC and the path split. */
-@TestPropertySource(properties = ["mayday.test.context=gateway-contract"])
+@TestPropertySource(properties = ["mayday.test.context=gateway-contract", "mayday.max-streams-per-principal=2000"])
 class GatewayContractTest : ServerContract() {
     private lateinit var gateway: Gateway
 
@@ -161,6 +161,21 @@ class GatewayContractTest : ServerContract() {
             val first = CompletableFuture.supplyAsync { readFrame(input) }.get(5, TimeUnit.SECONDS)!!
             assertEquals(0, first.flag)
             assertEquals("ping", Event.parseFrom(first.payload).type)
+        }
+    }
+
+    @Test
+    fun `1,100 browser tabs hold a live stream in a major outage and the next call still gets its answer`() {
+        val subscribe = request("/mayday.v1.EventService/Subscribe", frame(SubscribeRequest.getDefaultInstance()), token("viewer"))
+        val tabs = List(1_100) { http.sendAsync(subscribe, HttpResponse.BodyHandlers.ofInputStream()) }
+        try {
+            val answers = tabs.map { it.get(60, TimeUnit.SECONDS) }
+            assertEquals(mapOf(200 to 1_100), answers.groupingBy { it.statusCode() }.eachCount())
+            val first = CompletableFuture.supplyAsync { answers.map { Event.parseFrom(readFrame(it.body())!!.payload).type } }
+            assertEquals(List(1_100) { "ping" }, first.get(60, TimeUnit.SECONDS))
+            assertEquals("0", trailers(call("/mayday.v1.AuthService/GetMe", Empty.getDefaultInstance(), token("member")))["grpc-status"])
+        } finally {
+            tabs.forEach { tab -> tab.thenAccept { it.body().close() } }
         }
     }
 
