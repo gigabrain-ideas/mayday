@@ -150,7 +150,7 @@ envoy:
     tag: distroless-v1.40.2
     pullPolicy: IfNotPresent
   trustedProxyHops: 1         # proxies in front of Envoy (the Gateway) whose X-Forwarded-For it trusts
-  maxConnections: 50000       # open client connections per pod; Envoy refuses more
+  maxConnections: 50000       # open client connections per pod, and open requests to Mayday (each live stream is one); Envoy refuses more
   tls:
     # Secret with tls.crt and tls.key (certificate for <release>-mayday.<namespace>.svc) and ca.crt (CA of the client
     # certificate of the Gateway). Default: <release>-mayday-envoy-tls, from the vault (vault.envoyTlsKey) or cert-manager.

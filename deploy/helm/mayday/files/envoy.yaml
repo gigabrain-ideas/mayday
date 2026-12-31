@@ -138,6 +138,7 @@ static_resources:
       type: STATIC
       connect_timeout: 2s
       per_connection_buffer_limit_bytes: 32768
+      circuit_breakers: { thresholds: [{ max_connections: {{ .Values.envoy.maxConnections }}, max_pending_requests: {{ .Values.envoy.maxConnections }}, max_requests: {{ .Values.envoy.maxConnections }} }] }
       load_assignment:
         cluster_name: mayday_http
         endpoints: [{ lb_endpoints: [{ endpoint: { address: { socket_address: { address: 127.0.0.1, port_value: 8080 } } } }] }]
@@ -145,6 +146,8 @@ static_resources:
       type: STATIC
       connect_timeout: 2s
       per_connection_buffer_limit_bytes: 32768
+      # As many open requests as clients: each live stream is one. Without this, Envoy refuses request 1,025.
+      circuit_breakers: { thresholds: [{ max_connections: {{ .Values.envoy.maxConnections }}, max_pending_requests: {{ .Values.envoy.maxConnections }}, max_requests: {{ .Values.envoy.maxConnections }} }] }
       typed_extension_protocol_options:
         envoy.extensions.upstreams.http.v3.HttpProtocolOptions:
           "@type": type.googleapis.com/envoy.extensions.upstreams.http.v3.HttpProtocolOptions
