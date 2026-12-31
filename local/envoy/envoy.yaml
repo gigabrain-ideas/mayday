@@ -130,7 +130,6 @@ static_resources:
       dns_lookup_family: V4_PREFERRED
       connect_timeout: 2s
       per_connection_buffer_limit_bytes: 32768
-      # As many open requests as clients: each live stream is one. Without this, Envoy refuses request 1,025.
       circuit_breakers: { thresholds: [{ max_connections: 10000, max_pending_requests: 10000, max_requests: 10000 }] }
       health_checks: [{ timeout: 1s, interval: 2s, unhealthy_threshold: 1, healthy_threshold: 1, http_health_check: { path: /readyz, host: localhost } }]
       load_assignment:
@@ -143,6 +142,7 @@ static_resources:
       dns_lookup_family: V4_PREFERRED
       connect_timeout: 2s
       per_connection_buffer_limit_bytes: 32768
+      # As many open requests as clients: each live stream is one. Without this, Envoy refuses request 1,025.
       circuit_breakers: { thresholds: [{ max_connections: 10000, max_pending_requests: 10000, max_requests: 10000 }] }
       health_checks: [{ timeout: 1s, interval: 2s, unhealthy_threshold: 1, healthy_threshold: 1, grpc_health_check: {} }]
       typed_extension_protocol_options:
