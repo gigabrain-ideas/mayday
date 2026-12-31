@@ -5,6 +5,9 @@ import mayday.alerting.domain.model.AlertFilter
 import mayday.shared.domain.model.Page
 import java.util.UUID
 
+/** The cache of the first list pages. A context that changes what an alert list shows evicts it. */
+const val ALERT_PAGES_CACHE = "alert-pages"
+
 /** Reads of alerts. They carry no domain rule, so they go straight to storage. */
 interface AlertQueries {
     suspend fun get(id: UUID): Alert

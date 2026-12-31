@@ -1,6 +1,6 @@
 package mayday.incidents.domain.secondary
 
-import mayday.alerting.domain.secondary.ALERT_PAGES_CACHE
+import mayday.alerting.domain.primary.ALERT_PAGES_CACHE
 import mayday.incidents.domain.model.Incident
 import mayday.incidents.domain.model.IncidentFilter
 import mayday.shared.domain.model.Page

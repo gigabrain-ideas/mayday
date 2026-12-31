@@ -2,7 +2,7 @@ package mayday.shared.infrastructure.cache
 
 import com.github.benmanes.caffeine.cache.Caffeine
 import mayday.agents.domain.secondary.AGENT_CLIENTS_CACHE
-import mayday.alerting.domain.secondary.ALERT_PAGES_CACHE
+import mayday.alerting.domain.primary.ALERT_PAGES_CACHE
 import mayday.incidents.domain.secondary.INCIDENT_PAGES_CACHE
 import mayday.organization.domain.secondary.SIGN_INS_CACHE
 import mayday.organization.domain.secondary.USERS_CACHE

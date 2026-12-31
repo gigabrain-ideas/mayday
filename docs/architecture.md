@@ -13,7 +13,7 @@ The C4 diagrams (system context, containers, components, code) are in [c4.md](c4
   - `domain/secondary`: the interfaces that the context drives (repositories, providers, callbacks to other contexts).
     - `domain/secondary/inmemory`: in-memory adapters, for example the memory store and the fake LLM.
     - `domain/secondary/postgres`: the PostgreSQL adapter.
-  - `domain/model`: entities, value objects, inputs and views. No framework types, except Spring Security: `Principal`, `OrgRole` and `TokenScope` use `GrantedAuthority` and `Jwt`.
+  - `domain/model`: entities, value objects, inputs and views. No framework types, except Spring Security: `Principal`, `OrgRole` and `TokenScope` use `GrantedAuthority`, and `Tokens.kt` reads the `Jwt`.
   - `domain/services`: the services. Each `@Service` implements one primary port of its context. A query service reads the repository directly and checks only read access. Small `@Component` helpers keep each service short.
 - An adapter that two or more contexts use is in `mayday.shared` with the same layout: gRPC, HTTP edges, MCP server and Mayday tools, security, demo data and the token proxy in `shared/application`; JSON wire format, credentials, OAuth, cache, scheduling, storage selection and telemetry in `shared/infrastructure`. `DomainException`, `Ids` and `Page` are in `shared/domain/model`, and `EventBus`, `Store` and `Telemetry` are in `shared/domain/secondary`.
 - Tests use the same layout as the code. A use-case test of a context is in `<context>/domain/primary`. A test double of a port is in the `domain/secondary/inmemory` package of the context that owns the port.
@@ -35,12 +35,14 @@ The C4 diagrams (system context, containers, components, code) are in [c4.md](c4
 
 `ArchitectureTest` reads the compiled classes and fails on a violation of these rules:
 
-- The domain uses no adapter.
+- The domain uses no adapter and no generated API class.
 - A context uses only the domain model and the primary ports of another context. It can also implement a callback port of another context.
 - The domain model uses only the domain model, the standard library and Spring Security.
 - The shared package knows no context. Put a new adapter or DTO of one context in that context.
 
 The code had violations of the last two rules before the rules existed. The files in `src/test/resources/architecture` list them, and no other violation is permitted. When you remove a violation, run the test on your machine and commit the shorter file. CI fails until you do. Do not add a line by hand.
+
+The test does not see a `const val` of another package, because the compiler copies its value.
 
 ## Context map
 

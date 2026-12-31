@@ -14,7 +14,7 @@ import kotlin.test.Test
 
 /** Not contexts: the adapters that contexts share, and the classes that the build generates from proto/. */
 private val NO_CONTEXT = setOf("shared", "api")
-private val ADAPTERS = Regex("""mayday\.\w+\.(application|infrastructure|domain\.secondary\.(inmemory|postgres))(\..*)?""")
+private val ADAPTERS = Regex("""mayday\.(api|\w+\.(application|infrastructure|domain\.secondary\.\w+))(\..*)?""")
 private val OPEN_TO_OTHERS = Regex("""mayday\.\w+\.domain\.(model|primary)(\..*)?""")
 private val MODEL = Regex("""mayday\.\w+\.domain\.model(\..*)?""")
 private val MODEL_LIBRARIES = Regex("""(java|kotlin|org\.jetbrains\.annotations|org\.springframework\.security)(\..*)?""")
@@ -43,14 +43,23 @@ class ArchitectureTest {
         rule("a context uses only the model and the primary ports of another context") { c ->
             c
                 .uses { it.isInOtherContextThan(c) && c.context() != null && !it.packageName.matches(OPEN_TO_OTHERS) }
-                .filterNot { c.top().isAssignableTo(it.top().name) }
+                .filterNot { it.packageName.endsWith(".domain.secondary") && c.implements(it) }
                 .map { "${c.file()} uses ${it.file()}" }
         }.check(mayday)
 
     @Test
     fun `a developer adds the code of one context to the shared package and the build fails`() =
         frozen("contexts-in-shared", "the shared package knows no context") { c ->
-            c.uses { c.packageName.startsWith("mayday.shared") && it.context() != null }.map { "${c.file()} knows ${it.context()}" }
+            c
+                .uses { c.packageName.startsWith("mayday.shared") && it.context() != null }
+                .map {
+                    "${c.file()} knows ${if (it.packageName.matches(OPEN_TO_OTHERS)) {
+                        it.context()
+                    } else {
+                        it.packageName
+                            .removePrefix("mayday.")
+                    }}"
+                }
         }.check(mayday)
 
     private fun frozen(
@@ -89,7 +98,11 @@ class ArchitectureTest {
 
     private fun JavaClass.inDomain() = packageName.matches(Regex("""mayday\.\w+\.domain\..*""")) && !packageName.matches(ADAPTERS)
 
-    private fun JavaClass.top(): JavaClass = generateSequence(this) { it.enclosingClass.orElse(null) }.last()
+    /** The class or a class around it implements [port] or the port around it. */
+    private fun JavaClass.implements(port: JavaClass) =
+        port.withEnclosing().any { p -> p.isInterface && withEnclosing().any { it.isAssignableTo(p.name) } }
+
+    private fun JavaClass.withEnclosing() = generateSequence(this) { it.enclosingClass.orElse(null) }
 
     private fun JavaClass.file() = name.substringBefore('$').removePrefix("mayday.")
 
