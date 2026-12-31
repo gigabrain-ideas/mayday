@@ -134,6 +134,7 @@ object MsTeams {
         audience: String = APP_ID,
         expires: Instant = Instant.now().plusSeconds(3600),
         serviceUrl: String = this.serviceUrl,
+        serviceUrlClaim: String = "serviceurl",
     ): String {
         val claims =
             JWTClaimsSet
@@ -142,7 +143,7 @@ object MsTeams {
                 .audience(audience)
                 .notBeforeTime(Date.from(expires.minusSeconds(7200)))
                 .expirationTime(Date.from(expires))
-                .claim("serviceurl", serviceUrl)
+                .claim(serviceUrlClaim, serviceUrl)
                 .build()
         val header =
             JWSHeader
@@ -188,8 +189,18 @@ fun JsonObject.cardLines(): List<String> =
 
 /** Each button of the card: what it sends with a press, or the address it opens. */
 fun JsonObject.cardButtons(): List<String> =
-    card().objects("actions").map { it.text("url") ?: "${it.text("verb")} ${it.getValue("data").jsonObject.text("value")}" }
+    card().objects("actions").map {
+        when (val type = it.text("type")) {
+            "Action.Execute" -> "${it.text("verb")} ${it.getValue("data").jsonObject.text("value")}"
+            "Action.OpenUrl" -> it.text("url")!!
+            else -> error("Mayday has no answer to a button of the type $type")
+        }
+    }
 
-fun JsonObject.card(): JsonObject = objects("attachments").single().getValue("content").jsonObject
+fun JsonObject.card(): JsonObject {
+    val attachment = objects("attachments").single()
+    check(attachment.text("contentType") == "application/vnd.microsoft.card.adaptive") { "Teams shows no card for this attachment" }
+    return attachment.getValue("content").jsonObject
+}
 
 fun JsonObject.objects(key: String): List<JsonObject> = (getValue(key) as JsonArray).map { it.jsonObject }

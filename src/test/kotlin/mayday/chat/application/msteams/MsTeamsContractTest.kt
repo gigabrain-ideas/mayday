@@ -163,7 +163,8 @@ class MsTeamsContractTest
                 }
             val r = teamsSends(body)
             assertEquals(200, r.statusCode())
-            assertEquals("Mayday is on it.", JSON.parseToJsonElement(r.body()).jsonObject.text("value"))
+            val shown = """{"statusCode":200,"type":"application/vnd.microsoft.activity.message","value":"Mayday is on it."}"""
+            assertEquals(JSON.parseToJsonElement(shown), JSON.parseToJsonElement(r.body()))
         }
 
         /** The message that Mayday changed after a button. */
@@ -322,6 +323,10 @@ class MsTeamsContractTest
         @Test
         fun `the clocks differ by 4 minutes and the request still counts`() =
             assertEquals(200, teamsSends(activity("typing"), MsTeams.requestToken(expires = Instant.now().minusSeconds(240))).statusCode())
+
+        @Test
+        fun `Microsoft writes the name of the address claim as in its documentation and the request still counts`() =
+            assertEquals(200, teamsSends(activity("typing"), MsTeams.requestToken(serviceUrlClaim = "serviceUrl")).statusCode())
 
         @Test
         fun `Teams tells that a person installed the app and Mayday writes nothing`() {
