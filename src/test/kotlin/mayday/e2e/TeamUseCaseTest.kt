@@ -483,4 +483,13 @@ class TeamUseCaseTest : BrowserContract() {
 
         assertThat(button("Sign in")).isVisible()
     }
+
+    @Test
+    fun `39 a person with no session opens a link that names another host and sees the sign-in page of Mayday with no error`() {
+        page.navigate("$webUrl//example.com/alerts")
+
+        assertThat(button("Sign in")).isVisible()
+        assertThat(page).hasURL("$webUrl/")
+        assertThat(page.getByRole(AriaRole.ALERT)).hasCount(0)
+    }
 }

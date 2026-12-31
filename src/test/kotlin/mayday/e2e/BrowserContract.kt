@@ -43,6 +43,7 @@ abstract class BrowserContract : ServerContract() {
     private lateinit var browser: Browser
     private lateinit var context: BrowserContext
     protected lateinit var page: Page
+    protected val webUrl: String get() = gateway.url
     private var failed = false
 
     @RegisterExtension

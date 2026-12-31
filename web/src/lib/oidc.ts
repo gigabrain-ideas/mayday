@@ -21,7 +21,7 @@ export function configure(cfg: AuthConfig): UserManager {
     redirect_uri: window.location.origin + CALLBACK,
     post_logout_redirect_uri: window.location.origin + "/",
     automaticSilentRenew: true,
-    requestTimeoutInSeconds: 5,
+    requestTimeoutInSeconds: 10,
   });
   return manager;
 }
