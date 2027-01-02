@@ -20,7 +20,7 @@ The C4 diagrams (system context, containers, components, code) are in [c4.md](c4
 - The domain has no serialization. Each adapter owns its data transfer objects (DTOs) and converts them at the port:
   - `shared/infrastructure/json`: `*Json` DTOs, the wire format of gRPC, MCP tools, HTTP edges, run subjects and claimed runs. `toJson()` maps a domain object to its DTO; input DTOs also have `toDomain()`.
   - `shared/domain/secondary/postgres`: `Tables.kt` maps each table of the normalized schema to a Ktorm table object. `PostgresStore` queries with the Ktorm DSL and maps rows to domain objects at the port.
-  - Adapter-local messages: `AuditRecordLine` (audit line; the hash of a record covers it), `DomainEventMessage` (Postgres event bus), `PageNoticeMessage` (paging webhook), `WebhookPayload` (push agents).
+  - Adapter-local messages: `AuditRecordLine` (audit line; the hash of a record covers it), `PageNoticeMessage` (paging webhook), `WebhookPayload` (push agents).
 - A context calls another context only through its primary port, never through its repositories.
 - The domain uses Spring stereotypes (`@Service`, `@Component`) and constructor injection only. `@Lazy` on a callback port breaks a cycle between two contexts. A port with more than one adapter has one main bean; the other beans are `@Fallback`.
 - Each infrastructure package has its own `@Configuration`. Spring Boot is the composition root. `MaydayApplication.kt` binds the settings and runs the start-up task only.
@@ -28,7 +28,7 @@ The C4 diagrams (system context, containers, components, code) are in [c4.md](c4
 - Ports and services are `suspend` functions. Blocking work (JDBC, LLM and identity-provider calls) runs on the IO dispatcher.
 - The API contract is in `proto/mayday/v1/*.proto`. Scripts and services use it through native gRPC. The web interface uses gRPC-Web through the gateway (Envoy), which turns each call into native gRPC.
 - Each port has a contract test suite.
-- Mayday runs as one replica. Mayday keeps no sessions: each call carries its access token. Live events go through an in-process event bus. Scale-out and fan-out between instances are infrastructure matters.
+- Mayday keeps no sessions: each call carries its access token. Today Mayday runs as one replica, because live events, caches and the budget pause of the agents stay in one process. The target is more replicas: see [Scale](#scale).
 
 ## Rules that the build checks
 
@@ -268,8 +268,18 @@ Each service publishes a `DomainEvent`. The in-process event bus gives it to the
 
 Design target: 1,000 to 10,000 incidents and alerts each day. **To be confirmed.** The first load test (one 10-core host, outage data) reached its limit at 2,000 to 3,000 users. `load/README.md` gives the test and the sizing case: a major outage, because responders need Mayday most when their systems fail.
 
+One replica serves up to 1,000 concurrent users. Larger organizations need more replicas behind a load balancer. Replicas share only PostgreSQL. **Not built yet.** Until it is, run one replica:
+
+- Live events reach only the browsers of the replica that made the change.
+- Another replica can show an old list, or apply an old policy, for up to 30 seconds.
+- Each replica keeps its own budget pause, so each one calls the AI gateway after an HTTP 429.
+- A built-in agent run ends with its replica. Mayday marks it as failed after 30 minutes.
+- Each replica opens up to 23 database connections (main and report pool).
+
+Escalations, incident numbers and the runs of pull agents are safe with more replicas: PostgreSQL gives each of them to one replica only.
+
 - Tomcat serves HTTP and runs each request on a virtual thread; suspend handlers run as Kotlin coroutines. Netty serves native gRPC, and each call runs on a virtual thread. A waiting call or an open event stream costs a few kilobytes, not a platform thread. Over HTTP/1.1 each open stream also holds one TCP connection to the gateway, and a browser opens at most 6 connections to one host.
-- The gateway (Envoy) runs in its own pods and scales apart from Mayday. It finds the Mayday pods through a headless service and spreads requests and gRPC streams over them (least request).
+- Envoy runs as a sidecar in each Mayday pod and sends requests and gRPC streams to the Mayday in the same pod. The Gateway of the cluster sends the traffic to the pods.
 - One bus listener converts each event to protobuf once and hands it to the streams whose filter (`SubscribeRequest.types`, `subject_ids`) wants it, on one fan-out coroutine; a publisher never waits for the streams.
 - The hot messages (alerts, incidents, their pages, events) and reports use direct protobuf mappers (`ProtoMappers`), checked by `ProtoMappersContractTest`. Other messages use `ProtoJson`.
 - The first page of the alert and incident lists comes from a shared cache; users and tokens come from a 5-second cache.

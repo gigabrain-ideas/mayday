@@ -1,6 +1,6 @@
 # Load test
 
-The load test checks that one Mayday replica serves **1,000 concurrent users** and stays fast, also during an alert burst. It is the gate for every performance change. More users run on more replicas behind a load balancer; the test proves the capacity of one.
+The load test checks that one Mayday replica serves **1,000 concurrent users** and stays fast, also during an alert burst. It is the gate for every performance change. It proves the capacity of one replica only. More replicas for more users are the target and have no test yet.
 
 ## Sizing case: a major outage
 
