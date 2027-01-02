@@ -21,8 +21,11 @@ import mayday.shared.infrastructure.testcontainers.Keycloak
 import org.springframework.test.context.TestPropertySource
 import java.time.Instant
 import java.util.concurrent.CopyOnWriteArrayList
+import java.util.concurrent.atomic.AtomicInteger
+import java.util.concurrent.atomic.AtomicReference
 import kotlin.test.Test
 import kotlin.test.assertEquals
+import kotlin.test.assertTrue
 
 /** Responders declare, acknowledge and update incidents, and the pages stay correct when a load or a live reload fails. */
 @TestPropertySource(properties = ["mayday.test.context=e2e-incidents", "mayday.live-ping-interval=300ms"])
@@ -234,26 +237,36 @@ class IncidentUseCaseTest : BrowserContract() {
     }
 
     @Test
-    fun `40 a responder watches an incident longer than the access token lives and still sees the updates of others`() {
-        val incident =
-            runBlocking {
-                asCaller(principal("admin")) {
-                    incidentService.declare(NewIncident(unique("Payments fail"), severity = Severity.SEV2, teamIds = listOf(team.id)))
-                }
-            }
+    fun `40 a responder watches an incident longer than the access token lives and the live updates never stop`() {
+        val incident = declare("Payments fail")
         val streams = openStreams()
+        val opened = AtomicInteger()
+        val loads = AtomicInteger()
+        val gaps = AtomicInteger()
+        page.onRequest {
+            if (it.url().endsWith("/Subscribe")) opened.incrementAndGet()
+            if (it.url().endsWith("/GetIncident")) loads.incrementAndGet()
+        }
+        page.onRequestFailed { if (it.url().endsWith("/Subscribe") && streams.isEmpty()) gaps.incrementAndGet() }
+        page.onRequestFinished { if (it.url().endsWith("/Subscribe") && streams.isEmpty()) gaps.incrementAndGet() }
         useShortAccessTokens()
         signIn()
         page.navigate("/incidents/${incident.id}")
         assertThat(page.getByRole(AriaRole.HEADING, Page.GetByRoleOptions().setName(incident.title))).isVisible()
+        // The page loads the incident when it opens, and again up to 5 seconds after its first stream connects.
+        page.waitForCondition { loads.get() == 2 }
+        opened.set(0)
+        gaps.set(0)
 
-        // The server ends the live stream when its token expires. The update comes while the page has no stream.
+        // Longer than the 5 seconds of a token, a ping and the longest delay of a reload.
+        page.waitForTimeout(11_000.0)
+
+        assertTrue(opened.get() >= 2, "the page opens a stream with each new token")
+        assertEquals(0, gaps.get(), "moments with no live stream")
+        assertEquals(2, loads.get(), "loads of the incident")
         page.waitForCondition { streams.size == 1 }
-        page.waitForCondition { streams.isEmpty() }
         runBlocking { asCaller(principal("admin")) { incidentService.addEntry(incident.id, "The payment provider is back.") } }
-
-        assertThat(page.getByText("The payment provider is back.")).isVisible(reconnected)
-        assertThat(button("Sign in")).hasCount(0)
+        assertThat(page.getByText("The payment provider is back.")).isVisible()
     }
 
     @Test
@@ -313,6 +326,181 @@ class IncidentUseCaseTest : BrowserContract() {
         page.waitForTimeout(11_500.0)
         assertEquals(1, streams.size)
     }
+
+    @Test
+    fun `44 the identity provider is down when the access token expires and the responder still sees the updates after that`() {
+        val incident = declare("Login fails")
+        val streams = openStreams()
+        val loads = AtomicInteger()
+        page.onRequest { if (it.url().endsWith("/GetIncident")) loads.incrementAndGet() }
+        useShortAccessTokens()
+        signIn()
+        page.navigate("/incidents/${incident.id}")
+        assertThat(page.getByRole(AriaRole.HEADING, Page.GetByRoleOptions().setName(incident.title))).isVisible()
+        // The page loads the incident when it opens, and again up to 5 seconds after its first stream connects.
+        page.waitForCondition { loads.get() == 2 && streams.size == 1 }
+
+        // The page cannot renew the token, so Mayday ends the stream. The update comes while the page has no stream.
+        page.route("**/openid-connect/token") { it.abort() }
+        page.waitForCondition { streams.isEmpty() }
+        runBlocking { asCaller(principal("admin")) { incidentService.addEntry(incident.id, "The identity provider is back.") } }
+        page.unroute("**/openid-connect/token")
+
+        assertThat(page.getByText("The identity provider is back.")).isVisible(reconnected)
+        assertThat(button("Sign in")).hasCount(0)
+    }
+
+    @Test
+    fun `45 Mayday refuses one more live stream when a responder opens a page and the old stream keeps the updates coming`() {
+        fire("Disk full")
+        val streams = openStreams()
+        val counts = CopyOnWriteArrayList<Request>()
+        page.onRequestFinished { if (it.url().endsWith("/CountAlerts")) counts += it }
+        signIn("lead")
+        // The page loads the count when it opens, and again up to 5 seconds after its first stream connects.
+        page.waitForCondition { counts.size == 2 && streams.size == 1 }
+        val badge = page.locator("aside span[aria-label$=' firing']")
+        val firing = badge.innerText().toInt()
+
+        page.route("**/mayday.v1.EventService/Subscribe") { it.fulfill(Route.FulfillOptions().setStatus(503)) }
+        page.waitForResponse("**/mayday.v1.EventService/Subscribe") {
+            page.getByRole(AriaRole.LINK, Page.GetByRoleOptions().setName("On-call")).click()
+        }
+        fire("Disk broken")
+        assertThat(badge).hasText("${firing + 1}")
+        page.unroute("**/mayday.v1.EventService/Subscribe")
+        page.getByRole(AriaRole.LINK, Page.GetByRoleOptions().setName("Alerts")).click()
+
+        // Longer than the longest delay of a reload: the page does not load the count again.
+        page.waitForTimeout(6_000.0)
+        assertThat(badge).hasText("${firing + 1}")
+        assertEquals(2, counts.size)
+        assertEquals(1, streams.size)
+    }
+
+    @Test
+    fun `46 a responder loses the live stream while Mayday refuses the stream of the next page and still sees how many alerts fire`() {
+        fire("Disk full")
+        val streams = openStreams()
+        val counts = CopyOnWriteArrayList<Request>()
+        page.onRequestFinished { if (it.url().endsWith("/CountAlerts")) counts += it }
+        signIn("lead")
+        val badge = page.locator("aside span[aria-label$=' firing']")
+        page.waitForCondition { counts.size == 2 && streams.size == 1 }
+        val first = streams.single()
+
+        // Mayday accepts only the streams of the page that the test names: each page asks for other events.
+        val accepted = AtomicReference(ByteArray(0))
+        page.route("**/mayday.v1.EventService/Subscribe") {
+            if (it.request().postDataBuffer().contentEquals(accepted.get())) {
+                it.resume()
+            } else {
+                it
+                    .fulfill(Route.FulfillOptions().setStatus(503))
+            }
+        }
+        val (onCall, alerts) =
+            listOf("On-call", "Alerts").map { name ->
+                page
+                    .waitForRequest("**/mayday.v1.EventService/Subscribe") {
+                        page.getByRole(AriaRole.LINK, Page.GetByRoleOptions().setName(name)).click()
+                    }.postDataBuffer()
+            }
+        accepted.set(onCall)
+        page.waitForCondition { first !in streams && streams.size == 1 }
+
+        // Mayday ends the stream of the first page, and accepts the stream of the second page after that.
+        accepted.set(ByteArray(0))
+        disable("lead", true)
+        page.waitForCondition { streams.isEmpty() }
+        assertThat(badge).hasCount(0)
+        disable("lead", false)
+        accepted.set(alerts)
+
+        assertThat(badge).isVisible(reconnected)
+    }
+
+    @Test
+    fun `47 a responder opens an incident while the first live stream connects and still sees an update that this stream does not carry`() {
+        val incident = declare("Search is slow")
+        val streams = openStreams()
+        signIn()
+        // No call of the first page is open when the test starts to hold calls.
+        page.navigate("about:blank")
+        page.clock().install()
+        val firstLoad = AtomicReference<Route>()
+        val firstStream = AtomicReference<Route>()
+        val timelines = AtomicInteger()
+        page.onRequestFinished { if (it.url().endsWith("/ListTimeline")) timelines.incrementAndGet() }
+        page.route("**/mayday.v1.IncidentService/GetIncident") { if (!firstLoad.compareAndSet(null, it)) it.resume() }
+        page.route("**/mayday.v1.EventService/Subscribe") {
+            if (!firstStream.compareAndSet(null, it)) it.fulfill(Route.FulfillOptions().setStatus(503))
+        }
+        page.navigate("/incidents/${incident.id}")
+        page.waitForCondition { firstLoad.get() != null && firstStream.get() != null }
+
+        // The clock of the page stands still: the incident opens and the first stream connects before the page asks for more events.
+        page.clock().pauseAt(System.currentTimeMillis() + 1_000)
+        firstLoad.get().resume()
+        assertThat(page.getByRole(AriaRole.HEADING, Page.GetByRoleOptions().setName(incident.title))).isVisible()
+        firstStream.get().resume()
+        page.waitForTimeout(1_000.0)
+        page.clock().resume()
+
+        // Mayday refuses the stream with the events of the incident until the page loaded the incident again.
+        page.waitForCondition { timelines.get() == 2 }
+        runBlocking { asCaller(principal("admin")) { incidentService.addEntry(incident.id, "The search index is back.") } }
+        page.unroute("**/mayday.v1.EventService/Subscribe")
+
+        assertThat(page.getByText("The search index is back.")).isVisible(reconnected)
+        assertEquals(1, streams.size)
+    }
+
+    @Test
+    fun `48 a responder leaves the incidents and comes back while the live streams connect slowly and still sees a new incident`() {
+        val streams = openStreams()
+        signIn()
+        // No call of the first page is open when the test starts to hold calls.
+        page.navigate("about:blank")
+        val held = CopyOnWriteArrayList<Route>()
+        val lists = AtomicInteger()
+        page.onRequestFinished { if (it.url().endsWith("/ListIncidents")) lists.incrementAndGet() }
+        page.route("**/mayday.v1.EventService/Subscribe") { held += it }
+        page.navigate("/incidents")
+        page.waitForCondition { lists.get() == 1 && held.isNotEmpty() }
+        page.waitForTimeout(500.0)
+        val (ofIncidents, ofOnCall, ofIncidentsAgain) =
+            listOf(held.last()) +
+                listOf("On-call", "Incidents").map { name ->
+                    val before = held.size
+                    page.getByRole(AriaRole.LINK, Page.GetByRoleOptions().setName(name)).click()
+                    page.waitForCondition { held.size > before }
+                    held.last()
+                }
+        page.waitForCondition { lists.get() == 2 }
+
+        // The list loads again up to 11 seconds after the first stream connects. The stream of the other page then replaces that stream.
+        ofIncidents.resume()
+        page.waitForCondition({ lists.get() == 3 }, Page.WaitForConditionOptions().setTimeout(15_000.0))
+        ofOnCall.resume()
+        page.waitForCondition { ofIncidents.request() !in streams }
+        val incident = declare("Images are missing")
+        ofIncidentsAgain.resume()
+
+        assertThat(page.getByText(incident.title)).isVisible(reconnected)
+    }
+
+    private fun fire(title: String) =
+        runBlocking {
+            asCaller(principal("admin")) { alertService.ingest(AlertSignal(unique(title), Severity.SEV4, listOf("checkout"))) }
+        }
+
+    private fun declare(title: String) =
+        runBlocking {
+            asCaller(principal("admin")) {
+                incidentService.declare(NewIncident(unique(title), severity = Severity.SEV2, teamIds = listOf(team.id)))
+            }
+        }
 
     private fun disable(
         name: String,

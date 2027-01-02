@@ -14,7 +14,8 @@ let manager: UserManager | undefined;
 
 /** Sign-in with the authorization code flow and PKCE. Tokens stay in session storage and renew with the refresh token. */
 export function configure(cfg: AuthConfig): UserManager {
-  manager ??= new UserManager({
+  if (manager) return manager;
+  manager = new UserManager({
     authority: cfg.issuer,
     client_id: cfg.clientId,
     scope: cfg.scope,
@@ -23,6 +24,7 @@ export function configure(cfg: AuthConfig): UserManager {
     automaticSilentRenew: true,
     requestTimeoutInSeconds: 10,
   });
+  manager.events.addUserLoaded(() => { window.dispatchEvent(new Event("mayday:token-renewed")); });
   return manager;
 }
 
