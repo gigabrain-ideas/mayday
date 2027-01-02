@@ -45,7 +45,7 @@ Errors:
 
 ## gRPC-Web
 
-- Mayday serves native gRPC only. The gateway (Envoy with its gRPC-Web filter, in its own pods) translates gRPC-Web for browsers. Thus browsers and native clients use the same services, interceptors and authentication.
+- Mayday serves native gRPC only. The gateway (Envoy with its gRPC-Web filter, a sidecar in the Mayday pod) translates gRPC-Web for browsers. Thus browsers and native clients use the same services, interceptors and authentication.
 - Path: `POST /mayday.v1.<Service>/<Method>` on the gateway. The gateway routes requests with a content type that starts with `application/grpc-web` to the gRPC port. All other requests go to the HTTP port.
 - Unary and server-streaming calls. The response is a stream of length-prefixed frames. The status (`grpc-status`, `grpc-message`, `mayday-error-code`) is in the last frame, or in the response headers when the call fails before a message.
 - An unknown method answers `UNIMPLEMENTED` (12).

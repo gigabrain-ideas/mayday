@@ -106,7 +106,7 @@ flowchart TB
     OIDC[OIDC login, groups claim<br/>identity/application/security]
     SCIMA[SCIM 2.0<br/>identity/application/scim]
   end
-  GWEB[gRPC-Web gateway, Envoy<br/>own pods, port 8080] -- native gRPC --> GRPC
+  GWEB[gRPC-Web gateway, Envoy<br/>sidecar in the Mayday pod] -- native gRPC --> GRPC
   subgraph Application
     SVC[Services of each context]
   end
@@ -272,8 +272,8 @@ One replica serves up to 1,000 concurrent users. Larger organizations need more 
 
 - Live events reach only the browsers of the replica that made the change.
 - Another replica can show an old list, or apply an old policy, for up to 30 seconds.
-- Each replica keeps its own budget pause, so each one calls the AI gateway after an HTTP 429.
-- A built-in agent run ends with its replica. Mayday marks it as failed after 30 minutes.
+- Each replica keeps its own budget pause, so each one calls the AI gateway or the MCP server after an HTTP 429.
+- A built-in agent run ends with its replica. Mayday marks it as failed after 30 to 35 minutes.
 - Each replica opens up to 23 database connections (main and report pool).
 
 Escalations, incident numbers and the runs of pull agents are safe with more replicas: PostgreSQL gives each of them to one replica only.

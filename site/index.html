@@ -327,7 +327,7 @@
       <div class="arch reveal">
         <div><strong>Sized for an outage</strong><span>The design target is 1,000 concurrent users on 2 CPU and 2 GiB of memory, also during a burst of alerts.</span></div>
         <div><strong>Fast at volume</strong><span>Keyset pagination, optimistic concurrency and bounded live streams per client.</span></div>
-        <div><strong>Kubernetes-ready</strong><span>The Helm chart runs Mayday and the web interface in their own pods, with <code>/livez</code> and <code>/readyz</code> probes for Mayday.</span></div>
+        <div><strong>Kubernetes-ready</strong><span>The Helm chart runs Mayday and the web interface in their own pods, with liveness and readiness probes for Mayday.</span></div>
         <div><strong>One typed API</strong><span>gRPC with a protobuf contract for the web interface, scripts and agents.</span></div>
       </div>
 
@@ -336,7 +336,7 @@
           <thead><tr><th class="eyebrow">Mode</th><th class="eyebrow">Storage</th><th class="eyebrow">Instances</th><th class="eyebrow">Use</th></tr></thead>
           <tbody>
             <tr><td>Memory</td><td>RAM only</td><td>1</td><td class="muted">Demos and tests</td></tr>
-            <tr><td>PostgreSQL</td><td>Your managed PostgreSQL</td><td>1</td><td class="muted">Production, up to 1,000 concurrent users</td></tr>
+            <tr><td>PostgreSQL</td><td>Your managed PostgreSQL</td><td>1</td><td class="muted">Production. Design target: 1,000 concurrent users</td></tr>
           </tbody>
         </table>
       </div>

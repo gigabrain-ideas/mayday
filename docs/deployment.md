@@ -33,7 +33,7 @@ flowchart LR
 | Mode | Storage | Replicas | Use |
 |---|---|---|---|
 | Memory | RAM only. A restart loses all data. | 1 | Demos and tests |
-| PostgreSQL | `MAYDAY_DATABASE_URL` | 1 | Production, from a single VM to large organizations |
+| PostgreSQL | `MAYDAY_DATABASE_URL` | 1 | Production, up to 1,000 concurrent users |
 
 On start, Flyway applies the schema migrations in `src/main/resources/db/migration` (`V<n>__<name>.sql`) and records them in `flyway_schema_history`. To change the schema, add a new versioned file. Do not edit an applied one.
 
@@ -250,7 +250,7 @@ helm install mayday deploy/helm/mayday --set secretKey=$(openssl rand -hex 32) -
 
 The chart needs Kubernetes 1.30 or later (native sidecars, `preStop.sleep`) and the Gateway API with `BackendTLSPolicy` (v1).
 
-- The chart runs one Mayday replica, for up to 1,000 concurrent users. Do not raise the number: Mayday does not share live events between replicas yet ([architecture.md](architecture.md#scale)). The chart needs `database.url`: without a database, a restart loses all data, so Helm refuses the installation.
+- The chart runs one Mayday replica, for up to 1,000 concurrent users. The number is fixed, because Mayday does not share live events between replicas yet ([architecture.md](architecture.md#scale)). The chart needs `database.url`: without a database, a restart loses all data, so Helm refuses the installation.
 - Each Mayday pod has Envoy as a native sidecar (`envoy.*`). Envoy listens on 8443 and asks for a client certificate signed by `ca.crt`. It checks the Keycloak token (issuer `oidc.issuer`, audience `oidc.audience`, keys `oidc.jwksUri` or the issuer's default JWKS URI) and applies RBAC. Unknown paths get 404. The configuration is `files/envoy.yaml`; a change restarts the pods. `envoy.trustedProxyHops` is the number of proxies in front of Envoy (default 1, the Gateway). `envoy.maxConnections` is the limit of open client connections per pod (default 50,000), and also of open requests from Envoy to Mayday. Each open browser tab holds one request, its live stream. Above the limit, Envoy refuses new connections and answers HTTP 503 to more requests.
 - Mayday binds HTTP and gRPC to 127.0.0.1 (`MAYDAY_HOST`). Only the management port (9091) is open to the cluster network, for the probes (`/healthz/readiness`, `/healthz/liveness`) and Prometheus.
 - The service has one port `https` (443, `appProtocol: https`) to Envoy.
@@ -354,7 +354,7 @@ Run `java -XX:+UseZGC -jar mayday.jar` with systemd, set the variables in an env
 
 ## Sizing
 
-Measured: one user (a browser tab with its live stream and about 4 connections) costs about 65 KiB of live heap (class histogram after a full GC); 1,000 users fit one replica of 2 CPU and 2 GiB (`load/README.md`). Scale on CPU. Watch `http_server_requests_seconds`, `grpc_server_*` and `mayday_live_connections` on `/metrics`.
+Measured: one user (a browser tab with its live stream and about 4 connections) costs about 65 KiB of live heap (class histogram after a full GC); 1,000 users fit one replica of 2 CPU and 2 GiB (`load/README.md`). For more load, give the replica more CPU. Watch `http_server_requests_seconds`, `grpc_server_*` and `mayday_live_connections` on `/metrics`.
 
 ## Back up and restore
 
