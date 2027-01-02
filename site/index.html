@@ -220,7 +220,7 @@
         <div class="card reveal persona">
           <div class="eyebrow">For the CTO</div>
           <h3>Your infrastructure, your AI gateway.</h3>
-          <p>One service, many stateless replicas with PostgreSQL. Bring your own Anthropic or OpenAI-compatible gateway with workload identity. Mayday is complete on its own; add agents when you are ready.</p>
+          <p>One service and your PostgreSQL, on a single VM or in Kubernetes. Bring your own Anthropic or OpenAI-compatible gateway with workload identity. Mayday is complete on its own; add agents when you are ready.</p>
           <a class="more" href="#install">Architecture <svg class="i"><use href="#i-arrow"/></svg></a>
         </div>
       </div>
@@ -321,22 +321,22 @@
       <div class="sec-head reveal">
         <div class="eyebrow">Architecture</div>
         <h2>Built for the scale of your largest team.</h2>
-        <p>Design target: 1,000 to 10,000 incidents and alerts a day. One service, from a single VM to many replicas.</p>
+        <p>Design target: 1,000 concurrent users on one instance, and 1,000 to 10,000 incidents and alerts a day.</p>
       </div>
 
       <div class="arch reveal">
-        <div><strong>Stateless replicas</strong><span>With PostgreSQL, sessions are signed cookies and live events reach every replica through LISTEN/NOTIFY.</span></div>
+        <div><strong>Sized for an outage</strong><span>The design target is 1,000 concurrent users on 2 CPU and 2 GiB of memory, also during a burst of alerts.</span></div>
         <div><strong>Fast at volume</strong><span>Keyset pagination, optimistic concurrency and bounded live streams per client.</span></div>
-        <div><strong>Kubernetes-ready</strong><span>The Helm chart runs two or more replicas with a PodDisruptionBudget and <code>/livez</code> and <code>/readyz</code> probes.</span></div>
+        <div><strong>Kubernetes-ready</strong><span>The Helm chart runs Mayday and the web interface in their own pods, with liveness and readiness probes for Mayday.</span></div>
         <div><strong>One typed API</strong><span>gRPC with a protobuf contract for the web interface, scripts and agents.</span></div>
       </div>
 
       <div class="card table-wrap reveal" style="margin-top: 2rem">
         <table class="modes">
-          <thead><tr><th class="eyebrow">Mode</th><th class="eyebrow">Storage</th><th class="eyebrow">Replicas</th><th class="eyebrow">Use</th></tr></thead>
+          <thead><tr><th class="eyebrow">Mode</th><th class="eyebrow">Storage</th><th class="eyebrow">Instances</th><th class="eyebrow">Use</th></tr></thead>
           <tbody>
             <tr><td>Memory</td><td>RAM only</td><td>1</td><td class="muted">Demos and tests</td></tr>
-            <tr><td>PostgreSQL</td><td>Your managed PostgreSQL</td><td>1 to many</td><td class="muted">Production, from a single VM to large organizations</td></tr>
+            <tr><td>PostgreSQL</td><td>Your managed PostgreSQL</td><td>1</td><td class="muted">Production. Design target: 1,000 concurrent users</td></tr>
           </tbody>
         </table>
       </div>
@@ -427,7 +427,7 @@
         <details><summary>Can an agent get admin rights?</summary><p>Run tokens carry member rights. Admin rights through an agent need the agent's own role, or token exchange with both the organization switch and the person's own opt-in on.</p></details>
         <details><summary>What happens when the LLM or its budget is unavailable?</summary><p>Alerts open incidents and page people at once. On HTTP 429 the agent pauses for the stated cooldown, then continues with new work.</p></details>
         <details><summary>How do our alert sources and pagers connect?</summary><p>Alert sources post to the Alertmanager endpoint or the generic alerts API (<code>POST /api/v1/alerts</code>). Pages go to your chat, SMS or push bridge through one signed webhook. Teams come from your identity provider.</p></details>
-        <details><summary>Will it scale to our organization?</summary><p>The design target is 10,000 incidents and alerts a day. With PostgreSQL it runs many stateless replicas.</p></details>
+        <details><summary>Will it scale to our organization?</summary><p>The design target is 1,000 concurrent users on one instance and 10,000 incidents and alerts a day.</p></details>
         <details><summary>Which identity providers work?</summary><p>Entra ID, Okta, Keycloak, or any OIDC and SCIM 2.0 provider. Groups become teams and owners.</p></details>
         <details><summary>Which agents can connect?</summary><p>Claude, coding agents and your own bots, through the built-in MCP server, signed webhooks or gRPC. Writes by agents are configurable.</p></details>
       </div>

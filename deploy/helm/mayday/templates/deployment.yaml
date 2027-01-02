@@ -4,7 +4,7 @@ metadata:
   name: {{ include "mayday.fullname" . }}
   labels: {{- include "mayday.labels" . | nindent 4 }}
 spec:
-  # One replica. Scale-out is an infrastructure matter.
+  # One replica: live events, caches and the budget pause stay in one process (docs/architecture.md, Scale).
   replicas: 1
   selector:
     matchLabels: {{- include "mayday.selector" . | nindent 6 }}
