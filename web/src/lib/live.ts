@@ -8,7 +8,11 @@ export interface Topic { types?: string[]; subject?: string }
 export const RELOAD_SPREAD = 5000;
 interface Entry { listener: Listener; topic: Topic }
 const entries = new Set<Entry>();
-let stream: { ctl: AbortController; key: string; members: Set<Entry> } | null = null;
+/** The listeners that have missed no event. It belongs to the tab: streams replace each other, and a lost one makes every listener miss events. */
+let upToDate = new Set<Entry>();
+let stream: { ctl: AbortController; key: string } | null = null;
+/** Counts the access tokens of the session: a stream keeps the token that it opened with. */
+let tokens = 0;
 let syncTimer: number | undefined;
 
 /**
@@ -30,33 +34,36 @@ function wanted() {
 }
 
 /**
- * Keeps one stream with the filter the listeners need. When the filter changes (a page opens or closes), a new stream opens first and
- * the old one closes after the new one is connected. Each listener that joined before the stream connected, also on the first stream
- * of a page load, reloads once after it connects: a change between its load and the connect has no event on the stream. After a
- * stream is lost, the next connect of any stream reloads every listener.
+ * Keeps one stream with the filter the listeners need and the newest access token. When the filter changes (a page opens or closes) or
+ * the token is renewed, a new stream opens first and the old one closes after the new one is connected, so no event is lost. Each
+ * listener that joined before the stream connected, also on the first stream of a page load, reloads once after it connects: a change
+ * between its load and the connect has no event on the stream. After a stream is lost, the next connect of any stream reloads every
+ * listener.
  */
 function syncLive() {
   window.clearTimeout(syncTimer);
   syncTimer = window.setTimeout(() => {
     const filter = wanted();
-    const key = JSON.stringify(filter);
+    const key = JSON.stringify({ ...filter, tokens });
     if (stream?.key === key) return;
     let previous = stream;
     const ctl = new AbortController();
-    const current = { ctl, key, members: new Set<Entry>() };
-    stream = current;
+    stream = { ctl, key };
+    const covered = new Set(entries);
     // A stream that is replaced before it connected takes the one that it was to replace with it.
     ctl.signal.addEventListener("abort", () => previous?.ctl.abort());
     run(filter, ctl, () => {
       previous?.ctl.abort();
       const caughtUp = streamEvent("live.connected");
-      const missed = [...entries].filter((e) => !previous?.members.has(e));
+      const missed = [...entries].filter((e) => !upToDate.has(e));
       previous = null;
-      current.members = new Set(entries);
+      // A listener that joined after this stream opened can need events that only the next stream gets. The others are in each later filter.
+      upToDate = new Set([...entries].filter((e) => covered.has(e) || upToDate.has(e)));
       missed.forEach((e) => e.listener(caughtUp));
     }, () => {
-      previous?.members.clear();
-      current.members.clear();
+      // The stream that this one was to replace still runs, or reported its own loss.
+      if (previous) return;
+      upToDate.clear();
       emit(streamEvent("live.disconnected"));
     });
   }, 50);
@@ -90,9 +97,15 @@ async function run(filter: { types: string[]; subjectIds: string[] }, ctl: Abort
   }
 }
 
+window.addEventListener("mayday:token-renewed", () => {
+  tokens++;
+  if (stream) syncLive();
+});
+
 export function closeLive() {
   stream?.ctl.abort();
   stream = null;
+  upToDate.clear();
 }
 
 /** Adds a listener and widens the stream to its topic. The result removes it again. */

@@ -71,7 +71,7 @@ Rules for migrations that are safe to roll back:
 | `MAYDAY_ADMIN_EMAILS` | – | These users become administrators at first login. The first user is always an administrator. |
 | `ANTHROPIC_API_KEY` | – | Fallback for `MAYDAY_LLM_API_KEY` |
 | `MAYDAY_DEMO` | false | Sample data when the store is empty. It does not turn on dev login. |
-| `MAYDAY_MAX_STREAMS_PER_PRINCIPAL` | 10 | Live event streams of one user or token per instance (one per browser tab) |
+| `MAYDAY_MAX_STREAMS_PER_PRINCIPAL` | 10 | Live event streams of one user or token per instance (one per browser tab, and a second one for a moment when the tab opens another page or renews its access token) |
 | `MAYDAY_LIVE_PING_INTERVAL` | 25s | Interval of the `ping` event on each live stream (`25s`, `300ms`; a number without a unit is seconds). Each ping checks the credentials again. Keep it below the stream idle timeout of Envoy (75 s) and of your load balancer. |
 | `MAYDAY_AGENT_CONCURRENCY` | 16 | Parallel built-in agent runs per instance |
 | `MAYDAY_AGENTS_REAP_INTERVAL` / `MAYDAY_AGENTS_STALE_AFTER` | 5m / 30m | Every 5 minutes, agent runs that reported nothing for 30 minutes are marked as failed |

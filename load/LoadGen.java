@@ -463,12 +463,12 @@ public class LoadGen {
             int attempt = 0;
             while (!stopping && session.get() == sid) {
                 String filter = streamFilter(); streamKey = filter;
-                // One immediate connect for each page change. When it fails, the normal wait applies.
+                // One immediate connect for each page change and each renewed token. When it fails, the normal wait applies.
                 boolean afterSwap = swapped; swapped = false;
                 HttpRequest req = HttpRequest.newBuilder(URI.create(base + "/mayday.v1.EventService/Subscribe"))
                     .header("Content-Type", "application/grpc-web+proto").header("X-Grpc-Web", "1").header("Authorization", bearer())
                     .POST(HttpRequest.BodyPublishers.ofByteArray(frame(subscribeRequest(filter)))).build();
-                long t = now(), tokenEnd = expiresAt; boolean open = false;
+                long t = now(), tokenEnd = expiresAt, renewal = renewAt; boolean open = false;
                 try {
                     HttpResponse<InputStream> r = client.send(req, HttpResponse.BodyHandlers.ofInputStream());
                     record("stream.connect", t, 0);
@@ -501,6 +501,8 @@ public class LoadGen {
                                 h("event.deliveryLag").add(Math.max(1, lagUs));
                                 onEvent(ev[0], ev[1] == null ? "" : ev[1], data);
                             }
+                            // The browser changes to a stream with the renewed token. The next ping (every 25 s) is early enough for that. After a failed renewal it keeps its stream.
+                            if (renewal - t > 0 && now() - renewal >= 0) { swapped = true; break; }
                         }
                     }
                 } catch (Exception e) {
@@ -510,11 +512,11 @@ public class LoadGen {
                     try { if (stream != null) stream.close(); } catch (IOException ignored) {}
                 }
                 if (stopping || session.get() != sid) break;
-                // A page change swapped the filter: the browser opens the new stream at once and loses no event.
+                // A page change or a renewed token: the browser opens the new stream at once and loses no event.
                 if (swapped) { count("stream.swaps"); continue; }
                 count("stream.reconnects");
                 onEvent("live.disconnected", "", Map.of());
-                // Same rule as reconnectDelay in web/src/lib/live.ts, also after the access token expired.
+                // Same rule as reconnectDelay in web/src/lib/live.ts.
                 if ((now() - t) / 1_000_000 > 60_000) attempt = 0;
                 sleepUntilStop(1000 + (long) (rnd.nextDouble() * Math.min(60_000, 10_000L << Math.min(attempt++, 3))));
                 // A page change in the wait is no swap: events were lost, so the pages reload.

@@ -19,7 +19,7 @@ The outage seed contains:
 
 - Its own HTTP client, so its own connections, like one browser.
 - An account of its own in the Keycloak realm. `LoadGen.java` creates the accounts before the ramp (about 20 s for 1,000), because Mayday limits the live streams of one person.
-- Sign-in at Keycloak with the password grant of the client `mayday-load`. The refresh token renews the access token in its last minute. When a stream outlives its token, Mayday ends the stream, and the virtual user opens a new one with the renewed token after the reconnect wait, like the web interface.
+- Sign-in at Keycloak with the password grant of the client `mayday-load`. The refresh token renews the access token in its last minute. The virtual user then also changes to a stream with the renewed token, like the web interface.
 - The first page load (index and hashed assets, 30 % with a cold cache), and the gRPC-Web calls of each page.
 - One `EventService.Subscribe` stream for the whole session, with the browser's reconnect rule.
 - Sessions end after an exponential time (mean `SESSION`, 900 s): the person leaves and another signs in, with new connections.
